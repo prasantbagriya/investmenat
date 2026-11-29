@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useState, useMemo } from 'react';
-import { ExternalLink, Clock, RefreshCw, Search, Filter, AlertCircle, Calendar } from 'lucide-react';
+import { ExternalLink, Clock, RefreshCw, Search, Filter, AlertCircle, Calendar, Newspaper } from 'lucide-react';
 import { fetchForexFactoryCalendar, ForexFactoryEvent, getImpactDetails, getCountryFlag, formatEventTime } from '../../services/forexFactoryService';
 
 interface NewsWidgetProps {
@@ -23,7 +23,7 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
     try {
       const data = await fetchForexFactoryCalendar();
       if (!data || data.length === 0) {
-        setError('No Forex Factory events currently available.');
+        setError('No economic events currently available.');
       } else {
         setEvents(data);
       }
@@ -87,65 +87,171 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
     return (
       <div className="w-full h-full min-h-[350px] flex flex-col items-center justify-center bg-white p-6 text-center">
         <RefreshCw className="animate-spin text-slate-700 w-7 h-7 mb-3" />
-        <p className="text-xs text-slate-500 font-medium">Loading Forex Factory Calendar...</p>
+        <p className="text-xs text-slate-500 font-medium">Loading Economic Calendar & News...</p>
       </div>
     );
   }
 
   if (error && events.length === 0) {
     return (
-      <div className="w-full h-full min-h-[60vh] flex flex-col items-center justify-center bg-white p-6 text-center">
-        <AlertTriangle size={32} className="text-amber-500 mb-3" />
+      <div className="w-full h-full min-h-[250px] flex flex-col items-center justify-center bg-white p-6 text-center">
+        <AlertCircle size={32} className="text-amber-500 mb-2" />
         <p className="text-sm font-medium text-slate-700">{error}</p>
-        <p className="text-xs text-slate-500 mt-2">Connect to Upstox to view real-time market updates.</p>
-      </div>
-    );
-  }
-
-  // COMPACT SIDEBAR VIEW
-  if (compact) {
-    return (
-      <div className="w-full h-full min-h-[60vh] flex flex-col items-center justify-center bg-white p-6 text-center">
-        <Newspaper size={32} className="text-slate-300 mb-3" />
-        <p className="text-sm font-medium text-slate-700">No News Found</p>
-        <p className="text-xs text-slate-500 mt-2">No recent news articles available for this selection.</p>
+        <button
+          onClick={loadData}
+          className="mt-3 px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-medium hover:bg-slate-800 transition-colors"
+        >
+          Retry
+        </button>
       </div>
     );
   }
 
   return (
-    <div className={`w-full h-full overflow-y-auto bg-white ${compact ? 'p-2' : 'p-4'}`}>
-      <div className="space-y-4">
-        {news.map((item, idx) => (
-          <a
-            key={idx}
-            href={item.article_link}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex gap-4 p-4 rounded-xl border border-slate-100 hover:border-slate-300 hover:bg-slate-50/80 transition-all group"
+    <div className={`w-full h-full flex flex-col bg-white ${compact ? 'p-2' : 'p-4'}`}>
+      {/* Header & Controls */}
+      <div className="pb-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Newspaper size={18} className="text-slate-700" />
+          <h3 className="text-sm font-semibold text-slate-900">
+            Economic Calendar & News
+          </h3>
+          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
+            {filteredEvents.length} events
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Search box */}
+          <div className="relative">
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search event/currency..."
+              className="pl-8 pr-2.5 py-1 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-400 w-36 sm:w-48"
+            />
+          </div>
+
+          {/* Impact Filter */}
+          <select
+            value={selectedImpact}
+            onChange={(e) => setSelectedImpact(e.target.value)}
+            className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 focus:bg-white focus:outline-none text-slate-700 font-medium"
           >
-            {item.thumbnail && !compact && (
-              <img 
-                src={item.thumbnail} 
-                alt="Thumbnail" 
-                className="w-32 h-32 object-cover rounded-xl shrink-0 border border-slate-200 shadow-xs"
-              />
-            )}
-            <div className="flex-1 min-w-0 flex flex-col justify-center">
-              <h4 className={`font-medium text-slate-900 group-hover:text-slate-900 transition-colors leading-tight mb-2 ${compact ? 'text-sm' : 'text-base'}`}>
-                {item.heading}
-              </h4>
-              
-              <p className={`text-slate-600 mb-3 ${compact ? 'text-xs line-clamp-3' : 'text-sm line-clamp-4'}`}>
-                {item.summary}
-              </p>
-              
-              <div className="flex items-center gap-3 text-xs font-medium text-slate-500 capitalize mt-auto">
-                <span className="flex items-center gap-1"><Clock size={12} /> {new Date(item.published_time).toLocaleString()}</span>
+            <option value="all">All Impact</option>
+            <option value="high">High Impact</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+
+          {/* Currency Filter */}
+          {currencies.length > 0 && (
+            <select
+              value={selectedCurrency}
+              onChange={(e) => setSelectedCurrency(e.target.value)}
+              className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 focus:bg-white focus:outline-none text-slate-700 font-medium"
+            >
+              <option value="all">All Currencies</option>
+              {currencies.map(c => (
+                <option key={c} value={c}>{getCountryFlag(c)} {c}</option>
+              ))}
+            </select>
+          )}
+
+          {/* Refresh button */}
+          <button
+            onClick={loadData}
+            disabled={isLoading}
+            className="p-1 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-colors"
+            title="Refresh"
+          >
+            <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+          </button>
+        </div>
+      </div>
+
+      {/* Events List */}
+      <div className="flex-1 overflow-y-auto divide-y divide-slate-100 mt-2">
+        {filteredEvents.length === 0 ? (
+          <div className="flex flex-col items-center justify-center p-8 text-center text-slate-400">
+            <Calendar size={28} className="mb-2 text-slate-300" />
+            <p className="text-xs font-medium">No matching events found</p>
+          </div>
+        ) : (
+          filteredEvents.map((event, idx) => {
+            const impact = getImpactDetails(event.impact);
+            const { dateLabel, timeLabel, isToday } = formatEventTime(event.date);
+            const flag = getCountryFlag(event.country);
+
+            return (
+              <div
+                key={idx}
+                className="py-2.5 px-2 hover:bg-slate-50/80 rounded-lg transition-colors flex items-center justify-between gap-3 text-xs"
+              >
+                {/* Left: Flag, Currency, Time, Title */}
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span className="text-base shrink-0" title={event.country}>{flag}</span>
+                  <span className="font-mono font-semibold text-slate-700 shrink-0 w-8">
+                    {event.country}
+                  </span>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-slate-800 truncate" title={event.title}>
+                      {event.title}
+                    </p>
+                    <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                      <span className={isToday ? 'text-emerald-600 font-semibold' : ''}>
+                        {dateLabel} {timeLabel}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right: Forecast / Previous / Actual & Impact Badge */}
+                <div className="flex items-center gap-2.5 shrink-0">
+                  {(event.actual || event.forecast || event.previous) && !compact && (
+                    <div className="hidden sm:flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-600">
+                      {event.actual && (
+                        <span className="font-semibold text-slate-900" title="Actual">
+                          Act: {event.actual}
+                        </span>
+                      )}
+                      {event.forecast && (
+                        <span className="text-slate-500" title="Forecast">
+                          F: {event.forecast}
+                        </span>
+                      )}
+                      {event.previous && (
+                        <span className="text-slate-400" title="Previous">
+                          P: {event.previous}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium border flex items-center gap-1 ${impact.badgeClass}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${impact.dotClass}`} />
+                    <span>{impact.label}</span>
+                  </span>
+
+                  {event.url && (
+                    <a
+                      href={event.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-slate-400 hover:text-slate-600 p-1"
+                      title="View Details"
+                    >
+                      <ExternalLink size={12} />
+                    </a>
+                  )}
+                </div>
               </div>
-            </div>
-          </a>
-        ))}
+            );
+          })
+        )}
       </div>
     </div>
   );

@@ -91,7 +91,7 @@ export default function Header({
           <div className="flex items-center gap-2 select-none shrink-0">
             <button
               onClick={onOpenNavDrawer}
-              className="p-1.5 hover:bg-slate-100 text-slate-700 rounded-xl transition-colors cursor-pointer"
+              className="p-1.5 hover:bg-slate-100 text-slate-700 rounded-lg transition-colors cursor-pointer"
               title="Open Navigation"
               aria-label="Open Navigation Menu"
             >
@@ -107,18 +107,18 @@ export default function Header({
               <div className="w-7 h-7 bg-slate-900 text-white rounded-lg flex items-center justify-center">
                 <Coins size={15} className="text-emerald-400" />
               </div>
-              <span className="font-bold text-sm tracking-tight text-slate-900 hidden sm:inline">
+              <span className="font-semibold text-sm tracking-tight text-slate-900 hidden sm:inline">
                 Invest<span className="text-emerald-600">Mant</span>
               </span>
             </div>
 
             {/* Workspace Pills */}
-            <nav className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 ml-2" id="workspace-pill-switcher" aria-label="Workspaces">
+            <nav className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 ml-2" id="workspace-pill-switcher" aria-label="Workspaces">
               <Link
                 id="workspace-ledger-btn"
                 onClick={() => setCurrentWorkspace('ledger')}
                 to="/dashboard"
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   currentWorkspace === 'ledger'
                     ? 'bg-slate-900 text-white shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
@@ -132,7 +132,7 @@ export default function Header({
                 id="workspace-investmant-btn"
                 onClick={() => setCurrentWorkspace('investmant')}
                 to="/portfolio"
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   currentWorkspace === 'investmant'
                     ? 'bg-slate-900 text-white shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
@@ -146,7 +146,7 @@ export default function Header({
                 id="workspace-crypto-btn"
                 onClick={() => setCurrentWorkspace('crypto')}
                 to="/crypto-wallet"
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   currentWorkspace === 'crypto'
                     ? 'bg-slate-900 text-white shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
@@ -160,7 +160,7 @@ export default function Header({
                 id="workspace-quicko-btn"
                 onClick={() => setCurrentWorkspace('quicko')}
                 to="/quicko-kyc"
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   currentWorkspace === 'quicko'
                     ? 'bg-slate-900 text-white shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
@@ -177,7 +177,7 @@ export default function Header({
             {deferredPrompt && (
               <button
                 onClick={handleInstallClick}
-                className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white px-2.5 py-1 rounded-xl font-medium text-xs transition-colors cursor-pointer shadow-2xs"
+                className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white px-2.5 py-1 rounded-lg font-medium text-xs transition-colors cursor-pointer shadow-2xs"
                 title="Install InvestMant App"
               >
                 <Download size={12} />
@@ -187,19 +187,19 @@ export default function Header({
 
             <button
               onClick={onOpenNotifications}
-              className="relative p-1.5 hover:bg-slate-100 rounded-xl border border-slate-200 cursor-pointer text-slate-700 transition-colors"
+              className="relative p-1.5 hover:bg-slate-100 rounded-lg border border-slate-200 cursor-pointer text-slate-700 transition-colors"
               title="Notification Center"
               aria-label="Notifications"
             >
               <Bell size={15} />
               {unreadCount > 0 && (
-                <span className="absolute 0.5 top-0.5 right-0.5 w-2 h-2 bg-rose-500 rounded-full" />
+                <span className="absolute top-1 right-1 w-2 h-2 bg-rose-500 rounded-full" />
               )}
             </button>
 
             <button
               onClick={() => exportFullLedgerToCSV()}
-              className="hidden md:flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 px-2.5 py-1 rounded-xl border border-slate-200 font-medium text-xs transition-colors cursor-pointer shadow-2xs"
+              className="hidden md:flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200 font-medium text-xs transition-colors cursor-pointer shadow-2xs"
               id="export-csv-button"
               title="Export complete ledger as CSV"
             >
@@ -210,7 +210,7 @@ export default function Header({
             {/* Pin Lock Button */}
             <button
               onClick={() => setPinSetupActive(!pinSetupActive)}
-              className="p-1.5 hover:bg-slate-100 rounded-xl border border-slate-200 cursor-pointer text-slate-700 transition-colors"
+              className="p-1.5 hover:bg-slate-100 rounded-lg border border-slate-200 cursor-pointer text-slate-700 transition-colors"
               title="Configure Security PIN Lock"
               aria-label="Security PIN Lock"
             >

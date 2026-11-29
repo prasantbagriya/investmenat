@@ -225,25 +225,25 @@ export default function Dashboard({
     <div className="space-y-4" id="dashboard-tab">
       
       {/* Month Navigator Header */}
-      <div className="flex flex-row justify-between items-center gap-3 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+      <div className="flex flex-row justify-between items-center gap-3 bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 tracking-tight">Overview</h2>
-          <p className="text-xs text-slate-500 font-medium">{monthLabel}</p>
+          <h2 className="text-base font-semibold text-slate-900 tracking-tight">Overview</h2>
+          <p className="text-xs text-slate-500">{monthLabel}</p>
         </div>
         
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button 
             onClick={() => navigateMonth('prev')}
-            className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+            className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
             aria-label="Previous Month"
             title="Previous Month"
           >
             <ChevronLeft size={16} />
           </button>
-          <span className="text-xs font-semibold font-mono tabular-nums text-slate-700 px-1">{selectedMonth}</span>
+          <span className="text-xs font-medium font-mono tabular-nums text-slate-700 px-1.5 py-0.5 bg-slate-50 border border-slate-200/60 rounded-md">{selectedMonth}</span>
           <button 
             onClick={() => navigateMonth('next')}
-            className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+            className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
             aria-label="Next Month"
             title="Next Month"
           >
@@ -360,25 +360,18 @@ export default function Dashboard({
               </div>
             </div>
 
-            <div className="mt-2.5 space-y-1 text-xs">
-              <div className="flex justify-between items-center text-slate-600 py-0.5">
-                <span className="text-slate-500">Auto-Bills</span>
-                <span className="font-mono tabular-nums text-slate-700 font-medium">₹{financialMonthlyStats.autoBillsAmount.toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between items-center text-slate-600 py-0.5 border-t border-slate-100">
-                <span className="text-slate-500">General Spend</span>
-                <span className="font-mono tabular-nums text-slate-700 font-medium">₹{financialMonthlyStats.generalExpenses.toLocaleString()}</span>
-              </div>
-            </div>
-
-            <div className="mt-3 text-xs space-y-1">
+            <div className="mt-3 space-y-1.5 text-xs">
               <div className="flex justify-between items-center text-slate-600">
-                <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Recurring bills</span>
-                <span className="font-mono tabular-nums text-slate-900 font-medium">?{financialMonthlyStats.autoBillsAmount.toLocaleString()}</span>
+                <span className="flex items-center gap-1.5 text-slate-500">
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400" /> Recurring bills
+                </span>
+                <span className="font-mono tabular-nums text-slate-800 font-medium">₹{financialMonthlyStats.autoBillsAmount.toLocaleString('en-IN')}</span>
               </div>
-              <div className="flex justify-between items-center text-slate-600 border-t border-slate-100 pt-1">
-                <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span> Other expenses</span>
-                <span className="font-mono tabular-nums text-slate-900 font-medium">?{financialMonthlyStats.generalExpenses.toLocaleString()}</span>
+              <div className="flex justify-between items-center text-slate-600 border-t border-slate-100 pt-1.5">
+                <span className="flex items-center gap-1.5 text-slate-500">
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400" /> Other expenses
+                </span>
+                <span className="font-mono tabular-nums text-slate-800 font-medium">₹{financialMonthlyStats.generalExpenses.toLocaleString('en-IN')}</span>
               </div>
             </div>
 
@@ -470,54 +463,54 @@ export default function Dashboard({
       </AnimatePresence>
 
       {/* Quick stats bar */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 bg-white border border-slate-200 p-3 rounded-xl text-xs">
-        <div className="flex items-center gap-2.5 p-1.5">
-          <div className="p-2 bg-slate-50 border border-slate-100 rounded-lg text-slate-700">
-            <PiggyBank size={15} />
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 bg-white border border-slate-200/80 p-3 rounded-xl text-xs">
+        <div className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-50/60 border border-slate-100">
+          <div className="w-7 h-7 rounded-md bg-white border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0 shadow-2xs">
+            <PiggyBank size={14} />
           </div>
-          <div>
-            <span className="text-slate-500 font-normal">SIP Plans</span>
-            <p className="font-semibold text-slate-900 tabular-nums">{activeSipsCount} active</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5 p-1.5">
-          <div className="p-2 bg-slate-50 border border-slate-100 rounded-lg text-slate-700">
-            <Calendar size={15} />
-          </div>
-          <div>
-            <span className="text-slate-500 font-normal">Receivables</span>
-            <p className="font-semibold text-slate-900 tabular-nums">{pendingCollectionsCount} pending</p>
+          <div className="min-w-0">
+            <span className="text-[11px] text-slate-500 font-normal">SIP Plans</span>
+            <p className="font-semibold text-slate-900 tabular-nums truncate">{activeSipsCount} active</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 p-1.5 cursor-pointer hover:bg-slate-50 rounded-xl transition-colors" onClick={() => onNavigateToTab('credit-cards')}>
-          <div className="p-2 bg-slate-50 border border-slate-100 rounded-lg text-slate-700">
-            <Wallet size={15} />
+        <div className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-50/60 border border-slate-100">
+          <div className="w-7 h-7 rounded-md bg-white border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0 shadow-2xs">
+            <Calendar size={14} />
           </div>
-          <div>
-            <span className="text-slate-500 font-normal">CC Bills</span>
-            <p className="font-semibold text-slate-900 tabular-nums">{unpaidCcBillsCount} due</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5 p-1.5 cursor-pointer hover:bg-slate-50 rounded-xl transition-colors" onClick={() => onNavigateToTab('credit-cards')}>
-          <div className="p-2 bg-slate-50 border border-slate-100 rounded-lg text-slate-700">
-            <TrendingDown size={15} className="text-rose-600" />
-          </div>
-          <div>
-            <span className="text-slate-500 font-normal">Running EMIs</span>
-            <p className="font-semibold text-slate-900 tabular-nums">{activeEmis.length} plans <span className="text-[11px] font-mono tabular-nums text-slate-500">(-₹{totalMonthlyEmi}/mo)</span></p>
+          <div className="min-w-0">
+            <span className="text-[11px] text-slate-500 font-normal">Receivables</span>
+            <p className="font-semibold text-slate-900 tabular-nums truncate">{pendingCollectionsCount} pending</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 p-1.5 cursor-pointer hover:bg-slate-50 rounded-xl transition-colors" onClick={() => onNavigateToTab('assets')}>
-          <div className="p-2 bg-slate-50 border border-slate-100 rounded-lg text-slate-700">
-            <Coins size={15} />
+        <div className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-50/60 border border-slate-100 cursor-pointer hover:bg-slate-100/70 transition-colors" onClick={() => onNavigateToTab('credit-cards')}>
+          <div className="w-7 h-7 rounded-md bg-white border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0 shadow-2xs">
+            <Wallet size={14} />
           </div>
-          <div>
-            <span className="text-slate-500 font-normal">Physical Assets</span>
-            <p className="font-semibold text-slate-900 tabular-nums">{physicalAssets.length} tracked</p>
+          <div className="min-w-0">
+            <span className="text-[11px] text-slate-500 font-normal">CC Bills</span>
+            <p className="font-semibold text-slate-900 tabular-nums truncate">{unpaidCcBillsCount} due</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-50/60 border border-slate-100 cursor-pointer hover:bg-slate-100/70 transition-colors" onClick={() => onNavigateToTab('credit-cards')}>
+          <div className="w-7 h-7 rounded-md bg-white border border-slate-200/80 flex items-center justify-center text-rose-600 shrink-0 shadow-2xs">
+            <TrendingDown size={14} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[11px] text-slate-500 font-normal">Running EMIs</span>
+            <p className="font-semibold text-slate-900 tabular-nums truncate">{activeEmis.length} plans</p>
+          </div>
+        </div>
+
+        <div className="col-span-2 sm:col-span-1 flex items-center gap-2.5 p-2 rounded-lg bg-slate-50/60 border border-slate-100 cursor-pointer hover:bg-slate-100/70 transition-colors" onClick={() => onNavigateToTab('assets')}>
+          <div className="w-7 h-7 rounded-md bg-white border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0 shadow-2xs">
+            <Coins size={14} />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[11px] text-slate-500 font-normal">Physical Assets</span>
+            <p className="font-semibold text-slate-900 tabular-nums truncate">{physicalAssets.length} tracked</p>
           </div>
         </div>
       </div>

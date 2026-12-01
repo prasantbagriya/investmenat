@@ -305,7 +305,7 @@ export default function BankProfiles({
                     key={type}
                     type="button"
                     onClick={() => setAccountType(type as any)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-xl border transition-all cursor-pointer ${accountType === type ? 'bg-slate-900 text-white border-slate-900 shadow-xs' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-xl border transition-all cursor-pointer ${accountType === type ? 'bg-slate-900 text-white border-slate-900 shadow-xs' : 'bg-white text-slate-900 border-slate-200 hover:bg-slate-50'}`}
                   >
                     {type}
                   </button>
@@ -452,7 +452,7 @@ export default function BankProfiles({
             
             <div className="relative z-10 flex justify-between items-start">
               <div>
-                <p className="text-xs text-slate-400 capitalize mb-1">{selectedBank.bankName}</p>
+                <p className="text-xs text-slate-900 capitalize mb-1">{selectedBank.bankName}</p>
                 <h3 className="text-lg font-bold text-white mb-4 leading-tight">{selectedBank.accountName}</h3>
               </div>
               <div className="p-2.5 bg-slate-800 rounded-xl shrink-0 border border-white/10 shadow-xs">
@@ -463,11 +463,11 @@ export default function BankProfiles({
             <div className="relative z-10">
               <div className="flex items-end justify-between">
                 <div>
-                  <p className="text-xs text-slate-400 capitalize mb-0.5">Available Balance</p>
+                  <p className="text-xs text-slate-900 capitalize mb-0.5">Available Balance</p>
                   {selectedBank.accountType === 'Crypto Wallet' && selectedBank.cryptoBalances ? (
                     <div className="flex flex-col gap-1">
                       {Object.entries(selectedBank.cryptoBalances).map(([coin, amount]) => (
-                        <p key={coin} className="text-3xl font-mono tabular-nums font-semibold tracking-tight leading-none drop-shadow-sm">{amount.toLocaleString()} <span className="text-xs text-slate-300">{coin}</span></p>
+                        <p key={coin} className="text-3xl font-mono tabular-nums font-semibold tracking-tight leading-none drop-shadow-sm">{amount.toLocaleString()} <span className="text-xs text-slate-900">{coin}</span></p>
                       ))}
                       {Object.keys(selectedBank.cryptoBalances).length === 0 && <p className="text-3xl font-mono tabular-nums font-semibold tracking-tight leading-none drop-shadow-sm">0</p>}
                     </div>

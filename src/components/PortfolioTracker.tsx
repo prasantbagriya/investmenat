@@ -737,14 +737,14 @@ export default function PortfolioTracker({
                       <button
                         type="button"
                         onClick={() => { setType('stock'); setAssetClass('Equity'); }}
-                        className={`px-1 py-1.5 rounded-xl font-medium ${type === 'stock' ? 'bg-slate-900 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-600'}`}
+                        className={`px-1 py-1.5 rounded-xl font-medium ${type === 'stock' ? 'bg-slate-900 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-900'}`}
                       >
                         Indian Stock (Equity)
                       </button>
                       <button
                         type="button"
                         onClick={() => { setType('mf'); setAssetClass('Equity'); }}
-                        className={`px-1 py-1.5 rounded-xl font-medium ${type === 'mf' ? 'bg-slate-900 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-600'}`}
+                        className={`px-1 py-1.5 rounded-xl font-medium ${type === 'mf' ? 'bg-slate-900 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-900'}`}
                       >
                         Mutual Fund
                       </button>
@@ -1380,14 +1380,14 @@ export default function PortfolioTracker({
                       <button
                         type="button"
                         onClick={() => setWatchType('stock')}
-                        className={`px-1 py-1 rounded-xl font-medium text-xs ${watchType === 'stock' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'}`}
+                        className={`px-1 py-1 rounded-xl font-medium text-xs ${watchType === 'stock' ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}`}
                       >
                         Indian Stock
                       </button>
                       <button
                         type="button"
                         onClick={() => setWatchType('mf')}
-                        className={`px-1 py-1 rounded-xl font-medium text-xs ${watchType === 'mf' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'}`}
+                        className={`px-1 py-1 rounded-xl font-medium text-xs ${watchType === 'mf' ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}`}
                       >
                         Mutual Fund
                       </button>
@@ -1576,7 +1576,7 @@ export default function PortfolioTracker({
 
               <form onSubmit={handleCashWalletSubmit} className="p-2 space-y-2">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-slate-900 mb-1">
                     Enter Amount (₹)
                   </label>
                   <input
@@ -1597,7 +1597,7 @@ export default function PortfolioTracker({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-slate-900 mb-1">
                     Reference Note / Remarks (Optional)
                   </label>
                   <input
@@ -1694,7 +1694,7 @@ export default function PortfolioTracker({
                       onChange={(e) => setExitQuantity(e.target.value)}
                       className="w-full bg-slate-50 border border-slate-200 rounded-lg p-1.5 font-mono tabular-nums font-bold text-xs focus:ring-1 focus:ring-slate-900"
                     />
-                    <span className="text-xs text-slate-500 mt-1 block">
+                    <span className="text-xs text-slate-900 mt-1 block">
                       Partial exits supported.
                     </span>
                   </div>
@@ -1712,7 +1712,7 @@ export default function PortfolioTracker({
                       onChange={(e) => setExitPrice(e.target.value)}
                       className="w-full bg-slate-50 border border-slate-200 rounded-lg p-1.5 font-mono tabular-nums font-bold text-xs focus:ring-1 focus:ring-slate-900"
                     />
-                    <span className="text-xs text-slate-500 mt-1 block">
+                    <span className="text-xs text-slate-900 mt-1 block">
                       LTP or custom limit sell value.
                     </span>
                   </div>
@@ -1817,7 +1817,7 @@ export default function PortfolioTracker({
               {/* Body chart container */}
               <div className="p-3 space-y-3">
                 <div>
-                  <div className="text-xs capitalize font-bold text-slate-500 mb-1 font-mono tabular-nums">
+                  <div className="text-xs capitalize font-bold text-slate-900 mb-1 font-mono tabular-nums">
                     Historical Trend Chart ({chartTimeframe} simulated quote points)
                   </div>
                   

@@ -631,7 +631,7 @@ export default function ContactsManager({
               <button
                 key={tag}
                 onClick={() => setSelectedTag(tag)}
-                className={`px-1 py-1.5 rounded-xl transition-colors cursor-pointer shrink-0 ${selectedTag === tag ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-700 hover:bg-slate-50'}`}
+                className={`px-1 py-1.5 rounded-xl transition-colors cursor-pointer shrink-0 ${selectedTag === tag ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-900 hover:bg-slate-50'}`}
               >
                 {tag}
               </button>
@@ -847,14 +847,14 @@ export default function ContactsManager({
             <h3 className="text-lg font-semibold text-slate-900 tracking-tight">
               {editingContact ? 'Edit Contact Record' : 'Add New Contact Record'}
             </h3>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-900 mt-1">
               {isLocalStorageMode ? 'Saving in Instant Local Offline Index' : 'Synchronizing direct with Google Servers'}
             </p>
 
             <form onSubmit={handleSaveContact} className="mt-3 space-y-2">
               <div className="grid grid-cols-2 gap-1">
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 capitalize mb-1">First (Given) Name *</label>
+                  <label className="block text-xs font-bold text-slate-900 capitalize mb-1">First (Given) Name *</label>
                   <input
                     type="text"
                     required
@@ -864,7 +864,7 @@ export default function ContactsManager({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 capitalize mb-1">Surname (Family Name)</label>
+                  <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Surname (Family Name)</label>
                   <input
                     type="text"
                     value={formFamilyName}
@@ -875,7 +875,7 @@ export default function ContactsManager({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-500 capitalize mb-1">Mobile / Phone Number</label>
+                <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Mobile / Phone Number</label>
                 <input
                   type="text"
                   placeholder="+91 99999 99999"
@@ -886,7 +886,7 @@ export default function ContactsManager({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-500 capitalize mb-1">Email Address</label>
+                <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Email Address</label>
                 <input
                   type="email"
                   placeholder="name@gmail.com"
@@ -897,7 +897,7 @@ export default function ContactsManager({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-500 capitalize mb-1">Company / Organization</label>
+                <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Company / Organization</label>
                 <input
                   type="text"
                   placeholder="e.g. HDFC, Zerodha"
@@ -908,7 +908,7 @@ export default function ContactsManager({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-500 capitalize mb-1">Associate Tag Classification</label>
+                <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Associate Tag Classification</label>
                 <select
                   value={formCategory}
                   onChange={(e) => setFormCategory(e.target.value as any)}
@@ -962,13 +962,13 @@ export default function ContactsManager({
             <h3 className="text-lg font-semibold text-slate-900 tracking-tight">
               Config Pending Due for {selectedContactForDue.name}
             </h3>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-900 mt-1">
               Associate this record into your active Ledger Dues tracking stream
             </p>
 
             <form onSubmit={handleSaveDue} className="mt-3 space-y-2">
               <div>
-                <label className="block text-xs font-bold text-slate-500 capitalize mb-1">Due Type</label>
+                <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Due Type</label>
                 <div className="grid grid-cols-2 gap-1">
                   <button
                     type="button"
@@ -996,7 +996,7 @@ export default function ContactsManager({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-500 capitalize mb-1">Lump Sum Amount (INR) *</label>
+                <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Lump Sum Amount (INR) *</label>
                 <input
                   type="number"
                   required
@@ -1009,7 +1009,7 @@ export default function ContactsManager({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-500 capitalize mb-1">Payment Settlement Date</label>
+                <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Payment Settlement Date</label>
                 <input
                   type="date"
                   required
@@ -1020,7 +1020,7 @@ export default function ContactsManager({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-500 capitalize mb-1">Notes / Terms</label>
+                <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Notes / Terms</label>
                 <textarea
                   placeholder="Terms, rate of interest, or security details..."
                   value={dueNotes}
@@ -1033,7 +1033,7 @@ export default function ContactsManager({
                   type="button"
                   onClick={() => setIsDueFormOpen(false)}
                   disabled={isDueSubmitting}
-                  className="px-3 py-1.5 text-slate-700 hover:text-slate-900 font-semibold text-xs rounded-xl transition-colors"
+                  className="px-3 py-1.5 text-slate-900 hover:text-slate-900 font-semibold text-xs rounded-xl transition-colors"
                 >
                   Cancel
                 </button>

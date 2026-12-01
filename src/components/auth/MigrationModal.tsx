@@ -50,7 +50,7 @@ export default function MigrationModal({
                   हमें आपके स्थानीय ब्राउज़र मेमोरी में मेहमान खाता (Guest Account) का डेटा प्राप्त हुआ है। 
                   क्या आप इस डेटा को अपने नए लिंक किए गए गूगल अकाउंट <strong>({user?.email})</strong> के साथ जोड़ना (Merge & Migrate) चाहते हैं?
                 </p>
-                <p className="font-bold text-slate-800">
+                <p className="font-bold text-slate-950">
                   हम निम्न विवरण सुरक्षित रूप से आपके Google Profile Firestore Cloud पर ले जाएँगे:
                 </p>
               </div>
@@ -90,7 +90,7 @@ export default function MigrationModal({
                 </div>
               )}
 
-              <p className="text-xs text-slate-500 italic">
+              <p className="text-xs text-slate-900 italic">
                 * Note: Once migrated, this data will be securely backed up forever in Google Cloud Run / Cloud FireStore database, and will be cleared from Local Storage for optimum browser speed.
               </p>
 

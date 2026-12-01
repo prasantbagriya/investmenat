@@ -215,7 +215,7 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
               {/* Order Options */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-500 capitalize block mb-1">Product</label>
+                  <label className="text-xs font-bold text-slate-900 capitalize block mb-1">Product</label>
                   <select 
                     value={productType} 
                     onChange={(e: any) => setProductType(e.target.value)}
@@ -226,7 +226,7 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-500 capitalize block mb-1">Type</label>
+                  <label className="text-xs font-bold text-slate-900 capitalize block mb-1">Type</label>
                   <select 
                     value={orderType} 
                     onChange={(e: any) => setOrderType(e.target.value)}
@@ -247,7 +247,7 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
                   onChange={(e) => setIsGtt(e.target.checked)} 
                   className="w-4 h-4 rounded-xl text-slate-900 focus:ring-indigo-500"
                 />
-                <label htmlFor="gtt-toggle" className="text-xs font-bold text-slate-700">
+                <label htmlFor="gtt-toggle" className="text-xs font-bold text-slate-900">
                   Create GTT (Good-Till-Triggered) Order
                 </label>
               </div>
@@ -255,7 +255,7 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
               {/* Qty & Price */}
               <div className={`grid ${isGtt ? 'grid-cols-3' : 'grid-cols-2'} gap-3`}>
                 <div>
-                  <label className="text-xs font-bold text-slate-500 capitalize block mb-1">Quantity</label>
+                  <label className="text-xs font-bold text-slate-900 capitalize block mb-1">Quantity</label>
                   <input 
                     type="number" 
                     min="1"
@@ -266,7 +266,7 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
                 </div>
                 {isGtt && (
                   <div>
-                    <label className="text-xs font-bold text-slate-500 capitalize block mb-1">Trigger Price</label>
+                    <label className="text-xs font-bold text-slate-900 capitalize block mb-1">Trigger Price</label>
                     <input 
                       type="number" 
                       value={triggerPrice}
@@ -289,7 +289,7 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
 
               {/* Broker Selection */}
               <div>
-                <label className="text-xs font-bold text-slate-500 capitalize block mb-2">Route Order Via</label>
+                <label className="text-xs font-bold text-slate-900 capitalize block mb-2">Route Order Via</label>
                 <div className="grid grid-cols-2 gap-2">
                   {[
                     { id: 'upstox', name: 'Upstox', color: 'indigo' },

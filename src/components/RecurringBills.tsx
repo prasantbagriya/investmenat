@@ -214,14 +214,14 @@ export default function RecurringBills({
                     <button
                       type="button"
                       onClick={() => handleTypeChange('expense')}
-                      className={`py-1.5 text-xs font-medium rounded-xl cursor-pointer transition-all ${type === 'expense' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'}`}
+                      className={`py-1.5 text-xs font-medium rounded-xl cursor-pointer transition-all ${type === 'expense' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-900 hover:bg-slate-100'}`}
                     >
                       Expense (Bill)
                     </button>
                     <button
                       type="button"
                       onClick={() => handleTypeChange('income')}
-                      className={`py-1.5 text-xs font-medium rounded-xl cursor-pointer transition-all ${type === 'income' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'}`}
+                      className={`py-1.5 text-xs font-medium rounded-xl cursor-pointer transition-all ${type === 'income' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-900 hover:bg-slate-100'}`}
                     >
                       Income (Salary)
                     </button>

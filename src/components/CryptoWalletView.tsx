@@ -1080,7 +1080,7 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
                     </button>
                   </div>
                   
-                  <p className="text-slate-400 font-medium text-xs sm:text-sm mb-1 capitalize ">Total Value (Approx)</p>
+                  <p className="text-slate-900 font-medium text-xs sm:text-sm mb-1 capitalize ">Total Value (Approx)</p>
                   <h2 className="text-3xl sm:text-4xl font-semibold">
                     Live Balances
                   </h2>
@@ -1557,25 +1557,25 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
         <div className={`border rounded-xl p-4 sm:p-6 w-full mt-2 transition-all ${hasExportedPack ? 'bg-slate-800/60 border-slate-700 opacity-70' : 'bg-slate-900 border-slate-800'}`}>
           <div className="flex items-center gap-3 mb-3">
             <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${hasExportedPack ? 'bg-slate-700' : 'bg-slate-800'}`}>
-              <ShieldCheck size={20} className={hasExportedPack ? 'text-slate-400' : 'text-slate-400'} />
+              <ShieldCheck size={20} className={hasExportedPack ? 'text-slate-900' : 'text-slate-900'} />
             </div>
             <div>
-              <h3 className={`font-semibold text-sm sm:text-base ${hasExportedPack ? 'text-slate-400' : 'text-white'}`}>Export Secure Pack</h3>
-              <p className={`text-xs font-medium ${hasExportedPack ? 'text-slate-500' : 'text-purple-300'}`}>
+              <h3 className={`font-semibold text-sm sm:text-base ${hasExportedPack ? 'text-slate-900' : 'text-white'}`}>Export Secure Pack</h3>
+              <p className={`text-xs font-medium ${hasExportedPack ? 'text-slate-900' : 'text-purple-300'}`}>
                 {hasExportedPack ? 'Pack has been created — this device stores nothing about it' : 'Portable encrypted wallet for any device'}
               </p>
             </div>
           </div>
           {hasExportedPack ? (
             <>
-              <p className="text-slate-400 text-xs font-medium mb-3 leading-relaxed">
+              <p className="text-slate-900 text-xs font-medium mb-3 leading-relaxed">
                 ✅ Secure Pack was created on this device. The Pack Password is <strong>not stored anywhere</strong> — only you know it. To restore on a new device, use the .tvpack file + your Pack Password.
               </p>
-              <p className="text-slate-500 text-xs font-medium">This section is dimmed for security — no pack data exists on this device.</p>
+              <p className="text-slate-900 text-xs font-medium">This section is dimmed for security — no pack data exists on this device.</p>
             </>
           ) : (
             <>
-              <p className="text-slate-300 text-xs font-medium mb-4 leading-relaxed">
+              <p className="text-slate-900 text-xs font-medium mb-4 leading-relaxed">
                 Creates a <strong>.tvpack</strong> file containing your private key, seed phrase, routing destination, and Authenticator secret — all encrypted with a <strong>12+ character Pack Password</strong>. Use it to restore your complete wallet on any device instantly.
               </p>
               <div className="flex flex-col sm:flex-row gap-2">
@@ -1595,7 +1595,7 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
                   {isExporting ? 'Exporting...' : 'Export'}
                 </button>
               </div>
-              <p className="text-slate-400 text-xs font-medium mt-2">⚠️ Keep the .tvpack file and Pack Password separately. If lost, there is NO recovery.</p>
+              <p className="text-slate-900 text-xs font-medium mt-2">⚠️ Keep the .tvpack file and Pack Password separately. If lost, there is NO recovery.</p>
             </>
           )}
         </div>

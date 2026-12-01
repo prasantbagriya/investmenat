@@ -460,7 +460,7 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
                 const matchedSipsCount = sips.filter(s => s.sipDate === day).length;
                 return (
                   <div key={day}
-                    className={`aspect-square flex flex-col items-center justify-center rounded-lg border transition-all text-xs font-bold ${hasSip ? 'bg-slate-900 text-white border-slate-900 ring-2 ring-slate-100' : 'bg-slate-50 text-slate-600 border-slate-100'}`}
+                    className={`aspect-square flex flex-col items-center justify-center rounded-lg border transition-all text-xs font-bold ${hasSip ? 'bg-slate-900 text-white border-slate-900 ring-2 ring-slate-100' : 'bg-slate-50 text-slate-900 border-slate-100'}`}
                     title={hasSip ? `${matchedSipsCount} SIP(s) on Day ${day}` : `Day ${day}`}>
                     <span>{day}</span>
                     {hasSip && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-0.5 animate-pulse" />}

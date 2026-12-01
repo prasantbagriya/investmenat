@@ -115,28 +115,28 @@ export default function LogEntryForm({ onAddTransaction, bankAccounts = [], isFo
                     <button
                       type="button"
                       onClick={() => handleTypeChange('expense')}
-                      className={`py-1 text-xs font-medium rounded-xl transition-all cursor-pointer ${type === 'expense' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'}`}
+                      className={`py-1 text-xs font-medium rounded-xl transition-all cursor-pointer ${type === 'expense' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-900 hover:text-slate-900'}`}
                     >
                       Expense
                     </button>
                     <button
                       type="button"
                       onClick={() => handleTypeChange('income')}
-                      className={`py-1 text-xs font-medium rounded-xl transition-all cursor-pointer ${type === 'income' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'}`}
+                      className={`py-1 text-xs font-medium rounded-xl transition-all cursor-pointer ${type === 'income' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-900 hover:text-slate-900'}`}
                     >
                       Income
                     </button>
                     <button
                       type="button"
                       onClick={() => handleTypeChange('transfer')}
-                      className={`py-1 text-xs font-medium rounded-xl transition-all cursor-pointer ${type === 'transfer' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'}`}
+                      className={`py-1 text-xs font-medium rounded-xl transition-all cursor-pointer ${type === 'transfer' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-900 hover:text-slate-900'}`}
                     >
                       Transfer
                     </button>
                     <button
                       type="button"
                       onClick={() => handleTypeChange('cash_withdrawal')}
-                      className={`py-1 text-xs font-medium rounded-xl transition-all cursor-pointer ${type === 'cash_withdrawal' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'}`}
+                      className={`py-1 text-xs font-medium rounded-xl transition-all cursor-pointer ${type === 'cash_withdrawal' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-900 hover:text-slate-900'}`}
                     >
                       Cash W/D
                     </button>

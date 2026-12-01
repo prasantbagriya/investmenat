@@ -729,7 +729,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                     <button type="submit" className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white rounded-xl transition-all text-xs font-medium shadow-xs cursor-pointer">
                       Search
                     </button>
-                    <button type="button" onClick={() => setShowNewsSidebar(!showNewsSidebar)} className={`p-1.5 rounded-xl transition-all cursor-pointer ${showNewsSidebar ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'}`} title="Toggle News Sidebar">
+                    <button type="button" onClick={() => setShowNewsSidebar(!showNewsSidebar)} className={`p-1.5 rounded-xl transition-all cursor-pointer ${showNewsSidebar ? 'bg-slate-900 text-white' : 'text-slate-900 hover:text-slate-900 hover:bg-slate-100'}`} title="Toggle News Sidebar">
                       <Newspaper size={14} />
                     </button>
                     <button type="button" onClick={fetchData} className="p-1.5 text-slate-900 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-all" title="Refresh">

@@ -147,11 +147,11 @@ export default function FdRdTracker({ fds, onAddFd, onDeleteFd, onEditFd }: FdRd
               {/* FD/RD Type Toggle */}
               <div className="flex gap-1 mb-3 border-b border-slate-100 pb-3">
                 <button type="button" onClick={() => setEditIsRd(false)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${!editIsRd ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                  className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${!editIsRd ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}`}>
                   Fixed Deposit (FD)
                 </button>
                 <button type="button" onClick={() => setEditIsRd(true)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${editIsRd ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                  className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${editIsRd ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-900 hover:bg-slate-200'}`}>
                   Recurring Deposit (RD)
                 </button>
               </div>
@@ -259,8 +259,8 @@ export default function FdRdTracker({ fds, onAddFd, onDeleteFd, onEditFd }: FdRd
                   className="overflow-hidden border-b border-slate-100 bg-slate-50/20">
                   <form onSubmit={handleSubmit} className="p-2 grid grid-cols-1 md:grid-cols-3 gap-2 text-xs ">
                     <div className="col-span-1 md:col-span-3 flex gap-1 border-b border-slate-100 pb-1">
-                      <button type="button" onClick={() => setIsRd(false)} className={`px-1 py-1.5 rounded-xl font-medium ${!isRd ? 'bg-slate-900 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-600'}`}>Fixed Deposit (FD)</button>
-                      <button type="button" onClick={() => setIsRd(true)} className={`px-1 py-1.5 rounded-xl font-medium ${isRd ? 'bg-slate-900 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-600'}`}>Recurring Deposit (RD)</button>
+                      <button type="button" onClick={() => setIsRd(false)} className={`px-1 py-1.5 rounded-xl font-medium ${!isRd ? 'bg-slate-900 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-900'}`}>Fixed Deposit (FD)</button>
+                      <button type="button" onClick={() => setIsRd(true)} className={`px-1 py-1.5 rounded-xl font-medium ${isRd ? 'bg-slate-900 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-900'}`}>Recurring Deposit (RD)</button>
                     </div>
                     <div>
                       <label className="block text-slate-900 font-semibold mb-1">Bank / Institution Name</label>

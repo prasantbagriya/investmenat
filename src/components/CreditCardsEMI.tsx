@@ -649,7 +649,7 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
                       {bill.isPaid && bill.paidDate && <p className="text-xs text-emerald-600 font-bold mt-0.5">Paid {bill.paidDate}</p>}
                     </div>
                     {!locked && (
-                      <button onClick={() => handleMarkPaidClick(bill)} className={`px-2.5 py-1 rounded-xl text-xs font-medium cursor-pointer transition-colors ${bill.isPaid ? 'bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-700' : 'bg-slate-900 text-white hover:bg-slate-800'}`}>
+                      <button onClick={() => handleMarkPaidClick(bill)} className={`px-2.5 py-1 rounded-xl text-xs font-medium cursor-pointer transition-colors ${bill.isPaid ? 'bg-slate-100 text-slate-900 hover:bg-rose-50 hover:text-rose-700' : 'bg-slate-900 text-white hover:bg-slate-800'}`}>
                         {bill.isPaid ? 'Unpay' : 'Mark Paid'}
                       </button>
                     )}

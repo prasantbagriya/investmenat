@@ -149,8 +149,8 @@ export default function BudgetLimits({
       <div className="flex flex-row justify-between items-center gap-2 bg-white p-2 rounded-xl border border-slate-200/80 animate-fade-in">
         <div>
           <h2 className="text-xl font-semibold text-slate-900 tracking-tight ">Monthly Budgets</h2>
-          <p className="text-xs font-bold text-slate-500 capitalize mt-0.5">Category Allocations</p>
-          <p className="text-xs text-slate-500 mt-1 ">Current parameter: <span className="font-semibold text-slate-950">{monthName}</span></p>
+          <p className="text-xs font-bold text-slate-700 capitalize mt-0.5">Category Allocations</p>
+          <p className="text-xs text-slate-700 mt-1 ">Current parameter: <span className="font-semibold text-slate-950">{monthName}</span></p>
         </div>
         
         <div className="flex items-center gap-1 ml-auto">
@@ -196,7 +196,7 @@ export default function BudgetLimits({
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="p-1 text-slate-500 hover:text-slate-900 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="p-1 text-slate-700 hover:text-slate-900 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -206,7 +206,7 @@ export default function BudgetLimits({
                 
                 {/* Category Selection restriction to Expense categories only */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-500 capitalize block ">Expense Category</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block ">Expense Category</label>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
@@ -221,9 +221,9 @@ export default function BudgetLimits({
 
                 {/* Limit Amount */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-500 capitalize block ">Spending Limit (₹)</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block ">Spending Limit (₹)</label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2 text-slate-400 text-xs font-medium ">₹</span>
+                    <span className="absolute left-3 top-2 text-slate-600 text-xs font-medium ">₹</span>
                     <input
                       type="number"
                       step="1"
@@ -265,7 +265,7 @@ export default function BudgetLimits({
       {/* Grid displays */}
       <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden" id="budgets-details-container">
         <div className="px-2 py-1.5 flex border-b border-slate-200/50 justify-between items-center bg-slate-50/40">
-          <span className="text-xs font-bold text-slate-500 ">Allocated spending caps ({mergedBudgets.length})</span>
+          <span className="text-xs font-bold text-slate-700 ">Allocated spending caps ({mergedBudgets.length})</span>
         </div>
 
         {mergedBudgets.length === 0 ? (
@@ -288,7 +288,7 @@ export default function BudgetLimits({
                       <span className={`text-xs px-1.5 py-0.5 rounded-full font-bold capitalize ${pillStyle}`}>
                         {b.status === 'red' ? 'Exceeded' : b.status === 'orange' ? 'Warning 80%+' : 'Within Limit'}
                       </span>
-                      <span className="text-xs text-slate-500 font-mono tabular-nums">Limit: {b.id.substring(0,6)}</span>
+                      <span className="text-xs text-slate-700 font-mono tabular-nums">Limit: {b.id.substring(0,6)}</span>
                     </div>
                   </div>
 
@@ -297,7 +297,7 @@ export default function BudgetLimits({
                     <div className="flex justify-between items-baseline">
                       <div className="flex items-baseline gap-1 font-mono tabular-nums text-xs">
                         <span className="text-xs font-bold text-slate-900">₹{b.spent.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                        <span className="text-slate-500"> of ₹{b.limitAmount.toLocaleString('en-IN')} Spend Cap</span>
+                        <span className="text-slate-700"> of ₹{b.limitAmount.toLocaleString('en-IN')} Spend Cap</span>
                       </div>
                       <span className="text-xs font-bold font-mono tabular-nums text-slate-700">{b.pct.toFixed(0)}% Used</span>
                     </div>
@@ -318,7 +318,7 @@ export default function BudgetLimits({
                           onDeleteLimit(b.id).catch(console.error);
                         }
                       }}
-                      className="p-1.5 text-slate-500 hover:text-red-650 hover:bg-neutral-50 rounded-xl transition-colors cursor-pointer"
+                      className="p-1.5 text-slate-700 hover:text-red-650 hover:bg-neutral-50 rounded-xl transition-colors cursor-pointer"
                       title="Deallocate budget limit"
                     >
                       <Trash2 size={14} />

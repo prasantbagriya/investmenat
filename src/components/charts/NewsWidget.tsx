@@ -87,7 +87,7 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
     return (
       <div className="w-full h-full min-h-[350px] flex flex-col items-center justify-center bg-white p-6 text-center">
         <RefreshCw className="animate-spin text-slate-700 w-7 h-7 mb-3" />
-        <p className="text-xs text-slate-500 font-medium">Loading Economic Calendar & News...</p>
+        <p className="text-xs text-slate-700 font-medium">Loading Economic Calendar & News...</p>
       </div>
     );
   }
@@ -124,7 +124,7 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
         <div className="flex items-center gap-2 flex-wrap">
           {/* Search box */}
           <div className="relative">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-600" />
             <input
               type="text"
               value={searchQuery}
@@ -164,7 +164,7 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
           <button
             onClick={loadData}
             disabled={isLoading}
-            className="p-1 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-colors"
+            className="p-1 hover:bg-slate-100 rounded-lg text-slate-700 hover:text-slate-700 transition-colors"
             title="Refresh"
           >
             <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
@@ -175,8 +175,8 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
       {/* Events List */}
       <div className="flex-1 overflow-y-auto divide-y divide-slate-100 mt-2">
         {filteredEvents.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-8 text-center text-slate-400">
-            <Calendar size={28} className="mb-2 text-slate-300" />
+          <div className="flex flex-col items-center justify-center p-8 text-center text-slate-600">
+            <Calendar size={28} className="mb-2 text-slate-700" />
             <p className="text-xs font-medium">No matching events found</p>
           </div>
         ) : (
@@ -201,7 +201,7 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
                     <p className="font-medium text-slate-800 truncate" title={event.title}>
                       {event.title}
                     </p>
-                    <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                    <div className="flex items-center gap-2 text-[11px] text-slate-600 mt-0.5">
                       <span className={isToday ? 'text-emerald-600 font-semibold' : ''}>
                         {dateLabel} {timeLabel}
                       </span>
@@ -219,12 +219,12 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
                         </span>
                       )}
                       {event.forecast && (
-                        <span className="text-slate-500" title="Forecast">
+                        <span className="text-slate-700" title="Forecast">
                           F: {event.forecast}
                         </span>
                       )}
                       {event.previous && (
-                        <span className="text-slate-400" title="Previous">
+                        <span className="text-slate-600" title="Previous">
                           P: {event.previous}
                         </span>
                       )}
@@ -241,7 +241,7 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
                       href={event.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-slate-400 hover:text-slate-600 p-1"
+                      className="text-slate-600 hover:text-slate-600 p-1"
                       title="View Details"
                     >
                       <ExternalLink size={12} />

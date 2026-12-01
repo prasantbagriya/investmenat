@@ -401,7 +401,7 @@ export default function GoogleSheetsSync({
           </div>
           <div>
             <h2 className="text-base font-semibold text-slate-900 tracking-tight">Google Sheets Integration</h2>
-            <p className="text-xs font-bold text-slate-500 capitalize mt-0.5">Real-Two Way Cloud Sync</p>
+            <p className="text-xs font-bold text-slate-700 capitalize mt-0.5">Real-Two Way Cloud Sync</p>
           </div>
         </div>
 
@@ -413,7 +413,7 @@ export default function GoogleSheetsSync({
           {onNavigateToTab && (
             <button
               onClick={() => onNavigateToTab('settings')}
-              className="text-[9.5px] text-slate-500 hover:text-slate-600 capitalize font-medium cursor-pointer"
+              className="text-[9.5px] text-slate-700 hover:text-slate-600 capitalize font-medium cursor-pointer"
             >
               Configure Settings ⚙️
             </button>
@@ -447,7 +447,7 @@ export default function GoogleSheetsSync({
                   Save ID
                 </button>
               </div>
-              <p className="text-xs text-slate-500 leading-normal mt-1">
+              <p className="text-xs text-slate-700 leading-normal mt-1">
                 Found in your Google Spreadsheet URL: <code>https://docs.google.com/spreadsheets/d/<b>SPREADSHEET_ID</b>/edit</code>
               </p>
             </div>
@@ -494,7 +494,7 @@ export default function GoogleSheetsSync({
                   <h4 className="font-semibold text-xs text-slate-800 flex items-center gap-1">
                     <ArrowUpRight size={14} className="text-emerald-600" /> Export to Sheets
                   </h4>
-                  <p className="text-xs text-slate-500 leading-normal mt-1">
+                  <p className="text-xs text-slate-700 leading-normal mt-1">
                     Upload transactions, SIPs, holdings, FDs instantly. Overwrites the sheet.
                   </p>
                 </div>
@@ -519,7 +519,7 @@ export default function GoogleSheetsSync({
                   <h4 className="font-semibold text-xs text-slate-800 flex items-center gap-1">
                     <ArrowDownLeft size={14} className="text-slate-900" /> Import from Sheets
                   </h4>
-                  <p className="text-xs text-slate-500 leading-normal mt-1">
+                  <p className="text-xs text-slate-700 leading-normal mt-1">
                     Download ledger entries from Google Sheet rows back into your private dashboard.
                   </p>
                 </div>

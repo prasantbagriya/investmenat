@@ -18,7 +18,7 @@ const WebsiteLayout = () => {
                 <h1 className="text-2xl font-semibold text-slate-900 tracking-tight leading-none">
                   Invest<span className="text-emerald-600">Mant</span>
                 </h1>
-                <p className="text-xs text-slate-500 font-bold capitalize mt-0.5">
+                <p className="text-xs text-slate-700 font-bold capitalize mt-0.5">
                   Wealth Intelligence
                 </p>
               </div>
@@ -26,9 +26,9 @@ const WebsiteLayout = () => {
 
             {/* Desktop Navigation */}
             <nav className="hidden md:flex items-center gap-10">
-              <Link to="/about" className="text-sm font-bold text-slate-500 hover:text-slate-900 transition-colors">About Us</Link>
-              <Link to="/contact" className="text-sm font-bold text-slate-500 hover:text-slate-900 transition-colors">Contact</Link>
-              <Link to="/crypto-wallet" className="text-sm font-bold text-slate-500 hover:text-slate-900 transition-colors">Crypto Wallet</Link>
+              <Link to="/about" className="text-sm font-bold text-slate-700 hover:text-slate-900 transition-colors">About Us</Link>
+              <Link to="/contact" className="text-sm font-bold text-slate-700 hover:text-slate-900 transition-colors">Contact</Link>
+              <Link to="/crypto-wallet" className="text-sm font-bold text-slate-700 hover:text-slate-900 transition-colors">Crypto Wallet</Link>
 
               <div className="flex items-center gap-4 border-l border-slate-200 pl-8">
                 <Link to="/login" className="text-sm font-bold text-slate-600 hover:text-slate-900 transition-colors">
@@ -67,7 +67,7 @@ const WebsiteLayout = () => {
                 </div>
                 <h2 className="text-2xl font-semibold text-slate-900 tracking-tight">InvestMant</h2>
               </Link>
-              <p className="text-slate-500 text-base leading-relaxed max-w-sm">
+              <p className="text-slate-700 text-base leading-relaxed max-w-sm">
                 The ultimate wealth intelligence platform. Track your portfolio, manage budgets, execute SIPs, and monitor real-time market data securely.
               </p>
             </div>
@@ -75,26 +75,26 @@ const WebsiteLayout = () => {
             <div className="md:col-span-3 md:col-start-7">
               <h3 className="text-slate-900 font-semibold mb-6 capitalize text-xs">Legal</h3>
               <ul className="space-y-4">
-                <li><Link to="/privacy" className="text-slate-500 hover:text-slate-900 text-sm font-medium transition-colors">Privacy Policy</Link></li>
-                <li><Link to="/terms" className="text-slate-500 hover:text-slate-900 text-sm font-medium transition-colors">Terms & Conditions</Link></li>
-                <li><Link to="/cookies" className="text-slate-500 hover:text-slate-900 text-sm font-medium transition-colors">Cookies Policy</Link></li>
+                <li><Link to="/privacy" className="text-slate-700 hover:text-slate-900 text-sm font-medium transition-colors">Privacy Policy</Link></li>
+                <li><Link to="/terms" className="text-slate-700 hover:text-slate-900 text-sm font-medium transition-colors">Terms & Conditions</Link></li>
+                <li><Link to="/cookies" className="text-slate-700 hover:text-slate-900 text-sm font-medium transition-colors">Cookies Policy</Link></li>
               </ul>
             </div>
 
             <div className="md:col-span-2">
               <h3 className="text-slate-900 font-semibold mb-6 capitalize text-xs">Company</h3>
               <ul className="space-y-4">
-                <li><Link to="/about" className="text-slate-500 hover:text-slate-900 text-sm font-medium transition-colors">About Us</Link></li>
-                <li><Link to="/contact" className="text-slate-500 hover:text-slate-900 text-sm font-medium transition-colors">Contact Us</Link></li>
+                <li><Link to="/about" className="text-slate-700 hover:text-slate-900 text-sm font-medium transition-colors">About Us</Link></li>
+                <li><Link to="/contact" className="text-slate-700 hover:text-slate-900 text-sm font-medium transition-colors">Contact Us</Link></li>
               </ul>
             </div>
           </div>
 
           <div className="pt-8 border-t border-slate-200/60 flex flex-col md:flex-row justify-between items-center gap-4">
-            <p className="text-slate-400 text-sm font-medium">
+            <p className="text-slate-600 text-sm font-medium">
               &copy; {new Date().getFullYear()} InvestMant. All rights reserved.
             </p>
-            <div className="flex items-center gap-2 text-slate-500 text-sm font-semibold bg-white px-4 py-2 rounded-full border border-slate-200 shadow-sm">
+            <div className="flex items-center gap-2 text-slate-700 text-sm font-semibold bg-white px-4 py-2 rounded-full border border-slate-200 shadow-sm">
               <ShieldCheck size={18} className="text-emerald-500" />
               AES-256 Encryption Secured
             </div>

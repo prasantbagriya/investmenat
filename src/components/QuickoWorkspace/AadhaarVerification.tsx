@@ -37,7 +37,7 @@ export default function AadhaarVerification() {
         </div>
         <div>
           <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">Aadhaar KYC</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Quicko Sandbox Verification API</p>
+          <p className="text-xs text-slate-700 mt-0.5">Quicko Sandbox Verification API</p>
         </div>
       </div>
 
@@ -52,9 +52,9 @@ export default function AadhaarVerification() {
                 placeholder="0000 0000 0000"
                 value={aadhaar}
                 onChange={e => setAadhaar(e.target.value.replace(/[^0-9]/g, ''))}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 pl-10 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all placeholder:text-slate-400"
+                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 pl-10 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all placeholder:text-slate-600"
               />
-              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600" />
             </div>
           </div>
           
@@ -82,21 +82,21 @@ export default function AadhaarVerification() {
               </div>
               <div>
                 <p className="text-xs font-semibold text-slate-900">Aadhaar Verified Successfully</p>
-                <p className="text-[11px] text-slate-500">Government UIDAI record match</p>
+                <p className="text-[11px] text-slate-700">Government UIDAI record match</p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="bg-white p-3 rounded-xl border border-slate-200">
-                <span className="text-slate-500 font-medium block text-[11px]">Full Name</span>
+                <span className="text-slate-700 font-medium block text-[11px]">Full Name</span>
                 <p className="font-semibold text-slate-900 mt-1">{result.name}</p>
               </div>
               <div className="bg-white p-3 rounded-xl border border-slate-200">
-                <span className="text-slate-500 font-medium block text-[11px]">DOB / Gender</span>
+                <span className="text-slate-700 font-medium block text-[11px]">DOB / Gender</span>
                 <p className="font-mono tabular-nums font-semibold text-slate-900 mt-1">{result.dob} / {result.gender}</p>
               </div>
               <div className="sm:col-span-2 bg-white p-3 rounded-xl border border-slate-200">
-                <span className="text-slate-500 font-medium block text-[11px]">Registered Address</span>
+                <span className="text-slate-700 font-medium block text-[11px]">Registered Address</span>
                 <p className="text-slate-700 font-medium mt-1 leading-relaxed">{result.address}</p>
               </div>
             </div>

@@ -201,7 +201,7 @@ export default function RecurringBills({
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="p-1 text-slate-500 hover:text-slate-900 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="p-1 text-slate-700 hover:text-slate-900 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -209,7 +209,7 @@ export default function RecurringBills({
 
               <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
                 <div className="space-y-1.5 md:col-span-4 mb-2">
-                  <label className="text-xs font-bold text-slate-500 capitalize block ">Flow Direction</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block ">Flow Direction</label>
                   <div className="grid grid-cols-2 gap-1 bg-slate-50 p-1 rounded-md border border-slate-200">
                     <button
                       type="button"
@@ -229,7 +229,7 @@ export default function RecurringBills({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-500 capitalize block ">Title / Name</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block ">Title / Name</label>
                   <input
                     type="text"
                     required
@@ -241,9 +241,9 @@ export default function RecurringBills({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-500 capitalize block ">Amount (₹)</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block ">Amount (₹)</label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2 text-slate-400 text-xs font-semibold">₹</span>
+                    <span className="absolute left-3 top-2 text-slate-600 text-xs font-semibold">₹</span>
                     <input
                       type="number"
                       step="0.01"
@@ -257,7 +257,7 @@ export default function RecurringBills({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-500 capitalize block ">Category</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block ">Category</label>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
@@ -268,7 +268,7 @@ export default function RecurringBills({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-500 capitalize block ">Frequency</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block ">Frequency</label>
                   <select
                     value={frequency}
                     onChange={(e) => setFrequency(e.target.value as 'monthly' | 'yearly')}
@@ -280,7 +280,7 @@ export default function RecurringBills({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-500 capitalize block ">Next Due Date</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block ">Next Due Date</label>
                   <input
                     type="date"
                     required
@@ -291,7 +291,7 @@ export default function RecurringBills({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-500 capitalize block ">Linked Bank Account</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block ">Linked Bank Account</label>
                   <select
                     value={bankAccountId}
                     onChange={(e) => setBankAccountId(e.target.value)}
@@ -346,7 +346,7 @@ export default function RecurringBills({
               </div>
               
               <div className="space-y-2 pt-1 border-t border-slate-200/60 mt-2">
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-700">
                   Paste promotional emails or invoices mentioning subscriptions (Netflix, AWS, Spotify). Our AI will automatically add them to your Auto-Bills.
                 </p>
                 <div className="flex flex-col gap-1.5">
@@ -402,7 +402,7 @@ export default function RecurringBills({
                       <span className={`text-xs font-mono tabular-nums font-bold ${(!b.type || b.type === 'expense') ? 'text-rose-600' : 'text-emerald-600'}`}>
                         {(!b.type || b.type === 'expense') ? '-' : '+'}₹{b.amount.toLocaleString()}
                       </span>
-                      <span className="text-slate-300">•</span>
+                      <span className="text-slate-700">•</span>
                       <span className={`text-xs font-mono tabular-nums flex items-center gap-1 ${isOverdue ? 'text-red-600 font-bold' : isToday ? 'text-orange-600 font-bold' : 'text-slate-700'}`}>
                         <Calendar size={11} /> {b.nextDueDate}
                         {isOverdue && ' (Overdue)'}
@@ -410,7 +410,7 @@ export default function RecurringBills({
                       </span>
                       {b.bankAccountId && bankAccounts.find(x => x.id === b.bankAccountId) && (
                         <>
-                          <span className="text-slate-300">•</span>
+                          <span className="text-slate-700">•</span>
                           <span className="text-xs font-medium text-slate-900 bg-slate-100 px-1 py-0.5 rounded-xl">
                             {bankAccounts.find(x => x.id === b.bankAccountId)?.bankName}
                           </span>
@@ -419,8 +419,8 @@ export default function RecurringBills({
                     </div>
                   </div>
                   <div className="flex gap-1 border-l border-orange-200 pl-2">
-                    <button onClick={() => startEdit(b)} className="p-1 text-slate-500 hover:text-slate-900 rounded-xl"><Edit2 size={12} /></button>
-                    <button onClick={() => { if(confirm('Delete bill?')) onDeleteBill(b.id); }} className="p-1 text-slate-500 hover:text-red-600 rounded-xl"><Trash2 size={12} /></button>
+                    <button onClick={() => startEdit(b)} className="p-1 text-slate-700 hover:text-slate-900 rounded-xl"><Edit2 size={12} /></button>
+                    <button onClick={() => { if(confirm('Delete bill?')) onDeleteBill(b.id); }} className="p-1 text-slate-700 hover:text-red-600 rounded-xl"><Trash2 size={12} /></button>
                   </div>
                 </div>
                );
@@ -448,14 +448,14 @@ export default function RecurringBills({
                     <span className={`text-xs font-mono tabular-nums font-bold ${(!b.type || b.type === 'expense') ? 'text-slate-700' : 'text-emerald-600/80'}`}>
                       {(!b.type || b.type === 'expense') ? '-' : '+'}₹{b.amount.toLocaleString()}
                     </span>
-                    <span className="text-slate-300">•</span>
-                    <span className="text-xs font-mono tabular-nums text-slate-500 flex items-center gap-1">
+                    <span className="text-slate-700">•</span>
+                    <span className="text-xs font-mono tabular-nums text-slate-700 flex items-center gap-1">
                       <Calendar size={11} /> {b.nextDueDate}
                     </span>
                     {b.bankAccountId && bankAccounts.find(x => x.id === b.bankAccountId) && (
                       <>
-                        <span className="text-slate-300">•</span>
-                        <span className="text-xs font-medium text-slate-500 bg-slate-100 px-1 py-0.5 rounded-xl">
+                        <span className="text-slate-700">•</span>
+                        <span className="text-xs font-medium text-slate-700 bg-slate-100 px-1 py-0.5 rounded-xl">
                           {bankAccounts.find(x => x.id === b.bankAccountId)?.bankName}
                         </span>
                       </>
@@ -463,8 +463,8 @@ export default function RecurringBills({
                   </div>
                 </div>
                 <div className="flex gap-1 border-l border-slate-100 pl-2">
-                  <button onClick={() => startEdit(b)} className="p-1 text-slate-300 hover:text-slate-700 rounded-xl"><Edit2 size={12} /></button>
-                  <button onClick={() => { if(confirm('Delete bill?')) onDeleteBill(b.id); }} className="p-1 text-slate-300 hover:text-red-500 rounded-xl"><Trash2 size={12} /></button>
+                  <button onClick={() => startEdit(b)} className="p-1 text-slate-700 hover:text-slate-700 rounded-xl"><Edit2 size={12} /></button>
+                  <button onClick={() => { if(confirm('Delete bill?')) onDeleteBill(b.id); }} className="p-1 text-slate-700 hover:text-red-500 rounded-xl"><Trash2 size={12} /></button>
                 </div>
               </div>
             ))}

@@ -511,7 +511,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
 
               <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-500 block mb-1">API Key (Client ID)</label>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">API Key (Client ID)</label>
                   <input
                     type="password"
                     value={upstoxApiKey}
@@ -521,7 +521,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-500 block mb-1">API Secret</label>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">API Secret</label>
                   <input
                     type="password"
                     value={upstoxApiSecret}
@@ -531,7 +531,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-500 block mb-1">Redirect URI (Configure in Upstox Portal)</label>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Redirect URI (Configure in Upstox Portal)</label>
                   <code className="block w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-xs text-slate-600 font-mono tabular-nums select-all">
                     {redirectUri}
                   </code>
@@ -579,12 +579,12 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
-                        <label className="text-xs font-bold text-slate-500 capitalize block mb-1">User Name</label>
+                        <label className="text-xs font-bold text-slate-700 capitalize block mb-1">User Name</label>
                         <div className="text-sm font-semibold text-slate-900">{upstoxProfile?.user_name || 'N/A'}</div>
                         <div className="text-xs text-slate-700">{upstoxProfile?.email || ''}</div>
                       </div>
                       <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
-                        <label className="text-xs font-bold text-slate-500 capitalize block mb-1">Available Margin</label>
+                        <label className="text-xs font-bold text-slate-700 capitalize block mb-1">Available Margin</label>
                         <div className="text-lg font-semibold text-slate-900">₹{upstoxFunds?.available_margin ? Number(upstoxFunds.available_margin).toLocaleString() : '0.00'}</div>
                         <div className="text-xs text-slate-700 font-medium">Used: ₹{upstoxFunds?.used_margin ? Number(upstoxFunds.used_margin).toLocaleString() : '0.00'}</div>
                       </div>
@@ -594,7 +594,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   {!upstoxLoading && (upstoxOrders.length > 0 || upstoxPositions.length > 0) && (
                     <div className="mt-4">
                       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-2">
-                        <label className="text-xs font-bold text-slate-500 capitalize ">Active Orders & Positions</label>
+                        <label className="text-xs font-bold text-slate-700 capitalize ">Active Orders & Positions</label>
                         <button 
                           onClick={handleExitAllUpstox}
                           className="w-full sm:w-auto bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-medium capitalize px-3 py-2 sm:py-1 rounded-xl transition-colors border border-rose-200"
@@ -605,7 +605,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                       
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
-                          <label className="text-xs font-bold text-slate-500 capitalize block mb-1">Today's Orders</label>
+                          <label className="text-xs font-bold text-slate-700 capitalize block mb-1">Today's Orders</label>
                           <div className="text-lg font-semibold text-slate-800">{upstoxOrders.length} Orders</div>
                           {upstoxOrders.length > 0 && (
                             <div className="mt-2 space-y-1 max-h-32 overflow-y-auto">
@@ -613,7 +613,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                                 <div key={i} className="flex justify-between items-center text-xs p-1.5 bg-slate-50 rounded-lg">
                                   <div>
                                     <span className={`font-bold ${o.transaction_type === 'BUY' ? 'text-slate-900' : 'text-rose-600'}`}>{o.transaction_type}</span> {o.tradingsymbol}
-                                    <span className="block text-slate-500">{o.status}</span>
+                                    <span className="block text-slate-700">{o.status}</span>
                                   </div>
                                   {(o.status === 'open' || o.status === 'pending') && (
                                     <button 
@@ -627,7 +627,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                           )}
                         </div>
                         <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
-                          <label className="text-xs font-bold text-slate-500 capitalize block mb-1">Active Positions</label>
+                          <label className="text-xs font-bold text-slate-700 capitalize block mb-1">Active Positions</label>
                           <div className="text-lg font-semibold text-slate-800">{upstoxPositions.length} Positions</div>
                         </div>
                       </div>
@@ -690,7 +690,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
 
               <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-500 capitalize block mb-1">Client ID</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block mb-1">Client ID</label>
                   <input
                     type="text"
                     value={dhanClientId}
@@ -700,7 +700,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-500 capitalize block mb-1">Access Token (JWT)</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block mb-1">Access Token (JWT)</label>
                   <textarea
                     value={dhanAccessToken}
                     onChange={(e) => setDhanAccessToken(e.target.value)}
@@ -731,7 +731,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
-                        <label className="text-xs font-bold text-slate-500 capitalize block mb-1">Available Margin</label>
+                        <label className="text-xs font-bold text-slate-700 capitalize block mb-1">Available Margin</label>
                         <div className="text-lg font-semibold text-emerald-700">₹{dhanFunds?.availabelBalance ? Number(dhanFunds.availabelBalance).toLocaleString() : '0.00'}</div>
                         <div className="text-xs text-slate-700 font-medium">Used: ₹{dhanFunds?.utilizedAmount ? Number(dhanFunds.utilizedAmount).toLocaleString() : '0.00'}</div>
                       </div>
@@ -784,7 +784,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
 
               <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-500 capitalize block mb-1">SmartAPI Key</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block mb-1">SmartAPI Key</label>
                   <input
                     type="password"
                     value={angelApiKey}
@@ -794,7 +794,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-500 capitalize block mb-1">Client Code</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block mb-1">Client Code</label>
                   <input
                     type="text"
                     value={angelClientCode}
@@ -804,7 +804,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-500 capitalize block mb-1">MPIN / Password</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block mb-1">MPIN / Password</label>
                   <input
                     type="password"
                     value={angelPin}
@@ -815,7 +815,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-slate-500 capitalize block mb-1">TOTP Code (Google Authenticator)</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block mb-1">TOTP Code (Google Authenticator)</label>
                   <input
                     type="text"
                     maxLength={6}
@@ -849,7 +849,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
-                        <label className="text-xs font-bold text-slate-500 capitalize block mb-1">Available Margin</label>
+                        <label className="text-xs font-bold text-slate-700 capitalize block mb-1">Available Margin</label>
                         <div className="text-lg font-semibold text-orange-700">₹{angelFunds?.availablecash ? Number(angelFunds.availablecash).toLocaleString() : '0.00'}</div>
                         <div className="text-xs text-slate-700 font-medium">Net: ₹{angelFunds?.net || '0.00'}</div>
                       </div>
@@ -904,7 +904,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                       <span className={`w-2.5 h-2.5 rounded-full ${smartIsActive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-350'}`} />
                       <h3 className="font-bold text-sm text-slate-800 font-display">My Smart API & Apps (Angel One)</h3>
                     </div>
-                    <p className="text-xs text-slate-400 mt-0.5">Algo trading feeds & real-time tick integration. Static IP can be updated once a week.</p>
+                    <p className="text-xs text-slate-600 mt-0.5">Algo trading feeds & real-time tick integration. Static IP can be updated once a week.</p>
                   </div>
                   <div className="flex items-center gap-1">
                     <button
@@ -938,7 +938,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                         <p className="font-bold text-slate-700">Update App Registry</p>
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-1">
                           <div>
-                            <label className="block text-xs capitalize font-bold text-slate-500 mb-1">App Name</label>
+                            <label className="block text-xs capitalize font-bold text-slate-700 mb-1">App Name</label>
                             <input
                               type="text"
                               value={smartAppName}
@@ -947,7 +947,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                             />
                           </div>
                           <div>
-                            <label className="block text-xs capitalize font-bold text-slate-500 mb-1">Redirect URL</label>
+                            <label className="block text-xs capitalize font-bold text-slate-700 mb-1">Redirect URL</label>
                             <input
                               type="text"
                               value={smartRedirectUrl}
@@ -956,7 +956,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                             />
                           </div>
                           <div>
-                            <label className="block text-xs capitalize font-bold text-slate-500 mb-1">Authorization IP</label>
+                            <label className="block text-xs capitalize font-bold text-slate-700 mb-1">Authorization IP</label>
                             <input
                               type="text"
                               value={smartPrimaryIp}
@@ -998,7 +998,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                     
                     <div className="p-1 border-b border-slate-100 bg-slate-50/20 flex flex-wrap gap-2 items-center justify-between text-xs">
                       <div className="flex items-center gap-1">
-                        <span className="text-slate-500 font-bold capitalize text-xs">API Key:</span>
+                        <span className="text-slate-700 font-bold capitalize text-xs">API Key:</span>
                         <span className="font-mono tabular-nums bg-slate-100 px-1 py-1 rounded-xl select-all font-semibold text-slate-705">
                           {angelApiKey || 'fy2JiRJ2'}
                         </span>
@@ -1041,9 +1041,9 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                                 {smartRedirectUrl || 'https://prasantbagriya.online/'}
                               </a>
                             </td>
-                            <td className="p-1 font-mono tabular-nums text-slate-500">{smartPostbackUrl || '-'}</td>
+                            <td className="p-1 font-mono tabular-nums text-slate-700">{smartPostbackUrl || '-'}</td>
                             <td className="p-1 font-mono tabular-nums text-slate-600">{smartPrimaryIp || '47.15.92.237'}</td>
-                            <td className="p-1 font-mono tabular-nums text-slate-500">{smartSecondaryIp || '-'}</td>
+                            <td className="p-1 font-mono tabular-nums text-slate-700">{smartSecondaryIp || '-'}</td>
                             <td className="p-1 text-right font-bold">
                               <div className="flex justify-end gap-1 text-indigo-650">
                                 <button 
@@ -1059,7 +1059,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                                     setSmartPrimaryIp('');
                                     toast.success('Row cleared. Fill form & save to reset App registry.');
                                   }}
-                                  className="text-slate-500 hover:text-red-500 text-xs font-medium cursor-pointer"
+                                  className="text-slate-700 hover:text-red-500 text-xs font-medium cursor-pointer"
                                 >
                                   DELETE
                                 </button>
@@ -1118,7 +1118,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
 
               <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-500 capitalize block mb-1">Kite API Key</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block mb-1">Kite API Key</label>
                   <input
                     type="password"
                     value={kiteApiKey}
@@ -1128,7 +1128,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-500 capitalize block mb-1">Kite API Secret</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block mb-1">Kite API Secret</label>
                   <input
                     type="password"
                     value={kiteApiSecret}
@@ -1138,7 +1138,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-500 capitalize block mb-1">Redirect URI (Configure in Kite Developer)</label>
+                  <label className="text-xs font-bold text-slate-700 capitalize block mb-1">Redirect URI (Configure in Kite Developer)</label>
                   <code className="block w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-xs text-slate-600 font-mono tabular-nums select-all">
                     {redirectUri}
                   </code>
@@ -1165,7 +1165,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                           <Building2 size={16} className="text-rose-500" />
                           Zerodha Funds
                         </h4>
-                        {kiteLoading && <RefreshCw size={14} className="animate-spin text-slate-500" />}
+                        {kiteLoading && <RefreshCw size={14} className="animate-spin text-slate-700" />}
                       </div>
                       
                       {kiteFunds ? (
@@ -1184,7 +1184,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                           </div>
                         </div>
                       ) : (
-                        <p className="text-xs text-slate-500">Loading funds data...</p>
+                        <p className="text-xs text-slate-700">Loading funds data...</p>
                       )}
                     </div>
                   </div>
@@ -1252,7 +1252,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
 
               <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-500 block mb-1">API Key</label>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">API Key</label>
                   <input
                     type="password"
                     value={binanceApiKey}
@@ -1262,7 +1262,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-500 block mb-1">API Secret</label>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">API Secret</label>
                   <input
                     type="password"
                     value={binanceApiSecret}

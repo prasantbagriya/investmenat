@@ -10,7 +10,7 @@ const TermsConditions = () => {
         
         <div className="bg-white p-10 md:p-14 rounded-[2.5rem] border border-slate-100 shadow-[0_8px_40px_rgb(0,0,0,0.04)]">
           <div className="prose prose-slate max-w-none">
-            <p className="text-slate-500 font-medium">Last updated: {new Date().toLocaleDateString()}</p>
+            <p className="text-slate-700 font-medium">Last updated: {new Date().toLocaleDateString()}</p>
             
             <h2 className="text-2xl font-semibold text-slate-900 mt-10 mb-4">1. Acceptance of Terms</h2>
             <p className="text-slate-600 font-medium leading-relaxed">

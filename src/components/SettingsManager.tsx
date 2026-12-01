@@ -465,15 +465,15 @@ export default function SettingsManager({
           </div>
           <div>
             <h2 className="text-base font-semibold text-slate-900">App settings & integrations</h2>
-            <p className="text-xs text-slate-500 mt-0.5">Connected services and Google authorization</p>
+            <p className="text-xs text-slate-700 mt-0.5">Connected services and Google authorization</p>
           </div>
         </div>
         <div className="text-right hidden md:block bg-slate-50 border border-slate-200/60 px-3 py-1.5 rounded-xl">
           <div className="text-xs font-semibold text-slate-800 flex items-center gap-1.5 justify-end">
-            <Users size={12} className="text-slate-500" />
+            <Users size={12} className="text-slate-700" />
             {user?.displayName || 'Authorized User'}
           </div>
-          <div className="text-xs font-mono tabular-nums text-slate-500 mt-0.5">{user?.email || 'No email linked'}</div>
+          <div className="text-xs font-mono tabular-nums text-slate-700 mt-0.5">{user?.email || 'No email linked'}</div>
         </div>
       </div>
 
@@ -491,7 +491,7 @@ export default function SettingsManager({
                   {GEMINI_MODEL}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-700 mt-0.5">
                 Powers financial assistant, SMS parsing, receipt OCR, and bank statement import
               </p>
             </div>
@@ -514,7 +514,7 @@ export default function SettingsManager({
             </label>
             <div className="flex flex-col sm:flex-row gap-2">
               <div className="relative flex-1">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-600">
                   <Key size={13} />
                 </div>
                 <input
@@ -522,7 +522,7 @@ export default function SettingsManager({
                   value={geminiKeyInput}
                   onChange={(e) => setGeminiKeyInput(e.target.value)}
                   placeholder="Paste your Gemini API key (AQ... or AIza...)"
-                  className="w-full pl-8 pr-3 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 transition-colors placeholder:font-sans placeholder:text-slate-400"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 transition-colors placeholder:font-sans placeholder:text-slate-600"
                 />
               </div>
               <div className="flex gap-2">
@@ -565,8 +565,8 @@ export default function SettingsManager({
             </div>
           )}
 
-          <div className="flex items-center gap-1.5 pt-0.5 text-[11px] text-slate-500">
-            <Info size={12} className="shrink-0 text-slate-400" />
+          <div className="flex items-center gap-1.5 pt-0.5 text-[11px] text-slate-700">
+            <Info size={12} className="shrink-0 text-slate-600" />
             <span>Stored locally in private device storage (localStorage). Never sent to third parties.</span>
           </div>
         </div>
@@ -595,13 +595,13 @@ export default function SettingsManager({
                       <Check size={12} /> Connected
                     </span>
                   ) : (
-                    <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-xl">
+                    <span className="text-xs font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded-xl">
                       Disconnected
                     </span>
                   )}
                 </div>
                 <h4 className="text-sm font-semibold text-slate-900">{config.name}</h4>
-                <p className="text-xs text-slate-500 mt-0.5 mb-2">{config.category}</p>
+                <p className="text-xs text-slate-700 mt-0.5 mb-2">{config.category}</p>
                 {config.description && <p className="text-xs text-slate-600 leading-relaxed mb-3">{config.description}</p>}
               </div>
               

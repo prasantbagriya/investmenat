@@ -743,7 +743,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <FolderOpen size={16} className={activeService === 'drive' ? 'text-slate-800' : 'text-slate-700'} />
                   <span className="text-xs">Google Drive</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-300 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
               </button>
 
               <button
@@ -759,7 +759,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <Mail size={16} className={activeService === 'gmail' ? 'text-red-500' : 'text-slate-700'} />
                   <span className="text-xs">Gmail Message</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-300 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
               </button>
 
               <button
@@ -775,7 +775,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <Video size={16} className={activeService === 'meet' ? 'text-emerald-600' : 'text-slate-700'} />
                   <span className="text-xs">Google Meet</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-300 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
               </button>
 
               <button
@@ -791,7 +791,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <CheckSquare size={16} className={activeService === 'tasks' ? 'text-slate-800' : 'text-slate-700'} />
                   <span className="text-xs">Google Tasks</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-300 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
               </button>
 
               <button
@@ -807,7 +807,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <MessageSquare size={16} className={activeService === 'chat' ? 'text-slate-900' : 'text-slate-700'} />
                   <span className="text-xs">Google Chat</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-300 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
               </button>
 
               <button
@@ -823,7 +823,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <FileText size={16} className={activeService === 'forms' ? 'text-purple-600' : 'text-slate-700'} />
                   <span className="text-xs">Google Forms</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-300 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
               </button>
 
               <button
@@ -839,7 +839,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <GraduationCap size={16} className={activeService === 'classroom' ? 'text-amber-650' : 'text-slate-700'} />
                   <span className="text-xs">Google Classroom</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-300 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
               </button>
 
               <button
@@ -855,7 +855,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <FileText size={16} className={activeService === 'docs' ? 'text-slate-800' : 'text-slate-700'} />
                   <span className="text-xs">Google Docs</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-300 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
               </button>
 
               <button
@@ -871,7 +871,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <Presentation size={16} className={activeService === 'slides' ? 'text-slate-800' : 'text-slate-700'} />
                   <span className="text-xs">Google Slides</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-300 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
               </button>
 
               <button
@@ -887,7 +887,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <MousePointerClick size={16} className={activeService === 'picker' ? 'text-slate-800' : 'text-slate-700'} />
                   <span className="text-xs">Google Picker</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-300 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
               </button>
 
               <button
@@ -903,7 +903,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <Image size={16} className={activeService === 'photos' ? 'text-slate-800' : 'text-slate-700'} />
                   <span className="text-xs">Google Photos</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-300 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
               </button>
 
               <button
@@ -919,7 +919,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <Calendar size={16} className={activeService === 'calendar' ? 'text-orange-500' : 'text-slate-700'} />
                   <span className="text-xs">Google Calendar</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-300 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
               </button>
 
             </div>
@@ -1169,7 +1169,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                       <h4 className="text-xs font-semibold text-slate-700 capitalize mb-2 text-left px-1">Upcoming Meetings</h4>
                       <div className="space-y-1.5 overflow-hidden">
                         {calendarEvents.filter(ev => ev.hangoutLink).length === 0 ? (
-                          <p className="text-xs text-slate-400 italic">No upcoming meetings found.</p>
+                          <p className="text-xs text-slate-600 italic">No upcoming meetings found.</p>
                         ) : (
                           calendarEvents.filter(ev => ev.hangoutLink).map((ev) => (
                             <div key={ev.id} className="p-2 border border-slate-200 rounded-lg bg-white flex items-center justify-between text-left hover:border-emerald-200 transition-all">
@@ -1367,7 +1367,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                                   </div>
                                 )}
                                 <span className="text-xs font-bold text-slate-800">{msg.sender?.displayName || 'User'}</span>
-                                <span className="text-xs text-slate-400 font-mono tabular-nums ml-auto">
+                                <span className="text-xs text-slate-600 font-mono tabular-nums ml-auto">
                                   {new Date(msg.createTime).toLocaleString()}
                                 </span>
                               </div>
@@ -1466,7 +1466,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                     {!selectedCourse ? (
                       courses.length === 0 ? (
                         <div className="py-14 text-center border border-dashed border-slate-200 rounded-lg space-y-1 bg-slate-50/40">
-                          <GraduationCap size={30} className="text-slate-300 mx-auto" />
+                          <GraduationCap size={30} className="text-slate-700 mx-auto" />
                           <h4 className="text-xs font-semibold text-slate-700 capitalize ">No Active Google Classes</h4>
                           <p className="text-xs text-slate-700 max-w-sm mx-auto leading-relaxed">
                             Your account doesn't seem to have any registered classes as student or instructor. Enroll or create a class in Google Classroom to display them here.
@@ -1514,7 +1514,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                           </h4>
                           <div className="flex-1 overflow-y-auto scrollbar-thin space-y-1.5 pr-1">
                             {courseWork.length === 0 ? (
-                              <p className="text-xs text-slate-400 italic text-center py-4">No coursework available.</p>
+                              <p className="text-xs text-slate-600 italic text-center py-4">No coursework available.</p>
                             ) : (
                               courseWork.map((cw) => (
                                 <div key={cw.id} className="p-1.5 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
@@ -1550,7 +1550,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                           </h4>
                           <div className="flex-1 overflow-y-auto scrollbar-thin space-y-1.5 pr-1">
                             {announcements.length === 0 ? (
-                              <p className="text-xs text-slate-400 italic text-center py-4">No announcements available.</p>
+                              <p className="text-xs text-slate-600 italic text-center py-4">No announcements available.</p>
                             ) : (
                               announcements.map((ann) => (
                                 <div key={ann.id} className="p-1.5 bg-amber-50/30 rounded-xl border border-amber-100 space-y-1">
@@ -1822,7 +1822,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                           />
                         ) : (
                           <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-700 p-6 text-center">
-                            <Calendar size={32} className="text-slate-300 mb-2" />
+                            <Calendar size={32} className="text-slate-700 mb-2" />
                             <p className="text-sm font-bold">Email Required</p>
                             <p className="text-xs">Your Google account email is required to fetch the default embedded calendar.</p>
                           </div>

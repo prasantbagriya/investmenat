@@ -243,3 +243,17 @@ body {
   border-color: #94a3b8;
   box-shadow: 0 0 0 1px #cbd5e1;
 }
+
+@layer base {
+  input::placeholder,
+  textarea::placeholder {
+    color: #475569;
+    opacity: 1;
+  }
+
+  input,
+  select,
+  textarea {
+    color: #0f172a;
+  }
+}

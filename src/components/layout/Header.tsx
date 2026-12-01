@@ -124,7 +124,7 @@ export default function Header({
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                 }`}
               >
-                <ArrowLeftRight size={12} className={currentWorkspace === 'ledger' ? 'text-emerald-400' : 'text-slate-400'} /> 
+                <ArrowLeftRight size={12} className={currentWorkspace === 'ledger' ? 'text-emerald-400' : 'text-slate-600'} /> 
                 <span className="hidden xs:inline">Ledger</span>
               </Link>
 
@@ -138,7 +138,7 @@ export default function Header({
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                 }`}
               >
-                <TrendingUp size={12} className={currentWorkspace === 'investmant' ? 'text-emerald-400' : 'text-slate-400'} /> 
+                <TrendingUp size={12} className={currentWorkspace === 'investmant' ? 'text-emerald-400' : 'text-slate-600'} /> 
                 <span className="hidden xs:inline">Portfolio</span>
               </Link>
 
@@ -152,7 +152,7 @@ export default function Header({
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                 }`}
               >
-                <Wallet size={12} className={currentWorkspace === 'crypto' ? 'text-indigo-400' : 'text-slate-400'} /> 
+                <Wallet size={12} className={currentWorkspace === 'crypto' ? 'text-indigo-400' : 'text-slate-600'} /> 
                 <span className="hidden xs:inline">Crypto</span>
               </Link>
 
@@ -166,7 +166,7 @@ export default function Header({
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                 }`}
               >
-                <ShieldCheck size={12} className={currentWorkspace === 'quicko' ? 'text-blue-400' : 'text-slate-400'} /> 
+                <ShieldCheck size={12} className={currentWorkspace === 'quicko' ? 'text-blue-400' : 'text-slate-600'} /> 
                 <span className="hidden xs:inline">Quicko</span>
               </Link>
             </nav>
@@ -214,7 +214,7 @@ export default function Header({
               title="Configure Security PIN Lock"
               aria-label="Security PIN Lock"
             >
-              <ShieldCheck size={15} className={userSettings?.pin ? "text-emerald-600" : "text-slate-500"} />
+              <ShieldCheck size={15} className={userSettings?.pin ? "text-emerald-600" : "text-slate-700"} />
             </button>
 
             {/* Profile Info */}
@@ -228,14 +228,14 @@ export default function Header({
               )}
               <div className="text-left leading-tight">
                 <p className="font-semibold text-xs text-slate-800 truncate max-w-[110px]">{user?.displayName || 'Guest User'}</p>
-                <p className="text-[11px] text-slate-500 font-mono tabular-nums truncate max-w-[110px]">{user?.email || 'offline'}</p>
+                <p className="text-[11px] text-slate-700 font-mono tabular-nums truncate max-w-[110px]">{user?.email || 'offline'}</p>
               </div>
             </div>
 
             {/* Logout */}
             <button
               onClick={handleLogout}
-              className="p-1.5 hover:bg-rose-50 text-slate-500 hover:text-rose-600 rounded-xl transition-colors border border-slate-200 cursor-pointer"
+              className="p-1.5 hover:bg-rose-50 text-slate-700 hover:text-rose-600 rounded-xl transition-colors border border-slate-200 cursor-pointer"
               title="Log out of application"
               id="logout-button"
               aria-label="Log Out"

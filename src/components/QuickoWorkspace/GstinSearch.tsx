@@ -37,7 +37,7 @@ export default function GstinSearch() {
         </div>
         <div>
           <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">GSTIN Search</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Quicko B2B Verification API</p>
+          <p className="text-xs text-slate-700 mt-0.5">Quicko B2B Verification API</p>
         </div>
       </div>
 
@@ -53,9 +53,9 @@ export default function GstinSearch() {
                   placeholder="27ABCDE1234F1Z5"
                   value={gstin}
                   onChange={e => setGstin(e.target.value.toUpperCase())}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 pl-10 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all uppercase placeholder:normal-case placeholder:font-normal placeholder:text-slate-400"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 pl-10 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all uppercase placeholder:normal-case placeholder:font-normal placeholder:text-slate-600"
                 />
-                <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600" />
               </div>
               <button 
                 type="submit"
@@ -79,7 +79,7 @@ export default function GstinSearch() {
           <div className="mt-6 bg-slate-50 border border-slate-200 rounded-xl overflow-hidden">
             <div className="p-3.5 bg-white border-b border-slate-200 flex justify-between items-center">
               <div>
-                <p className="text-[11px] font-medium text-slate-500">GSTIN / UIN</p>
+                <p className="text-[11px] font-medium text-slate-700">GSTIN / UIN</p>
                 <p className="font-semibold text-slate-900 font-mono tabular-nums text-sm">{gstin}</p>
               </div>
               <div className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-xl text-xs font-medium flex items-center gap-1">
@@ -89,25 +89,25 @@ export default function GstinSearch() {
             
             <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
-                <span className="text-slate-500 text-[11px] font-medium block mb-0.5">Legal Name of Business</span>
+                <span className="text-slate-700 text-[11px] font-medium block mb-0.5">Legal Name of Business</span>
                 <p className="font-semibold text-slate-900 text-sm leading-tight">{result.legalName}</p>
               </div>
               <div>
-                <span className="text-slate-500 text-[11px] font-medium block mb-0.5">Trade Name</span>
+                <span className="text-slate-700 text-[11px] font-medium block mb-0.5">Trade Name</span>
                 <p className="font-semibold text-slate-800 leading-tight">{result.tradeName || '—'}</p>
               </div>
               <div>
-                <span className="text-slate-500 text-[11px] font-medium block mb-0.5">Taxpayer Type</span>
+                <span className="text-slate-700 text-[11px] font-medium block mb-0.5">Taxpayer Type</span>
                 <p className="font-medium text-slate-700 bg-white border border-slate-200 inline-block px-2 py-0.5 rounded-xl text-[11px]">{result.taxpayerType}</p>
               </div>
               <div>
-                <span className="text-slate-500 text-[11px] font-medium block mb-0.5">Date of Registration</span>
+                <span className="text-slate-700 text-[11px] font-medium block mb-0.5">Date of Registration</span>
                 <p className="font-mono tabular-nums text-slate-700 font-medium">{result.registrationDate}</p>
               </div>
               <div className="sm:col-span-2">
-                <span className="text-slate-500 text-[11px] font-medium block mb-0.5">Principal Place of Business</span>
+                <span className="text-slate-700 text-[11px] font-medium block mb-0.5">Principal Place of Business</span>
                 <p className="font-medium text-slate-600 flex items-start gap-1.5 bg-white p-2.5 rounded-xl border border-slate-200">
-                  <MapPin size={14} className="text-slate-400 shrink-0 mt-0.5" />
+                  <MapPin size={14} className="text-slate-600 shrink-0 mt-0.5" />
                   {result.address}
                 </p>
               </div>

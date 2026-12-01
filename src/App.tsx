@@ -1972,7 +1972,7 @@ export default function App() {
                   <Lock size={14} className="text-slate-900" />
                   {userSettings?.pin ? 'Modify Security Lock PIN' : 'Initialize App Protection PIN'}
                 </h4>
-                <p className="text-xs text-slate-500 mt-0.5">Protect your investment sheets. Input exactly 4 digits.</p>
+                <p className="text-xs text-slate-700 mt-0.5">Protect your investment sheets. Input exactly 4 digits.</p>
               </div>
 
               <div className="grid grid-cols-2 gap-2">

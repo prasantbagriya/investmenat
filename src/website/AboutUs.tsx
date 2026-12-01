@@ -16,7 +16,7 @@ const AboutUs = () => {
             <Users size={36} strokeWidth={2.5} />
           </div>
           <h1 className="text-5xl md:text-6xl font-semibold text-slate-900 tracking-tight mb-6">About InvestMant</h1>
-          <p className="text-slate-500 text-xl max-w-2xl mx-auto font-medium leading-relaxed">Building the future of personal wealth intelligence for retail investors.</p>
+          <p className="text-slate-700 text-xl max-w-2xl mx-auto font-medium leading-relaxed">Building the future of personal wealth intelligence for retail investors.</p>
         </div>
 
         <div className="space-y-10 text-slate-600 leading-relaxed font-medium">
@@ -53,7 +53,7 @@ const AboutUs = () => {
               <p className="mb-4">
                 InvestMant supports a wide variety of asset classes directly integrated:
               </p>
-              <ul className="list-disc list-inside space-y-2 text-slate-500 marker:text-indigo-400">
+              <ul className="list-disc list-inside space-y-2 text-slate-700 marker:text-indigo-400">
                 <li>Direct Equity & Stocks (NSE/BSE)</li>
                 <li>Mutual Funds & SIPs</li>
                 <li>Fixed Deposits (FDs)</li>

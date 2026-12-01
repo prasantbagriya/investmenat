@@ -199,7 +199,7 @@ export default function PropFirmChallenges({ challenges, user, setChallenges, ac
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
             Challenges
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">Log and manage your prop firm evaluations</p>
+          <p className="text-xs text-slate-700 mt-0.5">Log and manage your prop firm evaluations</p>
         </div>
         <button
           onClick={openAddModal}
@@ -218,7 +218,7 @@ export default function PropFirmChallenges({ challenges, user, setChallenges, ac
         </div>
 
         {challenges.length === 0 ? (
-          <div className="p-8 text-center text-slate-400 bg-white text-xs">
+          <div className="p-8 text-center text-slate-600 bg-white text-xs">
             <Activity size={32} className="mx-auto mb-2 opacity-20" />
             <p>No challenges found. Click "Add Challenge" to begin.</p>
           </div>
@@ -248,7 +248,7 @@ export default function PropFirmChallenges({ challenges, user, setChallenges, ac
                     <tr key={c.id} className="hover:bg-slate-50/50 transition-colors">
                       <td className="p-2.5 px-4 whitespace-nowrap">
                         <div className="font-semibold text-slate-900">{c.firmName}</div>
-                        <div className="text-[11px] text-slate-500 font-medium mt-0.5">{c.platform}</div>
+                        <div className="text-[11px] text-slate-700 font-medium mt-0.5">{c.platform}</div>
                       </td>
                       <td className="p-2.5 whitespace-nowrap">
                         <span className={`inline-block px-2 py-0.5 rounded-xl text-[11px] font-medium border ${
@@ -275,16 +275,16 @@ export default function PropFirmChallenges({ challenges, user, setChallenges, ac
                         -${c.cost.toLocaleString()}
                         {c.activationFee ? <span className="block text-[11px] text-amber-600 mt-0.5">Fee: -${c.activationFee.toLocaleString()}</span> : null}
                       </td>
-                      <td className="p-2.5 text-slate-500 font-mono tabular-nums text-xs whitespace-nowrap">
+                      <td className="p-2.5 text-slate-700 font-mono tabular-nums text-xs whitespace-nowrap">
                         {c.purchaseDate}
                       </td>
                       <td className="p-2.5 text-right whitespace-nowrap">
                         {isLocked ? (
-                          <div className="flex justify-end gap-1.5 text-slate-300" title="Locked (Failed over 5 days ago)">
+                          <div className="flex justify-end gap-1.5 text-slate-700" title="Locked (Failed over 5 days ago)">
                             <Lock size={12} className="m-1" />
                           </div>
                         ) : (
-                          <div className="flex justify-end gap-1.5 text-slate-500">
+                          <div className="flex justify-end gap-1.5 text-slate-700">
                             <button onClick={() => openEditModal(c)} className="p-1 hover:text-slate-900 rounded-xl cursor-pointer transition-colors"><Edit2 size={13} /></button>
                             <button onClick={() => handleDelete(c.id)} className="p-1 hover:text-rose-600 rounded-xl cursor-pointer transition-colors"><Trash2 size={13} /></button>
                           </div>
@@ -304,19 +304,19 @@ export default function PropFirmChallenges({ challenges, user, setChallenges, ac
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg flex flex-col max-h-[92vh]">
             <div className="flex justify-between items-center p-5 border-b border-slate-100 shrink-0">
               <h3 className="font-bold text-slate-900 text-base">{editingId ? 'Edit Challenge' : 'New Challenge'}</h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer"><X size={18} /></button>
+              <button onClick={() => setIsModalOpen(false)} className="text-slate-600 hover:text-slate-600 cursor-pointer"><X size={18} /></button>
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1.5">Firm Name</label>
-                <input required type="text" list="challenge-firm-names" value={firmName} onChange={e => setFirmName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-400" placeholder="e.g. FTMO, MyFundedFX" />
+                <input required type="text" list="challenge-firm-names" value={firmName} onChange={e => setFirmName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-600" placeholder="e.g. FTMO, MyFundedFX" />
                 <datalist id="challenge-firm-names">
                   {firmNames.map((firm, i) => <option key={i} value={firm} />)}
                 </datalist>
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1.5">Account Size ($)</label>
-                <input required type="number" value={accountSize} onChange={e => setAccountSize(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-400" placeholder="100000" />
+                <input required type="number" value={accountSize} onChange={e => setAccountSize(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-600" placeholder="100000" />
               </div>
               <div className="flex items-center gap-2">
                 <input type="checkbox" id="isGiveawayCheckbox" checked={isGiveaway} onChange={e => setIsGiveaway(e.target.checked)} className="rounded-xl border-slate-300 text-slate-900 focus:ring-slate-400 w-4 h-4 cursor-pointer" />
@@ -326,11 +326,11 @@ export default function PropFirmChallenges({ challenges, user, setChallenges, ac
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-600 mb-1.5">Cost ($)</label>
-                    <input required type="number" value={cost} onChange={e => setCost(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-400" placeholder="499" />
+                    <input required type="number" value={cost} onChange={e => setCost(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-600" placeholder="499" />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-600 mb-1.5">Activation Fee ($)</label>
-                    <input type="number" value={activationFee} onChange={e => setActivationFee(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-400" placeholder="Optional" />
+                    <input type="number" value={activationFee} onChange={e => setActivationFee(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-600" placeholder="Optional" />
                   </div>
                 </div>
               )}
@@ -348,7 +348,7 @@ export default function PropFirmChallenges({ challenges, user, setChallenges, ac
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1.5">Platform</label>
-                  <input type="text" value={platform} onChange={e => setPlatform(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-400" placeholder="MT5, cTrader..." />
+                  <input type="text" value={platform} onChange={e => setPlatform(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-600" placeholder="MT5, cTrader..." />
                 </div>
               </div>
               <div>
@@ -360,21 +360,21 @@ export default function PropFirmChallenges({ challenges, user, setChallenges, ac
                 <h4 className="text-xs font-semibold text-slate-800">Pre-fill Account Limits (Optional)</h4>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">Max Drawdown Limit ($)</label>
+                    <label className="block text-[11px] font-medium text-slate-700 mb-1">Max Drawdown Limit ($)</label>
                     <input type="number" value={maxDrawdownLimit} onChange={e => setMaxDrawdownLimit(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl p-2 text-xs text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 font-medium" placeholder="Auto 10%" />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">Daily Loss Limit ($)</label>
+                    <label className="block text-[11px] font-medium text-slate-700 mb-1">Daily Loss Limit ($)</label>
                     <input type="number" value={dailyLossLimit} onChange={e => setDailyLossLimit(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl p-2 text-xs text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 font-medium" placeholder="Auto 5%" />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">Profit Target ($)</label>
+                    <label className="block text-[11px] font-medium text-slate-700 mb-1">Profit Target ($)</label>
                     <input type="number" value={profitTarget} onChange={e => setProfitTarget(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl p-2 text-xs text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 font-medium" placeholder="Optional" />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">Payout Format</label>
+                    <label className="block text-[11px] font-medium text-slate-700 mb-1">Payout Format</label>
                     <select value={payoutFrequency} onChange={e => setPayoutFrequency(e.target.value as any)} className="w-full bg-white border border-slate-200 rounded-xl p-2 text-xs text-slate-900 focus:outline-none focus:border-slate-400 font-medium">
                       <option value="Bi-Weekly">Bi-Weekly</option>
                       <option value="Weekly">Weekly</option>
@@ -385,7 +385,7 @@ export default function PropFirmChallenges({ challenges, user, setChallenges, ac
                   </div>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-500 mb-1">Expected Payout Date</label>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">Expected Payout Date</label>
                   <input type="date" value={nextPayoutDate} onChange={e => setNextPayoutDate(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl p-2 text-xs text-slate-900 focus:outline-none focus:border-slate-400 font-medium" />
                 </div>
               </div>

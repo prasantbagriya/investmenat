@@ -41,7 +41,7 @@ const HomePage = () => {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, delay: 0.2 }}
-              className="text-lg md:text-2xl text-slate-500 max-w-3xl mx-auto leading-relaxed font-medium"
+              className="text-lg md:text-2xl text-slate-700 max-w-3xl mx-auto leading-relaxed font-medium"
             >
               Your unified financial command center. Track portfolios, connect brokers, monitor live markets, and forecast your financial freedom all in one secured platform.
             </motion.p>
@@ -56,7 +56,7 @@ const HomePage = () => {
                 Launch Application <Zap size={22} className="text-amber-400" />
               </Link>
               <Link to="/about" className="w-full sm:w-auto px-10 py-5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-lg transition-all border border-slate-200 shadow-sm hover:shadow-xs flex items-center justify-center gap-2 group">
-                Learn More <ArrowRight size={20} className="text-slate-400 group-hover:translate-x-1 transition-transform" />
+                Learn More <ArrowRight size={20} className="text-slate-600 group-hover:translate-x-1 transition-transform" />
               </Link>
             </motion.div>
           </div>
@@ -69,7 +69,7 @@ const HomePage = () => {
           
           <div className="text-center max-w-3xl mx-auto mb-20">
             <h2 className="text-4xl md:text-5xl font-semibold text-slate-900 tracking-tight mb-6">Everything you need to grow.</h2>
-            <p className="text-slate-500 text-xl font-medium">We bring together all the tools required by modern investors in one blazingly fast ecosystem.</p>
+            <p className="text-slate-700 text-xl font-medium">We bring together all the tools required by modern investors in one blazingly fast ecosystem.</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
@@ -79,7 +79,7 @@ const HomePage = () => {
                 <Briefcase size={32} strokeWidth={2.5} />
               </div>
               <h3 className="text-2xl font-bold text-slate-900 mb-4">Portfolio Tracking</h3>
-              <p className="text-slate-500 leading-relaxed text-base font-medium">
+              <p className="text-slate-700 leading-relaxed text-base font-medium">
                 Track stocks, mutual funds, FDs, crypto, and real estate in a single dashboard with real-time updates and performance metrics.
               </p>
             </div>
@@ -89,7 +89,7 @@ const HomePage = () => {
                 <TrendingUp size={32} strokeWidth={2.5} />
               </div>
               <h3 className="text-2xl font-bold text-slate-900 mb-4">Market Intelligence</h3>
-              <p className="text-slate-500 leading-relaxed text-base font-medium">
+              <p className="text-slate-700 leading-relaxed text-base font-medium">
                 Access advanced TradingView charts, options chains, global indices, and live news feeds directly from your workspace.
               </p>
             </div>
@@ -99,7 +99,7 @@ const HomePage = () => {
                 <ShieldCheck size={32} strokeWidth={2.5} />
               </div>
               <h3 className="text-2xl font-bold text-slate-900 mb-4">Secure Broker Sync</h3>
-              <p className="text-slate-500 leading-relaxed text-base font-medium">
+              <p className="text-slate-700 leading-relaxed text-base font-medium">
                 Connect seamlessly with Upstox, Zerodha, Dhan, Angel One, and Binance to automatically import holdings without giving up your data.
               </p>
             </div>
@@ -109,7 +109,7 @@ const HomePage = () => {
                 <Activity size={32} strokeWidth={2.5} />
               </div>
               <h3 className="text-2xl font-bold text-slate-900 mb-4">Expense Management</h3>
-              <p className="text-slate-500 leading-relaxed text-base font-medium">
+              <p className="text-slate-700 leading-relaxed text-base font-medium">
                 Log daily transactions, manage pending payments with friends, and set budget limits. Complete personal ledger system.
               </p>
             </div>
@@ -119,7 +119,7 @@ const HomePage = () => {
                 <Target size={32} strokeWidth={2.5} />
               </div>
               <h3 className="text-2xl font-bold text-slate-900 mb-4">Wealth Forecaster</h3>
-              <p className="text-slate-500 leading-relaxed text-base font-medium">
+              <p className="text-slate-700 leading-relaxed text-base font-medium">
                 Project your future net worth based on your current SIPs, FDs, and asset appreciation. Plan your retirement precisely.
               </p>
             </div>
@@ -129,7 +129,7 @@ const HomePage = () => {
                 <Smartphone size={32} strokeWidth={2.5} />
               </div>
               <h3 className="text-2xl font-bold text-slate-900 mb-4">PWA Native Feel</h3>
-              <p className="text-slate-500 leading-relaxed text-base font-medium">
+              <p className="text-slate-700 leading-relaxed text-base font-medium">
                 Install as a progressive web app or use the Android APK. Works offline, syncs when online. Your data, your rules.
               </p>
             </div>

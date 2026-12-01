@@ -132,7 +132,7 @@ export default function ChatAssistant({ bankAccounts, transactions, physicalAsse
                     <Bot className="w-3 h-3" />
                   </div>
                   <div className="bg-white border border-gray-200 px-3 py-2 rounded-xl">
-                    <Loader2 className="w-4 h-4 text-slate-500 animate-spin" />
+                    <Loader2 className="w-4 h-4 text-slate-700 animate-spin" />
                   </div>
                 </div>
               )}

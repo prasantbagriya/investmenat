@@ -98,7 +98,7 @@ const PortfolioDonutChart: React.FC<PortfolioDonutChartProps> = ({ holdings, the
   }, [holdings, theme]);
 
   if (!holdings || holdings.length === 0) {
-    return <div className="flex items-center justify-center h-64 text-slate-400 text-sm">No portfolio data</div>;
+    return <div className="flex items-center justify-center h-64 text-slate-600 text-sm">No portfolio data</div>;
   }
 
   return (

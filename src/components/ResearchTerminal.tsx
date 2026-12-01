@@ -544,7 +544,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
           </div>
           <div className="text-center mb-8 mt-12 sm:mt-0">
             <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900 mb-1 tracking-tight">Research Dashboard</h2>
-            <p className="text-xs sm:text-sm text-slate-500 font-medium">Select a tool below to analyze the market and your portfolio.</p>
+            <p className="text-xs sm:text-sm text-slate-700 font-medium">Select a tool below to analyze the market and your portfolio.</p>
           </div>
           
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -564,7 +564,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                   <tab.icon size={28} />
                 </div>
                 <h3 className="text-base sm:text-lg font-semibold text-slate-900 mb-1">{tab.label}</h3>
-                <p className="text-xs text-slate-500 font-medium leading-relaxed">{tab.desc}</p>
+                <p className="text-xs text-slate-700 font-medium leading-relaxed">{tab.desc}</p>
               </button>
             ))}
           </div>
@@ -575,21 +575,21 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
         {marketQuote && (
           <div className="mx-2 sm:mx-4 mt-3 bg-white px-4 py-3 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap gap-6 items-center">
             <div>
-              <p className="text-xs font-medium text-slate-500">LTP</p>
+              <p className="text-xs font-medium text-slate-700">LTP</p>
               <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums">₹{marketQuote.last_price}</p>
             </div>
             <div className={marketQuote.net_change > 0 ? 'text-emerald-600' : 'text-rose-600'}>
-              <p className="text-xs font-medium text-slate-500">CHANGE</p>
+              <p className="text-xs font-medium text-slate-700">CHANGE</p>
               <p className="text-sm font-semibold font-mono tabular-nums">
                 {marketQuote.net_change > 0 ? '+' : ''}{marketQuote.net_change} ({marketQuote.net_change > 0 ? '+' : ''}{((marketQuote.net_change / (marketQuote.last_price - marketQuote.net_change)) * 100).toFixed(2)}%)
               </p>
             </div>
             <div className="hidden sm:block">
-              <p className="text-xs font-medium text-slate-500">VOLUME</p>
+              <p className="text-xs font-medium text-slate-700">VOLUME</p>
               <p className="text-sm font-semibold font-mono tabular-nums text-slate-800">{marketQuote.volume?.toLocaleString() || 0}</p>
             </div>
             <div className="hidden md:block">
-              <p className="text-xs font-medium text-slate-500">OPEN INTEREST</p>
+              <p className="text-xs font-medium text-slate-700">OPEN INTEREST</p>
               <p className="text-sm font-semibold font-mono tabular-nums text-slate-800">{marketQuote.oi?.toLocaleString() || 0}</p>
             </div>
           </div>
@@ -626,14 +626,14 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             <div className="flex items-center gap-3">
               <button 
                 onClick={() => window.dispatchEvent(new Event('open-nav-drawer'))}
-                className="p-2 bg-white rounded-xl shadow-sm border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition-all cursor-pointer"
+                className="p-2 bg-white rounded-xl shadow-sm border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-all cursor-pointer"
                 title="Global Navigation"
               >
                 <List size={16} />
               </button>
               <button
                 onClick={() => setActiveTab('dashboard')}
-                className="p-2 bg-white rounded-xl shadow-sm border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition-all"
+                className="p-2 bg-white rounded-xl shadow-sm border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-all"
                 title="Back to Dashboard"
               >
                 <ArrowLeft size={16} />
@@ -645,7 +645,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 <h3 className="font-semibold text-slate-900 text-sm leading-tight flex items-center gap-2">
                   {activeTabDef.label}
                   {(activeTab === 'options' || activeTab === 'fundamentals') && (
-                    <span className="text-xs text-slate-500 font-mono tabular-nums font-medium">{stockLabel}</span>
+                    <span className="text-xs text-slate-700 font-mono tabular-nums font-medium">{stockLabel}</span>
                   )}
                 </h3>
                 {isConnected && (
@@ -671,7 +671,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                   setChartSymbols(newCharts);
                 }} className="flex items-center bg-white p-1 border border-slate-200 rounded-xl shadow-xs w-full lg:w-[500px]">
                   <div className="relative flex-1 flex items-center min-w-[200px]">
-                    <Search size={14} className="absolute left-3 text-slate-400" />
+                    <Search size={14} className="absolute left-3 text-slate-600" />
                     <input
                       type="text"
                       value={inputKey}
@@ -682,7 +682,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                       onFocus={() => setShowSearchDropdown(true)}
                       onBlur={() => setTimeout(() => setShowSearchDropdown(false), 200)}
                       placeholder="Search NIFTY, Reliance..."
-                      className="pl-8 pr-2 py-1.5 bg-transparent text-xs w-full focus:outline-none text-slate-800 placeholder-slate-400 font-medium"
+                      className="pl-8 pr-2 py-1.5 bg-transparent text-xs w-full focus:outline-none text-slate-800 placeholder-slate-600 font-medium"
                     />
                     
                     {/* Custom Autocomplete Dropdown */}
@@ -703,11 +703,11 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                               }}
                             >
                               <span className="text-xs font-medium text-slate-900">{s.label}</span>
-                              <span className="text-xs text-slate-400 font-mono tabular-nums px-1.5 py-0.5 bg-slate-100 rounded-xl">{s.key.split('|')[0]}</span>
+                              <span className="text-xs text-slate-600 font-mono tabular-nums px-1.5 py-0.5 bg-slate-100 rounded-xl">{s.key.split('|')[0]}</span>
                             </div>
                           ))
                         ) : (
-                          <div className="px-3 py-3 text-xs text-slate-500 text-center">No related results found</div>
+                          <div className="px-3 py-3 text-xs text-slate-700 text-center">No related results found</div>
                         )}
                       </div>
                     )}
@@ -732,7 +732,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                     <button type="button" onClick={() => setShowNewsSidebar(!showNewsSidebar)} className={`p-1.5 rounded-xl transition-all cursor-pointer ${showNewsSidebar ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'}`} title="Toggle News Sidebar">
                       <Newspaper size={14} />
                     </button>
-                    <button type="button" onClick={fetchData} className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-all" title="Refresh">
+                    <button type="button" onClick={fetchData} className="p-1.5 text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-all" title="Refresh">
                       <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
                     </button>
                   </div>
@@ -798,13 +798,13 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-white/50 m-4 rounded-xl border border-red-100">
                   <AlertTriangle size={32} className="text-red-400 mb-3" />
                   <p className="text-sm font-semibold text-slate-800">{errorMsg}</p>
-                  <p className="text-xs text-slate-500 mt-2 max-w-md">Try checking if the selected Expiry Date is a valid F&O expiry (like Thursday), or try clicking 'Disconnect Upstox' to reconnect.</p>
+                  <p className="text-xs text-slate-700 mt-2 max-w-md">Try checking if the selected Expiry Date is a valid F&O expiry (like Thursday), or try clicking 'Disconnect Upstox' to reconnect.</p>
                 </div>
               ) : optionChainData.length === 0 && !isLoading ? (
                 <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-white/50 m-4 rounded-xl border border-slate-200">
-                  <div className="text-slate-400 mb-2"><BarChart2 size={32} /></div>
+                  <div className="text-slate-600 mb-2"><BarChart2 size={32} /></div>
                   <p className="text-sm font-semibold text-slate-700">No Option Chain Data Found</p>
-                  <p className="text-xs text-slate-500 mt-1 max-w-sm">Please ensure the selected date ({expiryDate}) is a valid expiry day for this symbol. Options only expire on specific days (like Thursdays for Nifty).</p>
+                  <p className="text-xs text-slate-700 mt-1 max-w-sm">Please ensure the selected date ({expiryDate}) is a valid expiry day for this symbol. Options only expire on specific days (like Thursdays for Nifty).</p>
                 </div>
               ) : (
                 <OptionChainChart data={optionChainData} theme="light" />
@@ -848,7 +848,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
           <div className="w-[350px] border-l border-slate-200 bg-white shadow-xl z-20 flex flex-col h-full overflow-hidden shrink-0">
             <div className="p-3 border-b border-slate-100 bg-slate-50 flex justify-between items-center">
               <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2"><Newspaper size={16} className="text-slate-900"/> Live News</h3>
-              <button onClick={() => setShowNewsSidebar(false)} className="text-slate-400 hover:text-slate-800 p-1 hover:bg-slate-200 rounded-xl font-medium text-xs">X</button>
+              <button onClick={() => setShowNewsSidebar(false)} className="text-slate-600 hover:text-slate-800 p-1 hover:bg-slate-200 rounded-xl font-medium text-xs">X</button>
             </div>
             <div className="flex-1 overflow-y-auto">
               <NewsWidget theme="light" instrumentKey={instrumentKey} compact={true} />
@@ -863,11 +863,11 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             {[
               { label: 'Gainers', value: heatmapData.filter(s => s.change > 0).length, color: 'text-emerald-600', bg: 'bg-emerald-50' },
               { label: 'Losers', value: heatmapData.filter(s => s.change < 0).length, color: 'text-rose-600', bg: 'bg-rose-50' },
-              { label: 'Unchanged', value: heatmapData.filter(s => s.change === 0).length, color: 'text-slate-500', bg: 'bg-slate-50' },
+              { label: 'Unchanged', value: heatmapData.filter(s => s.change === 0).length, color: 'text-slate-700', bg: 'bg-slate-50' },
             ].map(stat => (
               <div key={stat.label} className={`${stat.bg} rounded-xl p-4 text-center border border-slate-100`}>
                 <div className={`text-2xl font-semibold ${stat.color}`}>{stat.value}</div>
-                <div className="text-xs font-medium text-slate-500 mt-1">{stat.label}</div>
+                <div className="text-xs font-medium text-slate-700 mt-1">{stat.label}</div>
               </div>
             ))}
           </div>

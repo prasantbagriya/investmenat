@@ -219,7 +219,7 @@ export default function StockTerminal() {
         {/* Fundamentals Sidebar */}
         <div className="w-full md:w-80 bg-slate-50 md:border-l border-slate-200 overflow-y-auto flex flex-col shadow-inner">
           <div className="p-4 border-b border-slate-200 bg-white sticky top-0 z-10">
-            <h2 className="text-xs font-medium text-slate-500 capitalize mb-1">Company Overview</h2>
+            <h2 className="text-xs font-medium text-slate-700 capitalize mb-1">Company Overview</h2>
             <h3 className="font-semibold text-slate-900 break-all text-sm leading-tight">
               {fundamentals?.company_name || symbol.split('|')[1]}
             </h3>
@@ -232,19 +232,19 @@ export default function StockTerminal() {
                   <h4 className="text-xs font-semibold text-slate-700 capitalize mb-2">Valuation Metrics</h4>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-xs">
-                      <p className="text-xs text-slate-500 font-medium mb-0.5">P/E Ratio</p>
+                      <p className="text-xs text-slate-700 font-medium mb-0.5">P/E Ratio</p>
                       <p className="font-mono tabular-nums font-semibold text-slate-900">{fundamentals.pe ? fundamentals.pe.toFixed(2) : 'N/A'}</p>
                     </div>
                     <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-xs">
-                      <p className="text-xs text-slate-500 font-medium mb-0.5">P/B Ratio</p>
+                      <p className="text-xs text-slate-700 font-medium mb-0.5">P/B Ratio</p>
                       <p className="font-mono tabular-nums font-semibold text-slate-900">{fundamentals.pb ? fundamentals.pb.toFixed(2) : 'N/A'}</p>
                     </div>
                     <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-xs">
-                      <p className="text-xs text-slate-500 font-medium mb-0.5">Dividend Yield</p>
+                      <p className="text-xs text-slate-700 font-medium mb-0.5">Dividend Yield</p>
                       <p className="font-mono tabular-nums font-semibold text-slate-900">{fundamentals.dividend_yield ? fundamentals.dividend_yield.toFixed(2) + '%' : 'N/A'}</p>
                     </div>
                     <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-xs">
-                      <p className="text-xs text-slate-500 font-medium mb-0.5">EPS (TTM)</p>
+                      <p className="text-xs text-slate-700 font-medium mb-0.5">EPS (TTM)</p>
                       <p className="font-mono tabular-nums font-semibold text-slate-900">{fundamentals.eps_ttm ? '₹' + fundamentals.eps_ttm.toFixed(2) : 'N/A'}</p>
                     </div>
                   </div>
@@ -255,11 +255,11 @@ export default function StockTerminal() {
                   <div className="bg-white p-3.5 rounded-xl border border-slate-200/80 shadow-xs">
                     <div className="flex justify-between items-center mb-2">
                       <div>
-                        <p className="text-xs text-slate-500 font-medium">52W Low</p>
+                        <p className="text-xs text-slate-700 font-medium">52W Low</p>
                         <p className="font-mono tabular-nums font-semibold text-rose-600">₹{fundamentals.fifty_two_week_low}</p>
                       </div>
                       <div className="text-right">
-                        <p className="text-xs text-slate-500 font-medium">52W High</p>
+                        <p className="text-xs text-slate-700 font-medium">52W High</p>
                         <p className="font-mono tabular-nums font-semibold text-emerald-600">₹{fundamentals.fifty_two_week_high}</p>
                       </div>
                     </div>
@@ -281,26 +281,26 @@ export default function StockTerminal() {
                   <h4 className="text-xs font-semibold text-slate-700 capitalize mb-2">Financials</h4>
                   <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden text-xs">
                     <div className="flex justify-between p-2 border-b border-slate-100">
-                      <span className="text-slate-500 font-medium">Market Cap</span>
+                      <span className="text-slate-700 font-medium">Market Cap</span>
                       <span className="font-mono tabular-nums font-semibold text-slate-900">{fundamentals.mcap ? `₹${(fundamentals.mcap / 10000000).toFixed(2)} Cr` : 'N/A'}</span>
                     </div>
                     <div className="flex justify-between p-2 border-b border-slate-100">
-                      <span className="text-slate-500 font-medium">ROE</span>
+                      <span className="text-slate-700 font-medium">ROE</span>
                       <span className="font-mono tabular-nums font-semibold text-slate-900">{fundamentals.roe ? fundamentals.roe.toFixed(2) + '%' : 'N/A'}</span>
                     </div>
                     <div className="flex justify-between p-2 border-b border-slate-100">
-                      <span className="text-slate-500 font-medium">ROCE</span>
+                      <span className="text-slate-700 font-medium">ROCE</span>
                       <span className="font-mono tabular-nums font-semibold text-slate-900">{fundamentals.roce ? fundamentals.roce.toFixed(2) + '%' : 'N/A'}</span>
                     </div>
                     <div className="flex justify-between p-2">
-                      <span className="text-slate-500 font-medium">Book Value</span>
+                      <span className="text-slate-700 font-medium">Book Value</span>
                       <span className="font-mono tabular-nums font-semibold text-slate-900">{fundamentals.book_value ? `₹${fundamentals.book_value.toFixed(2)}` : 'N/A'}</span>
                     </div>
                   </div>
                 </div>
               </>
             ) : (
-              <div className="text-center text-slate-400 text-xs py-8">
+              <div className="text-center text-slate-600 text-xs py-8">
                 {loading ? 'Loading fundamentals...' : 'No fundamentals data available.'}
               </div>
             )}

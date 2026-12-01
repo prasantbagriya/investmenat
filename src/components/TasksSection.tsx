@@ -570,7 +570,7 @@ Please write a short, professional, and optimized description (2-3 sentences max
                 <form onSubmit={handleSubmit} className="space-y-2 mt-2">
                   {/* Task Title */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-500 block ">Task name / alert</label>
+                    <label className="text-xs font-bold text-slate-700 block ">Task name / alert</label>
                     <input
                       type="text"
                       placeholder="e.g. Electricity Bill payment, Credit payment"
@@ -589,7 +589,7 @@ Please write a short, professional, and optimized description (2-3 sentences max
                   {/* Description */}
                   <div className="space-y-1.5">
                     <div className="flex justify-between items-center">
-                      <label className="text-xs font-bold text-slate-500 block ">Description (optional)</label>
+                      <label className="text-xs font-bold text-slate-700 block ">Description (optional)</label>
                       <button
                         type="button"
                         onClick={handleOptimizeDescription}
@@ -635,7 +635,7 @@ Please write a short, professional, and optimized description (2-3 sentences max
                   {/* Due Date & Time Picker Group */}
                   <div className="grid grid-cols-2 gap-1">
                     <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-slate-500 block ">Due date</label>
+                      <label className="text-xs font-bold text-slate-700 block ">Due date</label>
                       <input
                         type="date"
                         value={dueDateStr}
@@ -646,7 +646,7 @@ Please write a short, professional, and optimized description (2-3 sentences max
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-slate-500 block ">Due time</label>
+                      <label className="text-xs font-bold text-slate-700 block ">Due time</label>
                       <input
                         type="time"
                         value={dueTimeStr}
@@ -691,7 +691,7 @@ Please write a short, professional, and optimized description (2-3 sentences max
           <div className="flex flex-col sm:flex-row gap-2 items-center justify-between">
             {/* Search inputs */}
             <div className="relative w-full sm:max-w-xs">
-              <Search className="absolute left-3 top-1.5 text-slate-500 w-4 h-4" />
+              <Search className="absolute left-3 top-1.5 text-slate-700 w-4 h-4" />
               <input
                 type="text"
                 placeholder="Search tasks..."
@@ -711,7 +711,7 @@ Please write a short, professional, and optimized description (2-3 sentences max
                   className={`px-1 py-1 rounded-xl text-xs font-medium capitalize transition-all cursor-pointer shrink-0 truncate ${
                     filter === tab
                       ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-800'
+                      : 'text-slate-700 hover:text-slate-800'
                     }`}
                 >
                   {tab}
@@ -745,12 +745,12 @@ Please write a short, professional, and optimized description (2-3 sentences max
                   animate={{ opacity: 1 }}
                   className="bg-white border border-slate-100 rounded-lg p-6 text-center flex flex-col items-center justify-center space-y-1 "
                 >
-                  <div className="p-1 bg-slate-100 text-slate-500 rounded-full">
+                  <div className="p-1 bg-slate-100 text-slate-700 rounded-full">
                     <CheckCircle className="w-8 h-8" />
                   </div>
                   <div>
                     <h4 className="text-sm font-bold text-slate-700">No active tasks logged</h4>
-                    <p className="text-xs text-slate-500 max-w-sm mt-1">
+                    <p className="text-xs text-slate-700 max-w-sm mt-1">
                       No tasks matched the filter "{filter}". Create a tasks schedule with combined timers to configure a daemon tracker.
                     </p>
                   </div>
@@ -774,7 +774,7 @@ Please write a short, professional, and optimized description (2-3 sentences max
                   type="button"
                   onClick={fetchCalendarEvents}
                   disabled={isLoadingEvents}
-                  className="p-1 hover:bg-slate-100 text-slate-500 hover:text-slate-700 rounded-xl transition-colors cursor-pointer"
+                  className="p-1 hover:bg-slate-100 text-slate-700 hover:text-slate-700 rounded-xl transition-colors cursor-pointer"
                   title="Refresh calendar feed"
                 >
                   <RefreshCw size={12} className={isLoadingEvents ? 'animate-spin' : ''} />
@@ -783,8 +783,8 @@ Please write a short, professional, and optimized description (2-3 sentences max
 
               {isLoadingEvents ? (
                 <div className="py-12 text-center flex flex-col items-center justify-center space-y-2">
-                  <RefreshCw size={20} className="animate-spin text-slate-400" />
-                  <p className="text-xs font-medium text-slate-500">Querying calendar...</p>
+                  <RefreshCw size={20} className="animate-spin text-slate-600" />
+                  <p className="text-xs font-medium text-slate-700">Querying calendar...</p>
                 </div>
               ) : eventsError ? (
                 <div className="p-2.5 bg-rose-50 text-rose-700 rounded-lg text-xs font-medium border border-rose-200 leading-relaxed">
@@ -813,7 +813,7 @@ Please write a short, professional, and optimized description (2-3 sentences max
                         {event.description && (
                           <p className="text-xs text-slate-700 line-clamp-2 leading-relaxed">{event.description}</p>
                         )}
-                        <div className="flex items-center justify-between text-xs text-slate-500 font-mono tabular-nums pt-1 border-t border-slate-100/50">
+                        <div className="flex items-center justify-between text-xs text-slate-700 font-mono tabular-nums pt-1 border-t border-slate-100/50">
                           <div className="flex items-center gap-1">
                             <Clock size={11} className="text-rose-400" />
                             <span>{startDate ? startDate.toLocaleString() : 'No Scheduled Time'}</span>
@@ -840,8 +840,8 @@ Please write a short, professional, and optimized description (2-3 sentences max
                 </div>
               ) : (
                 <div className="py-6 border border-dashed border-slate-200 rounded-lg text-center space-y-1 ">
-                  <Calendar size={28} className="text-slate-300 mx-auto" />
-                  <p className="text-xs font-bold text-slate-500">No upcoming events detected</p>
+                  <Calendar size={28} className="text-slate-700 mx-auto" />
+                  <p className="text-xs font-bold text-slate-700">No upcoming events detected</p>
                   <p className="text-xs text-slate-700 max-w-xs mx-auto px-2 leading-relaxed">
                     Your scheduled tasks synced using the "Sync Cal" badge will pop up here instantly!
                   </p>

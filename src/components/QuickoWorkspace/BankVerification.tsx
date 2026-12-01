@@ -38,7 +38,7 @@ export default function BankVerification() {
         </div>
         <div>
           <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">Bank Verification</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Quicko Penny Drop API</p>
+          <p className="text-xs text-slate-700 mt-0.5">Quicko Penny Drop API</p>
         </div>
       </div>
 
@@ -50,7 +50,7 @@ export default function BankVerification() {
             value={accountNumber}
             onChange={(e) => setAccountNumber(e.target.value)}
             placeholder="••••••••••••"
-            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all placeholder:text-slate-400"
+            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all placeholder:text-slate-600"
           />
         </div>
 
@@ -63,9 +63,9 @@ export default function BankVerification() {
               onChange={(e) => setIfsc(e.target.value.toUpperCase())}
               maxLength={11}
               placeholder="HDFC0000123"
-              className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all uppercase placeholder:normal-case placeholder:font-normal placeholder:text-slate-400"
+              className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all uppercase placeholder:normal-case placeholder:font-normal placeholder:text-slate-600"
             />
-            <Search className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+            <Search className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-600" size={16} />
           </div>
         </div>
 
@@ -90,21 +90,21 @@ export default function BankVerification() {
             </div>
             <div>
               <p className="text-xs font-semibold text-slate-900">Penny Dropped!</p>
-              <p className="text-[11px] text-slate-500">Account successfully matched</p>
+              <p className="text-[11px] text-slate-700">Account successfully matched</p>
             </div>
           </div>
           
           <div className="space-y-2.5 text-xs">
             <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
-              <span className="text-slate-500 font-medium">Beneficiary Name</span>
+              <span className="text-slate-700 font-medium">Beneficiary Name</span>
               <span className="font-semibold text-slate-900">{result.beneficiaryName}</span>
             </div>
             <div className="flex justify-between items-center py-1 border-b border-slate-200/50">
-              <span className="text-slate-500 font-medium">Bank Name</span>
+              <span className="text-slate-700 font-medium">Bank Name</span>
               <span className="font-semibold text-slate-900">{result.bankName}</span>
             </div>
             <div className="flex justify-between items-center py-1">
-              <span className="text-slate-500 font-medium">Status</span>
+              <span className="text-slate-700 font-medium">Status</span>
               <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-xl font-medium text-[11px]">
                 {result.status}
               </span>

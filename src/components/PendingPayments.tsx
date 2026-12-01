@@ -41,7 +41,7 @@ export default function PendingPayments({
             <p className="text-lg font-semibold text-slate-900 tracking-tight">
               Outstanding Balances (Khata)
             </p>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-700 mt-0.5">
               Track pending payables and receivables with dates and alerts.
             </p>
           </div>

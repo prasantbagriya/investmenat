@@ -56,7 +56,7 @@ export default function NavigationDrawer({
               <span className="font-semibold text-slate-900 text-sm">Navigation</span>
               <button 
                 onClick={onClose}
-                className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className="p-1.5 text-slate-700 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
                 aria-label="Close Navigation"
               >
                 <X size={16} />
@@ -68,7 +68,7 @@ export default function NavigationDrawer({
               
               {/* Workspace Switcher */}
               <div className="space-y-2">
-                <p className="text-xs font-medium text-slate-500">Workspaces</p>
+                <p className="text-xs font-medium text-slate-700">Workspaces</p>
                 <div className="flex flex-col gap-1">
                   <button
                     onClick={() => {
@@ -82,7 +82,7 @@ export default function NavigationDrawer({
                         : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200'
                     }`}
                   >
-                    <ArrowLeftRight size={14} className={currentWorkspace === 'ledger' ? 'text-emerald-400' : 'text-slate-400'} />
+                    <ArrowLeftRight size={14} className={currentWorkspace === 'ledger' ? 'text-emerald-400' : 'text-slate-600'} />
                     <span>Ledger Space</span>
                   </button>
                   
@@ -98,7 +98,7 @@ export default function NavigationDrawer({
                         : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200'
                     }`}
                   >
-                    <TrendingUp size={14} className={currentWorkspace === 'investmant' ? 'text-emerald-400' : 'text-slate-400'} />
+                    <TrendingUp size={14} className={currentWorkspace === 'investmant' ? 'text-emerald-400' : 'text-slate-600'} />
                     <span>InvestMant Portfolio</span>
                   </button>
 
@@ -114,7 +114,7 @@ export default function NavigationDrawer({
                         : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200'
                     }`}
                   >
-                    <Activity size={14} className={currentWorkspace === 'research' ? 'text-emerald-400' : 'text-slate-400'} />
+                    <Activity size={14} className={currentWorkspace === 'research' ? 'text-emerald-400' : 'text-slate-600'} />
                     <span>Research Terminal</span>
                   </button>
 
@@ -130,7 +130,7 @@ export default function NavigationDrawer({
                         : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200'
                     }`}
                   >
-                    <Wallet size={14} className={currentWorkspace === 'crypto' ? 'text-emerald-400' : 'text-slate-400'} />
+                    <Wallet size={14} className={currentWorkspace === 'crypto' ? 'text-emerald-400' : 'text-slate-600'} />
                     <span>Crypto Space</span>
                   </button>
 
@@ -146,7 +146,7 @@ export default function NavigationDrawer({
                         : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200'
                     }`}
                   >
-                    <ShieldCheck size={14} className={currentWorkspace === 'quicko' ? 'text-emerald-400' : 'text-slate-400'} />
+                    <ShieldCheck size={14} className={currentWorkspace === 'quicko' ? 'text-emerald-400' : 'text-slate-600'} />
                     <span>Quicko Hub</span>
                   </button>
 
@@ -162,7 +162,7 @@ export default function NavigationDrawer({
                         : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200'
                     }`}
                   >
-                    <Target size={14} className={currentWorkspace === 'propfirm' ? 'text-emerald-400' : 'text-slate-400'} />
+                    <Target size={14} className={currentWorkspace === 'propfirm' ? 'text-emerald-400' : 'text-slate-600'} />
                     <span>Prop Firm Space</span>
                   </button>
                 </div>
@@ -170,7 +170,7 @@ export default function NavigationDrawer({
 
               {/* Page Links */}
               <div className="space-y-2">
-                <p className="text-xs font-medium text-slate-500">Pages</p>
+                <p className="text-xs font-medium text-slate-700">Pages</p>
                 <div className="flex flex-col gap-0.5">
                   {currentWorkspace === 'ledger' ? (
                     <>

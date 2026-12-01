@@ -76,7 +76,7 @@ export default function LoginScreen({
               rel="noopener noreferrer"
               className="w-full flex items-center justify-center gap-2.5 border border-slate-200 hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-medium py-3 px-4 rounded-xl text-sm transition-colors cursor-pointer"
             >
-              <Download className="w-4 h-4 text-slate-500 shrink-0" strokeWidth={2} />
+              <Download className="w-4 h-4 text-slate-700 shrink-0" strokeWidth={2} />
               <span>Download Android APK</span>
             </a>
           </div>
@@ -86,11 +86,11 @@ export default function LoginScreen({
             <button
               type="button"
               onClick={() => setShowCustomLoginConfig(!showCustomLoginConfig)}
-              className="text-xs font-medium text-slate-500 hover:text-slate-800 transition-colors flex items-center justify-center gap-1.5 mx-auto cursor-pointer"
+              className="text-xs font-medium text-slate-700 hover:text-slate-800 transition-colors flex items-center justify-center gap-1.5 mx-auto cursor-pointer"
             >
-              <Settings size={13} className="text-slate-400" />
+              <Settings size={13} className="text-slate-600" />
               <span>Advanced Setup</span>
-              <ChevronRight size={13} className={`text-slate-400 transition-transform duration-200 ${showCustomLoginConfig ? 'rotate-90' : ''}`} />
+              <ChevronRight size={13} className={`text-slate-600 transition-transform duration-200 ${showCustomLoginConfig ? 'rotate-90' : ''}`} />
             </button>
 
             {showCustomLoginConfig && (
@@ -110,7 +110,7 @@ export default function LoginScreen({
                     value={customLoginClientId}
                     onChange={(e) => setCustomLoginClientId(e.target.value)}
                     placeholder="OAuth Client ID"
-                    className="w-full bg-white border border-slate-200 text-slate-800 placeholder-slate-400 rounded-lg p-2.5 text-xs font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all"
+                    className="w-full bg-white border border-slate-200 text-slate-800 placeholder-slate-600 rounded-lg p-2.5 text-xs font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all"
                   />
                 </div>
 
@@ -130,7 +130,7 @@ export default function LoginScreen({
                       placeholder="Paste token (ya29...)"
                       value={loginManualToken}
                       onChange={(e) => setLoginManualToken(e.target.value)}
-                      className="flex-1 bg-white border border-slate-200 text-slate-800 placeholder-slate-400 rounded-lg p-2 text-xs font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all"
+                      className="flex-1 bg-white border border-slate-200 text-slate-800 placeholder-slate-600 rounded-lg p-2 text-xs font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all"
                     />
                     <button
                       type="button"
@@ -146,8 +146,8 @@ export default function LoginScreen({
           </div>
         </div>
 
-        <div className="flex items-center justify-center gap-1.5 mt-5 text-xs text-slate-500">
-          <ShieldCheck size={13} className="text-slate-400" />
+        <div className="flex items-center justify-center gap-1.5 mt-5 text-xs text-slate-700">
+          <ShieldCheck size={13} className="text-slate-600" />
           <span>Local offline storage & encrypted cloud backup</span>
         </div>
       </motion.div>

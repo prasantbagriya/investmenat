@@ -58,7 +58,7 @@ export default function QuickoCallback() {
               <CheckCircle2 className="w-7 h-7" strokeWidth={2.5} />
             </div>
             <p className="text-slate-900 font-semibold text-sm">Authentication Successful!</p>
-            <p className="text-xs text-slate-500">Redirecting to your dashboard...</p>
+            <p className="text-xs text-slate-700">Redirecting to your dashboard...</p>
           </div>
         )}
 

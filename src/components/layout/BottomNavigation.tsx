@@ -80,7 +80,7 @@ export default function BottomNavigation({
               key={id}
               to={`/${id}`}
               className={`flex flex-col items-center justify-center shrink-0 transition-colors duration-150 cursor-pointer flex-1 py-1 relative ${
-                isActive ? 'text-slate-900 font-medium' : 'text-slate-400 hover:text-slate-600 font-normal'
+                isActive ? 'text-slate-900 font-medium' : 'text-slate-600 hover:text-slate-600 font-normal'
               }`}
             >
               {isActive && (

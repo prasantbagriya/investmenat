@@ -91,9 +91,9 @@ export default function CsvImportWizard({ onAddTransaction, bankAccounts, onClos
       <div className="flex justify-between items-start pb-3 border-b border-slate-100 mb-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900 tracking-tight">AI Bank Statement Import</h2>
-          <p className="text-xs text-slate-500 font-medium mt-0.5">Upload your Bank CSV and let AI do the data entry.</p>
+          <p className="text-xs text-slate-700 font-medium mt-0.5">Upload your Bank CSV and let AI do the data entry.</p>
         </div>
-        <button onClick={onClose} className="text-slate-400 hover:text-slate-700 transition-colors bg-slate-50 hover:bg-slate-100 p-1.5 rounded-full cursor-pointer">
+        <button onClick={onClose} className="text-slate-600 hover:text-slate-700 transition-colors bg-slate-50 hover:bg-slate-100 p-1.5 rounded-full cursor-pointer">
           <X size={14} />
         </button>
       </div>
@@ -113,7 +113,7 @@ export default function CsvImportWizard({ onAddTransaction, bankAccounts, onClos
             <p className="font-bold text-slate-800 text-xs">
               {file ? file.name : 'Tap to upload or drag & drop CSV'}
             </p>
-            <p className="text-xs text-slate-500 font-medium mt-1">Only CSV files supported</p>
+            <p className="text-xs text-slate-700 font-medium mt-1">Only CSV files supported</p>
           </div>
 
           {error && (
@@ -165,7 +165,7 @@ export default function CsvImportWizard({ onAddTransaction, bankAccounts, onClos
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-bold text-slate-800 text-xs truncate">{item.note}</p>
-                    <div className="flex items-center gap-1.5 mt-0.5 text-xs font-bold text-slate-500 capitalize ">
+                    <div className="flex items-center gap-1.5 mt-0.5 text-xs font-bold text-slate-700 capitalize ">
                       <span>{item.date}</span>
                       <span>•</span>
                       <span className="bg-slate-100 px-1 rounded-xl text-slate-600">{item.category}</span>

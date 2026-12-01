@@ -224,7 +224,7 @@ export default function AnalyticsDashboard({
           className="bg-slate-900 p-4 rounded-lg text-white shadow-sm relative overflow-hidden"
         >
           <div className="absolute -right-4 -top-4 w-24 h-24 bg-slate-200 rounded-full blur-3xl opacity-20"></div>
-          <p className="text-xs font-bold text-slate-400 capitalize mb-1 flex items-center gap-1.5">
+          <p className="text-xs font-bold text-slate-600 capitalize mb-1 flex items-center gap-1.5">
             <IndianRupee size={12} /> Live Net Worth
           </p>
           <p className="text-2xl font-semibold font-mono tabular-nums tracking-tight">₹{netWorth.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
@@ -234,7 +234,7 @@ export default function AnalyticsDashboard({
           initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
           className="bg-white border border-slate-200 p-4 rounded-lg shadow-sm"
         >
-          <p className="text-xs font-bold text-slate-500 capitalize mb-1 flex items-center gap-1.5">
+          <p className="text-xs font-bold text-slate-700 capitalize mb-1 flex items-center gap-1.5">
             <TrendingUp size={12} className="text-emerald-500" /> Total Assets
           </p>
           <p className="text-xl font-semibold text-slate-900 font-mono tabular-nums tracking-tight">₹{totalAssets.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
@@ -244,7 +244,7 @@ export default function AnalyticsDashboard({
           initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
           className="bg-white border border-slate-200 p-4 rounded-lg shadow-sm"
         >
-          <p className="text-xs font-bold text-slate-500 capitalize mb-1 flex items-center gap-1.5">
+          <p className="text-xs font-bold text-slate-700 capitalize mb-1 flex items-center gap-1.5">
             <ShieldAlert size={12} className="text-red-500" /> Total Liabilities
           </p>
           <p className="text-xl font-semibold text-slate-900 font-mono tabular-nums tracking-tight">₹{totalLiabilities.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
@@ -263,7 +263,7 @@ export default function AnalyticsDashboard({
             <PieChartIcon size={14} className="text-indigo-500" /> Expenses by Category
           </h3>
           {expensesByCategory.length === 0 ? (
-            <p className="text-xs text-slate-500 text-center py-20">No expense data available.</p>
+            <p className="text-xs text-slate-700 text-center py-20">No expense data available.</p>
           ) : (
             <div className="h-[300px] w-full">
               <ReactEChartsCore echarts={echarts} option={pieOptions} style={{ height: '100%', width: '100%' }} />
@@ -280,7 +280,7 @@ export default function AnalyticsDashboard({
             <Activity size={14} className="text-indigo-500" /> Monthly Cashflow Trend
           </h3>
           {monthlyTrend.length === 0 ? (
-            <p className="text-xs text-slate-500 text-center py-20">No monthly data available.</p>
+            <p className="text-xs text-slate-700 text-center py-20">No monthly data available.</p>
           ) : (
             <div className="h-[300px] w-full">
               <ReactEChartsCore echarts={echarts} option={barOptions} style={{ height: '100%', width: '100%' }} />
@@ -297,7 +297,7 @@ export default function AnalyticsDashboard({
             <TrendingUp size={14} className="text-pink-500" /> Expense Velocity Curve
           </h3>
           {monthlyTrend.length === 0 ? (
-            <p className="text-xs text-slate-500 text-center py-20">No monthly data available.</p>
+            <p className="text-xs text-slate-700 text-center py-20">No monthly data available.</p>
           ) : (
             <div className="h-[250px] w-full">
               <ReactEChartsCore echarts={echarts} option={areaOptions} style={{ height: '100%', width: '100%' }} />

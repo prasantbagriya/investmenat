@@ -115,7 +115,7 @@ const PLChart: React.FC<PLChartProps> = ({ data, theme = 'light' }) => {
   }, [data, theme]);
 
   if (!data || data.length === 0) {
-    return <div className="flex items-center justify-center h-64 text-slate-400 text-sm">No P&L data available</div>;
+    return <div className="flex items-center justify-center h-64 text-slate-600 text-sm">No P&L data available</div>;
   }
 
   return (

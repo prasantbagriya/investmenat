@@ -72,7 +72,7 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
             {this.state.error && !isChunkError && (
               <details className="mt-4 text-left">
-                <summary className="text-xs text-slate-400 hover:text-slate-600 cursor-pointer font-medium">Error Details</summary>
+                <summary className="text-xs text-slate-600 hover:text-slate-600 cursor-pointer font-medium">Error Details</summary>
                 <pre className="text-[11px] text-rose-600 font-mono bg-rose-50/70 p-2.5 rounded-xl border border-rose-200 mt-2 overflow-auto max-h-28 whitespace-pre-wrap">
                   {this.state.error.message || String(this.state.error)}
                 </pre>

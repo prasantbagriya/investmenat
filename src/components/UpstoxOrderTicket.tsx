@@ -114,7 +114,7 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
           <label className="block text-xs font-medium text-slate-600 capitalize mb-2">Instrument Key</label>
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-              <Tag size={16} className="text-slate-400" />
+              <Tag size={16} className="text-slate-600" />
             </div>
             <input
               type="text"
@@ -221,7 +221,7 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
 
         {/* Disclaimer */}
         <div className="flex items-start gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-          <AlertCircle size={16} className="text-slate-500 mt-0.5 flex-shrink-0" />
+          <AlertCircle size={16} className="text-slate-700 mt-0.5 flex-shrink-0" />
           <p className="text-xs text-slate-600 font-medium">
             Trading involves significant risk. This API connection bypasses broker UI safeguards. Ensure your parameters are correct.
           </p>

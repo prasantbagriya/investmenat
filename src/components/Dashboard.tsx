@@ -228,13 +228,13 @@ export default function Dashboard({
       <div className="flex flex-row justify-between items-center gap-3 bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
         <div>
           <h2 className="text-base font-semibold text-slate-900 tracking-tight">Overview</h2>
-          <p className="text-xs text-slate-500">{monthLabel}</p>
+          <p className="text-xs text-slate-700">{monthLabel}</p>
         </div>
         
         <div className="flex items-center gap-1.5">
           <button 
             onClick={() => navigateMonth('prev')}
-            className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
             aria-label="Previous Month"
             title="Previous Month"
           >
@@ -243,7 +243,7 @@ export default function Dashboard({
           <span className="text-xs font-medium font-mono tabular-nums text-slate-700 px-1.5 py-0.5 bg-slate-50 border border-slate-200/60 rounded-md">{selectedMonth}</span>
           <button 
             onClick={() => navigateMonth('next')}
-            className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
             aria-label="Next Month"
             title="Next Month"
           >
@@ -310,25 +310,25 @@ export default function Dashboard({
         {/* Portfolio Summary Card */}
         <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between space-y-4">
           <div>
-            <span className="text-xs font-medium text-slate-500">Liquid Portfolio Value</span>
+            <span className="text-xs font-medium text-slate-700">Liquid Portfolio Value</span>
             <p className="text-2xl font-semibold text-slate-900 mt-1 font-mono tabular-nums">
               ₹{holdingsValuation.current.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
             </p>
             <div className="flex items-center gap-1.5 mt-1 text-xs">
-              <span className="text-slate-500">Invested:</span>
+              <span className="text-slate-700">Invested:</span>
               <span className="text-slate-700 font-medium font-mono tabular-nums">₹{holdingsValuation.invested.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
             </div>
           </div>
 
           <div className="pt-3 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
             <div>
-              <span className="text-slate-500">Absolute P&L</span>
+              <span className="text-slate-700">Absolute P&L</span>
               <p className={`font-semibold font-mono tabular-nums mt-0.5 ${holdingsValuation.pnl >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                 {holdingsValuation.pnl >= 0 ? '+' : ''}₹{holdingsValuation.pnl.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
               </p>
             </div>
             <div className="text-right">
-              <span className="text-slate-500">Yield</span>
+              <span className="text-slate-700">Yield</span>
               <p className={`font-semibold font-mono tabular-nums mt-0.5 ${holdingsValuation.pnl >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                 {holdingsValuation.pnl >= 0 ? '+' : ''}{holdingsValuation.pnlPercent.toFixed(2)}%
               </p>
@@ -347,28 +347,28 @@ export default function Dashboard({
         {/* Monthly Cash Flow Card */}
         <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between space-y-4">
           <div>
-            <span className="text-xs font-medium text-slate-500">Cash Flow</span>
+            <span className="text-xs font-medium text-slate-700">Cash Flow</span>
             
             <div className="mt-2.5 grid grid-cols-2 gap-2">
               <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-100">
-                <span className="text-xs text-slate-500 font-medium">Income</span>
+                <span className="text-xs text-slate-700 font-medium">Income</span>
                 <p className="text-base font-semibold text-emerald-700 font-mono tabular-nums">₹{financialMonthlyStats.income.toLocaleString()}</p>
               </div>
               <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-100">
-                <span className="text-xs text-slate-500 font-medium">Expenses</span>
+                <span className="text-xs text-slate-700 font-medium">Expenses</span>
                 <p className="text-base font-semibold text-slate-800 font-mono tabular-nums">₹{financialMonthlyStats.expenses.toLocaleString()}</p>
               </div>
             </div>
 
             <div className="mt-3 space-y-1.5 text-xs">
               <div className="flex justify-between items-center text-slate-600">
-                <span className="flex items-center gap-1.5 text-slate-500">
+                <span className="flex items-center gap-1.5 text-slate-700">
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-400" /> Recurring bills
                 </span>
                 <span className="font-mono tabular-nums text-slate-800 font-medium">₹{financialMonthlyStats.autoBillsAmount.toLocaleString('en-IN')}</span>
               </div>
               <div className="flex justify-between items-center text-slate-600 border-t border-slate-100 pt-1.5">
-                <span className="flex items-center gap-1.5 text-slate-500">
+                <span className="flex items-center gap-1.5 text-slate-700">
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-400" /> Other expenses
                 </span>
                 <span className="font-mono tabular-nums text-slate-800 font-medium">₹{financialMonthlyStats.generalExpenses.toLocaleString('en-IN')}</span>
@@ -405,7 +405,7 @@ export default function Dashboard({
             <div className="col-span-1 md:col-span-5 border-b border-slate-200 pb-2 flex justify-between items-end">
               <div>
                 <h4 className="font-bold text-slate-900">Declare Physical Assets & Loans</h4>
-                <p className="text-xs text-slate-500 mt-0.5">Ledger Cash (₹{lifetimeLedgerCash.toLocaleString()}) is automatically tracked in Net Worth.</p>
+                <p className="text-xs text-slate-700 mt-0.5">Ledger Cash (₹{lifetimeLedgerCash.toLocaleString()}) is automatically tracked in Net Worth.</p>
               </div>
             </div>
             
@@ -469,7 +469,7 @@ export default function Dashboard({
             <PiggyBank size={14} />
           </div>
           <div className="min-w-0">
-            <span className="text-[11px] text-slate-500 font-normal">SIP Plans</span>
+            <span className="text-[11px] text-slate-700 font-normal">SIP Plans</span>
             <p className="font-semibold text-slate-900 tabular-nums truncate">{activeSipsCount} active</p>
           </div>
         </div>
@@ -479,7 +479,7 @@ export default function Dashboard({
             <Calendar size={14} />
           </div>
           <div className="min-w-0">
-            <span className="text-[11px] text-slate-500 font-normal">Receivables</span>
+            <span className="text-[11px] text-slate-700 font-normal">Receivables</span>
             <p className="font-semibold text-slate-900 tabular-nums truncate">{pendingCollectionsCount} pending</p>
           </div>
         </div>
@@ -489,7 +489,7 @@ export default function Dashboard({
             <Wallet size={14} />
           </div>
           <div className="min-w-0">
-            <span className="text-[11px] text-slate-500 font-normal">CC Bills</span>
+            <span className="text-[11px] text-slate-700 font-normal">CC Bills</span>
             <p className="font-semibold text-slate-900 tabular-nums truncate">{unpaidCcBillsCount} due</p>
           </div>
         </div>
@@ -499,7 +499,7 @@ export default function Dashboard({
             <TrendingDown size={14} />
           </div>
           <div className="min-w-0">
-            <span className="text-[11px] text-slate-500 font-normal">Running EMIs</span>
+            <span className="text-[11px] text-slate-700 font-normal">Running EMIs</span>
             <p className="font-semibold text-slate-900 tabular-nums truncate">{activeEmis.length} plans</p>
           </div>
         </div>
@@ -509,7 +509,7 @@ export default function Dashboard({
             <Coins size={14} />
           </div>
           <div className="min-w-0">
-            <span className="text-[11px] text-slate-500 font-normal">Physical Assets</span>
+            <span className="text-[11px] text-slate-700 font-normal">Physical Assets</span>
             <p className="font-semibold text-slate-900 tabular-nums truncate">{physicalAssets.length} tracked</p>
           </div>
         </div>
@@ -522,11 +522,11 @@ export default function Dashboard({
         <div className="lg:col-span-3 bg-white p-5 rounded-xl border border-slate-200 space-y-3">
           <div className="flex justify-between items-center">
             <h3 className="font-semibold text-sm text-slate-900">Spending by Category</h3>
-            <span className="text-xs text-slate-400 font-mono tabular-nums">Current Month</span>
+            <span className="text-xs text-slate-600 font-mono tabular-nums">Current Month</span>
           </div>
 
           {horizontalSpendingData.length === 0 ? (
-            <div className="h-64 bg-slate-50 rounded-lg flex flex-col items-center justify-center text-slate-400 border border-dashed border-slate-200">
+            <div className="h-64 bg-slate-50 rounded-lg flex flex-col items-center justify-center text-slate-600 border border-dashed border-slate-200">
               <span className="text-xs">No debit activity recorded in {monthLabel}.</span>
             </div>
           ) : (
@@ -569,14 +569,14 @@ export default function Dashboard({
             </div>
 
             {recentTransactions.length === 0 ? (
-              <p className="text-xs text-slate-400 py-8 text-center">Transactions ledger is currently empty.</p>
+              <p className="text-xs text-slate-600 py-8 text-center">Transactions ledger is currently empty.</p>
             ) : (
               <div className="divide-y divide-slate-100 text-xs">
                 {recentTransactions.map((t) => (
                   <div key={t.id} className="py-2.5 flex justify-between items-center first:pt-0 last:pb-0">
                     <div>
                       <p className="font-medium text-slate-800 leading-snug">{t.category}</p>
-                      <p className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">{t.date} {t.notes && `• ${t.notes}`}</p>
+                      <p className="text-[11px] text-slate-600 font-mono tabular-nums mt-0.5">{t.date} {t.notes && `• ${t.notes}`}</p>
                     </div>
                     <span className={`font-semibold font-mono tabular-nums text-xs ${(t.type === 'income' || t.type === 'refund') ? 'text-emerald-600' : 'text-slate-800'}`}>
                       {t.type === 'transfer' ? '' : (t.type === 'income' || t.type === 'refund') ? '+' : '-'}₹{t.amount.toLocaleString('en-IN')}
@@ -587,7 +587,7 @@ export default function Dashboard({
             )}
           </div>
 
-          <div className="border-t border-slate-100 pt-2 flex items-center justify-between text-xs text-slate-400">
+          <div className="border-t border-slate-100 pt-2 flex items-center justify-between text-xs text-slate-600">
             <span>Reconciled Ledger</span>
             <span className="font-mono tabular-nums text-[11px]">Audit Safe</span>
           </div>

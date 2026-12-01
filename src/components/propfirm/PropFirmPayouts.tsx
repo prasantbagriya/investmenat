@@ -265,7 +265,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
             Payouts & Certs
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">Record your prop firm payouts and certificates</p>
+          <p className="text-xs text-slate-700 mt-0.5">Record your prop firm payouts and certificates</p>
         </div>
         <button
           onClick={openAddModal}
@@ -287,7 +287,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
               placeholder="Search by firm or account..." 
               value={searchQuery} 
               onChange={(e) => setSearchQuery(e.target.value)} 
-              className="text-xs py-1.5 px-3 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 w-full max-w-[200px] bg-white text-slate-900 placeholder:text-slate-400 font-medium"
+              className="text-xs py-1.5 px-3 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 w-full max-w-[200px] bg-white text-slate-900 placeholder:text-slate-600 font-medium"
             />
             <button 
               onClick={() => setIsFiltersOpen(!isFiltersOpen)}
@@ -354,7 +354,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
         )}
 
         {payouts.length === 0 ? (
-          <div className="p-8 text-center text-slate-400 bg-white text-xs">
+          <div className="p-8 text-center text-slate-600 bg-white text-xs">
             <Landmark size={32} className="mx-auto mb-2 opacity-20" />
             <p>No payouts recorded yet.</p>
           </div>
@@ -388,7 +388,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
                     <td className="p-2.5 px-4 whitespace-nowrap">
                       <div className="font-semibold text-slate-900">{p.firmName}</div>
                       {p.accountId && (
-                        <div className="text-[11px] text-slate-500 font-medium mt-0.5">
+                        <div className="text-[11px] text-slate-700 font-medium mt-0.5">
                           Acc: {accounts.find(a => a.id === p.accountId)?.accountName || p.accountId.substring(0,6)}
                         </div>
                       )}
@@ -405,21 +405,21 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
                     <td className="p-2.5 font-semibold font-mono tabular-nums text-xs text-emerald-700 whitespace-nowrap">
                       ${p.amount.toLocaleString()}
                     </td>
-                    <td className="p-2.5 text-slate-500 font-mono tabular-nums text-xs whitespace-nowrap">
+                    <td className="p-2.5 text-slate-700 font-mono tabular-nums text-xs whitespace-nowrap">
                       {p.payoutDate}
                     </td>
-                    <td className="p-2.5 text-slate-500 whitespace-nowrap">
+                    <td className="p-2.5 text-slate-700 whitespace-nowrap">
                       {p.certificateUrl && (
                         <a href={p.certificateUrl} target="_blank" rel="noreferrer" className="text-emerald-700 hover:underline font-medium text-xs flex items-center gap-1">
                           View Cert <ExternalLink size={10} />
                         </a>
                       )}
                       {!p.certificateUrl && (
-                        <span className="text-xs text-slate-400">{p.notes || '—'}</span>
+                        <span className="text-xs text-slate-600">{p.notes || '—'}</span>
                       )}
                     </td>
                     <td className="p-2.5 text-right whitespace-nowrap">
-                      <div className="flex justify-end gap-1.5 text-slate-500">
+                      <div className="flex justify-end gap-1.5 text-slate-700">
                         <button onClick={() => openEditModal(p)} className="p-1 hover:text-slate-900 rounded-xl cursor-pointer transition-colors"><Edit2 size={13} /></button>
                         <button onClick={() => handleDelete(p.id)} className="p-1 hover:text-rose-600 rounded-xl cursor-pointer transition-colors"><Trash2 size={13} /></button>
                       </div>
@@ -444,7 +444,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg flex flex-col max-h-[92vh]">
             <div className="flex justify-between items-center p-5 border-b border-slate-100 shrink-0">
               <h3 className="font-bold text-slate-900 text-base">{editingId ? 'Edit Payout' : 'Log Payout'}</h3>
-              <button type="button" onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer"><X size={18} /></button>
+              <button type="button" onClick={() => setIsModalOpen(false)} className="text-slate-600 hover:text-slate-600 cursor-pointer"><X size={18} /></button>
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
               <div>
@@ -457,7 +457,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
                     ))}
                   </select>
                 ) : (
-                  <input required type="text" value={firmName} onChange={e => setFirmName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-400" placeholder="FTMO, TopStep..." />
+                  <input required type="text" value={firmName} onChange={e => setFirmName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-600" placeholder="FTMO, TopStep..." />
                 )}
               </div>
               
@@ -474,7 +474,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1.5">Amount ($)</label>
-                  <input required type="number" step="0.01" value={amount} onChange={e => setAmount(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-400 text-emerald-700" placeholder="5000" />
+                  <input required type="number" step="0.01" value={amount} onChange={e => setAmount(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-600 text-emerald-700" placeholder="5000" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1.5">Payout Date</label>
@@ -584,14 +584,14 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1.5">Certificate URL (Optional)</label>
                 <div className="flex gap-2 items-center">
-                  <input type="url" value={certificateUrl} onChange={e => setCertificateUrl(e.target.value)} className="flex-1 w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 font-medium placeholder:text-slate-400" placeholder="https://..." />
+                  <input type="url" value={certificateUrl} onChange={e => setCertificateUrl(e.target.value)} className="flex-1 w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 font-medium placeholder:text-slate-600" placeholder="https://..." />
                   <GooglePicker label="Drive" onSelect={(file) => setCertificateUrl(file.url)} />
                 </div>
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1.5">Notes (Optional)</label>
-                <textarea value={notes} onChange={e => setNotes(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 font-medium placeholder:text-slate-400" rows={2} placeholder="Any details..."></textarea>
+                <textarea value={notes} onChange={e => setNotes(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 font-medium placeholder:text-slate-600" rows={2} placeholder="Any details..."></textarea>
               </div>
               
               <div className="pt-3 border-t border-slate-100 flex gap-2 justify-end shrink-0 sticky bottom-0 bg-white">

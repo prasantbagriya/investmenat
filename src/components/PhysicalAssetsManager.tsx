@@ -73,7 +73,7 @@ export default function PhysicalAssetsManager({ assets, onAdd, onEdit, onDelete 
       case 'Real Estate': return <Home size={20} className="text-emerald-500" />;
       case 'Jewellery': return <Diamond size={20} className="text-purple-500" />;
       case 'Electronics': return <Camera size={20} className="text-orange-500" />;
-      default: return <MoreHorizontal size={20} className="text-slate-500" />;
+      default: return <MoreHorizontal size={20} className="text-slate-700" />;
     }
   };
 
@@ -105,7 +105,7 @@ export default function PhysicalAssetsManager({ assets, onAdd, onEdit, onDelete 
             <button
               type="button"
               onClick={() => setIsFormOpen(false)}
-              className="absolute top-3 right-3 text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-full cursor-pointer transition-colors"
+              className="absolute top-3 right-3 text-slate-600 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-full cursor-pointer transition-colors"
             >
               <X size={16} />
             </button>
@@ -166,7 +166,7 @@ export default function PhysicalAssetsManager({ assets, onAdd, onEdit, onDelete 
       {/* List of Assets */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
         {assets.length === 0 ? (
-          <div className="col-span-full py-10 text-center text-slate-500 border border-dashed border-slate-300 rounded-lg bg-white shadow-sm">
+          <div className="col-span-full py-10 text-center text-slate-700 border border-dashed border-slate-300 rounded-lg bg-white shadow-sm">
             <Car size={32} className="mx-auto mb-2 opacity-50" />
             <p className="text-sm font-semibold">No physical assets logged yet.</p>
             <p className="text-xs mt-1 max-w-sm mx-auto">Track your bikes, cars, property, and gold here to include them in your net worth.</p>
@@ -189,20 +189,20 @@ export default function PhysicalAssetsManager({ assets, onAdd, onEdit, onDelete 
                     </div>
                     <div>
                       <h4 className="font-bold text-slate-800 text-sm leading-tight">{a.name}</h4>
-                      <p className="text-xs text-slate-500 capitalize font-semibold">{a.type} • {a.purchaseDate}</p>
+                      <p className="text-xs text-slate-700 capitalize font-semibold">{a.type} • {a.purchaseDate}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
                     {locked ? (
-                      <div className="p-1.5 text-slate-300" title="Locked (older than 30 days)">
+                      <div className="p-1.5 text-slate-700" title="Locked (older than 30 days)">
                         <Lock size={13} />
                       </div>
                     ) : (
                       <>
-                        <button type="button" onClick={() => openEditForm(a)} className="p-1.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer">
+                        <button type="button" onClick={() => openEditForm(a)} className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer">
                           <Edit2 size={13} />
                         </button>
-                        <button type="button" onClick={() => { if(window.confirm('Delete this asset?')) onDelete(a.id); }} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors cursor-pointer">
+                        <button type="button" onClick={() => { if(window.confirm('Delete this asset?')) onDelete(a.id); }} className="p-1.5 text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors cursor-pointer">
                           <Trash2 size={13} />
                         </button>
                       </>
@@ -212,11 +212,11 @@ export default function PhysicalAssetsManager({ assets, onAdd, onEdit, onDelete 
 
                 <div className="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2">
                   <div>
-                    <p className="text-xs font-bold text-slate-400 capitalize ">Purchase</p>
+                    <p className="text-xs font-bold text-slate-600 capitalize ">Purchase</p>
                     <p className="font-mono tabular-nums font-semibold text-slate-700 text-sm">₹{a.purchasePrice.toLocaleString('en-IN')}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs font-bold text-slate-400 capitalize ">Valuation</p>
+                    <p className="text-xs font-bold text-slate-600 capitalize ">Valuation</p>
                     <p className="font-mono tabular-nums font-semibold text-slate-900 text-sm">₹{a.currentValue.toLocaleString('en-IN')}</p>
                   </div>
                 </div>

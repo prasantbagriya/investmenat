@@ -282,7 +282,7 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
                     value={price}
                     onChange={(e) => setPrice(Number(e.target.value))}
                     disabled={!isGtt && orderType === 'MARKET'}
-                    className={`w-full bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-sm font-bold focus:outline-none focus:border-indigo-400 ${!isGtt && orderType === 'MARKET' ? 'text-slate-500' : 'text-slate-800'}`}
+                    className={`w-full bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-sm font-bold focus:outline-none focus:border-indigo-400 ${!isGtt && orderType === 'MARKET' ? 'text-slate-700' : 'text-slate-800'}`}
                   />
                 </div>
               </div>

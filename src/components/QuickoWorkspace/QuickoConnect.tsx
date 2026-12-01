@@ -94,8 +94,8 @@ export default function QuickoConnect() {
           )}
         </button>
         
-        <div className="mt-6 flex items-center justify-center gap-1.5 text-xs text-slate-500 font-medium">
-          <ShieldCheck size={14} className="text-slate-400" />
+        <div className="mt-6 flex items-center justify-center gap-1.5 text-xs text-slate-700 font-medium">
+          <ShieldCheck size={14} className="text-slate-600" />
           <span>Bank-grade security & consent-based access</span>
         </div>
         {error && <p className="text-rose-600 text-xs mt-3 bg-rose-50 border border-rose-200 p-2 rounded-xl">{error}</p>}
@@ -112,7 +112,7 @@ export default function QuickoConnect() {
           </div>
           <div>
             <h3 className="font-semibold text-slate-900 text-sm">Connected to Quicko</h3>
-            <p className="text-xs text-slate-500">OAuth Bearer Token Active</p>
+            <p className="text-xs text-slate-700">OAuth Bearer Token Active</p>
           </div>
         </div>
         <button 
@@ -147,19 +147,19 @@ export default function QuickoConnect() {
             {taxPayer && user && (
               <div className="space-y-3 text-xs">
                 <div>
-                  <p className="text-slate-500 font-medium text-[11px] mb-0.5">Full Name</p>
+                  <p className="text-slate-700 font-medium text-[11px] mb-0.5">Full Name</p>
                   <p className="font-semibold text-slate-900 text-sm">{taxPayer.fullName}</p>
                 </div>
                 <div className="flex justify-between border-t border-slate-100 pt-2.5">
-                  <span className="text-slate-500">PAN</span>
+                  <span className="text-slate-700">PAN</span>
                   <span className="font-mono tabular-nums font-semibold text-slate-800">{taxPayer.pan}</span>
                 </div>
                 <div className="flex justify-between border-t border-slate-100 pt-2.5">
-                  <span className="text-slate-500">Contact</span>
+                  <span className="text-slate-700">Contact</span>
                   <span className="font-medium text-slate-800">{user.mobile}</span>
                 </div>
                 <div className="flex justify-between border-t border-slate-100 pt-2.5">
-                  <span className="text-slate-500">Residential Status</span>
+                  <span className="text-slate-700">Residential Status</span>
                   <span className="font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded-xl text-[11px]">{taxPayer.residentialStatus}</span>
                 </div>
               </div>
@@ -175,23 +175,23 @@ export default function QuickoConnect() {
             {itr && (
               <div className="space-y-3 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Assessment Year</span>
+                  <span className="text-slate-700">Assessment Year</span>
                   <span className="font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-xl text-[11px]">AY {itr.assessmentYear}</span>
                 </div>
                 <div className="flex justify-between border-t border-slate-100 pt-2.5">
-                  <span className="text-slate-500">Form Type</span>
+                  <span className="text-slate-700">Form Type</span>
                   <span className="font-semibold text-slate-800">{itr.formType}</span>
                 </div>
                 <div className="flex justify-between border-t border-slate-100 pt-2.5">
-                  <span className="text-slate-500">Tax Regime</span>
+                  <span className="text-slate-700">Tax Regime</span>
                   <span className="font-semibold text-slate-800">{itr.regime}</span>
                 </div>
                 <div className="flex justify-between border-t border-slate-100 pt-2.5">
-                  <span className="text-slate-500">Filing Status</span>
+                  <span className="text-slate-700">Filing Status</span>
                   <span className="font-semibold text-emerald-600 flex items-center gap-1"><CheckCircle size={12}/> {itr.status}</span>
                 </div>
                 <div className="flex justify-between border-t border-slate-100 pt-2.5">
-                  <span className="text-slate-500">Ack Number</span>
+                  <span className="text-slate-700">Ack Number</span>
                   <span className="font-mono tabular-nums font-medium text-slate-600">{itr.ackNumber}</span>
                 </div>
               </div>

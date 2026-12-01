@@ -52,7 +52,7 @@ export default function PropFirmDashboard({ accounts, payouts, challenges }: Pro
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
             Prop Firm Overview
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">Track evaluations, active accounts, and recorded payouts</p>
+          <p className="text-xs text-slate-700 mt-0.5">Track evaluations, active accounts, and recorded payouts</p>
         </div>
       </div>
 
@@ -73,7 +73,7 @@ export default function PropFirmDashboard({ accounts, payouts, challenges }: Pro
         </div>
         <div className="grid grid-cols-3 gap-3 text-center">
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <p className="text-[11px] text-slate-500 font-medium mb-0.5">Total</p>
+            <p className="text-[11px] text-slate-700 font-medium mb-0.5">Total</p>
             <p className="text-lg font-bold font-mono tabular-nums text-slate-900">{challenges.length}</p>
           </div>
           <div className="bg-emerald-50/60 p-3 rounded-xl border border-emerald-200">
@@ -101,7 +101,7 @@ export default function PropFirmDashboard({ accounts, payouts, challenges }: Pro
         </div>
 
         {payouts.length === 0 ? (
-          <div className="p-8 text-center text-slate-400 bg-white text-xs">
+          <div className="p-8 text-center text-slate-600 bg-white text-xs">
             <Landmark size={24} className="mx-auto mb-2 opacity-30" />
             <p>No payouts recorded yet</p>
           </div>
@@ -134,7 +134,7 @@ export default function PropFirmDashboard({ accounts, payouts, challenges }: Pro
                     <td className="p-2.5 font-semibold font-mono tabular-nums text-xs text-emerald-700">
                       +${payout.amount.toLocaleString()}
                     </td>
-                    <td className="p-2.5 text-slate-500 font-mono tabular-nums text-xs">
+                    <td className="p-2.5 text-slate-700 font-mono tabular-nums text-xs">
                       {payout.payoutDate}
                     </td>
                   </tr>
@@ -152,7 +152,7 @@ function KPICard({ title, value, icon, color = 'text-slate-900' }: { title: stri
   return (
     <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs flex flex-col gap-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-medium text-slate-500">{title}</span>
+        <span className="text-[11px] font-medium text-slate-700">{title}</span>
         {icon}
       </div>
       <p className={`text-base sm:text-lg font-bold font-mono tabular-nums ${color}`}>{value}</p>

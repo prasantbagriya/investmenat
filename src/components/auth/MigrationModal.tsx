@@ -58,27 +58,27 @@ export default function MigrationModal({
               {/* Audit Grid of Local Data */}
               <div className="grid grid-cols-2 gap-1 bg-slate-50 border border-slate-200/50 p-2 rounded-lg font-mono tabular-nums text-xs">
                 <div className="flex justify-between items-center bg-white p-1 rounded-xl border border-slate-100">
-                  <span className="text-slate-400 font-bold">🗒️ Transactions:</span>
+                  <span className="text-slate-600 font-bold">🗒️ Transactions:</span>
                   <span className="font-semibold text-slate-905">{pendingMigrationData.data.transactions.length} entries</span>
                 </div>
                 <div className="flex justify-between items-center bg-white p-1 rounded-xl border border-slate-100">
-                  <span className="text-slate-400 font-bold">📈 Stock/MF:</span>
+                  <span className="text-slate-600 font-bold">📈 Stock/MF:</span>
                   <span className="font-semibold text-slate-905">{pendingMigrationData.data.holdings.length} holdings</span>
                 </div>
                 <div className="flex justify-between items-center bg-white p-1 rounded-xl border border-slate-100">
-                  <span className="text-slate-400 font-bold">⏰ SIP Triggers:</span>
+                  <span className="text-slate-600 font-bold">⏰ SIP Triggers:</span>
                   <span className="font-semibold text-slate-905">{pendingMigrationData.data.sips.length} plans</span>
                 </div>
                 <div className="flex justify-between items-center bg-white p-1 rounded-xl border border-slate-100">
-                  <span className="text-slate-400 font-bold">🏦 FD/RD Lock:</span>
+                  <span className="text-slate-600 font-bold">🏦 FD/RD Lock:</span>
                   <span className="font-semibold text-slate-905">{pendingMigrationData.data.fds.length} lockers</span>
                 </div>
                 <div className="flex justify-between items-center bg-white p-1 rounded-xl border border-slate-100">
-                  <span className="text-slate-400 font-bold">🎯 Savings Goals:</span>
+                  <span className="text-slate-600 font-bold">🎯 Savings Goals:</span>
                   <span className="font-semibold text-slate-905">{pendingMigrationData.data.savingsGoals.length} targets</span>
                 </div>
                 <div className="flex justify-between items-center bg-white p-1 rounded-xl border border-slate-100">
-                  <span className="text-slate-400 font-bold">📊 Watchlist:</span>
+                  <span className="text-slate-600 font-bold">📊 Watchlist:</span>
                   <span className="font-semibold text-slate-905">{pendingMigrationData.data.watchlist.length} items</span>
                 </div>
               </div>

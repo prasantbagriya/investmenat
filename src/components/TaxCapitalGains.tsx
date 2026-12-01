@@ -353,7 +353,7 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 bg-white p-4 sm:p-5 border border-slate-200 rounded-2xl shadow-xs">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Capital gains & tax ledger</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Estimating STCG/LTCG taxes under 2024 budget rules and 80C relief benchmarks</p>
+          <p className="text-xs text-slate-700 mt-0.5">Estimating STCG/LTCG taxes under 2024 budget rules and 80C relief benchmarks</p>
         </div>
         <div className="flex gap-2 text-xs">
           <select 
@@ -386,20 +386,20 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
             </div>
 
             {holdings.length === 0 ? (
-              <p className="text-xs text-slate-500 text-center py-6">Register holdings inside the Stock & MF Tracker to calculate gains.</p>
+              <p className="text-xs text-slate-700 text-center py-6">Register holdings inside the Stock & MF Tracker to calculate gains.</p>
             ) : (
               <div className="space-y-3">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {/* Short term card */}
                   <div className="border border-slate-200 p-4 rounded-xl space-y-2 bg-slate-50/50">
-                    <div className="flex justify-between items-center text-xs text-slate-500 font-medium">
+                    <div className="flex justify-between items-center text-xs text-slate-700 font-medium">
                       <span>Short-term gains (STCG)</span>
                       <span className="bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-xl text-[11px] font-mono tabular-nums">Held &lt; 365 days</span>
                     </div>
                     <p className="text-xl font-bold font-mono tabular-nums text-slate-900">
                       ₹{aggregateGains.stcgGains.toLocaleString('en-IN', { maximumFractionDigits: 1 })}
                     </p>
-                    <div className="flex justify-between text-xs text-slate-500 pt-2 border-t border-slate-200/60">
+                    <div className="flex justify-between text-xs text-slate-700 pt-2 border-t border-slate-200/60">
                       <span>Tax rate:</span>
                       <span className="font-medium text-slate-800">20% under 2024 budget</span>
                     </div>
@@ -411,18 +411,18 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
 
                   {/* Long term card */}
                   <div className="border border-slate-200 p-4 rounded-xl space-y-2 bg-slate-50/50">
-                    <div className="flex justify-between items-center text-xs text-slate-500 font-medium">
+                    <div className="flex justify-between items-center text-xs text-slate-700 font-medium">
                       <span>Long-term gains (LTCG)</span>
                       <span className="bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-xl text-[11px] font-mono tabular-nums">Held &gt; 365 days</span>
                     </div>
                     <p className="text-xl font-bold font-mono tabular-nums text-slate-900">
                       ₹{aggregateGains.ltcgGains.toLocaleString('en-IN', { maximumFractionDigits: 1 })}
                     </p>
-                    <div className="flex justify-between text-xs text-slate-500 pt-2 border-t border-slate-200/60">
+                    <div className="flex justify-between text-xs text-slate-700 pt-2 border-t border-slate-200/60">
                       <span>LTCG threshold exemption:</span>
                       <span className="font-medium text-slate-800 font-mono tabular-nums">₹1,25,000</span>
                     </div>
-                    <div className="flex justify-between text-xs text-slate-500">
+                    <div className="flex justify-between text-xs text-slate-700">
                       <span>Tax rate (above exempt):</span>
                       <span className="font-medium text-slate-800">12.5%</span>
                     </div>
@@ -476,7 +476,7 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
                 />
               </div>
               <div className="flex justify-between text-xs leading-relaxed mt-1">
-                <span className="text-slate-500">Term coverage: <strong className="text-slate-700 font-mono tabular-nums">{percent80C.toFixed(0)}%</strong></span>
+                <span className="text-slate-700">Term coverage: <strong className="text-slate-700 font-mono tabular-nums">{percent80C.toFixed(0)}%</strong></span>
                 {remaining80C > 0 ? (
                   <span className="text-slate-700 font-medium">Lacks ₹{remaining80C.toLocaleString()} more</span>
                 ) : (
@@ -487,7 +487,7 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
 
             {/* List Declarations */}
             <div className="space-y-1.5 border-t border-slate-100 pt-2">
-              <div className="flex justify-between text-[11px] font-medium text-slate-500">
+              <div className="flex justify-between text-[11px] font-medium text-slate-700">
                 <span>ACTIVE DECLARATIONS</span>
                 <span>AMOUNT</span>
               </div>
@@ -501,7 +501,7 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
                     <span className="font-semibold text-slate-900">₹{d.amount.toLocaleString()}</span>
                     <button 
                       onClick={() => handleDeleteDeclaration(d.id)}
-                      className="text-slate-400 hover:text-rose-600 p-0.5 transition-colors cursor-pointer"
+                      className="text-slate-600 hover:text-rose-600 p-0.5 transition-colors cursor-pointer"
                     >
                       <Trash2 size={12} />
                     </button>
@@ -572,7 +572,7 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
           </div>
           <div>
             <h3 className="font-bold tracking-tight text-slate-900 text-sm sm:text-base">Quicko Tax Services</h3>
-            <p className="text-slate-500 text-xs">Sandbox API connection for Form 16 & ITR status</p>
+            <p className="text-slate-700 text-xs">Sandbox API connection for Form 16 & ITR status</p>
           </div>
         </div>
 
@@ -601,7 +601,7 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
                   </div>
                 ) : (
                   <>
-                    <UploadCloud size={20} className={form16Error ? 'text-rose-500 mb-1' : 'text-slate-500 mb-1'} />
+                    <UploadCloud size={20} className={form16Error ? 'text-rose-500 mb-1' : 'text-slate-700 mb-1'} />
                     <span className="text-slate-800 text-xs font-medium">{form16Error ? 'Upload failed - retry' : 'Click or drag Form 16 PDF here'}</span>
                   </>
                 )}
@@ -626,7 +626,7 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
                 value={itrPan}
                 onChange={e => setItrPan(e.target.value.toUpperCase())}
                 maxLength={10}
-                className="bg-white border border-slate-200 rounded-xl p-2 px-3 text-xs text-slate-900 placeholder-slate-400 w-full focus:border-slate-400 focus:outline-none uppercase font-mono tabular-nums font-medium"
+                className="bg-white border border-slate-200 rounded-xl p-2 px-3 text-xs text-slate-900 placeholder-slate-600 w-full focus:border-slate-400 focus:outline-none uppercase font-mono tabular-nums font-medium"
               />
               <button 
                 type="submit"
@@ -667,7 +667,7 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
           </div>
           <div>
             <h3 className="font-bold tracking-tight text-slate-900 text-sm sm:text-base">Salary Tax Planner (FY 2024-25)</h3>
-            <p className="text-slate-500 text-xs">Old vs New tax regime comparative estimator</p>
+            <p className="text-slate-700 text-xs">Old vs New tax regime comparative estimator</p>
           </div>
         </div>
         
@@ -680,7 +680,7 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
               onChange={(e) => saveGrossSalary(parseInt(e.target.value) || 0)}
               className="w-full text-base font-semibold font-mono tabular-nums px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl focus:border-slate-400 focus:outline-none text-slate-900"
             />
-            <p className="text-xs text-slate-500 leading-relaxed">
+            <p className="text-xs text-slate-700 leading-relaxed">
               Assumes standard deduction (₹50,000 Old / ₹75,000 New) and mapped 80C deductions (₹{total80C.toLocaleString()}).
             </p>
           </div>
@@ -696,9 +696,9 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
               </div>
               <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 my-1.5">₹{oldTotalWithCess.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
               <div className="text-xs text-slate-600 space-y-1 mt-2 pt-2 border-t border-slate-200/60 font-mono tabular-nums">
-                <p className="flex justify-between"><span className="font-sans text-slate-500">Taxable base:</span> ₹{netIncomeOld.toLocaleString('en-IN')}</p>
-                <p className="flex justify-between"><span className="font-sans text-slate-500">80C used:</span> ₹{total80C.toLocaleString('en-IN')}</p>
-                <p className="flex justify-between"><span className="font-sans text-slate-500">Std. deduction:</span> ₹50,000</p>
+                <p className="flex justify-between"><span className="font-sans text-slate-700">Taxable base:</span> ₹{netIncomeOld.toLocaleString('en-IN')}</p>
+                <p className="flex justify-between"><span className="font-sans text-slate-700">80C used:</span> ₹{total80C.toLocaleString('en-IN')}</p>
+                <p className="flex justify-between"><span className="font-sans text-slate-700">Std. deduction:</span> ₹50,000</p>
               </div>
               {recommendedRegime === 'OLD REGIME' && (
                 <div className="mt-2.5 text-xs font-semibold text-emerald-700">Saves ₹{taxSaved.toLocaleString('en-IN')} vs New Regime</div>
@@ -715,9 +715,9 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
               </div>
               <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 my-1.5">₹{newTotalWithCess.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
               <div className="text-xs text-slate-600 space-y-1 mt-2 pt-2 border-t border-slate-200/60 font-mono tabular-nums">
-                <p className="flex justify-between"><span className="font-sans text-slate-500">Taxable base:</span> ₹{netIncomeNew.toLocaleString('en-IN')}</p>
-                <p className="flex justify-between"><span className="font-sans text-slate-500">80C:</span> Not applicable</p>
-                <p className="flex justify-between"><span className="font-sans text-slate-500">Std. deduction:</span> ₹75,000</p>
+                <p className="flex justify-between"><span className="font-sans text-slate-700">Taxable base:</span> ₹{netIncomeNew.toLocaleString('en-IN')}</p>
+                <p className="flex justify-between"><span className="font-sans text-slate-700">80C:</span> Not applicable</p>
+                <p className="flex justify-between"><span className="font-sans text-slate-700">Std. deduction:</span> ₹75,000</p>
               </div>
               {recommendedRegime === 'NEW REGIME' && (
                 <div className="mt-2.5 text-xs font-semibold text-emerald-700">Saves ₹{taxSaved.toLocaleString('en-IN')} vs Old Regime</div>

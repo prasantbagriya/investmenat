@@ -171,7 +171,7 @@ export const LedgerList: React.FC<LedgerListProps> = ({ onSelectProfile, userId,
 
   const displayProfiles = searchQuery.trim() === '' ? filteredProfiles.slice(0, 10) : filteredProfiles;
 
-  if (loading) return <div className="p-4 text-center text-xs text-slate-700">Loading Khata...</div>;
+  if (loading) return <div className="p-4 text-center text-xs text-slate-900">Loading Khata...</div>;
 
   return (
     <div className="space-y-3 pb-20">
@@ -180,7 +180,7 @@ export const LedgerList: React.FC<LedgerListProps> = ({ onSelectProfile, userId,
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="bg-white p-2 rounded-md border border-slate-200/80 shadow-xs">
           <div className="flex justify-between items-start">
-            <span className="text-xs font-bold text-slate-700 ">I owe others</span>
+            <span className="text-xs font-bold text-slate-900 ">I owe others</span>
             <span className="text-xs bg-red-50 text-red-700 px-1 py-0.5 rounded-full font-semibold scale-90">Debit Ledger</span>
           </div>
           <div className="mt-1">
@@ -192,7 +192,7 @@ export const LedgerList: React.FC<LedgerListProps> = ({ onSelectProfile, userId,
 
         <div className="bg-white p-2 rounded-md border border-slate-200/80 shadow-xs">
           <div className="flex justify-between items-start">
-            <span className="text-xs font-bold text-slate-700 ">Others owe me</span>
+            <span className="text-xs font-bold text-slate-900 ">Others owe me</span>
             <span className="text-xs bg-emerald-50 text-emerald-700 px-1 py-0.5 rounded-full font-semibold scale-90">Credit Ledger</span>
           </div>
           <div className="mt-1">
@@ -204,8 +204,8 @@ export const LedgerList: React.FC<LedgerListProps> = ({ onSelectProfile, userId,
 
         <div className="bg-white p-2 rounded-md border border-slate-200/80 shadow-xs">
           <div className="flex justify-between items-start">
-            <span className="text-xs font-bold text-slate-700 ">Net Balance</span>
-            <span className="text-xs bg-slate-100 text-slate-700 px-1 py-0.5 rounded-full font-semibold scale-90 ">Ledger</span>
+            <span className="text-xs font-bold text-slate-900 ">Net Balance</span>
+            <span className="text-xs bg-slate-100 text-slate-900 px-1 py-0.5 rounded-full font-semibold scale-90 ">Ledger</span>
           </div>
           <div className="mt-1">
             <span className={`text-2xl font-bold tracking-tight block ${netTotal >= 0 ? 'text-slate-950' : 'text-rose-600'}`}>
@@ -225,7 +225,7 @@ export const LedgerList: React.FC<LedgerListProps> = ({ onSelectProfile, userId,
              </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="space-y-1.5 relative" ref={wrapperRef}>
-                <label className="text-xs font-bold text-slate-700 block ">Name</label>
+                <label className="text-xs font-bold text-slate-900 block ">Name</label>
                 <input 
                   type="text"
                   required
@@ -251,13 +251,13 @@ export const LedgerList: React.FC<LedgerListProps> = ({ onSelectProfile, userId,
                         {contact.photoUrl ? (
                           <img src={contact.photoUrl} alt="" className="w-6 h-6 rounded-full" />
                         ) : (
-                          <div className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center text-slate-700 text-xs font-bold">
+                          <div className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center text-slate-900 text-xs font-bold">
                             {contact.name.charAt(0)}
                           </div>
                         )}
                         <div>
                           <p className="text-xs font-semibold text-slate-900">{contact.name}</p>
-                          {contact.phone && <p className="text-xs text-slate-700">{contact.phone}</p>}
+                          {contact.phone && <p className="text-xs text-slate-900">{contact.phone}</p>}
                         </div>
                       </div>
                     ))}
@@ -271,7 +271,7 @@ export const LedgerList: React.FC<LedgerListProps> = ({ onSelectProfile, userId,
                 )}
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 block ">Phone / Reference (Optional)</label>
+                <label className="text-xs font-bold text-slate-900 block ">Phone / Reference (Optional)</label>
                 <input 
                   type="text"
                   placeholder="e.g. +91 9876543210"
@@ -281,9 +281,9 @@ export const LedgerList: React.FC<LedgerListProps> = ({ onSelectProfile, userId,
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 block ">Opening Amount (Optional)</label>
+                <label className="text-xs font-bold text-slate-900 block ">Opening Amount (Optional)</label>
                 <div className="relative">
-                  <span className="absolute left-3 top-2 text-slate-600 text-xs font-semibold">₹</span>
+                  <span className="absolute left-3 top-2 text-slate-900 text-xs font-semibold">₹</span>
                   <input 
                     type="number"
                     step="0.01"
@@ -295,19 +295,19 @@ export const LedgerList: React.FC<LedgerListProps> = ({ onSelectProfile, userId,
                 </div>
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 block ">Transaction Type</label>
+                <label className="text-xs font-bold text-slate-900 block ">Transaction Type</label>
                 <div className="flex bg-slate-100 p-1 rounded-md">
                   <button
                     type="button"
                     onClick={() => setNewProfileType('gave')}
-                    className={`flex-1 text-xs py-1 rounded-xl transition-colors font-semibold ${newProfileType === 'gave' ? 'bg-white shadow-xs text-emerald-600' : 'text-slate-700 hover:text-slate-700'}`}
+                    className={`flex-1 text-xs py-1 rounded-xl transition-colors font-semibold ${newProfileType === 'gave' ? 'bg-white shadow-xs text-emerald-600' : 'text-slate-900 hover:text-slate-700'}`}
                   >
                     I Gave (They Owe Me)
                   </button>
                   <button
                     type="button"
                     onClick={() => setNewProfileType('got')}
-                    className={`flex-1 text-xs py-1 rounded-xl transition-colors font-semibold ${newProfileType === 'got' ? 'bg-white shadow-xs text-rose-600' : 'text-slate-700 hover:text-slate-700'}`}
+                    className={`flex-1 text-xs py-1 rounded-xl transition-colors font-semibold ${newProfileType === 'got' ? 'bg-white shadow-xs text-rose-600' : 'text-slate-900 hover:text-slate-700'}`}
                   >
                     I Got (I Owe Them)
                   </button>
@@ -318,7 +318,7 @@ export const LedgerList: React.FC<LedgerListProps> = ({ onSelectProfile, userId,
               <button 
                 type="button" 
                 onClick={() => setShowAddForm(false)}
-                className="px-3 py-1.5 text-slate-700 hover:text-slate-900 hover:bg-slate-50 font-semibold text-xs rounded-xl transition-colors"
+                className="px-3 py-1.5 text-slate-900 hover:text-slate-900 hover:bg-slate-50 font-semibold text-xs rounded-xl transition-colors"
               >
                 Cancel
               </button>
@@ -336,7 +336,7 @@ export const LedgerList: React.FC<LedgerListProps> = ({ onSelectProfile, userId,
       {/* Search Bar */}
       {profiles.length > 0 && (
         <div className="relative">
-          <Search className="absolute left-3 top-2 w-4 h-4 text-slate-600" />
+          <Search className="absolute left-3 top-2 w-4 h-4 text-slate-900" />
           <input
             type="text"
             placeholder="Search profiles by name or phone..."
@@ -349,11 +349,11 @@ export const LedgerList: React.FC<LedgerListProps> = ({ onSelectProfile, userId,
 
       <div className="bg-white rounded-md border border-slate-200/80 shadow-xs overflow-hidden">
         {profiles.length === 0 ? (
-          <div className="p-8 text-center text-slate-700 bg-white">
+          <div className="p-8 text-center text-slate-900 bg-white">
             <p className="text-xs font-medium">No ledger profiles found. Add a person to get started.</p>
           </div>
         ) : filteredProfiles.length === 0 ? (
-          <div className="p-8 text-center text-slate-700 bg-white">
+          <div className="p-8 text-center text-slate-900 bg-white">
             <p className="text-xs font-medium">No profiles match "{searchQuery}".</p>
           </div>
         ) : (
@@ -365,12 +365,12 @@ export const LedgerList: React.FC<LedgerListProps> = ({ onSelectProfile, userId,
                 onClick={() => onSelectProfile(profile)}
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 font-bold text-lg border border-slate-200/50">
+                  <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-900 font-bold text-lg border border-slate-200/50">
                     <User size={18} className="opacity-50" />
                   </div>
                   <div>
                     <h3 className="font-bold text-slate-900">{profile.name}</h3>
-                    {profile.phone && <p className="text-xs text-slate-700 font-mono tabular-nums mt-0.5">{profile.phone}</p>}
+                    {profile.phone && <p className="text-xs text-slate-900 font-mono tabular-nums mt-0.5">{profile.phone}</p>}
                   </div>
                 </div>
                 
@@ -379,13 +379,13 @@ export const LedgerList: React.FC<LedgerListProps> = ({ onSelectProfile, userId,
                     <p className={`text-sm font-bold font-mono tabular-nums ${profile.netBalance === 0 ? 'text-slate-900' : profile.netBalance > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                       {profile.netBalance < 0 ? '-' : ''}₹{Math.abs(profile.netBalance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
-                    <p className={`text-xs font-bold mt-0.5 ${profile.netBalance === 0 ? 'text-slate-900' : 'text-slate-600'}`}>
+                    <p className={`text-xs font-bold mt-0.5 ${profile.netBalance === 0 ? 'text-slate-900' : 'text-slate-900'}`}>
                       {profile.netBalance === 0 ? 'Settled Up' : profile.netBalance > 0 ? 'You get' : 'You owe'}
                     </p>
                   </div>
                   <button 
                     onClick={(e) => { e.stopPropagation(); handleDeleteProfile(profile.id); }}
-                    className="p-1.5 text-slate-600 hover:text-rose-600 rounded-xl transition-colors"
+                    className="p-1.5 text-slate-900 hover:text-rose-600 rounded-xl transition-colors"
                   >
                     <Trash2 size={14} />
                   </button>
@@ -395,7 +395,7 @@ export const LedgerList: React.FC<LedgerListProps> = ({ onSelectProfile, userId,
             
             {searchQuery.trim() === '' && filteredProfiles.length > 10 && (
               <div className="p-3 text-center bg-slate-50/50">
-                <p className="text-xs text-slate-700 font-medium">
+                <p className="text-xs text-slate-900 font-medium">
                   Showing 10 of {filteredProfiles.length} profiles. Use search to find others.
                 </p>
               </div>

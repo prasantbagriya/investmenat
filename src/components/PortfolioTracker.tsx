@@ -580,7 +580,7 @@ export default function PortfolioTracker({
         </div>
 
         <div className="bg-white rounded-xl p-4 border border-slate-200">
-          <p className="text-xs text-slate-700 font-medium">Absolute Profit & Loss</p>
+          <p className="text-xs text-slate-900 font-medium">Absolute Profit & Loss</p>
           <p className={`text-2xl font-semibold mt-1 font-mono tabular-nums flex items-center gap-1 ${totalPnL >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
             {totalPnL >= 0 ? '+' : ''}₹{totalPnL.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </p>
@@ -589,18 +589,18 @@ export default function PortfolioTracker({
             <span className={`text-xs font-medium font-mono tabular-nums ${totalPnL >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
               {totalPnL >= 0 ? '+' : ''}{totalPnLPercent.toFixed(2)}%
             </span>
-            <span className="text-xs text-slate-600 ml-1">All Time</span>
+            <span className="text-xs text-slate-900 ml-1">All Time</span>
           </div>
         </div>
 
         <div className="bg-white rounded-xl p-4 border border-slate-200">
-          <p className="text-xs text-slate-700 font-medium">Portfolio XIRR</p>
+          <p className="text-xs text-slate-900 font-medium">Portfolio XIRR</p>
           <p className="text-2xl font-semibold mt-1 font-mono tabular-nums text-slate-900">
             {portfolioXirr > 0 ? '+' : ''}{portfolioXirr.toFixed(2)}%
           </p>
           <div className="flex items-center gap-1.5 mt-1.5">
-            <ShieldCheck size={14} className="text-slate-600" />
-            <span className="text-xs text-slate-600">Compounded Annualized Return</span>
+            <ShieldCheck size={14} className="text-slate-900" />
+            <span className="text-xs text-slate-900">Compounded Annualized Return</span>
           </div>
         </div>
       </div>
@@ -611,17 +611,17 @@ export default function PortfolioTracker({
         <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between space-y-3">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-1.5">
-              <Wallet className="text-slate-700" size={15} />
-              <h4 className="font-medium text-xs text-slate-700">Investment Cash Balance</h4>
+              <Wallet className="text-slate-900" size={15} />
+              <h4 className="font-medium text-xs text-slate-900">Investment Cash Balance</h4>
             </div>
-            <span className="text-[11px] bg-slate-100 text-slate-600 font-medium px-2 py-0.5 rounded-xl">Liquid cash</span>
+            <span className="text-[11px] bg-slate-100 text-slate-900 font-medium px-2 py-0.5 rounded-xl">Liquid cash</span>
           </div>
           <div>
             <div className="text-2xl font-semibold text-slate-900 font-mono tabular-nums flex items-center gap-2">
               ₹{((userSettings?.investmentCashBalance || 0) + (brokerFunds?.totalAvailable || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-              {isSyncingBrokerData && <RefreshCw size={12} className="animate-spin text-slate-600" />}
+              {isSyncingBrokerData && <RefreshCw size={12} className="animate-spin text-slate-900" />}
             </div>
-            <p className="text-xs text-slate-700 mt-1">
+            <p className="text-xs text-slate-900 mt-1">
               Manual: ₹{(userSettings?.investmentCashBalance || 0).toLocaleString('en-IN')} | Broker: ₹{(brokerFunds?.totalAvailable || 0).toLocaleString('en-IN')}
             </p>
           </div>
@@ -634,7 +634,7 @@ export default function PortfolioTracker({
             </button>
             <button
               onClick={() => { setCashActionType('withdraw'); setCashAmountInput(''); }}
-              className="flex-1 text-center py-1.5 bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium cursor-pointer transition-colors"
+              className="flex-1 text-center py-1.5 bg-white text-slate-900 hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium cursor-pointer transition-colors"
             >
               Withdraw
             </button>
@@ -644,17 +644,17 @@ export default function PortfolioTracker({
         {/* Realized P&L Summary Card */}
         <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between space-y-3">
           <div className="space-y-1">
-            <div className="flex items-center gap-1.5 text-slate-700">
-              <FolderCheck size={15} className="text-slate-700" />
-              <h4 className="font-medium text-xs text-slate-700">Realized Profit/Loss</h4>
+            <div className="flex items-center gap-1.5 text-slate-900">
+              <FolderCheck size={15} className="text-slate-900" />
+              <h4 className="font-medium text-xs text-slate-900">Realized Profit/Loss</h4>
             </div>
-            <p className="text-xs text-slate-700">Cumulative lock-in profit/loss booked from closed trades.</p>
+            <p className="text-xs text-slate-900">Cumulative lock-in profit/loss booked from closed trades.</p>
           </div>
           <div className="mt-1">
             <div className={`text-2xl font-semibold font-mono tabular-nums ${(userSettings?.realizedPnL || 0) >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
               {(userSettings?.realizedPnL || 0) >= 0 ? '+' : ''}₹{(userSettings?.realizedPnL || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
-            <p className="text-xs text-slate-600 mt-1">
+            <p className="text-xs text-slate-900 mt-1">
               Ledger database tracks {realizedTrades?.length || 0} exited positions.
             </p>
           </div>
@@ -686,7 +686,7 @@ export default function PortfolioTracker({
             <div className="p-2 sm:p-2.5 flex flex-wrap sm:flex-nowrap justify-between items-center bg-slate-50/50 border-b border-slate-200 gap-2">
               <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <FolderCheck className="text-slate-800" size={16} />
+                  <FolderCheck className="text-slate-950" size={16} />
                   <h2 className="font-semibold text-xs sm:text-sm text-slate-900 font-display whitespace-nowrap">Holdings</h2>
                 </div>
                 
@@ -695,21 +695,21 @@ export default function PortfolioTracker({
                   <button
                     type="button"
                     onClick={() => setPortfolioViewMode('holdings')}
-                    className={`px-2 py-1 rounded-xl transition-all cursor-pointer whitespace-nowrap ${portfolioViewMode === 'holdings' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                    className={`px-2 py-1 rounded-xl transition-all cursor-pointer whitespace-nowrap ${portfolioViewMode === 'holdings' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-900 hover:text-slate-900'}`}
                   >
                     Active ({processedHoldings.length})
                   </button>
                   <button
                     type="button"
                     onClick={() => setPortfolioViewMode('ledger')}
-                    className={`px-2 py-1 rounded-xl transition-all cursor-pointer whitespace-nowrap ${portfolioViewMode === 'ledger' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                    className={`px-2 py-1 rounded-xl transition-all cursor-pointer whitespace-nowrap ${portfolioViewMode === 'ledger' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-900 hover:text-slate-900'}`}
                   >
                     Exited ({realizedTrades?.length || 0})
                   </button>
                   <button
                     type="button"
                     onClick={() => setPortfolioViewMode('orders')}
-                    className={`px-2 py-1 rounded-xl transition-all cursor-pointer whitespace-nowrap ${portfolioViewMode === 'orders' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                    className={`px-2 py-1 rounded-xl transition-all cursor-pointer whitespace-nowrap ${portfolioViewMode === 'orders' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-900 hover:text-slate-900'}`}
                   >
                     Live ({brokerOrders?.length || 0})
                   </button>
@@ -752,7 +752,7 @@ export default function PortfolioTracker({
 
                     {type === 'stock' ? (
                       <div className="relative col-span-1 md:col-span-2">
-                        <label className="block text-slate-700 font-semibold mb-1">Search & Select Stock (NSE/BSE)</label>
+                        <label className="block text-slate-900 font-semibold mb-1">Search & Select Stock (NSE/BSE)</label>
                         <input
                           type="text"
                           placeholder="Type stock name or symbol (e.g. Reliance, TCS, HDFC, Zomato)..."
@@ -768,7 +768,7 @@ export default function PortfolioTracker({
                         />
 
                         {isSearchingStock && (
-                          <span className="text-xs text-zinc-600 animate-pulse mt-0.5 block">Searching stock directories...</span>
+                          <span className="text-xs text-zinc-900 animate-pulse mt-0.5 block">Searching stock directories...</span>
                         )}
 
                         <AnimatePresence>
@@ -784,7 +784,7 @@ export default function PortfolioTracker({
                                   key={stock.rawSymbol}
                                   type="button"
                                   onClick={() => handleSelectStock(stock)}
-                                  className="w-full p-1 hover:bg-slate-50 text-left block text-xs text-slate-700 transition-colors font-medium border-0 cursor-pointer"
+                                  className="w-full p-1 hover:bg-slate-50 text-left block text-xs text-slate-900 transition-colors font-medium border-0 cursor-pointer"
                                 >
                                   <span className="font-bold text-slate-900 block">[{stock.exch}: {stock.symbol}]</span>
                                   <span>{stock.name}</span>
@@ -826,7 +826,7 @@ export default function PortfolioTracker({
                                 });
                                 setAssetClass(p.class as any);
                               }}
-                              className="text-xs bg-white hover:bg-slate-100 border border-slate-200 transition-colors px-1.5 py-0.5 rounded-xl text-slate-600 font-medium cursor-pointer"
+                              className="text-xs bg-white hover:bg-slate-100 border border-slate-200 transition-colors px-1.5 py-0.5 rounded-xl text-slate-900 font-medium cursor-pointer"
                             >
                               +{p.symbol}
                             </button>
@@ -835,7 +835,7 @@ export default function PortfolioTracker({
                       </div>
                     ) : (
                       <div className="relative col-span-1 md:col-span-2">
-                        <label className="block text-slate-700 font-semibold mb-1">Search & Select Mutual Fund Scheme</label>
+                        <label className="block text-slate-900 font-semibold mb-1">Search & Select Mutual Fund Scheme</label>
                         <input
                           type="text"
                           placeholder="Type fund name (e.g., HDFC Top 100, Quant Active, SBI Bluechip)..."
@@ -850,7 +850,7 @@ export default function PortfolioTracker({
 
                         {/* Search feedback indicator */}
                         {isSearchingMf && (
-                          <span className="text-xs text-zinc-600 animate-pulse mt-0.5 block">Searching scheme directories...</span>
+                          <span className="text-xs text-zinc-900 animate-pulse mt-0.5 block">Searching scheme directories...</span>
                         )}
                         
                         {/* Auto-suggest dropdown scheme list */}
@@ -867,7 +867,7 @@ export default function PortfolioTracker({
                                   key={mfs.schemeCode}
                                   type="button"
                                   onClick={() => handleSelectMfScheme(mfs.schemeCode, mfs.schemeName)}
-                                  className="w-full p-1 hover:bg-slate-50 text-left block text-xs text-slate-700 transition-colors font-medium border-0 cursor-pointer"
+                                  className="w-full p-1 hover:bg-slate-50 text-left block text-xs text-slate-900 transition-colors font-medium border-0 cursor-pointer"
                                 >
                                   <span className="font-bold text-slate-900 block">[AMFI Code: {mfs.schemeCode}]</span>
                                   <span>{mfs.schemeName}</span>
@@ -927,7 +927,7 @@ export default function PortfolioTracker({
                     )}
 
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">{type === 'stock' ? 'Buy Price (₹)' : 'NAV at purchase (₹)'}</label>
+                      <label className="block text-slate-900 font-semibold mb-1">{type === 'stock' ? 'Buy Price (₹)' : 'NAV at purchase (₹)'}</label>
                       <input
                         type="number"
                         step="0.01"
@@ -940,7 +940,7 @@ export default function PortfolioTracker({
                     </div>
 
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">{type === 'stock' ? 'Quantity' : 'Units Purchased'}</label>
+                      <label className="block text-slate-900 font-semibold mb-1">{type === 'stock' ? 'Quantity' : 'Units Purchased'}</label>
                       <input
                         type="number"
                         step="0.0001"
@@ -953,7 +953,7 @@ export default function PortfolioTracker({
                     </div>
 
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">Purchase Date</label>
+                      <label className="block text-slate-900 font-semibold mb-1">Purchase Date</label>
                       <input
                         type="date"
                         required
@@ -964,7 +964,7 @@ export default function PortfolioTracker({
                     </div>
 
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">Asset Allocation Class</label>
+                      <label className="block text-slate-900 font-semibold mb-1">Asset Allocation Class</label>
                       <select
                         value={assetClass}
                         onChange={(e) => setAssetClass(e.target.value as any)}
@@ -978,7 +978,7 @@ export default function PortfolioTracker({
                     </div>
 
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">Broker Tag / Source</label>
+                      <label className="block text-slate-900 font-semibold mb-1">Broker Tag / Source</label>
                       <select
                         value={broker}
                         onChange={(e) => setBroker(e.target.value)}
@@ -992,7 +992,7 @@ export default function PortfolioTracker({
                       </select>
                     </div>
 
-                    <div className="col-span-1 md:col-span-3 bg-slate-50 border border-slate-200 rounded-xl p-1 flex flex-wrap items-center justify-between text-xs text-slate-600 gap-1">
+                    <div className="col-span-1 md:col-span-3 bg-slate-50 border border-slate-200 rounded-xl p-1 flex flex-wrap items-center justify-between text-xs text-slate-900 gap-1">
                       <div className="flex items-center gap-1">
                         <input
                           type="checkbox"
@@ -1005,7 +1005,7 @@ export default function PortfolioTracker({
                           Deduct total purchase cost from Investment Cash Wallet
                         </label>
                       </div>
-                      <span className="font-mono tabular-nums font-bold text-slate-700">
+                      <span className="font-mono tabular-nums font-bold text-slate-900">
                         Available Balance: ₹{(userSettings?.investmentCashBalance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </span>
                     </div>
@@ -1014,7 +1014,7 @@ export default function PortfolioTracker({
                       <button
                         type="button"
                         onClick={() => setIsAdding(false)}
-                        className="px-2 py-1 border border-slate-200 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        className="px-2 py-1 border border-slate-200 rounded-xl font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -1034,11 +1034,11 @@ export default function PortfolioTracker({
             {portfolioViewMode === 'orders' ? (
               (!brokerOrders || brokerOrders.length === 0) ? (
                 <div className="p-4 flex flex-col items-center text-center space-y-1">
-                  <div className="p-1 bg-slate-50 rounded-full text-slate-700">
+                  <div className="p-1 bg-slate-50 rounded-full text-slate-900">
                     <Layers size={21} />
                   </div>
                   <h3 className="text-xs font-bold text-slate-705">No recent orders found</h3>
-                  <p className="text-xs text-slate-700 max-w-xs">
+                  <p className="text-xs text-slate-900 max-w-xs">
                     Your synced broker order book will appear here.
                   </p>
                 </div>
@@ -1046,7 +1046,7 @@ export default function PortfolioTracker({
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50/40 text-slate-700 capitalize text-xs font-bold">
+                      <tr className="border-b border-slate-200 bg-slate-50/40 text-slate-900 capitalize text-xs font-bold">
                         <th className="p-2">Symbol</th>
                         <th className="p-2 text-center">Type</th>
                         <th className="p-2 text-center">Side</th>
@@ -1058,7 +1058,7 @@ export default function PortfolioTracker({
                     <tbody>
                       {brokerOrders.map((o, idx) => (
                         <tr key={`ord-${idx}`} className="border-b border-slate-100 hover:bg-slate-50/50">
-                          <td className="p-2 font-bold text-slate-800">{o.trading_symbol || o.instrument_token}</td>
+                          <td className="p-2 font-bold text-slate-950">{o.trading_symbol || o.instrument_token}</td>
                           <td className="p-2 text-center font-mono tabular-nums text-xs">{o.transaction_type}</td>
                           <td className="p-2 text-center">
                             <span className={`inline-block px-1.5 py-0.5 rounded-xl font-bold text-xs ${o.transaction_type === 'BUY' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
@@ -1067,7 +1067,7 @@ export default function PortfolioTracker({
                           </td>
                           <td className="p-2 text-right font-mono tabular-nums text-xs">{o.quantity}</td>
                           <td className="p-2 text-right font-mono tabular-nums text-xs">₹{parseFloat(o.price || o.average_price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                          <td className="p-2 text-center text-xs font-bold text-slate-600">{o.status}</td>
+                          <td className="p-2 text-center text-xs font-bold text-slate-900">{o.status}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1077,11 +1077,11 @@ export default function PortfolioTracker({
             ) : portfolioViewMode === 'ledger' ? (
               (!realizedTrades || realizedTrades.length === 0) ? (
                 <div className="p-4 flex flex-col items-center text-center space-y-1">
-                  <div className="p-1 bg-slate-50 rounded-full text-slate-700">
+                  <div className="p-1 bg-slate-50 rounded-full text-slate-900">
                     <Layers size={21} />
                   </div>
                   <h3 className="text-xs font-bold text-slate-705">No closed trades recorded</h3>
-                  <p className="text-xs text-slate-700 max-w-xs">
+                  <p className="text-xs text-slate-900 max-w-xs">
                     Exit active security positions or log sales to register profit/loss transaction records.
                   </p>
                 </div>
@@ -1089,7 +1089,7 @@ export default function PortfolioTracker({
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50/40 text-slate-700 capitalize text-xs font-bold">
+                      <tr className="border-b border-slate-200 bg-slate-50/40 text-slate-900 capitalize text-xs font-bold">
                         <th className="p-2">Investment Name</th>
                         <th className="p-2 text-center">Closing Qty</th>
                         <th className="p-2 text-right">Purchase Avg</th>
@@ -1114,11 +1114,11 @@ export default function PortfolioTracker({
                                   currentPrice: rt.exitPrice,
                                   holdings: []
                                 })}
-                                className="font-medium text-slate-800 hover:text-slate-900 hover:underline text-left block border-0 bg-transparent p-0 cursor-pointer"
+                                className="font-medium text-slate-950 hover:text-slate-900 hover:underline text-left block border-0 bg-transparent p-0 cursor-pointer"
                               >
                                 {rt.name || rt.symbol}
                               </button>
-                              <div className="text-xs text-slate-700 font-medium">
+                              <div className="text-xs text-slate-900 font-medium">
                                 {rt.type === 'stock' ? `Stock (${rt.symbol})` : 'Mutual Fund Record'}
                               </div>
                             </td>
@@ -1130,7 +1130,7 @@ export default function PortfolioTracker({
                                 ₹{rt.pnl.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                               </span>
                             </td>
-                            <td className="p-2 text-center text-slate-700 font-mono tabular-nums text-xs">{rt.exitDate || '-'}</td>
+                            <td className="p-2 text-center text-slate-900 font-mono tabular-nums text-xs">{rt.exitDate || '-'}</td>
                             <td className="p-2 text-center">
                               <span className={`inline-block px-1.5 py-0.5 rounded-xl font-bold text-xs font-mono tabular-nums ${isWin ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
                                 {isWin ? '+' : ''}{roi.toFixed(1)}%
@@ -1146,17 +1146,17 @@ export default function PortfolioTracker({
             ) : (
               processedHoldings.length === 0 ? (
                 <div className="p-4 flex flex-col items-center text-center space-y-1">
-                  <div className="p-1 bg-slate-50 rounded-full text-slate-700">
+                  <div className="p-1 bg-slate-50 rounded-full text-slate-900">
                     <Wallet size={24} />
                   </div>
-                  <h3 className="text-xs font-bold text-slate-700">No holdings logged</h3>
-                  <p className="text-xs text-slate-700 max-w-xs font-medium">Maintain manual tracking records for your stocks, indices and mutual funds.</p>
+                  <h3 className="text-xs font-bold text-slate-900">No holdings logged</h3>
+                  <p className="text-xs text-slate-900 max-w-xs font-medium">Maintain manual tracking records for your stocks, indices and mutual funds.</p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50/40 text-slate-700 capitalize text-xs font-bold">
+                      <tr className="border-b border-slate-200 bg-slate-50/40 text-slate-900 capitalize text-xs font-bold">
                         <th className="p-2">Holdings Descriptor</th>
                         <th className="p-2">Broker / Class</th>
                         <th className="p-2 text-right">Cost vs Live</th>
@@ -1175,27 +1175,27 @@ export default function PortfolioTracker({
                               <button
                                 type="button"
                                 onClick={() => setViewingAssetDetails(h)}
-                                className="font-medium text-slate-800 hover:text-slate-900 hover:underline truncate text-left flex items-center gap-1 border-0 bg-transparent p-0 cursor-pointer"
+                                className="font-medium text-slate-950 hover:text-slate-900 hover:underline truncate text-left flex items-center gap-1 border-0 bg-transparent p-0 cursor-pointer"
                                 title="Click to view charts & analysis"
                               >
                                 <span className="truncate">{h.displayName}</span>
-                                <Eye size={11} className="text-slate-700 shrink-0" />
+                                <Eye size={11} className="text-slate-900 shrink-0" />
                               </button>
-                              <div className="text-xs text-slate-700 font-medium">
+                              <div className="text-xs text-slate-900 font-medium">
                                 Qty: {h.quantity} • Buy Date: {h.buyDate}
                               </div>
                             </td>
                             <td className="p-2">
-                              <span className="inline-block px-1.5 py-0.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 mr-1.5">{h.broker}</span>
+                              <span className="inline-block px-1.5 py-0.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-900 mr-1.5">{h.broker}</span>
                               <span className="inline-block px-1.5 py-0.5 rounded-xl text-xs font-semibold text-white" style={{ backgroundColor: COLORS[h.assetClass as keyof typeof COLORS] }}>{h.assetClass}</span>
                             </td>
                             <td className="p-2 text-right font-mono tabular-nums text-xs">
                               <div>₹{h.buyPrice.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</div>
-                              <div className="text-xs text-slate-700 font-medium">₹{h.currentPrice.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</div>
+                              <div className="text-xs text-slate-900 font-medium">₹{h.currentPrice.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</div>
                             </td>
                             <td className="p-2 text-right font-bold text-xs font-mono tabular-nums">
                               <div>₹{h.currentValue.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</div>
-                              <div className="text-xs text-slate-600 font-normal">Invested: ₹{h.investedValue.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</div>
+                              <div className="text-xs text-slate-900 font-normal">Invested: ₹{h.investedValue.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</div>
                             </td>
                             <td className="p-2 text-right">
                               <div className={`font-bold font-mono tabular-nums text-xs ${isProfit ? 'text-emerald-600' : 'text-rose-600'}`}>
@@ -1223,7 +1223,7 @@ export default function PortfolioTracker({
                                       setTradeLtp(h.currentPrice);
                                       setTradeModalOpen(true);
                                     }}
-                                    className="text-slate-700 hover:text-slate-900 p-1 rounded-xl transition-colors cursor-pointer border-0 bg-transparent"
+                                    className="text-slate-900 hover:text-slate-900 p-1 rounded-xl transition-colors cursor-pointer border-0 bg-transparent"
                                     title="View TradingView Chart & Trade"
                                   >
                                     <TrendingUp size={13} />
@@ -1234,7 +1234,7 @@ export default function PortfolioTracker({
                                   <button
                                     type="button"
                                     onClick={() => setViewingAssetDetails(h)}
-                                    className="text-slate-700 hover:text-slate-900 p-1 rounded-xl transition-colors cursor-pointer border-0 bg-transparent"
+                                    className="text-slate-900 hover:text-slate-900 p-1 rounded-xl transition-colors cursor-pointer border-0 bg-transparent"
                                     title="View Interactive Stock Chart"
                                   >
                                     <BarChart3 size={13} />
@@ -1246,7 +1246,7 @@ export default function PortfolioTracker({
                                       setExitQuantity(h.quantity.toString());
                                       setExitPrice((h.currentPrice || h.buyPrice).toString());
                                     }}
-                                    className="text-slate-600 hover:text-emerald-600 p-1 rounded-xl transition-colors cursor-pointer border-0 bg-transparent"
+                                    className="text-slate-900 hover:text-emerald-600 p-1 rounded-xl transition-colors cursor-pointer border-0 bg-transparent"
                                     title="Exit/Sell Position"
                                   >
                                     <ArrowUpRight size={13} />
@@ -1258,7 +1258,7 @@ export default function PortfolioTracker({
                                       setTradeLtp(h.currentPrice);
                                       setTradeModalOpen(true);
                                     }}
-                                    className="text-slate-700 hover:text-slate-900 p-1 rounded-xl transition-colors cursor-pointer border-0 bg-transparent"
+                                    className="text-slate-900 hover:text-slate-900 p-1 rounded-xl transition-colors cursor-pointer border-0 bg-transparent"
                                     title="Trade / Route Order"
                                   >
                                     <TrendingUp size={13} />
@@ -1276,7 +1276,7 @@ export default function PortfolioTracker({
                                         });
                                       }
                                     }}
-                                    className="text-slate-700 hover:text-red-500 p-1 rounded-xl transition-colors cursor-pointer border-0 bg-transparent"
+                                    className="text-slate-900 hover:text-red-500 p-1 rounded-xl transition-colors cursor-pointer border-0 bg-transparent"
                                     title="Delete Holding record & Refund Capital"
                                   >
                                     <Trash2 size={13} />
@@ -1300,11 +1300,11 @@ export default function PortfolioTracker({
           {/* Asset Allocation Pie Chart */}
           <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-sm space-y-2">
             <div className="flex items-center gap-1.5 border-b border-slate-100 pb-1.5">
-              <PieIcon size={16} className="text-slate-700" />
-              <h3 className="font-bold text-xs text-slate-700 font-display">Asset Class Allocation</h3>
+              <PieIcon size={16} className="text-slate-900" />
+              <h3 className="font-bold text-xs text-slate-900 font-display">Asset Class Allocation</h3>
             </div>
             {assetAllocation.length === 0 ? (
-              <div className="text-center py-3 text-xs text-slate-700">Add asset holdings to construct pie chart.</div>
+              <div className="text-center py-3 text-xs text-slate-900">Add asset holdings to construct pie chart.</div>
             ) : (
               <div className="space-y-1">
                 <div className="h-44 w-full">
@@ -1340,8 +1340,8 @@ export default function PortfolioTracker({
                       <div key={entry.name} className="flex items-center gap-1 border border-slate-50 p-1.5 rounded-lg">
                         <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: color }} />
                         <div className="truncate">
-                          <p className="font-bold text-slate-700">{entry.name}</p>
-                          <p className="text-xs text-slate-700 font-semibold">{pct.toFixed(1)}%</p>
+                          <p className="font-bold text-slate-900">{entry.name}</p>
+                          <p className="text-xs text-slate-900 font-semibold">{pct.toFixed(1)}%</p>
                         </div>
                       </div>
                     );
@@ -1355,12 +1355,12 @@ export default function PortfolioTracker({
           <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-sm space-y-2">
             <div className="flex justify-between items-center border-b border-slate-100 pb-1.5">
               <div className="flex items-center gap-1.5">
-                <Eye size={16} className="text-slate-700" />
-                <h3 className="font-bold text-xs text-slate-700 font-display">Watchlist Tracker</h3>
+                <Eye size={16} className="text-slate-900" />
+                <h3 className="font-bold text-xs text-slate-900 font-display">Watchlist Tracker</h3>
               </div>
               <button
                 onClick={() => setIsAddingWatch(!isAddingWatch)}
-                className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-1 py-1 rounded-xl flex items-center gap-0.5 cursor-pointer transition-all"
+                className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-900 font-medium px-1 py-1 rounded-xl flex items-center gap-0.5 cursor-pointer transition-all"
               >
                 <Plus size={11} /> Add
               </button>
@@ -1421,7 +1421,7 @@ export default function PortfolioTracker({
                       <button
                         type="button"
                         onClick={() => setIsAddingWatch(false)}
-                        className="px-1 py-1 border border-slate-200 text-slate-700 rounded-xl text-xs font-medium cursor-pointer"
+                        className="px-1 py-1 border border-slate-200 text-slate-900 rounded-xl text-xs font-medium cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -1439,7 +1439,7 @@ export default function PortfolioTracker({
 
             {/* Watchlist list items */}
             {watchlist.length === 0 ? (
-              <p className="text-xs text-slate-700 text-center py-2">Your watchlist is currently empty.</p>
+              <p className="text-xs text-slate-900 text-center py-2">Your watchlist is currently empty.</p>
             ) : (
               <div className="space-y-1">
                 {watchlist.map((item) => {
@@ -1452,8 +1452,8 @@ export default function PortfolioTracker({
                   return (
                     <div key={item.id} className="flex items-center justify-between p-1.5 border border-slate-100 hover:border-slate-200 rounded-xl transition-all">
                       <div className="truncate max-w-[130px]">
-                        <p className="font-bold text-slate-800 truncate text-xs" title={nameStr}>{nameStr}</p>
-                        <p className="text-xs text-slate-700 capitalize w-fit px-1 bg-slate-50 rounded-xl mt-0.5">{item.type}</p>
+                        <p className="font-bold text-slate-950 truncate text-xs" title={nameStr}>{nameStr}</p>
+                        <p className="text-xs text-slate-900 capitalize w-fit px-1 bg-slate-50 rounded-xl mt-0.5">{item.type}</p>
                       </div>
 
                       <div className="flex items-center gap-1">
@@ -1468,7 +1468,7 @@ export default function PortfolioTracker({
 
                         <button
                           onClick={() => onRemoveFromWatchlist(item.id)}
-                          className="text-slate-700 hover:text-red-500 p-0.5 transition-colors cursor-pointer"
+                          className="text-slate-900 hover:text-red-500 p-0.5 transition-colors cursor-pointer"
                           title="Remove from watchlist"
                         >
                           <Trash2 size={12} />
@@ -1486,7 +1486,7 @@ export default function PortfolioTracker({
             <div className="flex justify-between items-center border-b border-slate-100 pb-1.5">
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-                <h3 className="font-bold text-xs text-slate-800 font-display">Forex Factory Economic Events</h3>
+                <h3 className="font-bold text-xs text-slate-950 font-display">Forex Factory Economic Events</h3>
               </div>
               <Link
                 to="/market"
@@ -1497,7 +1497,7 @@ export default function PortfolioTracker({
             </div>
 
             {ffEvents.length === 0 ? (
-              <p className="text-xs text-slate-600 text-center py-2">Loading upcoming events...</p>
+              <p className="text-xs text-slate-900 text-center py-2">Loading upcoming events...</p>
             ) : (
               <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5 divide-y divide-slate-100">
                 {ffEvents.slice(0, 5).map((ev, idx) => {
@@ -1517,21 +1517,21 @@ export default function PortfolioTracker({
                       <div className="flex items-center justify-between text-[11px] mb-0.5">
                         <div className="flex items-center gap-1.5">
                           <span>{flag}</span>
-                          <span className="font-bold text-slate-800 text-[11px]">{ev.country}</span>
+                          <span className="font-bold text-slate-950 text-[11px]">{ev.country}</span>
                           <span className={`px-1.5 py-0.2 rounded text-[9px] font-semibold border ${impact.badgeClass}`}>
                             {ev.impact}
                           </span>
                         </div>
-                        <span className={`text-[10px] font-mono tabular-nums ${isToday ? 'text-rose-600 font-bold' : 'text-slate-600'}`}>
+                        <span className={`text-[10px] font-mono tabular-nums ${isToday ? 'text-rose-600 font-bold' : 'text-slate-900'}`}>
                           {timeLabel || dateLabel}
                         </span>
                       </div>
-                      <p className="font-semibold text-slate-800 text-xs leading-snug line-clamp-1">
+                      <p className="font-semibold text-slate-950 text-xs leading-snug line-clamp-1">
                         {ev.title}
                       </p>
                       {(ev.forecast || ev.previous) && (
-                        <div className="flex items-center gap-3 mt-0.5 text-[10px] font-mono tabular-nums text-slate-700">
-                          {ev.forecast && <span>Exp: <strong className="text-slate-700">{ev.forecast}</strong></span>}
+                        <div className="flex items-center gap-3 mt-0.5 text-[10px] font-mono tabular-nums text-slate-900">
+                          {ev.forecast && <span>Exp: <strong className="text-slate-900">{ev.forecast}</strong></span>}
                           {ev.previous && <span>Prev: {ev.previous}</span>}
                         </div>
                       )}
@@ -1557,19 +1557,19 @@ export default function PortfolioTracker({
               <div className="p-2 border-b border-slate-100 bg-slate-50/50">
                 <div className="flex justify-between items-center">
                   <div className="flex items-center gap-1">
-                    <Wallet size={18} className="text-slate-700" />
-                    <h3 className="font-semibold text-sm text-slate-800 capitalize">
+                    <Wallet size={18} className="text-slate-900" />
+                    <h3 className="font-semibold text-sm text-slate-950 capitalize">
                       {cashActionType} Investment Cash
                     </h3>
                   </div>
                   <button
                     onClick={() => setCashActionType(null)}
-                    className="text-slate-700 hover:text-slate-600 text-sm font-medium border-0 bg-transparent cursor-pointer"
+                    className="text-slate-900 hover:text-slate-600 text-sm font-medium border-0 bg-transparent cursor-pointer"
                   >
                     ✕
                   </button>
                 </div>
-                <p className="text-xs text-slate-700 mt-1">
+                <p className="text-xs text-slate-900 mt-1">
                   Update your liquid cash statement ledger balance for asset transactions.
                 </p>
               </div>
@@ -1613,7 +1613,7 @@ export default function PortfolioTracker({
                   <button
                     type="button"
                     onClick={() => setCashActionType(null)}
-                    className="flex-1 py-1 border border-slate-200 hover:bg-slate-50 rounded-xl text-xs font-medium text-slate-700 cursor-pointer"
+                    className="flex-1 py-1 border border-slate-200 hover:bg-slate-50 rounded-xl text-xs font-medium text-slate-900 cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -1645,17 +1645,17 @@ export default function PortfolioTracker({
                   <div className="flex items-center gap-1">
                     <ArrowUpRight size={18} className="text-emerald-600 animate-bounce" />
                     <div>
-                      <h3 className="font-semibold text-sm text-slate-800">
+                      <h3 className="font-semibold text-sm text-slate-950">
                         Exit Position / Sell Asset
                       </h3>
-                      <p className="text-xs text-slate-600 font-mono tabular-nums text-slate-700 mt-0.5">
+                      <p className="text-xs text-slate-900 font-mono tabular-nums text-slate-900 mt-0.5">
                         {exitingHolding.displayName || exitingHolding.name}
                       </p>
                     </div>
                   </div>
                   <button
                     onClick={() => setExitingHolding(null)}
-                    className="text-slate-700 hover:text-slate-600 text-sm font-medium border-0 bg-transparent cursor-pointer"
+                    className="text-slate-900 hover:text-slate-600 text-sm font-medium border-0 bg-transparent cursor-pointer"
                   >
                     ✕
                   </button>
@@ -1666,15 +1666,15 @@ export default function PortfolioTracker({
                 {/* Holdings Snapshot */}
                 <div className="grid grid-cols-3 gap-1 bg-slate-50 border border-slate-200 p-1 rounded-xl text-center">
                   <div>
-                    <span className="block text-xs capitalize font-bold text-slate-700 mb-0.5">My Shares</span>
-                    <span className="font-mono tabular-nums font-bold text-slate-700 text-xs">{exitingHolding.quantity}</span>
+                    <span className="block text-xs capitalize font-bold text-slate-900 mb-0.5">My Shares</span>
+                    <span className="font-mono tabular-nums font-bold text-slate-900 text-xs">{exitingHolding.quantity}</span>
                   </div>
                   <div>
-                    <span className="block text-xs capitalize font-bold text-slate-700 mb-0.5">Buy Average</span>
-                    <span className="font-mono tabular-nums font-bold text-slate-700 text-xs">₹{exitingHolding.buyPrice.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</span>
+                    <span className="block text-xs capitalize font-bold text-slate-900 mb-0.5">Buy Average</span>
+                    <span className="font-mono tabular-nums font-bold text-slate-900 text-xs">₹{exitingHolding.buyPrice.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</span>
                   </div>
                   <div>
-                    <span className="block text-xs capitalize font-bold text-slate-700 mb-0.5">Live Valuation</span>
+                    <span className="block text-xs capitalize font-bold text-slate-900 mb-0.5">Live Valuation</span>
                     <span className="font-mono tabular-nums font-semibold text-slate-850 text-xs text-emerald-600">₹{exitingHolding.currentPrice.toLocaleString('en-IN', { minimumFractionDigits: 1 })}</span>
                   </div>
                 </div>
@@ -1749,7 +1749,7 @@ export default function PortfolioTracker({
                     onChange={(e) => setAddProceedsToCash(e.target.checked)}
                     className="rounded-xl border-slate-300 text-slate-900 focus:ring-slate-800"
                   />
-                  <label htmlFor="addProceedsToCash" className="text-xs font-medium text-slate-600 cursor-pointer">
+                  <label htmlFor="addProceedsToCash" className="text-xs font-medium text-slate-900 cursor-pointer">
                     Credit gross trade proceeds directly back to Investment Cash Wallet
                   </label>
                 </div>
@@ -1758,7 +1758,7 @@ export default function PortfolioTracker({
                   <button
                     type="button"
                     onClick={() => setExitingHolding(null)}
-                    className="flex-1 py-1 border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-medium cursor-pointer"
+                    className="flex-1 py-1 border border-slate-200 hover:bg-slate-50 text-slate-900 rounded-xl text-xs font-medium cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -1790,10 +1790,10 @@ export default function PortfolioTracker({
                 <div className="flex items-center gap-1">
                   <BarChart3 size={18} className="text-slate-805" />
                   <div>
-                    <h3 className="font-semibold text-sm text-slate-800">
+                    <h3 className="font-semibold text-sm text-slate-950">
                       {viewingAssetDetails.displayName || viewingAssetDetails.name} Real-time Performance
                     </h3>
-                    <p className="text-xs text-slate-700 font-mono tabular-nums mt-0.5">
+                    <p className="text-xs text-slate-900 font-mono tabular-nums mt-0.5">
                       Type: {viewingAssetDetails.type === 'stock' ? `Stock (${viewingAssetDetails.symbol})` : 'Mutual Fund Basket'} • Class: {viewingAssetDetails.assetClass || 'Equity'}
                     </p>
                   </div>
@@ -1806,7 +1806,7 @@ export default function PortfolioTracker({
                       key={time}
                       type="button"
                       onClick={() => setChartTimeframe(time)}
-                      className={`px-1 py-1 rounded-xl transition-all cursor-pointer ${chartTimeframe === time ? 'bg-white text-slate-900 shadow-xs font-medium' : 'text-slate-700 hover:text-slate-800'}`}
+                      className={`px-1 py-1 rounded-xl transition-all cursor-pointer ${chartTimeframe === time ? 'bg-white text-slate-900 shadow-xs font-medium' : 'text-slate-900 hover:text-slate-800'}`}
                     >
                       {time}
                     </button>
@@ -1860,28 +1860,28 @@ export default function PortfolioTracker({
                 {/* Asset Financial Stats Grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
                   <div className="bg-slate-50 border border-slate-100 p-1.5 rounded-xl">
-                    <span className="block text-xs capitalize font-bold text-slate-700 mb-0.5">Quote Price</span>
-                    <span className="font-mono tabular-nums font-semibold text-slate-800 text-xs">
+                    <span className="block text-xs capitalize font-bold text-slate-900 mb-0.5">Quote Price</span>
+                    <span className="font-mono tabular-nums font-semibold text-slate-950 text-xs">
                       ₹{(viewingAssetDetails.currentPrice || viewingAssetDetails.exitPrice || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </span>
                   </div>
 
                   <div className="bg-slate-50 border border-slate-100 p-1.5 rounded-xl">
-                    <span className="block text-xs capitalize font-bold text-slate-700 mb-0.5">52-Week High</span>
-                    <span className="font-mono tabular-nums font-bold text-slate-700 text-xs">
+                    <span className="block text-xs capitalize font-bold text-slate-900 mb-0.5">52-Week High</span>
+                    <span className="font-mono tabular-nums font-bold text-slate-900 text-xs">
                       ₹{((viewingAssetDetails.currentPrice || viewingAssetDetails.exitPrice || 0) * 1.15).toLocaleString('en-IN', { maximumFractionDigits: 1 })}
                     </span>
                   </div>
 
                   <div className="bg-slate-50 border border-slate-100 p-1.5 rounded-xl">
-                    <span className="block text-xs capitalize font-bold text-slate-700 mb-0.5">52-Week Low</span>
-                    <span className="font-mono tabular-nums font-bold text-slate-700 text-xs">
+                    <span className="block text-xs capitalize font-bold text-slate-900 mb-0.5">52-Week Low</span>
+                    <span className="font-mono tabular-nums font-bold text-slate-900 text-xs">
                       ₹{((viewingAssetDetails.currentPrice || viewingAssetDetails.exitPrice || 0) * 0.82).toLocaleString('en-IN', { maximumFractionDigits: 1 })}
                     </span>
                   </div>
 
                   <div className="bg-slate-50 border border-slate-100 p-1.5 rounded-xl">
-                    <span className="block text-xs capitalize font-bold text-slate-700 mb-0.5">1-Month Return</span>
+                    <span className="block text-xs capitalize font-bold text-slate-900 mb-0.5">1-Month Return</span>
                     <span className={`font-mono tabular-nums font-bold text-xs ${((viewingAssetDetails.currentPrice || viewingAssetDetails.exitPrice) >= (viewingAssetDetails.buyPrice || viewingAssetDetails.currentPrice)) ? 'text-emerald-505 text-emerald-600' : 'text-rose-505 text-rose-600'}`}>
                       {((viewingAssetDetails.currentPrice || viewingAssetDetails.exitPrice) >= (viewingAssetDetails.buyPrice || viewingAssetDetails.currentPrice)) ? '+' : ''}
                       {((((viewingAssetDetails.currentPrice || viewingAssetDetails.exitPrice) - (viewingAssetDetails.buyPrice || viewingAssetDetails.currentPrice)) / (viewingAssetDetails.buyPrice || 1)) * 100).toFixed(1)}%

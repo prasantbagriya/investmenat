@@ -197,14 +197,14 @@ export const LedgerProfileView: React.FC<LedgerProfileViewProps> = ({
             <button
               type="button"
               onClick={onBack}
-              className="p-1.5 bg-white rounded-xl text-slate-700 hover:text-slate-900 shadow-xs border border-slate-200"
+              className="p-1.5 bg-white rounded-xl text-slate-900 hover:text-slate-900 shadow-xs border border-slate-200"
             >
               <ArrowLeft size={16} />
             </button>
           )}
           <div>
             <h3 className="font-bold text-slate-900 tracking-tight leading-tight max-w-[120px] truncate">{profile.name}</h3>
-            {profile.phone && <p className="text-xs text-slate-700 ">{profile.phone}</p>}
+            {profile.phone && <p className="text-xs text-slate-900 ">{profile.phone}</p>}
           </div>
         </div>
         <div className="text-right">
@@ -220,9 +220,9 @@ export const LedgerProfileView: React.FC<LedgerProfileViewProps> = ({
       {/* Transaction List (Chat Style) */}
       <div className="mt-4 bg-slate-50/50 p-4 rounded-md border border-slate-200/50 flex flex-col gap-4">
         {loading ? (
-          <div className="text-center text-slate-700 text-xs py-10">Loading...</div>
+          <div className="text-center text-slate-900 text-xs py-10">Loading...</div>
         ) : transactions.length === 0 ? (
-          <div className="text-center text-slate-700 py-10">
+          <div className="text-center text-slate-900 py-10">
             <p className="text-xs font-medium bg-slate-200/50 inline-block px-3 py-1 rounded-full">No transactions yet. Start by adding one above.</p>
           </div>
         ) : (
@@ -241,14 +241,14 @@ export const LedgerProfileView: React.FC<LedgerProfileViewProps> = ({
                         ₹{tx.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                       {locked ? (
-                        <div className="p-1.5 text-slate-700" title="Locked (older than 30 days)">
+                        <div className="p-1.5 text-slate-900" title="Locked (older than 30 days)">
                           <Lock size={12} />
                         </div>
                       ) : (
                         <button 
                           type="button"
                           onClick={() => handleDeleteTransaction(tx)}
-                          className="p-1.5 text-slate-700 hover:text-rose-500 transition-colors rounded-full hover:bg-slate-50 cursor-pointer"
+                          className="p-1.5 text-slate-900 hover:text-rose-500 transition-colors rounded-full hover:bg-slate-50 cursor-pointer"
                           title="Delete entry"
                         >
                           <Trash2 size={12} />
@@ -283,9 +283,9 @@ export const LedgerProfileView: React.FC<LedgerProfileViewProps> = ({
               <button 
                 type="button"
                 onClick={(e) => { e.preventDefault(); e.stopPropagation(); setShowTxForm('gave'); }}
-                className="flex-1 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 font-medium py-3 px-3 rounded-xl shadow-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer"
+                className="flex-1 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-950 font-medium py-3 px-3 rounded-xl shadow-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer"
               >
-                <TrendingDown size={14} className="text-slate-600" /> 
+                <TrendingDown size={14} className="text-slate-900" /> 
                 <span className="text-xs ">You Gave <span className="opacity-70 font-normal">(-)</span></span>
               </button>
               <button 
@@ -306,9 +306,9 @@ export const LedgerProfileView: React.FC<LedgerProfileViewProps> = ({
                </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 block ">Amount (₹)</label>
+                  <label className="text-xs font-bold text-slate-900 block ">Amount (₹)</label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2 text-slate-600 text-xs font-semibold">₹</span>
+                    <span className="absolute left-3 top-2 text-slate-900 text-xs font-semibold">₹</span>
                     <input 
                       type="number"
                       step="0.01"
@@ -322,7 +322,7 @@ export const LedgerProfileView: React.FC<LedgerProfileViewProps> = ({
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 block ">Date</label>
+                  <label className="text-xs font-bold text-slate-900 block ">Date</label>
                   <input 
                     type="date"
                     required
@@ -334,7 +334,7 @@ export const LedgerProfileView: React.FC<LedgerProfileViewProps> = ({
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 block ">Notes</label>
+                  <label className="text-xs font-bold text-slate-900 block ">Notes</label>
                   <textarea 
                     placeholder="e.g. Dinner bill, loan..."
                     value={memo}
@@ -345,7 +345,7 @@ export const LedgerProfileView: React.FC<LedgerProfileViewProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 block ">Payment Method</label>
+                  <label className="text-xs font-bold text-slate-900 block ">Payment Method</label>
                   <select 
                     value={paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value)}
@@ -365,7 +365,7 @@ export const LedgerProfileView: React.FC<LedgerProfileViewProps> = ({
                 <button 
                   type="button" 
                   onClick={() => setShowTxForm(null)}
-                  className="px-3 py-1.5 text-slate-700 hover:text-slate-900 hover:bg-slate-100 font-medium text-xs rounded-xl transition-colors cursor-pointer"
+                  className="px-3 py-1.5 text-slate-900 hover:text-slate-900 hover:bg-slate-100 font-medium text-xs rounded-xl transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>

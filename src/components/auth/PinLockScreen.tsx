@@ -61,7 +61,7 @@ export default function PinLockScreen({
             <Lock size={28} className="animate-bounce" />
           </div>
           <h2 className="font-semibold text-base font-display mt-1">Investmant</h2>
-          <p className="text-xs text-slate-700 font-bold ">PIN Authorization Required</p>
+          <p className="text-xs text-slate-900 font-bold ">PIN Authorization Required</p>
         </div>
 
         {/* Dots view */}
@@ -87,7 +87,7 @@ export default function PinLockScreen({
           ))}
           <button 
             onClick={() => setPinValue('')}
-            className="col-span-1 h-16 w-16 sm:h-20 sm:w-20 text-slate-700 hover:text-slate-900 rounded-full font-medium text-sm sm:text-base flex items-center justify-center mx-auto cursor-pointer"
+            className="col-span-1 h-16 w-16 sm:h-20 sm:w-20 text-slate-900 hover:text-slate-900 rounded-full font-medium text-sm sm:text-base flex items-center justify-center mx-auto cursor-pointer"
           >
             Clear
           </button>
@@ -118,7 +118,7 @@ export default function PinLockScreen({
           </button>
         </div>
 
-        <p className="text-xs text-slate-700 mt-1">Investmant ledger values stay hardware encrypted & shielded.</p>
+        <p className="text-xs text-slate-900 mt-1">Investmant ledger values stay hardware encrypted & shielded.</p>
       </motion.div>
     </div>
   );

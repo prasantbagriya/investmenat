@@ -86,8 +86,8 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
   if (isLoading && events.length === 0) {
     return (
       <div className="w-full h-full min-h-[350px] flex flex-col items-center justify-center bg-white p-6 text-center">
-        <RefreshCw className="animate-spin text-slate-700 w-7 h-7 mb-3" />
-        <p className="text-xs text-slate-700 font-medium">Loading Economic Calendar & News...</p>
+        <RefreshCw className="animate-spin text-slate-900 w-7 h-7 mb-3" />
+        <p className="text-xs text-slate-900 font-medium">Loading Economic Calendar & News...</p>
       </div>
     );
   }
@@ -96,7 +96,7 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
     return (
       <div className="w-full h-full min-h-[250px] flex flex-col items-center justify-center bg-white p-6 text-center">
         <AlertCircle size={32} className="text-amber-500 mb-2" />
-        <p className="text-sm font-medium text-slate-700">{error}</p>
+        <p className="text-sm font-medium text-slate-900">{error}</p>
         <button
           onClick={loadData}
           className="mt-3 px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-medium hover:bg-slate-800 transition-colors"
@@ -112,11 +112,11 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
       {/* Header & Controls */}
       <div className="pb-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Newspaper size={18} className="text-slate-700" />
+          <Newspaper size={18} className="text-slate-900" />
           <h3 className="text-sm font-semibold text-slate-900">
             Economic Calendar & News
           </h3>
-          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
+          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-900 font-medium">
             {filteredEvents.length} events
           </span>
         </div>
@@ -124,7 +124,7 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
         <div className="flex items-center gap-2 flex-wrap">
           {/* Search box */}
           <div className="relative">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-600" />
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-900" />
             <input
               type="text"
               value={searchQuery}
@@ -138,7 +138,7 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
           <select
             value={selectedImpact}
             onChange={(e) => setSelectedImpact(e.target.value)}
-            className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 focus:bg-white focus:outline-none text-slate-700 font-medium"
+            className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 focus:bg-white focus:outline-none text-slate-900 font-medium"
           >
             <option value="all">All Impact</option>
             <option value="high">High Impact</option>
@@ -151,7 +151,7 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
             <select
               value={selectedCurrency}
               onChange={(e) => setSelectedCurrency(e.target.value)}
-              className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 focus:bg-white focus:outline-none text-slate-700 font-medium"
+              className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-slate-50 focus:bg-white focus:outline-none text-slate-900 font-medium"
             >
               <option value="all">All Currencies</option>
               {currencies.map(c => (
@@ -164,7 +164,7 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
           <button
             onClick={loadData}
             disabled={isLoading}
-            className="p-1 hover:bg-slate-100 rounded-lg text-slate-700 hover:text-slate-700 transition-colors"
+            className="p-1 hover:bg-slate-100 rounded-lg text-slate-900 hover:text-slate-700 transition-colors"
             title="Refresh"
           >
             <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
@@ -175,8 +175,8 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
       {/* Events List */}
       <div className="flex-1 overflow-y-auto divide-y divide-slate-100 mt-2">
         {filteredEvents.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-8 text-center text-slate-600">
-            <Calendar size={28} className="mb-2 text-slate-700" />
+          <div className="flex flex-col items-center justify-center p-8 text-center text-slate-900">
+            <Calendar size={28} className="mb-2 text-slate-900" />
             <p className="text-xs font-medium">No matching events found</p>
           </div>
         ) : (
@@ -193,15 +193,15 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
                 {/* Left: Flag, Currency, Time, Title */}
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   <span className="text-base shrink-0" title={event.country}>{flag}</span>
-                  <span className="font-mono font-semibold text-slate-700 shrink-0 w-8">
+                  <span className="font-mono font-semibold text-slate-900 shrink-0 w-8">
                     {event.country}
                   </span>
 
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium text-slate-800 truncate" title={event.title}>
+                    <p className="font-medium text-slate-950 truncate" title={event.title}>
                       {event.title}
                     </p>
-                    <div className="flex items-center gap-2 text-[11px] text-slate-600 mt-0.5">
+                    <div className="flex items-center gap-2 text-[11px] text-slate-900 mt-0.5">
                       <span className={isToday ? 'text-emerald-600 font-semibold' : ''}>
                         {dateLabel} {timeLabel}
                       </span>
@@ -212,19 +212,19 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
                 {/* Right: Forecast / Previous / Actual & Impact Badge */}
                 <div className="flex items-center gap-2.5 shrink-0">
                   {(event.actual || event.forecast || event.previous) && !compact && (
-                    <div className="hidden sm:flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-600">
+                    <div className="hidden sm:flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-900">
                       {event.actual && (
                         <span className="font-semibold text-slate-900" title="Actual">
                           Act: {event.actual}
                         </span>
                       )}
                       {event.forecast && (
-                        <span className="text-slate-700" title="Forecast">
+                        <span className="text-slate-900" title="Forecast">
                           F: {event.forecast}
                         </span>
                       )}
                       {event.previous && (
-                        <span className="text-slate-600" title="Previous">
+                        <span className="text-slate-900" title="Previous">
                           P: {event.previous}
                         </span>
                       )}
@@ -241,7 +241,7 @@ const NewsWidget = ({ theme = 'light', compact = false }: NewsWidgetProps) => {
                       href={event.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-slate-600 hover:text-slate-600 p-1"
+                      className="text-slate-900 hover:text-slate-600 p-1"
                       title="View Details"
                     >
                       <ExternalLink size={12} />

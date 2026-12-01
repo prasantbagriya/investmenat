@@ -41,7 +41,7 @@ export default function PendingPayments({
             <p className="text-lg font-semibold text-slate-900 tracking-tight">
               Outstanding Balances (Khata)
             </p>
-            <p className="text-xs text-slate-700 mt-0.5">
+            <p className="text-xs text-slate-900 mt-0.5">
               Track pending payables and receivables with dates and alerts.
             </p>
           </div>
@@ -51,7 +51,7 @@ export default function PendingPayments({
               <button
                 type="button"
                 onClick={() => onNavigateToTab?.('recurring-bills')}
-                className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-3 py-1.5 rounded-xl font-medium text-xs transition-colors cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 px-3 py-1.5 rounded-xl font-medium text-xs transition-colors cursor-pointer whitespace-nowrap"
               >
                 <DollarSign size={14} /> Auto-Bills
               </button>

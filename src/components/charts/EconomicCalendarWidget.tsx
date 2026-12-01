@@ -12,7 +12,7 @@ const EconomicCalendarWidget = ({ theme = 'light' }: { theme?: 'light' | 'dark' 
           <button
             onClick={() => setProvider('forexfactory')}
             className={`px-3 py-1 rounded-md transition-all cursor-pointer ${
-              provider === 'forexfactory' ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+              provider === 'forexfactory' ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-900 hover:text-slate-900'
             }`}
           >
             Forex Factory Calendar
@@ -20,7 +20,7 @@ const EconomicCalendarWidget = ({ theme = 'light' }: { theme?: 'light' | 'dark' 
           <button
             onClick={() => setProvider('tradingview')}
             className={`px-3 py-1 rounded-md transition-all cursor-pointer ${
-              provider === 'tradingview' ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+              provider === 'tradingview' ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-900 hover:text-slate-900'
             }`}
           >
             Global Economic View

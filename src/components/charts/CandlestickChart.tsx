@@ -139,7 +139,7 @@ const CandlestickChart: React.FC<CandlestickChartProps> = ({ data, instrumentNam
   }, [data]);
 
   if (!data || data.length === 0) {
-    return <div className="p-4 text-center text-slate-700 font-medium">No historical data available</div>;
+    return <div className="p-4 text-center text-slate-900 font-medium">No historical data available</div>;
   }
 
   return (

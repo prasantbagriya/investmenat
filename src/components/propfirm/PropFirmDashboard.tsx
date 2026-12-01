@@ -33,7 +33,7 @@ export default function PropFirmDashboard({ accounts, payouts, challenges }: Pro
           </div>
           <div className="flex-1">
             <h4 className="font-semibold text-slate-900 text-sm">Payout Reminder: {account.firmName} ({account.accountName})</h4>
-            <p className="text-xs text-slate-600 mt-0.5">Your expected payout date was {new Date(account.nextPayoutDate!).toLocaleDateString()}. Did you request or receive a payout from this account?</p>
+            <p className="text-xs text-slate-900 mt-0.5">Your expected payout date was {new Date(account.nextPayoutDate!).toLocaleDateString()}. Did you request or receive a payout from this account?</p>
             <div className="mt-2.5">
               <Link 
                 to="/propfirm-payouts" 
@@ -52,28 +52,28 @@ export default function PropFirmDashboard({ accounts, payouts, challenges }: Pro
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
             Prop Firm Overview
           </h2>
-          <p className="text-xs text-slate-700 mt-0.5">Track evaluations, active accounts, and recorded payouts</p>
+          <p className="text-xs text-slate-900 mt-0.5">Track evaluations, active accounts, and recorded payouts</p>
         </div>
       </div>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <KPICard title="Total Spent" value={`$${totalSpent.toLocaleString()}`} icon={<Wallet size={15} className="text-slate-700" />} />
+        <KPICard title="Total Spent" value={`$${totalSpent.toLocaleString()}`} icon={<Wallet size={15} className="text-slate-900" />} />
         <KPICard title="Total Payouts" value={`$${totalPayouts.toLocaleString()}`} icon={<Landmark size={15} className="text-emerald-600" />} color="text-emerald-700" />
         <KPICard title="Net Profit" value={`$${netProfit.toLocaleString()}`} icon={<TrendingUp size={15} className={netProfit >= 0 ? "text-emerald-600" : "text-rose-600"} />} color={netProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'} />
-        <KPICard title="Active Accounts" value={activeAccounts.toString()} icon={<Activity size={15} className="text-slate-700" />} />
-        <KPICard title="Retained in Vault" value={`$${decentralizedAmount.toLocaleString()}`} icon={<Lock size={15} className="text-slate-700" />} />
+        <KPICard title="Active Accounts" value={activeAccounts.toString()} icon={<Activity size={15} className="text-slate-900" />} />
+        <KPICard title="Retained in Vault" value={`$${decentralizedAmount.toLocaleString()}`} icon={<Lock size={15} className="text-slate-900" />} />
       </div>
 
       {/* Challenge Stats */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
         <div className="flex items-center gap-2 mb-3">
-          <Activity size={16} className="text-slate-700" />
+          <Activity size={16} className="text-slate-900" />
           <h3 className="font-semibold text-slate-900 text-sm">Challenge Win Rate</h3>
         </div>
         <div className="grid grid-cols-3 gap-3 text-center">
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <p className="text-[11px] text-slate-700 font-medium mb-0.5">Total</p>
+            <p className="text-[11px] text-slate-900 font-medium mb-0.5">Total</p>
             <p className="text-lg font-bold font-mono tabular-nums text-slate-900">{challenges.length}</p>
           </div>
           <div className="bg-emerald-50/60 p-3 rounded-xl border border-emerald-200">
@@ -86,7 +86,7 @@ export default function PropFirmDashboard({ accounts, payouts, challenges }: Pro
           </div>
         </div>
         <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-          <span className="font-medium text-slate-600">Overall Win Rate</span>
+          <span className="font-medium text-slate-900">Overall Win Rate</span>
           <span className="font-semibold font-mono tabular-nums text-slate-900 text-sm">{winRate}%</span>
         </div>
       </div>
@@ -94,14 +94,14 @@ export default function PropFirmDashboard({ accounts, payouts, challenges }: Pro
       {/* Recent Payouts */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100 flex justify-between items-center bg-slate-50/60">
-          <h3 className="text-xs font-semibold text-slate-800 flex items-center gap-2">
-            <Landmark size={14} className="text-slate-700" />
+          <h3 className="text-xs font-semibold text-slate-950 flex items-center gap-2">
+            <Landmark size={14} className="text-slate-900" />
             Recent Payouts
           </h3>
         </div>
 
         {payouts.length === 0 ? (
-          <div className="p-8 text-center text-slate-600 bg-white text-xs">
+          <div className="p-8 text-center text-slate-900 bg-white text-xs">
             <Landmark size={24} className="mx-auto mb-2 opacity-30" />
             <p>No payouts recorded yet</p>
           </div>
@@ -109,14 +109,14 @@ export default function PropFirmDashboard({ accounts, payouts, challenges }: Pro
           <div className="overflow-x-auto text-xs">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50/80 text-[11px] font-semibold text-slate-600 border-b border-slate-200">
+                <tr className="bg-slate-50/80 text-[11px] font-semibold text-slate-900 border-b border-slate-200">
                   <th className="p-2.5 px-4">Firm</th>
                   <th className="p-2.5">Status</th>
                   <th className="p-2.5">Amount</th>
                   <th className="p-2.5 font-mono tabular-nums">Date</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
+              <tbody className="divide-y divide-slate-100 text-slate-900">
                 {[...payouts].sort((a, b) => new Date(b.payoutDate).getTime() - new Date(a.payoutDate).getTime()).slice(0, 5).map((payout) => (
                   <tr key={payout.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="p-2.5 px-4">
@@ -126,7 +126,7 @@ export default function PropFirmDashboard({ accounts, payouts, challenges }: Pro
                       <span className={`inline-block px-2 py-0.5 rounded-xl text-[11px] font-medium border ${
                         payout.status === 'Paid' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
                         payout.status === 'Processing' ? 'bg-amber-50 text-amber-700 border-amber-200' :
-                        'bg-slate-100 text-slate-700 border-slate-200'
+                        'bg-slate-100 text-slate-900 border-slate-200'
                       }`}>
                         {payout.status}
                       </span>
@@ -134,7 +134,7 @@ export default function PropFirmDashboard({ accounts, payouts, challenges }: Pro
                     <td className="p-2.5 font-semibold font-mono tabular-nums text-xs text-emerald-700">
                       +${payout.amount.toLocaleString()}
                     </td>
-                    <td className="p-2.5 text-slate-700 font-mono tabular-nums text-xs">
+                    <td className="p-2.5 text-slate-900 font-mono tabular-nums text-xs">
                       {payout.payoutDate}
                     </td>
                   </tr>
@@ -152,7 +152,7 @@ function KPICard({ title, value, icon, color = 'text-slate-900' }: { title: stri
   return (
     <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs flex flex-col gap-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-medium text-slate-700">{title}</span>
+        <span className="text-[11px] font-medium text-slate-900">{title}</span>
         {icon}
       </div>
       <p className={`text-base sm:text-lg font-bold font-mono tabular-nums ${color}`}>{value}</p>

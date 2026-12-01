@@ -48,7 +48,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <h2 className="text-xl font-semibold text-slate-900 mb-2">
               {isChunkError ? 'New App Version Available' : 'Something went wrong'}
             </h2>
-            <p className="text-sm text-slate-600 mb-5 leading-relaxed">
+            <p className="text-sm text-slate-900 mb-5 leading-relaxed">
               {isChunkError 
                 ? 'A new update was deployed to the server. Please reload the app to get the latest features.'
                 : 'An unexpected error occurred in this view.'}
@@ -65,14 +65,14 @@ export class ErrorBoundary extends Component<Props, State> {
                   this.setState({ hasError: false, error: null });
                   window.location.href = '/';
                 }}
-                className="flex-1 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-800 font-medium py-3 px-4 rounded-xl text-sm transition-colors cursor-pointer"
+                className="flex-1 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-950 font-medium py-3 px-4 rounded-xl text-sm transition-colors cursor-pointer"
               >
                 Return Home
               </button>
             </div>
             {this.state.error && !isChunkError && (
               <details className="mt-4 text-left">
-                <summary className="text-xs text-slate-600 hover:text-slate-600 cursor-pointer font-medium">Error Details</summary>
+                <summary className="text-xs text-slate-900 hover:text-slate-600 cursor-pointer font-medium">Error Details</summary>
                 <pre className="text-[11px] text-rose-600 font-mono bg-rose-50/70 p-2.5 rounded-xl border border-rose-200 mt-2 overflow-auto max-h-28 whitespace-pre-wrap">
                   {this.state.error.message || String(this.state.error)}
                 </pre>

@@ -137,13 +137,13 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
         <div className="flex bg-slate-200/50 p-1 rounded-xl">
           <button
             onClick={() => setView('table')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors ${view === 'table' ? 'bg-white text-slate-900 shadow-xs font-medium' : 'text-slate-600 hover:text-slate-900 font-medium'}`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors ${view === 'table' ? 'bg-white text-slate-900 shadow-xs font-medium' : 'text-slate-900 hover:text-slate-900 font-medium'}`}
           >
             <TableIcon size={14} /> Chain Table
           </button>
           <button
             onClick={() => setView('analytics')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors ${view === 'analytics' ? 'bg-white text-slate-900 shadow-xs font-medium' : 'text-slate-600 hover:text-slate-900 font-medium'}`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors ${view === 'analytics' ? 'bg-white text-slate-900 shadow-xs font-medium' : 'text-slate-900 hover:text-slate-900 font-medium'}`}
           >
             <BarChart2 size={14} /> Analytics
           </button>
@@ -200,7 +200,7 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
                       className="absolute left-0 top-0 bottom-0 bg-red-100/50 z-0 transition-all duration-500 rounded-r" 
                       style={{ width: `${callOiPercent}%` }}
                     />
-                    <div className="w-20 text-left z-10 font-mono tabular-nums text-xs text-slate-700">{formatNum(callOI)}</div>
+                    <div className="w-20 text-left z-10 font-mono tabular-nums text-xs text-slate-900">{formatNum(callOI)}</div>
                     <div className="w-16 text-right z-10 font-mono tabular-nums font-medium text-slate-900">{callLTP > 0 ? callLTP.toFixed(2) : '-'}</div>
                     <div className="w-24 text-right z-10 opacity-0 group-hover:opacity-100 transition-opacity">
                       <button className="px-3 py-1 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white rounded-xl text-xs font-medium shadow-sm transition-all transform hover:scale-105">
@@ -210,7 +210,7 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
                   </div>
 
                   <div className={`w-28 text-center py-2 font-semibold border-x border-slate-200 shadow-sm z-10 flex items-center justify-center relative
-                    ${isATM ? 'bg-yellow-100 text-yellow-900 text-sm ring-1 ring-yellow-400 shadow-md' : 'bg-slate-50/80 text-slate-700'}
+                    ${isATM ? 'bg-yellow-100 text-yellow-900 text-sm ring-1 ring-yellow-400 shadow-md' : 'bg-slate-50/80 text-slate-900'}
                   `}>
                     {isATM && <span className="absolute left-1 text-[8px] text-yellow-600 font-bold capitalize tracking-tighter">ATM</span>}
                     {row.strike_price}
@@ -227,7 +227,7 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
                       </button>
                     </div>
                     <div className="w-16 text-left z-10 font-mono tabular-nums font-medium text-slate-900">{putLTP > 0 ? putLTP.toFixed(2) : '-'}</div>
-                    <div className="w-20 text-right z-10 font-mono tabular-nums text-xs text-slate-700">{formatNum(putOI)}</div>
+                    <div className="w-20 text-right z-10 font-mono tabular-nums text-xs text-slate-900">{formatNum(putOI)}</div>
                   </div>
                 </div>
               );
@@ -238,19 +238,19 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
 
       {view === 'analytics' && (
         <div className="flex-1 p-6 overflow-y-auto bg-slate-50/80">
-          <h3 className="text-xl font-semibold text-slate-800 mb-6 flex items-center gap-2">
+          <h3 className="text-xl font-semibold text-slate-950 mb-6 flex items-center gap-2">
             <BarChart2 className="text-purple-600" /> Option Chain Analytics
           </h3>
           
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
             {/* PCR Card */}
             <div className="bg-white p-5 rounded-xl shadow-xs border border-slate-200">
-              <p className="text-xs text-slate-700 font-medium capitalize mb-2">Put-Call Ratio (PCR)</p>
+              <p className="text-xs text-slate-900 font-medium capitalize mb-2">Put-Call Ratio (PCR)</p>
               <div className="flex items-end gap-2">
                 <span className={`text-4xl font-semibold tracking-tighter ${parseFloat(analytics.pcr) > 1 ? 'text-emerald-500' : 'text-red-500'}`}>{analytics.pcr}</span>
-                <span className="text-sm font-bold text-slate-600 mb-1.5">{analytics.pcrSentiment}</span>
+                <span className="text-sm font-bold text-slate-900 mb-1.5">{analytics.pcrSentiment}</span>
               </div>
-              <p className="text-xs text-slate-600 mt-2 leading-tight">A PCR &gt; 1 indicates more Puts (Support), suggesting bullish sentiment.</p>
+              <p className="text-xs text-slate-900 mt-2 leading-tight">A PCR &gt; 1 indicates more Puts (Support), suggesting bullish sentiment.</p>
             </div>
             
             {/* Max Pain Card */}
@@ -258,11 +258,11 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
               <div className="absolute top-0 right-0 p-4 opacity-5">
                  <BarChart2 size={64} />
               </div>
-              <p className="text-xs text-slate-700 font-bold capitalize mb-2 relative z-10">Max Pain Strike</p>
+              <p className="text-xs text-slate-900 font-bold capitalize mb-2 relative z-10">Max Pain Strike</p>
               <div className="flex items-end gap-2 relative z-10">
                 <span className="text-4xl font-semibold tracking-tighter text-slate-900">{maxPain}</span>
               </div>
-              <p className="text-xs text-slate-600 mt-2 leading-tight relative z-10">The strike where option sellers face the least payout (minimum pain).</p>
+              <p className="text-xs text-slate-900 mt-2 leading-tight relative z-10">The strike where option sellers face the least payout (minimum pain).</p>
             </div>
 
             {/* Support Card */}
@@ -272,7 +272,7 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
               <div className="flex items-end gap-2 mb-1">
                 <span className="text-4xl font-semibold tracking-tighter text-emerald-600">{analytics.supportStrike}</span>
               </div>
-              <span className="text-xs font-medium text-slate-600 font-mono tabular-nums bg-slate-100 px-2 py-0.5 rounded-xl">{formatNum(analytics.maxPutOI)} OI</span>
+              <span className="text-xs font-medium text-slate-900 font-mono tabular-nums bg-slate-100 px-2 py-0.5 rounded-xl">{formatNum(analytics.maxPutOI)} OI</span>
             </div>
 
             {/* Resistance Card */}
@@ -282,7 +282,7 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
               <div className="flex items-end gap-2 mb-1">
                 <span className="text-4xl font-semibold tracking-tighter text-red-600">{analytics.resistanceStrike}</span>
               </div>
-              <span className="text-xs font-medium text-slate-600 font-mono tabular-nums bg-slate-100 px-2 py-0.5 rounded-xl">{formatNum(analytics.maxCallOI)} OI</span>
+              <span className="text-xs font-medium text-slate-900 font-mono tabular-nums bg-slate-100 px-2 py-0.5 rounded-xl">{formatNum(analytics.maxCallOI)} OI</span>
             </div>
           </div>
           
@@ -307,15 +307,15 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
                   return (
                     <div key={row.strike_price} className="flex items-center gap-4 text-xs font-mono tabular-nums group hover:bg-slate-50 p-1 rounded-xl transition-colors">
                       <div className="flex-1 flex justify-end items-center gap-2">
-                        <span className="opacity-0 group-hover:opacity-100 text-slate-600 transition-opacity">{formatNum(callOI)}</span>
+                        <span className="opacity-0 group-hover:opacity-100 text-slate-900 transition-opacity">{formatNum(callOI)}</span>
                         <div className="h-5 bg-rose-500 rounded-l transition-all duration-500" style={{ width: `${cPct}%` }} />
                       </div>
-                      <div className={`w-20 text-center font-semibold text-sm py-1 border-x border-slate-200 ${isATM ? 'text-yellow-700 bg-yellow-100 rounded-xl shadow-xs border-0' : 'text-slate-600'}`}>
+                      <div className={`w-20 text-center font-semibold text-sm py-1 border-x border-slate-200 ${isATM ? 'text-yellow-700 bg-yellow-100 rounded-xl shadow-xs border-0' : 'text-slate-900'}`}>
                         {row.strike_price}
                       </div>
                       <div className="flex-1 flex justify-start items-center gap-2">
                         <div className="h-5 bg-emerald-500 rounded-r transition-all duration-500" style={{ width: `${pPct}%` }} />
-                        <span className="opacity-0 group-hover:opacity-100 text-slate-600 transition-opacity">{formatNum(putOI)}</span>
+                        <span className="opacity-0 group-hover:opacity-100 text-slate-900 transition-opacity">{formatNum(putOI)}</span>
                       </div>
                     </div>
                   )

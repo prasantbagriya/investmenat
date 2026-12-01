@@ -353,7 +353,7 @@ export default function TransactionTracker({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={isScanning}
-              className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-slate-700 font-medium text-xs hover:bg-white cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap"
+              className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-slate-900 font-medium text-xs hover:bg-white cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap"
             >
               <Camera size={14} /> Scan Receipt
             </button>
@@ -361,7 +361,7 @@ export default function TransactionTracker({
             <button
               type="button"
               onClick={() => setIsSmsParserOpen(!isSmsParserOpen)}
-              className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl font-medium text-xs cursor-pointer transition-colors whitespace-nowrap ${isSmsParserOpen ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}`}
+              className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl font-medium text-xs cursor-pointer transition-colors whitespace-nowrap ${isSmsParserOpen ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-900 hover:text-slate-900'}`}
             >
               <MessageSquare size={14} /> Paste SMS
             </button>
@@ -377,16 +377,16 @@ export default function TransactionTracker({
             type="button"
             id="import-csv-button"
             onClick={() => setIsCsvWizardOpen(true)}
-            className="flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 px-3 py-1.5 rounded-xl font-medium text-xs cursor-pointer transition-colors border border-slate-200 whitespace-nowrap shrink-0"
+            className="flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-900 px-3 py-1.5 rounded-xl font-medium text-xs cursor-pointer transition-colors border border-slate-200 whitespace-nowrap shrink-0"
           >
             <UploadCloud size={14} /> Bulk
           </button>
           <button
             type="button"
             onClick={() => setIsFiltersOpen(!isFiltersOpen)}
-            className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl font-medium text-xs cursor-pointer transition-colors border whitespace-nowrap shrink-0 ${isFiltersOpen ? 'bg-slate-100 text-slate-900 border-slate-300' : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'}`}
+            className={`flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl font-medium text-xs cursor-pointer transition-colors border whitespace-nowrap shrink-0 ${isFiltersOpen ? 'bg-slate-100 text-slate-900 border-slate-300' : 'bg-white hover:bg-slate-50 text-slate-900 border-slate-200'}`}
           >
-            <Filter size={14} className="text-slate-700" /> 
+            <Filter size={14} className="text-slate-900" /> 
             Filters
           </button>
         </div>
@@ -404,14 +404,14 @@ export default function TransactionTracker({
             <div className="flex flex-col gap-2 text-xs">
               <div className="flex items-center justify-between pb-2 border-b border-slate-100 mb-0.5">
                 <div className="flex items-center gap-1.5">
-                  <Sparkles size={14} className="text-slate-700" />
-                  <span className="font-semibold text-slate-800 text-xs">Bank SMS Parser</span>
+                  <Sparkles size={14} className="text-slate-900" />
+                  <span className="font-semibold text-slate-950 text-xs">Bank SMS Parser</span>
                 </div>
-                <button onClick={() => setIsSmsParserOpen(false)} className="text-slate-600 hover:text-slate-600 cursor-pointer transition-colors">
+                <button onClick={() => setIsSmsParserOpen(false)} className="text-slate-900 hover:text-slate-600 cursor-pointer transition-colors">
                   <X size={14} />
                 </button>
               </div>
-              <p className="text-xs text-slate-700 font-normal -mt-1">
+              <p className="text-xs text-slate-900 font-normal -mt-1">
                 Paste a bank debit/credit message (HDFC, SBI, Axis, Paytm, GPay) below to extract transaction values.
               </p>
 
@@ -434,7 +434,7 @@ export default function TransactionTracker({
                 </button>
                 <button 
                   onClick={handlePaste}
-                  className="bg-white hover:bg-slate-50 text-slate-700 px-2 py-1.5 rounded-xl font-medium border border-slate-200 transition-colors shadow-sm cursor-pointer flex items-center justify-center"
+                  className="bg-white hover:bg-slate-50 text-slate-900 px-2 py-1.5 rounded-xl font-medium border border-slate-200 transition-colors shadow-sm cursor-pointer flex items-center justify-center"
                   title="Paste from clipboard"
                 >
                   <Clipboard size={14} />
@@ -462,13 +462,13 @@ export default function TransactionTracker({
           >
             <form onSubmit={handleSubmit} className="p-2 space-y-2">
               <div className="flex justify-between items-center border-b border-slate-100 pb-1">
-                <h3 className="font-bold text-slate-800 text-xs capitalize ">
+                <h3 className="font-bold text-slate-950 text-xs capitalize ">
                   {editingId ? 'Edit Transaction Details' : 'Record New Income/Expense Log'}
                 </h3>
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="p-1 text-slate-700 hover:text-slate-900 rounded-xl cursor-pointer"
+                  className="p-1 text-slate-900 hover:text-slate-900 rounded-xl cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -478,7 +478,7 @@ export default function TransactionTracker({
                 
                 {/* Type Selection */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 capitalize block ">Flow Direction</label>
+                  <label className="text-xs font-bold text-slate-900 capitalize block ">Flow Direction</label>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-1.5 bg-slate-100 p-0.5 rounded-lg">
                     <button
                       type="button"
@@ -513,9 +513,9 @@ export default function TransactionTracker({
 
                 {/* Amount */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 capitalize block ">Sum (₹)</label>
+                  <label className="text-xs font-bold text-slate-900 capitalize block ">Sum (₹)</label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2 text-slate-700 text-xs font-semibold">₹</span>
+                    <span className="absolute left-3 top-2 text-slate-900 text-xs font-semibold">₹</span>
                     <input
                       type="number"
                       step="0.01"
@@ -530,7 +530,7 @@ export default function TransactionTracker({
 
                 {/* Category */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 capitalize block ">Asset Category</label>
+                  <label className="text-xs font-bold text-slate-900 capitalize block ">Asset Category</label>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
@@ -548,7 +548,7 @@ export default function TransactionTracker({
                 {/* Bank Account */}
                 {bankAccounts.length > 0 && (
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700 capitalize block ">
+                    <label className="text-xs font-bold text-slate-900 capitalize block ">
                       {type === 'income' ? 'To Bank Account' : type === 'expense' || type === 'cash_withdrawal' ? 'From Bank Account' : 'From Bank Account'}
                     </label>
                     <select
@@ -569,7 +569,7 @@ export default function TransactionTracker({
                 {/* To Bank Account (For Transfers Only) */}
                 {type === 'transfer' && bankAccounts.length > 0 && (
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700 capitalize block ">
+                    <label className="text-xs font-bold text-slate-900 capitalize block ">
                       To Bank Account
                     </label>
                     <select
@@ -589,7 +589,7 @@ export default function TransactionTracker({
 
                 {/* Date */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 capitalize block ">Date stamp</label>
+                  <label className="text-xs font-bold text-slate-900 capitalize block ">Date stamp</label>
                   <input
                     type="date"
                     required
@@ -603,7 +603,7 @@ export default function TransactionTracker({
 
               {/* Notes */}
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 capitalize block ">Narrative Description</label>
+                <label className="text-xs font-bold text-slate-900 capitalize block ">Narrative Description</label>
                 <input
                   type="text"
                   placeholder="e.g., Zerodha brokerage charges, grocery, etc."
@@ -618,7 +618,7 @@ export default function TransactionTracker({
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="px-1.5 py-1.5 text-slate-700 hover:text-slate-900 hover:bg-slate-50 font-medium text-xs rounded-xl"
+                  className="px-1.5 py-1.5 text-slate-900 hover:text-slate-900 hover:bg-slate-50 font-medium text-xs rounded-xl"
                 >
                   Cancel
                 </button>
@@ -668,15 +668,15 @@ export default function TransactionTracker({
             className="overflow-hidden bg-white p-2 rounded-lg border border-slate-200 shadow-sm"
           >
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 mb-2">
-              <span className="font-bold text-slate-800 text-xs ">Active Filters</span>
-              <span className="text-xs text-slate-700 font-bold bg-slate-100 px-2 py-0.5 rounded-xl">
+              <span className="font-bold text-slate-950 text-xs ">Active Filters</span>
+              <span className="text-xs text-slate-900 font-bold bg-slate-100 px-2 py-0.5 rounded-xl">
                 {filteredTransactions.length} results found
               </span>
             </div>
             
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
               <div className="relative">
-                    <span className="absolute left-2.5 top-2 text-slate-700"><Search size={12} /></span>
+                    <span className="absolute left-2.5 top-2 text-slate-900"><Search size={12} /></span>
                     <input
                       type="text"
                       placeholder="Search descriptions..."
@@ -725,7 +725,7 @@ export default function TransactionTracker({
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs capitalize font-bold text-slate-700 min-w-[20px]">From</span>
+                    <span className="text-xs capitalize font-bold text-slate-900 min-w-[20px]">From</span>
                     <input
                       type="date"
                       value={filterStartDate}
@@ -735,7 +735,7 @@ export default function TransactionTracker({
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs capitalize font-bold text-slate-700 min-w-[20px]">To</span>
+                    <span className="text-xs capitalize font-bold text-slate-900 min-w-[20px]">To</span>
                     <input
                       type="date"
                       value={filterEndDate}
@@ -751,18 +751,18 @@ export default function TransactionTracker({
       {/* Ledger Table logs */}
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden" id="transactions-list-panel">
         <div className="px-2 py-1.5 border-b border-slate-200 flex justify-between items-center bg-slate-50/45">
-          <span className="text-xs font-bold text-slate-700 capitalize">
+          <span className="text-xs font-bold text-slate-900 capitalize">
             Active Journals ({displayedTransactions.length}{!hasFiltersApplied && filteredTransactions.length > 10 ? ` of ${filteredTransactions.length}` : ''})
           </span>
         </div>
 
         {displayedTransactions.length === 0 ? (
-          <div className="p-6 text-center text-slate-600 bg-white text-xs">No records found.</div>
+          <div className="p-6 text-center text-slate-900 bg-white text-xs">No records found.</div>
         ) : (
           <div className="overflow-x-auto text-xs">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50/20 text-xs font-bold text-slate-600 capitalize border-b border-slate-100">
+                <tr className="bg-slate-50/20 text-xs font-bold text-slate-900 capitalize border-b border-slate-100">
                   <th className="p-2 px-2">Type</th>
                   <th className="p-2">Category</th>
                   <th className="p-2">Amount</th>
@@ -771,27 +771,27 @@ export default function TransactionTracker({
                   <th className="p-2 text-right">Delete/Edit</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700 ">
+              <tbody className="divide-y divide-slate-100 text-slate-900 ">
                 {displayedTransactions.map((t) => {
                   const locked = isEntryLocked(t.date);
                   return (
                   <tr key={t.id} className="hover:bg-slate-50/30">
                     <td className="p-2 px-2">
-                      <span className={`inline-block px-1.5 py-0.5 rounded-xl text-xs font-bold ${t.type === 'income' ? 'bg-emerald-100 text-emerald-800' : t.type === 'refund' ? 'bg-slate-100 text-slate-900' : t.type === 'transfer' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-700'}`}>
+                      <span className={`inline-block px-1.5 py-0.5 rounded-xl text-xs font-bold ${t.type === 'income' ? 'bg-emerald-100 text-emerald-800' : t.type === 'refund' ? 'bg-slate-100 text-slate-900' : t.type === 'transfer' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-900'}`}>
                         {t.type === 'income' ? 'CREDIT' : t.type === 'refund' ? 'REFUND' : t.type === 'transfer' ? 'TRANSFER' : 'DEBIT'}
                       </span>
                     </td>
-                    <td className="p-2 font-semibold text-slate-800">{t.category}</td>
+                    <td className="p-2 font-semibold text-slate-950">{t.category}</td>
                     <td className="p-2 font-bold font-mono tabular-nums text-xs">₹{t.amount.toLocaleString()}</td>
-                    <td className="p-2 text-slate-700 font-mono tabular-nums">{t.date}</td>
-                    <td className="p-2 text-slate-600 max-w-xs truncate" title={t.notes || ''}>{t.notes || <span className="text-slate-700 italic">None</span>}</td>
+                    <td className="p-2 text-slate-900 font-mono tabular-nums">{t.date}</td>
+                    <td className="p-2 text-slate-900 max-w-xs truncate" title={t.notes || ''}>{t.notes || <span className="text-slate-900 italic">None</span>}</td>
                     <td className="p-2 text-right">
                       {locked ? (
-                        <div className="flex justify-end gap-1.5 text-slate-700" title="Locked (older than 30 days)">
+                        <div className="flex justify-end gap-1.5 text-slate-900" title="Locked (older than 30 days)">
                           <Lock size={12} className="m-1" />
                         </div>
                       ) : (
-                        <div className="flex justify-end gap-1.5 text-slate-700">
+                        <div className="flex justify-end gap-1.5 text-slate-900">
                           <button onClick={() => startEdit(t)} className="p-1 hover:text-slate-900 rounded-xl cursor-pointer"><Edit2 size={11} /></button>
                           <button onClick={() => onDeleteTransaction(t.id)} className="p-1 hover:text-red-650 rounded-xl cursor-pointer"><Trash2 size={11} /></button>
                         </div>

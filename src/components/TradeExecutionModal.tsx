@@ -200,13 +200,13 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
               <div className="flex bg-slate-100 p-1 rounded-xl">
                 <button
                   onClick={() => setOrderSide('BUY')}
-                  className={`flex-1 py-2 font-medium text-sm rounded-xl transition-all ${orderSide === 'BUY' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-700'}`}
+                  className={`flex-1 py-2 font-medium text-sm rounded-xl transition-all ${orderSide === 'BUY' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-900'}`}
                 >
                   <TrendingUp size={16} className="inline mr-1" /> BUY
                 </button>
                 <button
                   onClick={() => setOrderSide('SELL')}
-                  className={`flex-1 py-2 font-medium text-sm rounded-xl transition-all ${orderSide === 'SELL' ? 'bg-white text-rose-700 shadow-sm' : 'text-slate-700'}`}
+                  className={`flex-1 py-2 font-medium text-sm rounded-xl transition-all ${orderSide === 'SELL' ? 'bg-white text-rose-700 shadow-sm' : 'text-slate-900'}`}
                 >
                   <TrendingDown size={16} className="inline mr-1" /> SELL
                 </button>
@@ -219,7 +219,7 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
                   <select 
                     value={productType} 
                     onChange={(e: any) => setProductType(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-sm font-bold text-slate-700 focus:outline-none focus:border-indigo-400"
+                    className="w-full bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-sm font-bold text-slate-900 focus:outline-none focus:border-indigo-400"
                   >
                     <option value="DELIVERY">Delivery (CNC)</option>
                     <option value="INTRADAY">Intraday (MIS)</option>
@@ -230,7 +230,7 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
                   <select 
                     value={orderType} 
                     onChange={(e: any) => setOrderType(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-sm font-bold text-slate-700 focus:outline-none focus:border-indigo-400"
+                    className="w-full bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-sm font-bold text-slate-900 focus:outline-none focus:border-indigo-400"
                   >
                     <option value="MARKET">Market</option>
                     <option value="LIMIT">Limit</option>
@@ -261,7 +261,7 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
                     min="1"
                     value={quantity}
                     onChange={(e) => setQuantity(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-sm font-bold text-slate-800 focus:outline-none focus:border-indigo-400"
+                    className="w-full bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-sm font-bold text-slate-950 focus:outline-none focus:border-indigo-400"
                   />
                 </div>
                 {isGtt && (
@@ -271,7 +271,7 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
                       type="number" 
                       value={triggerPrice}
                       onChange={(e) => setTriggerPrice(Number(e.target.value))}
-                      className="w-full bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-sm font-bold text-slate-800 focus:outline-none focus:border-indigo-400"
+                      className="w-full bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-sm font-bold text-slate-950 focus:outline-none focus:border-indigo-400"
                     />
                   </div>
                 )}
@@ -282,7 +282,7 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
                     value={price}
                     onChange={(e) => setPrice(Number(e.target.value))}
                     disabled={!isGtt && orderType === 'MARKET'}
-                    className={`w-full bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-sm font-bold focus:outline-none focus:border-indigo-400 ${!isGtt && orderType === 'MARKET' ? 'text-slate-700' : 'text-slate-800'}`}
+                    className={`w-full bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-sm font-bold focus:outline-none focus:border-indigo-400 ${!isGtt && orderType === 'MARKET' ? 'text-slate-900' : 'text-slate-950'}`}
                   />
                 </div>
               </div>
@@ -303,7 +303,7 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
                       className={`flex items-center gap-2 p-2 rounded-xl text-xs font-medium border transition-all ${
                         selectedBroker === broker.id 
                           ? `border-${broker.color}-500 bg-${broker.color}-50 text-${broker.color}-700` 
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                          : 'border-slate-200 text-slate-900 hover:bg-slate-50'
                       }`}
                     >
                       <Building2 size={14} /> {broker.name}

@@ -12,7 +12,7 @@ const ContactUs = () => {
         
         <div className="text-center mb-20">
           <h1 className="text-5xl md:text-6xl font-semibold text-slate-900 tracking-tight mb-6">Contact Us</h1>
-          <p className="text-slate-700 text-xl max-w-2xl mx-auto font-medium">Have questions or need support? We're here to help.</p>
+          <p className="text-slate-900 text-xl max-w-2xl mx-auto font-medium">Have questions or need support? We're here to help.</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-16 items-start">
@@ -21,7 +21,7 @@ const ContactUs = () => {
           <div className="lg:col-span-2 space-y-10">
             <div>
               <h2 className="text-3xl font-semibold text-slate-900 mb-2">Get in Touch</h2>
-              <p className="text-slate-700 font-medium">Reach out to us directly through any of these channels.</p>
+              <p className="text-slate-900 font-medium">Reach out to us directly through any of these channels.</p>
             </div>
             
             <div className="space-y-8 bg-white p-8 rounded-[2rem] border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)]">
@@ -31,7 +31,7 @@ const ContactUs = () => {
                 </div>
                 <div>
                   <h3 className="text-slate-900 font-bold text-lg mb-1">Email Support</h3>
-                  <p className="text-slate-700 text-sm mb-2 font-medium">For general queries and technical support.</p>
+                  <p className="text-slate-900 text-sm mb-2 font-medium">For general queries and technical support.</p>
                   <a href="mailto:support@investmant.com" className="text-slate-900 font-bold hover:text-slate-900">support@investmant.com</a>
                 </div>
               </div>
@@ -42,7 +42,7 @@ const ContactUs = () => {
                 </div>
                 <div>
                   <h3 className="text-slate-900 font-bold text-lg mb-1">Office HQ</h3>
-                  <p className="text-slate-700 text-sm font-medium leading-relaxed">
+                  <p className="text-slate-900 text-sm font-medium leading-relaxed">
                     InvestMant Inc.<br />
                     123 Wealth Avenue, Tech District<br />
                     Mumbai, Maharashtra 400001
@@ -56,7 +56,7 @@ const ContactUs = () => {
                 </div>
                 <div>
                   <h3 className="text-slate-900 font-bold text-lg mb-1">Phone</h3>
-                  <p className="text-slate-700 text-sm mb-2 font-medium">Mon-Fri from 9am to 6pm.</p>
+                  <p className="text-slate-900 text-sm mb-2 font-medium">Mon-Fri from 9am to 6pm.</p>
                   <a href="tel:+919876543210" className="text-slate-900 font-bold hover:text-slate-900">+91 98765 43210</a>
                 </div>
               </div>
@@ -75,7 +75,7 @@ const ContactUs = () => {
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2">
-                  <label className="block text-sm font-bold text-slate-700">Full Name</label>
+                  <label className="block text-sm font-bold text-slate-900">Full Name</label>
                   <input 
                     type="text" 
                     required
@@ -85,7 +85,7 @@ const ContactUs = () => {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="block text-sm font-bold text-slate-700">Email Address</label>
+                  <label className="block text-sm font-bold text-slate-900">Email Address</label>
                   <input 
                     type="email" 
                     required
@@ -96,7 +96,7 @@ const ContactUs = () => {
               </div>
 
               <div className="space-y-2">
-                <label className="block text-sm font-bold text-slate-700">Subject</label>
+                <label className="block text-sm font-bold text-slate-900">Subject</label>
                 <input 
                   type="text" 
                   required
@@ -106,7 +106,7 @@ const ContactUs = () => {
               </div>
 
               <div className="space-y-2">
-                <label className="block text-sm font-bold text-slate-700">Message</label>
+                <label className="block text-sm font-bold text-slate-900">Message</label>
                 <textarea 
                   required
                   rows={5} 

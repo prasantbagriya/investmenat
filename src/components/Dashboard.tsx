@@ -228,22 +228,22 @@ export default function Dashboard({
       <div className="flex flex-row justify-between items-center gap-3 bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
         <div>
           <h2 className="text-base font-semibold text-slate-900 tracking-tight">Overview</h2>
-          <p className="text-xs text-slate-700">{monthLabel}</p>
+          <p className="text-xs text-slate-900">{monthLabel}</p>
         </div>
         
         <div className="flex items-center gap-1.5">
           <button 
             onClick={() => navigateMonth('prev')}
-            className="p-1.5 text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 text-slate-900 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
             aria-label="Previous Month"
             title="Previous Month"
           >
             <ChevronLeft size={16} />
           </button>
-          <span className="text-xs font-medium font-mono tabular-nums text-slate-700 px-1.5 py-0.5 bg-slate-50 border border-slate-200/60 rounded-md">{selectedMonth}</span>
+          <span className="text-xs font-medium font-mono tabular-nums text-slate-900 px-1.5 py-0.5 bg-slate-50 border border-slate-200/60 rounded-md">{selectedMonth}</span>
           <button 
             onClick={() => navigateMonth('next')}
-            className="p-1.5 text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 text-slate-900 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
             aria-label="Next Month"
             title="Next Month"
           >
@@ -310,25 +310,25 @@ export default function Dashboard({
         {/* Portfolio Summary Card */}
         <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between space-y-4">
           <div>
-            <span className="text-xs font-medium text-slate-700">Liquid Portfolio Value</span>
+            <span className="text-xs font-medium text-slate-900">Liquid Portfolio Value</span>
             <p className="text-2xl font-semibold text-slate-900 mt-1 font-mono tabular-nums">
               ₹{holdingsValuation.current.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
             </p>
             <div className="flex items-center gap-1.5 mt-1 text-xs">
-              <span className="text-slate-700">Invested:</span>
-              <span className="text-slate-700 font-medium font-mono tabular-nums">₹{holdingsValuation.invested.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+              <span className="text-slate-900">Invested:</span>
+              <span className="text-slate-900 font-medium font-mono tabular-nums">₹{holdingsValuation.invested.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
             </div>
           </div>
 
           <div className="pt-3 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
             <div>
-              <span className="text-slate-700">Absolute P&L</span>
+              <span className="text-slate-900">Absolute P&L</span>
               <p className={`font-semibold font-mono tabular-nums mt-0.5 ${holdingsValuation.pnl >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                 {holdingsValuation.pnl >= 0 ? '+' : ''}₹{holdingsValuation.pnl.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
               </p>
             </div>
             <div className="text-right">
-              <span className="text-slate-700">Yield</span>
+              <span className="text-slate-900">Yield</span>
               <p className={`font-semibold font-mono tabular-nums mt-0.5 ${holdingsValuation.pnl >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                 {holdingsValuation.pnl >= 0 ? '+' : ''}{holdingsValuation.pnlPercent.toFixed(2)}%
               </p>
@@ -337,7 +337,7 @@ export default function Dashboard({
 
           <button
             onClick={() => onNavigateToTab('portfolio')}
-            className="w-full flex items-center justify-center gap-1.5 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-medium transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-1.5 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-900 rounded-xl text-xs font-medium transition-colors cursor-pointer"
           >
             <span>View Holdings</span>
             <ArrowUpRight size={13} />
@@ -347,38 +347,38 @@ export default function Dashboard({
         {/* Monthly Cash Flow Card */}
         <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between space-y-4">
           <div>
-            <span className="text-xs font-medium text-slate-700">Cash Flow</span>
+            <span className="text-xs font-medium text-slate-900">Cash Flow</span>
             
             <div className="mt-2.5 grid grid-cols-2 gap-2">
               <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-100">
-                <span className="text-xs text-slate-700 font-medium">Income</span>
+                <span className="text-xs text-slate-900 font-medium">Income</span>
                 <p className="text-base font-semibold text-emerald-700 font-mono tabular-nums">₹{financialMonthlyStats.income.toLocaleString()}</p>
               </div>
               <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-100">
-                <span className="text-xs text-slate-700 font-medium">Expenses</span>
-                <p className="text-base font-semibold text-slate-800 font-mono tabular-nums">₹{financialMonthlyStats.expenses.toLocaleString()}</p>
+                <span className="text-xs text-slate-900 font-medium">Expenses</span>
+                <p className="text-base font-semibold text-slate-950 font-mono tabular-nums">₹{financialMonthlyStats.expenses.toLocaleString()}</p>
               </div>
             </div>
 
             <div className="mt-3 space-y-1.5 text-xs">
-              <div className="flex justify-between items-center text-slate-600">
-                <span className="flex items-center gap-1.5 text-slate-700">
+              <div className="flex justify-between items-center text-slate-900">
+                <span className="flex items-center gap-1.5 text-slate-900">
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-400" /> Recurring bills
                 </span>
-                <span className="font-mono tabular-nums text-slate-800 font-medium">₹{financialMonthlyStats.autoBillsAmount.toLocaleString('en-IN')}</span>
+                <span className="font-mono tabular-nums text-slate-950 font-medium">₹{financialMonthlyStats.autoBillsAmount.toLocaleString('en-IN')}</span>
               </div>
-              <div className="flex justify-between items-center text-slate-600 border-t border-slate-100 pt-1.5">
-                <span className="flex items-center gap-1.5 text-slate-700">
+              <div className="flex justify-between items-center text-slate-900 border-t border-slate-100 pt-1.5">
+                <span className="flex items-center gap-1.5 text-slate-900">
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-400" /> Other expenses
                 </span>
-                <span className="font-mono tabular-nums text-slate-800 font-medium">₹{financialMonthlyStats.generalExpenses.toLocaleString('en-IN')}</span>
+                <span className="font-mono tabular-nums text-slate-950 font-medium">₹{financialMonthlyStats.generalExpenses.toLocaleString('en-IN')}</span>
               </div>
             </div>
 
           </div>
 
           <div className="pt-2 border-t border-slate-100">
-            <div className="flex justify-between items-center text-xs font-medium text-slate-600 mb-1.5">
+            <div className="flex justify-between items-center text-xs font-medium text-slate-900 mb-1.5">
               <span>Savings Rate</span>
               <span className="text-slate-900 font-mono tabular-nums font-semibold">{financialMonthlyStats.savingsRate}%</span>
             </div>
@@ -405,42 +405,42 @@ export default function Dashboard({
             <div className="col-span-1 md:col-span-5 border-b border-slate-200 pb-2 flex justify-between items-end">
               <div>
                 <h4 className="font-bold text-slate-900">Declare Physical Assets & Loans</h4>
-                <p className="text-xs text-slate-700 mt-0.5">Ledger Cash (₹{lifetimeLedgerCash.toLocaleString()}) is automatically tracked in Net Worth.</p>
+                <p className="text-xs text-slate-900 mt-0.5">Ledger Cash (₹{lifetimeLedgerCash.toLocaleString()}) is automatically tracked in Net Worth.</p>
               </div>
             </div>
             
             <div>
-              <label className="block text-slate-600 font-medium text-xs mb-1">External Savings (₹)</label>
+              <label className="block text-slate-900 font-medium text-xs mb-1">External Savings (₹)</label>
               <input 
                 type="number" 
                 value={manualSavings} 
                 onChange={(e) => saveAndSetSavings(parseFloat(e.target.value) || 0)}
-                className="w-full bg-white border border-slate-200 rounded-lg p-2 font-mono tabular-nums text-slate-800 focus:outline-none focus:border-slate-400"
+                className="w-full bg-white border border-slate-200 rounded-lg p-2 font-mono tabular-nums text-slate-950 focus:outline-none focus:border-slate-400"
               />
             </div>
 
             <div>
-              <label className="block text-slate-600 font-medium text-xs mb-1">Gold Reserves (₹)</label>
+              <label className="block text-slate-900 font-medium text-xs mb-1">Gold Reserves (₹)</label>
               <input 
                 type="number" 
                 value={manualGold} 
                 onChange={(e) => saveAndSetGold(parseFloat(e.target.value) || 0)}
-                className="w-full bg-white border border-slate-200 rounded-lg p-2 font-mono tabular-nums text-slate-800 focus:outline-none focus:border-slate-400"
+                className="w-full bg-white border border-slate-200 rounded-lg p-2 font-mono tabular-nums text-slate-950 focus:outline-none focus:border-slate-400"
               />
             </div>
 
             <div>
-              <label className="block text-slate-600 font-medium text-xs mb-1">Property (₹)</label>
+              <label className="block text-slate-900 font-medium text-xs mb-1">Property (₹)</label>
               <input 
                 type="number" 
                 value={manualProperty} 
                 onChange={(e) => saveAndSetProperty(parseFloat(e.target.value) || 0)}
-                className="w-full bg-white border border-slate-200 rounded-lg p-2 font-mono tabular-nums text-slate-800 focus:outline-none focus:border-slate-400"
+                className="w-full bg-white border border-slate-200 rounded-lg p-2 font-mono tabular-nums text-slate-950 focus:outline-none focus:border-slate-400"
               />
             </div>
 
             <div>
-              <label className="block text-slate-600 font-medium text-xs mb-1">Car Loan (₹)</label>
+              <label className="block text-slate-900 font-medium text-xs mb-1">Car Loan (₹)</label>
               <input 
                 type="number" 
                 value={manualCarLoan} 
@@ -450,7 +450,7 @@ export default function Dashboard({
             </div>
 
             <div>
-              <label className="block text-slate-600 font-medium text-xs mb-1">Home Loan (₹)</label>
+              <label className="block text-slate-900 font-medium text-xs mb-1">Home Loan (₹)</label>
               <input 
                 type="number" 
                 value={manualHomeLoan} 
@@ -465,31 +465,31 @@ export default function Dashboard({
       {/* Quick stats bar */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 bg-white border border-slate-200/80 p-3 rounded-xl text-xs">
         <div className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-50/60 border border-slate-100">
-          <div className="w-7 h-7 rounded-md bg-white border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0 shadow-2xs">
+          <div className="w-7 h-7 rounded-md bg-white border border-slate-200/80 flex items-center justify-center text-slate-900 shrink-0 shadow-2xs">
             <PiggyBank size={14} />
           </div>
           <div className="min-w-0">
-            <span className="text-[11px] text-slate-700 font-normal">SIP Plans</span>
+            <span className="text-[11px] text-slate-900 font-normal">SIP Plans</span>
             <p className="font-semibold text-slate-900 tabular-nums truncate">{activeSipsCount} active</p>
           </div>
         </div>
 
         <div className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-50/60 border border-slate-100">
-          <div className="w-7 h-7 rounded-md bg-white border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0 shadow-2xs">
+          <div className="w-7 h-7 rounded-md bg-white border border-slate-200/80 flex items-center justify-center text-slate-900 shrink-0 shadow-2xs">
             <Calendar size={14} />
           </div>
           <div className="min-w-0">
-            <span className="text-[11px] text-slate-700 font-normal">Receivables</span>
+            <span className="text-[11px] text-slate-900 font-normal">Receivables</span>
             <p className="font-semibold text-slate-900 tabular-nums truncate">{pendingCollectionsCount} pending</p>
           </div>
         </div>
 
         <div className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-50/60 border border-slate-100 cursor-pointer hover:bg-slate-100/70 transition-colors" onClick={() => onNavigateToTab('credit-cards')}>
-          <div className="w-7 h-7 rounded-md bg-white border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0 shadow-2xs">
+          <div className="w-7 h-7 rounded-md bg-white border border-slate-200/80 flex items-center justify-center text-slate-900 shrink-0 shadow-2xs">
             <Wallet size={14} />
           </div>
           <div className="min-w-0">
-            <span className="text-[11px] text-slate-700 font-normal">CC Bills</span>
+            <span className="text-[11px] text-slate-900 font-normal">CC Bills</span>
             <p className="font-semibold text-slate-900 tabular-nums truncate">{unpaidCcBillsCount} due</p>
           </div>
         </div>
@@ -499,17 +499,17 @@ export default function Dashboard({
             <TrendingDown size={14} />
           </div>
           <div className="min-w-0">
-            <span className="text-[11px] text-slate-700 font-normal">Running EMIs</span>
+            <span className="text-[11px] text-slate-900 font-normal">Running EMIs</span>
             <p className="font-semibold text-slate-900 tabular-nums truncate">{activeEmis.length} plans</p>
           </div>
         </div>
 
         <div className="col-span-2 sm:col-span-1 flex items-center gap-2.5 p-2 rounded-lg bg-slate-50/60 border border-slate-100 cursor-pointer hover:bg-slate-100/70 transition-colors" onClick={() => onNavigateToTab('assets')}>
-          <div className="w-7 h-7 rounded-md bg-white border border-slate-200/80 flex items-center justify-center text-slate-700 shrink-0 shadow-2xs">
+          <div className="w-7 h-7 rounded-md bg-white border border-slate-200/80 flex items-center justify-center text-slate-900 shrink-0 shadow-2xs">
             <Coins size={14} />
           </div>
           <div className="min-w-0">
-            <span className="text-[11px] text-slate-700 font-normal">Physical Assets</span>
+            <span className="text-[11px] text-slate-900 font-normal">Physical Assets</span>
             <p className="font-semibold text-slate-900 tabular-nums truncate">{physicalAssets.length} tracked</p>
           </div>
         </div>
@@ -522,11 +522,11 @@ export default function Dashboard({
         <div className="lg:col-span-3 bg-white p-5 rounded-xl border border-slate-200 space-y-3">
           <div className="flex justify-between items-center">
             <h3 className="font-semibold text-sm text-slate-900">Spending by Category</h3>
-            <span className="text-xs text-slate-600 font-mono tabular-nums">Current Month</span>
+            <span className="text-xs text-slate-900 font-mono tabular-nums">Current Month</span>
           </div>
 
           {horizontalSpendingData.length === 0 ? (
-            <div className="h-64 bg-slate-50 rounded-lg flex flex-col items-center justify-center text-slate-600 border border-dashed border-slate-200">
+            <div className="h-64 bg-slate-50 rounded-lg flex flex-col items-center justify-center text-slate-900 border border-dashed border-slate-200">
               <span className="text-xs">No debit activity recorded in {monthLabel}.</span>
             </div>
           ) : (
@@ -562,23 +562,23 @@ export default function Dashboard({
               <h3 className="font-semibold text-sm text-slate-900">Recent Transactions</h3>
               <button 
                 onClick={() => onNavigateToTab('transactions')}
-                className="text-xs font-medium text-slate-600 hover:text-slate-900 border border-slate-200 hover:border-slate-300 rounded-xl py-1 px-2.5 transition-colors cursor-pointer"
+                className="text-xs font-medium text-slate-900 hover:text-slate-900 border border-slate-200 hover:border-slate-300 rounded-xl py-1 px-2.5 transition-colors cursor-pointer"
               >
                 View Ledger
               </button>
             </div>
 
             {recentTransactions.length === 0 ? (
-              <p className="text-xs text-slate-600 py-8 text-center">Transactions ledger is currently empty.</p>
+              <p className="text-xs text-slate-900 py-8 text-center">Transactions ledger is currently empty.</p>
             ) : (
               <div className="divide-y divide-slate-100 text-xs">
                 {recentTransactions.map((t) => (
                   <div key={t.id} className="py-2.5 flex justify-between items-center first:pt-0 last:pb-0">
                     <div>
-                      <p className="font-medium text-slate-800 leading-snug">{t.category}</p>
-                      <p className="text-[11px] text-slate-600 font-mono tabular-nums mt-0.5">{t.date} {t.notes && `• ${t.notes}`}</p>
+                      <p className="font-medium text-slate-950 leading-snug">{t.category}</p>
+                      <p className="text-[11px] text-slate-900 font-mono tabular-nums mt-0.5">{t.date} {t.notes && `• ${t.notes}`}</p>
                     </div>
-                    <span className={`font-semibold font-mono tabular-nums text-xs ${(t.type === 'income' || t.type === 'refund') ? 'text-emerald-600' : 'text-slate-800'}`}>
+                    <span className={`font-semibold font-mono tabular-nums text-xs ${(t.type === 'income' || t.type === 'refund') ? 'text-emerald-600' : 'text-slate-950'}`}>
                       {t.type === 'transfer' ? '' : (t.type === 'income' || t.type === 'refund') ? '+' : '-'}₹{t.amount.toLocaleString('en-IN')}
                     </span>
                   </div>
@@ -587,7 +587,7 @@ export default function Dashboard({
             )}
           </div>
 
-          <div className="border-t border-slate-100 pt-2 flex items-center justify-between text-xs text-slate-600">
+          <div className="border-t border-slate-100 pt-2 flex items-center justify-between text-xs text-slate-900">
             <span>Reconciled Ledger</span>
             <span className="font-mono tabular-nums text-[11px]">Audit Safe</span>
           </div>

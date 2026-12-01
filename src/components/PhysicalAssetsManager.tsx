@@ -73,7 +73,7 @@ export default function PhysicalAssetsManager({ assets, onAdd, onEdit, onDelete 
       case 'Real Estate': return <Home size={20} className="text-emerald-500" />;
       case 'Jewellery': return <Diamond size={20} className="text-purple-500" />;
       case 'Electronics': return <Camera size={20} className="text-orange-500" />;
-      default: return <MoreHorizontal size={20} className="text-slate-700" />;
+      default: return <MoreHorizontal size={20} className="text-slate-900" />;
     }
   };
 
@@ -105,7 +105,7 @@ export default function PhysicalAssetsManager({ assets, onAdd, onEdit, onDelete 
             <button
               type="button"
               onClick={() => setIsFormOpen(false)}
-              className="absolute top-3 right-3 text-slate-600 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-full cursor-pointer transition-colors"
+              className="absolute top-3 right-3 text-slate-900 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-full cursor-pointer transition-colors"
             >
               <X size={16} />
             </button>
@@ -114,11 +114,11 @@ export default function PhysicalAssetsManager({ assets, onAdd, onEdit, onDelete 
             </h3>
             <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 capitalize mb-1">Asset Name</label>
+                <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Asset Name</label>
                 <input required placeholder="e.g. Royal Enfield, Apartment" value={name} onChange={e => setName(e.target.value)} className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none" />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 capitalize mb-1">Asset Category</label>
+                <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Asset Category</label>
                 <input 
                   list="asset-categories"
                   value={type} 
@@ -135,22 +135,22 @@ export default function PhysicalAssetsManager({ assets, onAdd, onEdit, onDelete 
                 </datalist>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 capitalize mb-1">Purchase Price (₹)</label>
+                <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Purchase Price (₹)</label>
                 <input required type="number" step="0.01" value={purchasePrice} onChange={e => setPurchasePrice(e.target.value)} className="w-full font-mono tabular-nums border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none" />
               </div>
               <div>
-                <label className="text-xs font-bold text-slate-700 capitalize mb-1 flex justify-between">
+                <label className="text-xs font-bold text-slate-900 capitalize mb-1 flex justify-between">
                   <span>Current Valuation (₹)</span>
                   <span className="text-xs text-indigo-500 font-normal flex items-center gap-0.5"><Calculator size={10}/> Estimate</span>
                 </label>
                 <input required type="number" step="0.01" value={currentValue} onChange={e => setcurrentValue(e.target.value)} className="w-full font-mono tabular-nums border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none" />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 capitalize mb-1">Purchase Date</label>
+                <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Purchase Date</label>
                 <input required type="date" value={purchaseDate} onChange={e => setPurchaseDate(e.target.value)} className="w-full font-mono tabular-nums border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none" />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 capitalize mb-1">Details / Notes</label>
+                <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Details / Notes</label>
                 <input placeholder="Registration No, Location, etc." value={notes} onChange={e => setNotes(e.target.value)} className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none" />
               </div>
               <div className="md:col-span-2 pt-2">
@@ -166,7 +166,7 @@ export default function PhysicalAssetsManager({ assets, onAdd, onEdit, onDelete 
       {/* List of Assets */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
         {assets.length === 0 ? (
-          <div className="col-span-full py-10 text-center text-slate-700 border border-dashed border-slate-300 rounded-lg bg-white shadow-sm">
+          <div className="col-span-full py-10 text-center text-slate-900 border border-dashed border-slate-300 rounded-lg bg-white shadow-sm">
             <Car size={32} className="mx-auto mb-2 opacity-50" />
             <p className="text-sm font-semibold">No physical assets logged yet.</p>
             <p className="text-xs mt-1 max-w-sm mx-auto">Track your bikes, cars, property, and gold here to include them in your net worth.</p>
@@ -188,21 +188,21 @@ export default function PhysicalAssetsManager({ assets, onAdd, onEdit, onDelete 
                       {getIcon(a.type)}
                     </div>
                     <div>
-                      <h4 className="font-bold text-slate-800 text-sm leading-tight">{a.name}</h4>
-                      <p className="text-xs text-slate-700 capitalize font-semibold">{a.type} • {a.purchaseDate}</p>
+                      <h4 className="font-bold text-slate-950 text-sm leading-tight">{a.name}</h4>
+                      <p className="text-xs text-slate-900 capitalize font-semibold">{a.type} • {a.purchaseDate}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
                     {locked ? (
-                      <div className="p-1.5 text-slate-700" title="Locked (older than 30 days)">
+                      <div className="p-1.5 text-slate-900" title="Locked (older than 30 days)">
                         <Lock size={13} />
                       </div>
                     ) : (
                       <>
-                        <button type="button" onClick={() => openEditForm(a)} className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer">
+                        <button type="button" onClick={() => openEditForm(a)} className="p-1.5 text-slate-900 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer">
                           <Edit2 size={13} />
                         </button>
-                        <button type="button" onClick={() => { if(window.confirm('Delete this asset?')) onDelete(a.id); }} className="p-1.5 text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors cursor-pointer">
+                        <button type="button" onClick={() => { if(window.confirm('Delete this asset?')) onDelete(a.id); }} className="p-1.5 text-slate-900 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors cursor-pointer">
                           <Trash2 size={13} />
                         </button>
                       </>
@@ -212,11 +212,11 @@ export default function PhysicalAssetsManager({ assets, onAdd, onEdit, onDelete 
 
                 <div className="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2">
                   <div>
-                    <p className="text-xs font-bold text-slate-600 capitalize ">Purchase</p>
-                    <p className="font-mono tabular-nums font-semibold text-slate-700 text-sm">₹{a.purchasePrice.toLocaleString('en-IN')}</p>
+                    <p className="text-xs font-bold text-slate-900 capitalize ">Purchase</p>
+                    <p className="font-mono tabular-nums font-semibold text-slate-900 text-sm">₹{a.purchasePrice.toLocaleString('en-IN')}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs font-bold text-slate-600 capitalize ">Valuation</p>
+                    <p className="text-xs font-bold text-slate-900 capitalize ">Valuation</p>
                     <p className="font-mono tabular-nums font-semibold text-slate-900 text-sm">₹{a.currentValue.toLocaleString('en-IN')}</p>
                   </div>
                 </div>

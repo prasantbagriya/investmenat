@@ -92,7 +92,7 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
             className={`flex-1 py-2.5 text-xs font-medium rounded-xl transition-all cursor-pointer ${
               transactionType === 'BUY' 
                 ? 'bg-slate-900 text-white shadow-xs' 
-                : 'text-slate-600 hover:text-slate-900'
+                : 'text-slate-900 hover:text-slate-900'
             }`}
           >
             BUY
@@ -102,7 +102,7 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
             className={`flex-1 py-2.5 text-xs font-medium rounded-xl transition-all cursor-pointer ${
               transactionType === 'SELL' 
                 ? 'bg-slate-900 text-white shadow-xs' 
-                : 'text-slate-600 hover:text-slate-900'
+                : 'text-slate-900 hover:text-slate-900'
             }`}
           >
             SELL
@@ -111,10 +111,10 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
 
         {/* Symbol */}
         <div>
-          <label className="block text-xs font-medium text-slate-600 capitalize mb-2">Instrument Key</label>
+          <label className="block text-xs font-medium text-slate-900 capitalize mb-2">Instrument Key</label>
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-              <Tag size={16} className="text-slate-600" />
+              <Tag size={16} className="text-slate-900" />
             </div>
             <input
               type="text"
@@ -131,7 +131,7 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
                   setSymbol(val);
                 }
               }}
-              className="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 focus:border-slate-400 focus:outline-none transition-colors"
+              className="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-950 focus:border-slate-400 focus:outline-none transition-colors"
               placeholder="Search NIFTY, Reliance... or enter key"
             />
             <datalist id="order-popular-stocks">
@@ -145,17 +145,17 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
         {/* Quantity & Price */}
         <div className="flex gap-4">
           <div className="flex-1">
-            <label className="block text-xs font-medium text-slate-600 capitalize mb-2">Qty</label>
+            <label className="block text-xs font-medium text-slate-900 capitalize mb-2">Qty</label>
             <input
               type="number"
               min="1"
               value={quantity}
               onChange={(e) => setQuantity(Number(e.target.value))}
-              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 focus:border-slate-400 focus:outline-none transition-colors"
+              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-950 focus:border-slate-400 focus:outline-none transition-colors"
             />
           </div>
           <div className="flex-1">
-            <label className="block text-xs font-medium text-slate-600 capitalize mb-2">Price</label>
+            <label className="block text-xs font-medium text-slate-900 capitalize mb-2">Price</label>
             <input
               type="number"
               step="0.05"
@@ -163,7 +163,7 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
               value={orderType === 'MARKET' ? '' : price}
               onChange={(e) => setPrice(e.target.value)}
               placeholder={orderType === 'MARKET' ? 'MARKET' : '0.00'}
-              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 focus:border-slate-400 focus:outline-none transition-colors disabled:opacity-50"
+              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-950 focus:border-slate-400 focus:outline-none transition-colors disabled:opacity-50"
             />
           </div>
         </div>
@@ -178,7 +178,7 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
                 className={`flex-1 py-2 text-xs font-medium rounded-xl border transition-all cursor-pointer ${
                   product === p 
                     ? 'border-slate-900 bg-slate-900 text-white shadow-xs' 
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    : 'border-slate-200 bg-white text-slate-900 hover:bg-slate-50'
                 }`}
               >
                 {p === 'D' ? 'DELIVERY' : 'INTRADAY'}
@@ -194,7 +194,7 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
                 className={`flex-1 py-2 text-xs font-medium rounded-xl border transition-all cursor-pointer ${
                   orderType === ot 
                     ? 'border-slate-900 bg-slate-900 text-white shadow-xs' 
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    : 'border-slate-200 bg-white text-slate-900 hover:bg-slate-50'
                 }`}
               >
                 {ot}
@@ -221,8 +221,8 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
 
         {/* Disclaimer */}
         <div className="flex items-start gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-          <AlertCircle size={16} className="text-slate-700 mt-0.5 flex-shrink-0" />
-          <p className="text-xs text-slate-600 font-medium">
+          <AlertCircle size={16} className="text-slate-900 mt-0.5 flex-shrink-0" />
+          <p className="text-xs text-slate-900 font-medium">
             Trading involves significant risk. This API connection bypasses broker UI safeguards. Ensure your parameters are correct.
           </p>
         </div>

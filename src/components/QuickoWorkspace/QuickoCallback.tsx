@@ -48,7 +48,7 @@ export default function QuickoCallback() {
         {status === 'loading' && (
           <div className="flex flex-col items-center space-y-3 py-4">
             <Loader2 className="w-8 h-8 text-slate-900 animate-spin" />
-            <p className="text-sm text-slate-600 font-medium">Authenticating with Quicko securely...</p>
+            <p className="text-sm text-slate-900 font-medium">Authenticating with Quicko securely...</p>
           </div>
         )}
 
@@ -58,7 +58,7 @@ export default function QuickoCallback() {
               <CheckCircle2 className="w-7 h-7" strokeWidth={2.5} />
             </div>
             <p className="text-slate-900 font-semibold text-sm">Authentication Successful!</p>
-            <p className="text-xs text-slate-700">Redirecting to your dashboard...</p>
+            <p className="text-xs text-slate-900">Redirecting to your dashboard...</p>
           </div>
         )}
 

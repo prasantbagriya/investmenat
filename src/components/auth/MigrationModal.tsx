@@ -26,7 +26,7 @@ export default function MigrationModal({
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
-            className="bg-white rounded-xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden text-xs text-slate-800"
+            className="bg-white rounded-xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden text-xs text-slate-950"
           >
             <div className="p-3 border-b border-slate-100 bg-amber-50/40">
               <div className="flex items-start gap-1">
@@ -37,7 +37,7 @@ export default function MigrationModal({
                   <h3 className="font-semibold text-slate-900 text-sm">
                     📥 Local Offline Workspace Data Found!
                   </h3>
-                  <p className="text-xs text-slate-700 font-semibold capitalize mt-0.5 ">
+                  <p className="text-xs text-slate-900 font-semibold capitalize mt-0.5 ">
                     Migrate guest ledger details to secured cloud profile
                   </p>
                 </div>
@@ -58,27 +58,27 @@ export default function MigrationModal({
               {/* Audit Grid of Local Data */}
               <div className="grid grid-cols-2 gap-1 bg-slate-50 border border-slate-200/50 p-2 rounded-lg font-mono tabular-nums text-xs">
                 <div className="flex justify-between items-center bg-white p-1 rounded-xl border border-slate-100">
-                  <span className="text-slate-600 font-bold">🗒️ Transactions:</span>
+                  <span className="text-slate-900 font-bold">🗒️ Transactions:</span>
                   <span className="font-semibold text-slate-905">{pendingMigrationData.data.transactions.length} entries</span>
                 </div>
                 <div className="flex justify-between items-center bg-white p-1 rounded-xl border border-slate-100">
-                  <span className="text-slate-600 font-bold">📈 Stock/MF:</span>
+                  <span className="text-slate-900 font-bold">📈 Stock/MF:</span>
                   <span className="font-semibold text-slate-905">{pendingMigrationData.data.holdings.length} holdings</span>
                 </div>
                 <div className="flex justify-between items-center bg-white p-1 rounded-xl border border-slate-100">
-                  <span className="text-slate-600 font-bold">⏰ SIP Triggers:</span>
+                  <span className="text-slate-900 font-bold">⏰ SIP Triggers:</span>
                   <span className="font-semibold text-slate-905">{pendingMigrationData.data.sips.length} plans</span>
                 </div>
                 <div className="flex justify-between items-center bg-white p-1 rounded-xl border border-slate-100">
-                  <span className="text-slate-600 font-bold">🏦 FD/RD Lock:</span>
+                  <span className="text-slate-900 font-bold">🏦 FD/RD Lock:</span>
                   <span className="font-semibold text-slate-905">{pendingMigrationData.data.fds.length} lockers</span>
                 </div>
                 <div className="flex justify-between items-center bg-white p-1 rounded-xl border border-slate-100">
-                  <span className="text-slate-600 font-bold">🎯 Savings Goals:</span>
+                  <span className="text-slate-900 font-bold">🎯 Savings Goals:</span>
                   <span className="font-semibold text-slate-905">{pendingMigrationData.data.savingsGoals.length} targets</span>
                 </div>
                 <div className="flex justify-between items-center bg-white p-1 rounded-xl border border-slate-100">
-                  <span className="text-slate-600 font-bold">📊 Watchlist:</span>
+                  <span className="text-slate-900 font-bold">📊 Watchlist:</span>
                   <span className="font-semibold text-slate-905">{pendingMigrationData.data.watchlist.length} items</span>
                 </div>
               </div>
@@ -98,7 +98,7 @@ export default function MigrationModal({
                 <button
                   type="button"
                   onClick={handleCancelMigration}
-                  className="flex-1 py-1 border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-medium cursor-pointer text-center"
+                  className="flex-1 py-1 border border-slate-200 hover:bg-slate-50 text-slate-900 rounded-xl text-xs font-medium cursor-pointer text-center"
                 >
                   No, Skip (नया अकाउंट शुरू करें)
                 </button>

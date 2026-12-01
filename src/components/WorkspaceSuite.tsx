@@ -736,14 +736,14 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                 className={`shrink-0 lg:w-full flex items-center justify-between p-2 lg:p-1.5 rounded-xl cursor-pointer transition-all ${
                   activeService === 'drive'
                     ? 'bg-blue-50 text-blue-800 font-semibold lg:border-l-4 lg:border-b-0 border-b-4 border-blue-600 lg:pl-1.5'
-                    : 'text-slate-800 hover:bg-slate-50'
+                    : 'text-slate-950 hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center gap-1">
-                  <FolderOpen size={16} className={activeService === 'drive' ? 'text-slate-800' : 'text-slate-700'} />
+                  <FolderOpen size={16} className={activeService === 'drive' ? 'text-slate-950' : 'text-slate-900'} />
                   <span className="text-xs">Google Drive</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-900 hidden lg:block" />
               </button>
 
               <button
@@ -752,14 +752,14 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                 className={`shrink-0 lg:w-full flex items-center justify-between p-2 lg:p-1.5 rounded-xl cursor-pointer transition-all ${
                   activeService === 'gmail'
                     ? 'bg-red-50 text-red-800 font-semibold lg:border-l-4 lg:border-b-0 border-b-4 border-red-650 lg:pl-1.5'
-                    : 'text-slate-800 hover:bg-slate-50'
+                    : 'text-slate-950 hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center gap-1">
-                  <Mail size={16} className={activeService === 'gmail' ? 'text-red-500' : 'text-slate-700'} />
+                  <Mail size={16} className={activeService === 'gmail' ? 'text-red-500' : 'text-slate-900'} />
                   <span className="text-xs">Gmail Message</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-900 hidden lg:block" />
               </button>
 
               <button
@@ -768,14 +768,14 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                 className={`shrink-0 lg:w-full flex items-center justify-between p-2 lg:p-1.5 rounded-xl cursor-pointer transition-all ${
                   activeService === 'meet'
                     ? 'bg-emerald-50 text-emerald-800 font-semibold lg:border-l-4 lg:border-b-0 border-b-4 border-emerald-600 lg:pl-1.5'
-                    : 'text-slate-800 hover:bg-slate-50'
+                    : 'text-slate-950 hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center gap-1">
-                  <Video size={16} className={activeService === 'meet' ? 'text-emerald-600' : 'text-slate-700'} />
+                  <Video size={16} className={activeService === 'meet' ? 'text-emerald-600' : 'text-slate-900'} />
                   <span className="text-xs">Google Meet</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-900 hidden lg:block" />
               </button>
 
               <button
@@ -784,14 +784,14 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                 className={`shrink-0 lg:w-full flex items-center justify-between p-2 lg:p-1.5 rounded-xl cursor-pointer transition-all ${
                   activeService === 'tasks'
                     ? 'bg-cyan-50 text-cyan-800 font-semibold lg:border-l-4 lg:border-b-0 border-b-4 border-cyan-600 lg:pl-1.5'
-                    : 'text-slate-800 hover:bg-slate-50'
+                    : 'text-slate-950 hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center gap-1">
-                  <CheckSquare size={16} className={activeService === 'tasks' ? 'text-slate-800' : 'text-slate-700'} />
+                  <CheckSquare size={16} className={activeService === 'tasks' ? 'text-slate-950' : 'text-slate-900'} />
                   <span className="text-xs">Google Tasks</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-900 hidden lg:block" />
               </button>
 
               <button
@@ -800,14 +800,14 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                 className={`shrink-0 lg:w-full flex items-center justify-between p-2 lg:p-1.5 rounded-xl cursor-pointer transition-all ${
                   activeService === 'chat'
                     ? 'bg-slate-100 text-slate-900 font-semibold lg:border-l-4 lg:border-b-0 border-b-4 border-indigo-600 lg:pl-1.5'
-                    : 'text-slate-800 hover:bg-slate-50'
+                    : 'text-slate-950 hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center gap-1">
-                  <MessageSquare size={16} className={activeService === 'chat' ? 'text-slate-900' : 'text-slate-700'} />
+                  <MessageSquare size={16} className={activeService === 'chat' ? 'text-slate-900' : 'text-slate-900'} />
                   <span className="text-xs">Google Chat</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-900 hidden lg:block" />
               </button>
 
               <button
@@ -816,14 +816,14 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                 className={`shrink-0 lg:w-full flex items-center justify-between p-2 lg:p-1.5 rounded-xl cursor-pointer transition-all ${
                   activeService === 'forms'
                     ? 'bg-purple-50 text-purple-800 font-semibold lg:border-l-4 lg:border-b-0 border-b-4 border-purple-600 lg:pl-1.5'
-                    : 'text-slate-800 hover:bg-slate-50'
+                    : 'text-slate-950 hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center gap-1">
-                  <FileText size={16} className={activeService === 'forms' ? 'text-purple-600' : 'text-slate-700'} />
+                  <FileText size={16} className={activeService === 'forms' ? 'text-purple-600' : 'text-slate-900'} />
                   <span className="text-xs">Google Forms</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-900 hidden lg:block" />
               </button>
 
               <button
@@ -832,14 +832,14 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                 className={`shrink-0 lg:w-full flex items-center justify-between p-2 lg:p-1.5 rounded-xl cursor-pointer transition-all ${
                   activeService === 'classroom'
                     ? 'bg-amber-50 text-amber-800 font-semibold lg:border-l-4 lg:border-b-0 border-b-4 border-amber-600 lg:pl-1.5'
-                    : 'text-slate-800 hover:bg-slate-50'
+                    : 'text-slate-950 hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center gap-1">
-                  <GraduationCap size={16} className={activeService === 'classroom' ? 'text-amber-650' : 'text-slate-700'} />
+                  <GraduationCap size={16} className={activeService === 'classroom' ? 'text-amber-650' : 'text-slate-900'} />
                   <span className="text-xs">Google Classroom</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-900 hidden lg:block" />
               </button>
 
               <button
@@ -848,14 +848,14 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                 className={`shrink-0 lg:w-full flex items-center justify-between p-2 lg:p-1.5 rounded-xl cursor-pointer transition-all ${
                   activeService === 'docs'
                     ? 'bg-blue-50 text-blue-800 font-semibold lg:border-l-4 lg:border-b-0 border-b-4 border-blue-600 lg:pl-1.5'
-                    : 'text-slate-800 hover:bg-slate-50'
+                    : 'text-slate-950 hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center gap-1">
-                  <FileText size={16} className={activeService === 'docs' ? 'text-slate-800' : 'text-slate-700'} />
+                  <FileText size={16} className={activeService === 'docs' ? 'text-slate-950' : 'text-slate-900'} />
                   <span className="text-xs">Google Docs</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-900 hidden lg:block" />
               </button>
 
               <button
@@ -864,14 +864,14 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                 className={`shrink-0 lg:w-full flex items-center justify-between p-2 lg:p-1.5 rounded-xl cursor-pointer transition-all ${
                   activeService === 'slides'
                     ? 'bg-yellow-50 text-yellow-800 font-semibold lg:border-l-4 lg:border-b-0 border-b-4 border-yellow-600 lg:pl-1.5'
-                    : 'text-slate-800 hover:bg-slate-50'
+                    : 'text-slate-950 hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center gap-1">
-                  <Presentation size={16} className={activeService === 'slides' ? 'text-slate-800' : 'text-slate-700'} />
+                  <Presentation size={16} className={activeService === 'slides' ? 'text-slate-950' : 'text-slate-900'} />
                   <span className="text-xs">Google Slides</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-900 hidden lg:block" />
               </button>
 
               <button
@@ -879,15 +879,15 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                 onClick={() => setActiveService('picker')}
                 className={`shrink-0 lg:w-full flex items-center justify-between p-2 lg:p-1.5 rounded-xl cursor-pointer transition-all ${
                   activeService === 'picker'
-                    ? 'bg-slate-100 text-slate-800 font-semibold lg:border-l-4 lg:border-b-0 border-b-4 border-slate-600 lg:pl-1.5'
-                    : 'text-slate-800 hover:bg-slate-50'
+                    ? 'bg-slate-100 text-slate-950 font-semibold lg:border-l-4 lg:border-b-0 border-b-4 border-slate-600 lg:pl-1.5'
+                    : 'text-slate-950 hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center gap-1">
-                  <MousePointerClick size={16} className={activeService === 'picker' ? 'text-slate-800' : 'text-slate-700'} />
+                  <MousePointerClick size={16} className={activeService === 'picker' ? 'text-slate-950' : 'text-slate-900'} />
                   <span className="text-xs">Google Picker</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-900 hidden lg:block" />
               </button>
 
               <button
@@ -896,14 +896,14 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                 className={`shrink-0 lg:w-full flex items-center justify-between p-2 lg:p-1.5 rounded-xl cursor-pointer transition-all ${
                   activeService === 'photos'
                     ? 'bg-cyan-50 text-cyan-800 font-semibold lg:border-l-4 lg:border-b-0 border-b-4 border-cyan-600 lg:pl-1.5'
-                    : 'text-slate-800 hover:bg-slate-50'
+                    : 'text-slate-950 hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center gap-1">
-                  <Image size={16} className={activeService === 'photos' ? 'text-slate-800' : 'text-slate-700'} />
+                  <Image size={16} className={activeService === 'photos' ? 'text-slate-950' : 'text-slate-900'} />
                   <span className="text-xs">Google Photos</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-900 hidden lg:block" />
               </button>
 
               <button
@@ -912,14 +912,14 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                 className={`shrink-0 lg:w-full flex items-center justify-between p-2 lg:p-1.5 rounded-xl cursor-pointer transition-all ${
                   activeService === 'calendar'
                     ? 'bg-orange-50 text-orange-800 font-semibold lg:border-l-4 lg:border-b-0 border-b-4 border-orange-500 lg:pl-1.5'
-                    : 'text-slate-800 hover:bg-slate-50'
+                    : 'text-slate-950 hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-center gap-1">
-                  <Calendar size={16} className={activeService === 'calendar' ? 'text-orange-500' : 'text-slate-700'} />
+                  <Calendar size={16} className={activeService === 'calendar' ? 'text-orange-500' : 'text-slate-900'} />
                   <span className="text-xs">Google Calendar</span>
                 </div>
-                <ChevronRight size={12} className="text-slate-700 hidden lg:block" />
+                <ChevronRight size={12} className="text-slate-900 hidden lg:block" />
               </button>
 
             </div>
@@ -935,8 +935,8 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
 
             {isLoading && (
               <div className="py-24 text-center flex flex-col items-center justify-center space-y-1">
-                <RefreshCw size={24} className="animate-spin text-slate-700" />
-                <p className="text-xs font-bold text-slate-700 italic">Loading workspace connection...</p>
+                <RefreshCw size={24} className="animate-spin text-slate-900" />
+                <p className="text-xs font-bold text-slate-900 italic">Loading workspace connection...</p>
               </div>
             )}
 
@@ -949,9 +949,9 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                     <div className="flex flex-col sm:flex-row items-center justify-between gap-2 border-b border-slate-100 pb-2">
                       <div>
                         <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
-                          <FolderOpen className="text-slate-800" size={16} /> Google Drive File Library <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Hide Form" : "+ Create"}</button>
+                          <FolderOpen className="text-slate-950" size={16} /> Google Drive File Library <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-900 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Hide Form" : "+ Create"}</button>
                         </h3>
-                        <p className="text-xs text-slate-700">Search and read documents directly inside Drive cloud storage.</p>
+                        <p className="text-xs text-slate-900">Search and read documents directly inside Drive cloud storage.</p>
                       </div>
                       
                       {/* Search box */}
@@ -970,7 +970,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                     <div className={`grid grid-cols-1 ${showCreateUI ? "md:grid-cols-2 items-start" : ""} gap-2`}>
                       {/* Left side: upload file */}
                       {showCreateUI && ( <form onSubmit={handleCreateTextFile} className="p-2 bg-slate-50 rounded-lg border border-slate-200 space-y-1">
-                        <div className="flex items-center gap-1 text-xs capitalize font-semibold text-slate-700">
+                        <div className="flex items-center gap-1 text-xs capitalize font-semibold text-slate-900">
                           <Plus size={12} className="text-blue-500" /> Draft & Upload Document
                         </div>
                         <div className="space-y-1">
@@ -979,7 +979,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                             placeholder="document_title (creates .txt)"
                             value={uploadFileName}
                             onChange={(e) => setUploadFileName(e.target.value)}
-                            className="w-full bg-white border border-slate-200 rounded-md p-1 text-xs font-mono tabular-nums text-slate-700 outline-none"
+                            className="w-full bg-white border border-slate-200 rounded-md p-1 text-xs font-mono tabular-nums text-slate-900 outline-none"
                             required
                           />
                           <textarea
@@ -987,7 +987,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                             placeholder="Enter paragraph text document content..."
                             value={uploadFileContent}
                             onChange={(e) => setUploadFileContent(e.target.value)}
-                            className="w-full bg-white border border-slate-200 rounded-md p-1 text-xs text-slate-700 outline-none resize-y min-h-[60px]"
+                            className="w-full bg-white border border-slate-200 rounded-md p-1 text-xs text-slate-900 outline-none resize-y min-h-[60px]"
                             required
                           />
                           <button
@@ -1003,21 +1003,21 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
 
                       {/* Right side: files listings */}
                       <div className="space-y-1 border border-slate-100 rounded-lg p-2 overflow-hidden">
-                        <span className="text-xs font-semibold capitalize text-slate-700 block mb-1">Cloud Files Content</span>
+                        <span className="text-xs font-semibold capitalize text-slate-900 block mb-1">Cloud Files Content</span>
                         {driveFiles.length === 0 ? (
-                          <div className="text-center py-5 text-slate-700 text-xs italic">No matching document objects detected.</div>
+                          <div className="text-center py-5 text-slate-900 text-xs italic">No matching document objects detected.</div>
                         ) : (
                           driveFiles.map((file) => (
                             <div key={file.id} className="p-1.5 bg-white border border-slate-100 rounded-xl flex justify-between items-center gap-1 hover:border-blue-200 transition-all ">
                               <div className="min-w-0">
-                                <h5 className="text-xs font-bold text-slate-800 truncate">{file.name}</h5>
-                                <p className="text-xs font-mono tabular-nums text-slate-700 mt-0.5 max-w-[200px] truncate">{file.mimeType.split('/').pop()}</p>
+                                <h5 className="text-xs font-bold text-slate-950 truncate">{file.name}</h5>
+                                <p className="text-xs font-mono tabular-nums text-slate-900 mt-0.5 max-w-[200px] truncate">{file.mimeType.split('/').pop()}</p>
                               </div>
                               {file.id && (
                                 <button 
                                   type="button"
                                   onClick={() => setPreviewFile(`https://drive.google.com/file/d/${file.id}/preview`)}
-                                  className="text-xs font-medium text-slate-800 hover:text-blue-800 hover:underline shrink-0 flex items-center gap-0.5 cursor-pointer"
+                                  className="text-xs font-medium text-slate-950 hover:text-blue-800 hover:underline shrink-0 flex items-center gap-0.5 cursor-pointer"
                                 >
                                   Preview In-App <ExternalLink size={10} />
                                 </button>
@@ -1037,20 +1037,20 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                       <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
                         <Mail className="text-red-500" size={16} /> Secure Gmail Mailbox <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-red-50 hover:bg-red-100 text-red-600 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Cancel" : "Compose Email"}</button>
                       </h3>
-                      <p className="text-xs text-slate-700">Dispatch messages and query inbox feeds using verified credentials.</p>
+                      <p className="text-xs text-slate-900">Dispatch messages and query inbox feeds using verified credentials.</p>
                     </div>
 
                     <div className={`grid grid-cols-1 ${showCreateUI ? "md:grid-cols-2 items-start" : ""} gap-2`}>
                       {/* Send message form */}
                       {showCreateUI && ( <form onSubmit={handleSendEmail} className="p-2 bg-slate-50 border border-slate-100 rounded-lg space-y-1">
-                        <span className="text-xs font-semibold capitalize text-slate-700 block mb-1">Dispatch Email</span>
+                        <span className="text-xs font-semibold capitalize text-slate-900 block mb-1">Dispatch Email</span>
                         <div className="space-y-1">
                           <input
                             type="email"
                             placeholder="Recipient email address (any_name@domain.com)"
                             value={gmailRecipient}
                             onChange={(e) => setGmailRecipient(e.target.value)}
-                            className="w-full bg-white border border-slate-200 rounded-md p-1 text-xs text-slate-700 outline-none"
+                            className="w-full bg-white border border-slate-200 rounded-md p-1 text-xs text-slate-900 outline-none"
                             required
                           />
                           <input
@@ -1058,7 +1058,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                             placeholder="Email Subject Header"
                             value={gmailSubject}
                             onChange={(e) => setGmailSubject(e.target.value)}
-                            className="w-full bg-white border border-slate-200 rounded-md p-1 text-xs font-bold text-slate-700 outline-none"
+                            className="w-full bg-white border border-slate-200 rounded-md p-1 text-xs font-bold text-slate-900 outline-none"
                             required
                           />
                           <textarea
@@ -1066,7 +1066,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                             placeholder="Write message text..."
                             value={gmailBody}
                             onChange={(e) => setGmailBody(e.target.value)}
-                            className="w-full bg-white border border-slate-200 rounded-md p-1 text-xs text-slate-700 outline-none resize-y min-h-[60px]"
+                            className="w-full bg-white border border-slate-200 rounded-md p-1 text-xs text-slate-900 outline-none resize-y min-h-[60px]"
                             required
                           />
                           <button
@@ -1082,18 +1082,18 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
 
                       {/* Inbox list */}
                       <div className="border border-slate-100 rounded-lg p-2 space-y-1.5 overflow-hidden">
-                        <span className="text-xs font-semibold capitalize text-slate-700 block">Inbox feed</span>
+                        <span className="text-xs font-semibold capitalize text-slate-900 block">Inbox feed</span>
                         {emails.length === 0 ? (
-                          <div className="text-center py-5 text-slate-700 text-xs italic">Email list is empty or restricted.</div>
+                          <div className="text-center py-5 text-slate-900 text-xs italic">Email list is empty or restricted.</div>
                         ) : (
                           emails.map((email) => (
                             <div key={email.id} className="p-1.5 bg-slate-50/50 hover:bg-white border border-slate-100 rounded-xl space-y-1 hover:border-red-200 transition-all">
                               <div className="flex justify-between items-start gap-1">
-                                <span className="text-xs font-bold text-slate-700 line-clamp-1 max-w-[120px]">{email.from}</span>
-                                <span className="text-xs font-mono tabular-nums text-slate-700">{email.date ? new Date(email.date).toLocaleDateString() : ''}</span>
+                                <span className="text-xs font-bold text-slate-900 line-clamp-1 max-w-[120px]">{email.from}</span>
+                                <span className="text-xs font-mono tabular-nums text-slate-900">{email.date ? new Date(email.date).toLocaleDateString() : ''}</span>
                               </div>
-                              <h5 className="text-xs font-semibold text-slate-800 line-clamp-1 leading-tight">{email.subject}</h5>
-                              <p className="text-xs text-slate-700 line-clamp-2 italic text-ellipsis leading-tight pb-0.5">{email.snippet}</p>
+                              <h5 className="text-xs font-semibold text-slate-950 line-clamp-1 leading-tight">{email.subject}</h5>
+                              <p className="text-xs text-slate-900 line-clamp-2 italic text-ellipsis leading-tight pb-0.5">{email.snippet}</p>
                               <div className="flex gap-1 mt-1 border-t border-slate-100 pt-1">
                                 <button
                                   type="button"
@@ -1124,20 +1124,20 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                       <Video size={24} />
                     </div>
                     <h3 className="text-sm font-semibold text-slate-900 capitalize leading-relaxed">
-                      Instant Google Meet Rooms Creator <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-800 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Hide Form" : "+ Create Meet"}</button>
+                      Instant Google Meet Rooms Creator <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-950 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Hide Form" : "+ Create Meet"}</button>
                     </h3>
-                    <p className="text-xs text-slate-700 max-w-sm mx-auto leading-relaxed ">
+                    <p className="text-xs text-slate-900 max-w-sm mx-auto leading-relaxed ">
                       Schedule a custom online audio/video space instantly. We negotiate your scope credentials with standard calendar integrations to return a valid joining link.
                     </p>
 
                     {showCreateUI && ( <form onSubmit={handleCreateMeet} className="p-2 bg-slate-50 border border-slate-200 rounded-xl mt-2 space-y-1 text-left">
                       <div className="space-y-1">
-                        <label className="block text-xs font-semibold text-slate-700 capitalize ">Meeting Room Topic Title</label>
+                        <label className="block text-xs font-semibold text-slate-900 capitalize ">Meeting Room Topic Title</label>
                         <input
                           type="text"
                           value={meetTitle}
                           onChange={(e) => setMeetTitle(e.target.value)}
-                          className="w-full bg-white border border-slate-200 rounded-md p-1.5 text-xs font-bold text-slate-800 outline-none"
+                          className="w-full bg-white border border-slate-200 rounded-md p-1.5 text-xs font-bold text-slate-950 outline-none"
                           required
                         />
                       </div>
@@ -1153,7 +1153,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                     {createdMeetLink && (
                       <div className="p-2 bg-emerald-50 border border-emerald-250/50 rounded-lg mt-2 space-y-1 animate-bounce">
                         <p className="text-xs capitalize font-semibold text-emerald-800">Room is Live! 🎉</p>
-                        <p className="text-xs font-bold text-slate-800 truncate select-all">{createdMeetLink}</p>
+                        <p className="text-xs font-bold text-slate-950 truncate select-all">{createdMeetLink}</p>
                         <a
                           href={createdMeetLink}
                           target="_blank"
@@ -1166,16 +1166,16 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                     )}
 
                     <div className="mt-4 border-t border-slate-100 pt-3">
-                      <h4 className="text-xs font-semibold text-slate-700 capitalize mb-2 text-left px-1">Upcoming Meetings</h4>
+                      <h4 className="text-xs font-semibold text-slate-900 capitalize mb-2 text-left px-1">Upcoming Meetings</h4>
                       <div className="space-y-1.5 overflow-hidden">
                         {calendarEvents.filter(ev => ev.hangoutLink).length === 0 ? (
-                          <p className="text-xs text-slate-600 italic">No upcoming meetings found.</p>
+                          <p className="text-xs text-slate-900 italic">No upcoming meetings found.</p>
                         ) : (
                           calendarEvents.filter(ev => ev.hangoutLink).map((ev) => (
                             <div key={ev.id} className="p-2 border border-slate-200 rounded-lg bg-white flex items-center justify-between text-left hover:border-emerald-200 transition-all">
                               <div>
-                                <h5 className="text-xs font-bold text-slate-800 truncate w-40 sm:w-60">{ev.summary || 'Untitled Event'}</h5>
-                                <p className="text-xs text-slate-700">{new Date(ev.start?.dateTime || ev.start?.date).toLocaleString()}</p>
+                                <h5 className="text-xs font-bold text-slate-950 truncate w-40 sm:w-60">{ev.summary || 'Untitled Event'}</h5>
+                                <p className="text-xs text-slate-900">{new Date(ev.start?.dateTime || ev.start?.date).toLocaleString()}</p>
                               </div>
                               <a
                                 href={ev.hangoutLink}
@@ -1200,15 +1200,15 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                     <div className="border-b border-slate-100 pb-1 flex flex-col sm:flex-row justify-between items-center gap-1">
                       <div>
                         <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
-                          <CheckSquare className="text-slate-800" size={16} /> Google Tasks synchronization <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Hide Form" : "+ Create"}</button>
+                          <CheckSquare className="text-slate-950" size={16} /> Google Tasks synchronization <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-900 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Hide Form" : "+ Create"}</button>
                         </h3>
-                        <p className="text-xs text-slate-700">Map local checklists directly with official Google Tasks schedules.</p>
+                        <p className="text-xs text-slate-900">Map local checklists directly with official Google Tasks schedules.</p>
                       </div>
 
                       {/* Dropdown lists selection */}
                       {taskLists.length > 0 && (
                         <div className="flex items-center gap-1.5 w-full sm:w-auto shrink-0">
-                          <span className="text-xs font-semibold capitalize text-slate-700 shrink-0">List:</span>
+                          <span className="text-xs font-semibold capitalize text-slate-900 shrink-0">List:</span>
                           <select
                             value={selectedTaskListId}
                             onChange={(e) => setSelectedTaskListId(e.target.value)}
@@ -1225,14 +1225,14 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                     <div className={`grid grid-cols-1 ${showCreateUI ? "md:grid-cols-2 items-start" : ""} gap-2`}>
                       {/* Add new task */}
                       {showCreateUI && ( <form onSubmit={handleCreateGoogleTask} className="p-2 bg-slate-50 border border-slate-200 rounded-lg space-y-1 text-left">
-                        <span className="text-xs font-semibold capitalize text-slate-700 block">Create Google Task</span>
+                        <span className="text-xs font-semibold capitalize text-slate-900 block">Create Google Task</span>
                         <div className="space-y-1">
                           <input
                             type="text"
                             placeholder="Enter task header summary"
                             value={newTaskTitle}
                             onChange={(e) => setNewTaskTitle(e.target.value)}
-                            className="w-full bg-white border border-slate-200 rounded-md p-1 text-xs font-bold text-slate-700 outline-none"
+                            className="w-full bg-white border border-slate-200 rounded-md p-1 text-xs font-bold text-slate-900 outline-none"
                             required
                           />
                           <input
@@ -1240,7 +1240,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                             placeholder="Notes / context (optional)"
                             value={newTaskNotes}
                             onChange={(e) => setNewTaskNotes(e.target.value)}
-                            className="w-full bg-white border border-slate-200 rounded-md p-1 text-xs text-slate-800 outline-none"
+                            className="w-full bg-white border border-slate-200 rounded-md p-1 text-xs text-slate-950 outline-none"
                           />
                           <button
                             type="submit"
@@ -1254,18 +1254,18 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
 
                       {/* Active tasks listings */}
                       <div className="border border-slate-100 rounded-lg p-2 space-y-1 overflow-hidden">
-                        <span className="text-xs font-semibold capitalize text-slate-700 block mb-1">My Tasks List</span>
+                        <span className="text-xs font-semibold capitalize text-slate-900 block mb-1">My Tasks List</span>
                         {tasks.length === 0 ? (
-                          <div className="text-center py-5 text-slate-700 text-xs italic">All caught up! No tasks left in this list.</div>
+                          <div className="text-center py-5 text-slate-900 text-xs italic">All caught up! No tasks left in this list.</div>
                         ) : (
                           tasks.map((task) => (
                             <div key={task.id} className="p-1.5 bg-white border border-slate-100 rounded-xl flex items-center justify-between gap-1 text-left hover:border-cyan-200 transition-all ">
                               <div className="min-w-0 flex-1">
-                                <h5 className={`text-xs font-bold truncate leading-tight ${task.status === 'completed' ? 'line-through text-slate-700 font-medium' : 'text-slate-800'}`}>
+                                <h5 className={`text-xs font-bold truncate leading-tight ${task.status === 'completed' ? 'line-through text-slate-900 font-medium' : 'text-slate-950'}`}>
                                   {task.title}
                                 </h5>
                                 {task.notes && (
-                                  <p className="text-xs text-slate-700 truncate leading-relaxed max-w-[200px] mt-0.5">{task.notes}</p>
+                                  <p className="text-xs text-slate-900 truncate leading-relaxed max-w-[200px] mt-0.5">{task.notes}</p>
                                 )}
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
@@ -1273,7 +1273,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                                   <button
                                     type="button"
                                     onClick={() => handleCompleteGoogleTask(task.id, task.title)}
-                                    className="p-1 px-1.5 bg-slate-50 hover:bg-cyan-50 text-xs font-medium text-slate-800 rounded-xl hover:text-cyan-700 cursor-pointer border border-slate-200/50 flex items-center gap-0.5 shrink-0"
+                                    className="p-1 px-1.5 bg-slate-50 hover:bg-cyan-50 text-xs font-medium text-slate-950 rounded-xl hover:text-cyan-700 cursor-pointer border border-slate-200/50 flex items-center gap-0.5 shrink-0"
                                   >
                                     <Check size={10} /> Done
                                   </button>
@@ -1300,14 +1300,14 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                     <div className="border-b border-slate-100 pb-1 flex flex-col sm:flex-row justify-between items-center gap-1">
                       <div>
                         <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
-                          <MessageSquare className="text-indigo-650" size={16} /> Google Chat Rooms <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-800 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Cancel" : "Post Message"}</button>
+                          <MessageSquare className="text-indigo-650" size={16} /> Google Chat Rooms <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-950 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Cancel" : "Post Message"}</button>
                         </h3>
-                        <p className="text-xs text-slate-700">Post messages inside security room alerts or corporate threads.</p>
+                        <p className="text-xs text-slate-900">Post messages inside security room alerts or corporate threads.</p>
                       </div>
 
                       {chatSpaces.length > 0 && (
                         <div className="flex items-center gap-1.5 shrink-0 w-full sm:w-auto">
-                          <span className="text-xs font-semibold capitalize text-slate-700 shrink-0">Space:</span>
+                          <span className="text-xs font-semibold capitalize text-slate-900 shrink-0">Space:</span>
                           <select
                             value={selectedSpaceName}
                             onChange={(e) => setSelectedSpaceName(e.target.value)}
@@ -1322,7 +1322,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                     </div>
 
                     <div className="max-w-md mx-auto p-2 bg-slate-50 border border-slate-200 rounded-lg text-left space-y-1 mt-2">
-                      <span className="text-xs font-semibold capitalize text-slate-700 block">Post Quick Message</span>
+                      <span className="text-xs font-semibold capitalize text-slate-900 block">Post Quick Message</span>
                       
                       {showCreateUI && ( <form onSubmit={handleSendChatMessage} className="space-y-1">
                         <textarea
@@ -1330,7 +1330,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                           placeholder={chatSpaces.length > 0 ? "Write alert message to selected space..." : "Write alert message to Chat Space..."}
                           value={chatMessage}
                           onChange={(e) => setChatMessage(e.target.value)}
-                          className="w-full bg-white border border-slate-200 rounded-md p-1.5 text-xs text-slate-700 outline-none resize-y min-h-[60px]"
+                          className="w-full bg-white border border-slate-200 rounded-md p-1.5 text-xs text-slate-900 outline-none resize-y min-h-[60px]"
                           required
                         />
 
@@ -1344,16 +1344,16 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                       )}
                       
                       {chatSpaces.length === 0 && (
-                        <p className="text-xs text-slate-700 text-center leading-normal mt-1">
+                        <p className="text-xs text-slate-900 text-center leading-normal mt-1">
                           Note: Google Chat spaces usually populate for Business/Enterprise accounts with workspace memberships.
                         </p>
                       )}
                     </div>
 
                     <div className="mt-4 border border-slate-100 rounded-lg p-2 bg-white overflow-hidden">
-                      <span className="text-xs font-semibold capitalize text-slate-700 block mb-2 px-1">Recent Messages</span>
+                      <span className="text-xs font-semibold capitalize text-slate-900 block mb-2 px-1">Recent Messages</span>
                       {chatMessagesList.length === 0 ? (
-                        <div className="text-center py-5 text-slate-700 text-xs italic">No recent messages in this space.</div>
+                        <div className="text-center py-5 text-slate-900 text-xs italic">No recent messages in this space.</div>
                       ) : (
                         <div className="space-y-1.5">
                           {chatMessagesList.map((msg) => (
@@ -1366,12 +1366,12 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                                     <MessageSquare size={8} className="text-slate-900" />
                                   </div>
                                 )}
-                                <span className="text-xs font-bold text-slate-800">{msg.sender?.displayName || 'User'}</span>
-                                <span className="text-xs text-slate-600 font-mono tabular-nums ml-auto">
+                                <span className="text-xs font-bold text-slate-950">{msg.sender?.displayName || 'User'}</span>
+                                <span className="text-xs text-slate-900 font-mono tabular-nums ml-auto">
                                   {new Date(msg.createTime).toLocaleString()}
                                 </span>
                               </div>
-                              <p className="text-xs text-slate-700 leading-relaxed ">{msg.text}</p>
+                              <p className="text-xs text-slate-900 leading-relaxed ">{msg.text}</p>
                             </div>
                           ))}
                         </div>
@@ -1385,15 +1385,15 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <div className="space-y-2 animate-fadeIn">
                     <div className="border-b border-slate-100 pb-1">
                       <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
-                        <FileText className="text-slate-800" size={16} /> Google Forms <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Hide Form" : "+ Create"}</button>
+                        <FileText className="text-slate-950" size={16} /> Google Forms <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-900 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Hide Form" : "+ Create"}</button>
                       </h3>
-                      <p className="text-xs text-slate-700">View active surveys, question structures, and spreadsheet links.</p>
+                      <p className="text-xs text-slate-900">View active surveys, question structures, and spreadsheet links.</p>
                     </div>
 
                     <div className={`grid grid-cols-1 ${showCreateUI ? "md:grid-cols-2 items-start" : ""} gap-2`}>
                       {/* Create form */}
                       {showCreateUI && ( <form onSubmit={handleCreateNewForm} className="p-2 bg-slate-50 border border-slate-200 rounded-lg space-y-1 text-left">
-                        <span className="text-xs font-semibold capitalize text-slate-700 block">Create Google Form</span>
+                        <span className="text-xs font-semibold capitalize text-slate-900 block">Create Google Form</span>
                         <div className="space-y-1">
                           <input
                             type="text"
@@ -1415,22 +1415,22 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
 
                       {/* Forms listing */}
                       <div className="border border-slate-100 rounded-lg p-2 overflow-hidden">
-                        <span className="text-xs font-semibold capitalize text-slate-700 block mb-1">My Google Forms</span>
+                        <span className="text-xs font-semibold capitalize text-slate-900 block mb-1">My Google Forms</span>
                         {formsList.length === 0 ? (
-                          <div className="text-center py-5 text-slate-700 text-xs italic">No Forms objects found in your Drive container.</div>
+                          <div className="text-center py-5 text-slate-900 text-xs italic">No Forms objects found in your Drive container.</div>
                         ) : (
                           formsList.map((form) => (
                             <div key={form.id} className="p-1.5 bg-white border border-slate-100 rounded-xl flex items-center justify-between gap-1 text-left hover:border-purple-200 transition-all ">
                               <div className="min-w-0 flex-1">
-                                <h5 className="text-xs font-bold text-slate-800 truncate leading-tight">{form.name}</h5>
-                                <p className="text-xs font-mono tabular-nums text-slate-700 mt-0.5">Updated: {new Date(form.modifiedTime).toLocaleDateString()}</p>
+                                <h5 className="text-xs font-bold text-slate-950 truncate leading-tight">{form.name}</h5>
+                                <p className="text-xs font-mono tabular-nums text-slate-900 mt-0.5">Updated: {new Date(form.modifiedTime).toLocaleDateString()}</p>
                               </div>
                               {form.webViewLink && (
                                 <a
                                   href={form.webViewLink}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="text-xs font-semibold text-slate-800 hover:underline flex items-center gap-0.5 shrink-0"
+                                  className="text-xs font-semibold text-slate-950 hover:underline flex items-center gap-0.5 shrink-0"
                                 >
                                   Open <ExternalLink size={10} />
                                 </a>
@@ -1451,7 +1451,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                         <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
                           <GraduationCap className="text-amber-650" size={16} /> Google Classroom course roster
                         </h3>
-                        <p className="text-xs text-slate-700">Manage enrolled classroom sections, coursework files, and user streams.</p>
+                        <p className="text-xs text-slate-900">Manage enrolled classroom sections, coursework files, and user streams.</p>
                       </div>
                       {selectedCourse && (
                         <button
@@ -1466,9 +1466,9 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                     {!selectedCourse ? (
                       courses.length === 0 ? (
                         <div className="py-14 text-center border border-dashed border-slate-200 rounded-lg space-y-1 bg-slate-50/40">
-                          <GraduationCap size={30} className="text-slate-700 mx-auto" />
-                          <h4 className="text-xs font-semibold text-slate-700 capitalize ">No Active Google Classes</h4>
-                          <p className="text-xs text-slate-700 max-w-sm mx-auto leading-relaxed">
+                          <GraduationCap size={30} className="text-slate-900 mx-auto" />
+                          <h4 className="text-xs font-semibold text-slate-900 capitalize ">No Active Google Classes</h4>
+                          <p className="text-xs text-slate-900 max-w-sm mx-auto leading-relaxed">
                             Your account doesn't seem to have any registered classes as student or instructor. Enroll or create a class in Google Classroom to display them here.
                           </p>
                         </div>
@@ -1482,12 +1482,12 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                             >
                               <div className="space-y-1">
                                 <span className="text-xs font-semibold bg-amber-50 text-amber-700 px-1 py-0.5 rounded-xl capitalize ">Course ACTIVE</span>
-                                <h4 className="text-xs font-bold text-slate-800 line-clamp-1 leading-tight">{course.name}</h4>
+                                <h4 className="text-xs font-bold text-slate-950 line-clamp-1 leading-tight">{course.name}</h4>
                                 {course.section && (
-                                  <p className="text-xs text-slate-700 font-bold">Section: {course.section}</p>
+                                  <p className="text-xs text-slate-900 font-bold">Section: {course.section}</p>
                                 )}
                                 {course.descriptionHeading && (
-                                  <p className="text-xs text-slate-700 line-clamp-2 leading-relaxed">{course.descriptionHeading}</p>
+                                  <p className="text-xs text-slate-900 line-clamp-2 leading-relaxed">{course.descriptionHeading}</p>
                                 )}
                               </div>
                               {course.alternateLink && (
@@ -1509,30 +1509,30 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 h-full min-h-[300px] overflow-hidden">
                         {/* Coursework column */}
                         <div className="border border-slate-200 rounded-lg p-2 bg-white flex flex-col overflow-hidden">
-                          <h4 className="text-xs font-semibold capitalize text-slate-800 mb-2 pb-1 border-b border-slate-100 flex justify-between items-center">
+                          <h4 className="text-xs font-semibold capitalize text-slate-950 mb-2 pb-1 border-b border-slate-100 flex justify-between items-center">
                             Coursework ({courseWork.length})
                           </h4>
                           <div className="flex-1 overflow-y-auto scrollbar-thin space-y-1.5 pr-1">
                             {courseWork.length === 0 ? (
-                              <p className="text-xs text-slate-600 italic text-center py-4">No coursework available.</p>
+                              <p className="text-xs text-slate-900 italic text-center py-4">No coursework available.</p>
                             ) : (
                               courseWork.map((cw) => (
                                 <div key={cw.id} className="p-1.5 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
                                   <div className="flex justify-between items-start gap-1">
-                                    <h5 className="text-xs font-bold text-slate-800 line-clamp-2 leading-tight">{cw.title}</h5>
+                                    <h5 className="text-xs font-bold text-slate-950 line-clamp-2 leading-tight">{cw.title}</h5>
                                     {cw.dueDate && (
                                       <span className="text-xs font-semibold bg-red-50 text-red-600 px-1 py-0.5 rounded-xl shrink-0">
                                         Due {cw.dueDate.month}/{cw.dueDate.day}
                                       </span>
                                     )}
                                   </div>
-                                  <p className="text-xs text-slate-800 line-clamp-2">{cw.description}</p>
+                                  <p className="text-xs text-slate-950 line-clamp-2">{cw.description}</p>
                                   {cw.alternateLink && (
                                     <a
                                       href={cw.alternateLink}
                                       target="_blank"
                                       rel="noreferrer"
-                                      className="inline-flex text-xs font-semibold text-slate-800 hover:underline"
+                                      className="inline-flex text-xs font-semibold text-slate-950 hover:underline"
                                     >
                                       View Details
                                     </a>
@@ -1545,28 +1545,28 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
 
                         {/* Announcements column */}
                         <div className="border border-slate-200 rounded-lg p-2 bg-white flex flex-col overflow-hidden">
-                          <h4 className="text-xs font-semibold capitalize text-slate-800 mb-2 pb-1 border-b border-slate-100 flex justify-between items-center">
+                          <h4 className="text-xs font-semibold capitalize text-slate-950 mb-2 pb-1 border-b border-slate-100 flex justify-between items-center">
                             Announcements ({announcements.length})
                           </h4>
                           <div className="flex-1 overflow-y-auto scrollbar-thin space-y-1.5 pr-1">
                             {announcements.length === 0 ? (
-                              <p className="text-xs text-slate-600 italic text-center py-4">No announcements available.</p>
+                              <p className="text-xs text-slate-900 italic text-center py-4">No announcements available.</p>
                             ) : (
                               announcements.map((ann) => (
                                 <div key={ann.id} className="p-1.5 bg-amber-50/30 rounded-xl border border-amber-100 space-y-1">
                                   <div className="flex justify-between items-start gap-1">
                                     <span className="text-xs font-bold text-amber-800">{ann.creatorUserId ? 'Teacher' : 'Student'}</span>
                                     {ann.creationTime && (
-                                      <span className="text-xs font-mono tabular-nums text-slate-700">{new Date(ann.creationTime).toLocaleDateString()}</span>
+                                      <span className="text-xs font-mono tabular-nums text-slate-900">{new Date(ann.creationTime).toLocaleDateString()}</span>
                                     )}
                                   </div>
-                                  <p className="text-xs text-slate-700 whitespace-pre-wrap line-clamp-3">{ann.text}</p>
+                                  <p className="text-xs text-slate-900 whitespace-pre-wrap line-clamp-3">{ann.text}</p>
                                   {ann.alternateLink && (
                                     <a
                                       href={ann.alternateLink}
                                       target="_blank"
                                       rel="noreferrer"
-                                      className="inline-flex text-xs font-semibold text-slate-800 hover:underline mt-1"
+                                      className="inline-flex text-xs font-semibold text-slate-950 hover:underline mt-1"
                                     >
                                       Read Post
                                     </a>
@@ -1586,9 +1586,9 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <div className="space-y-2 animate-fadeIn">
                     <div className="border-b border-slate-100 pb-1">
                       <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
-                        <FileText className="text-slate-800" size={16} /> Google Docs Integration <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Hide Form" : "+ Create"}</button>
+                        <FileText className="text-slate-950" size={16} /> Google Docs Integration <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-900 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Hide Form" : "+ Create"}</button>
                       </h3>
-                      <p className="text-xs text-slate-700">Create, edit, and read dynamic Google Documents instantly.</p>
+                      <p className="text-xs text-slate-900">Create, edit, and read dynamic Google Documents instantly.</p>
                     </div>
 
                     <div className={`grid grid-cols-1 ${showCreateUI ? "md:grid-cols-2 items-start" : ""} gap-2`}>
@@ -1610,7 +1610,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                         }} 
                         className="p-2 bg-slate-50 border border-slate-200 rounded-lg space-y-1 text-left"
                       >
-                        <span className="text-xs font-semibold capitalize text-slate-700 block">Create Blank Document</span>
+                        <span className="text-xs font-semibold capitalize text-slate-900 block">Create Blank Document</span>
                         <div className="space-y-1">
                           <input
                             type="text"
@@ -1632,15 +1632,15 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                       )}
 
                       <div className="border border-slate-100 rounded-lg p-2 overflow-hidden">
-                        <span className="text-xs font-semibold capitalize text-slate-700 block mb-1">My Recent Docs</span>
+                        <span className="text-xs font-semibold capitalize text-slate-900 block mb-1">My Recent Docs</span>
                         {docsList.length === 0 ? (
-                          <div className="text-center py-5 text-slate-700 text-xs italic">No Docs found.</div>
+                          <div className="text-center py-5 text-slate-900 text-xs italic">No Docs found.</div>
                         ) : (
                           docsList.map((doc) => (
                             <div key={doc.id} className="p-1.5 bg-white border border-slate-100 rounded-xl flex items-center justify-between gap-1 text-left hover:border-blue-200 transition-all ">
                               <div className="min-w-0 flex-1">
-                                <h5 className="text-xs font-bold text-slate-800 truncate leading-tight">{doc.name}</h5>
-                                <p className="text-xs font-mono tabular-nums text-slate-700 mt-0.5">Updated: {new Date(doc.modifiedTime).toLocaleDateString()}</p>
+                                <h5 className="text-xs font-bold text-slate-950 truncate leading-tight">{doc.name}</h5>
+                                <p className="text-xs font-mono tabular-nums text-slate-900 mt-0.5">Updated: {new Date(doc.modifiedTime).toLocaleDateString()}</p>
                               </div>
                               {doc.webViewLink && (
                                 <a
@@ -1665,9 +1665,9 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <div className="space-y-2 animate-fadeIn">
                     <div className="border-b border-slate-100 pb-1">
                       <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
-                        <Presentation className="text-slate-800" size={16} /> Google Slides API <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Hide Form" : "+ Create"}</button>
+                        <Presentation className="text-slate-950" size={16} /> Google Slides API <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-900 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Hide Form" : "+ Create"}</button>
                       </h3>
-                      <p className="text-xs text-slate-700">Create dynamic presentation decks for clients and pitches.</p>
+                      <p className="text-xs text-slate-900">Create dynamic presentation decks for clients and pitches.</p>
                     </div>
 
                     <div className={`grid grid-cols-1 ${showCreateUI ? "md:grid-cols-2 items-start" : ""} gap-2`}>
@@ -1689,7 +1689,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                         }} 
                         className="p-2 bg-slate-50 border border-slate-200 rounded-lg space-y-1 text-left"
                       >
-                        <span className="text-xs font-semibold capitalize text-slate-700 block">Create Blank Presentation</span>
+                        <span className="text-xs font-semibold capitalize text-slate-900 block">Create Blank Presentation</span>
                         <div className="space-y-1">
                           <input
                             type="text"
@@ -1711,15 +1711,15 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                       )}
 
                       <div className="border border-slate-100 rounded-lg p-2 overflow-hidden">
-                        <span className="text-xs font-semibold capitalize text-slate-700 block mb-1">My Recent Slides</span>
+                        <span className="text-xs font-semibold capitalize text-slate-900 block mb-1">My Recent Slides</span>
                         {slidesList.length === 0 ? (
-                          <div className="text-center py-5 text-slate-700 text-xs italic">No Slides found.</div>
+                          <div className="text-center py-5 text-slate-900 text-xs italic">No Slides found.</div>
                         ) : (
                           slidesList.map((slide) => (
                             <div key={slide.id} className="p-1.5 bg-white border border-slate-100 rounded-xl flex items-center justify-between gap-1 text-left hover:border-yellow-200 transition-all ">
                               <div className="min-w-0 flex-1">
-                                <h5 className="text-xs font-bold text-slate-800 truncate leading-tight">{slide.name}</h5>
-                                <p className="text-xs font-mono tabular-nums text-slate-700 mt-0.5">Updated: {new Date(slide.modifiedTime).toLocaleDateString()}</p>
+                                <h5 className="text-xs font-bold text-slate-950 truncate leading-tight">{slide.name}</h5>
+                                <p className="text-xs font-mono tabular-nums text-slate-900 mt-0.5">Updated: {new Date(slide.modifiedTime).toLocaleDateString()}</p>
                               </div>
                               {slide.webViewLink && (
                                 <a
@@ -1744,13 +1744,13 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <div className="space-y-2 animate-fadeIn">
                     <div className="border-b border-slate-100 pb-1">
                       <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
-                        <MousePointerClick className="text-slate-800" size={16} /> Google File Picker
+                        <MousePointerClick className="text-slate-950" size={16} /> Google File Picker
                       </h3>
-                      <p className="text-xs text-slate-700">Launch the official Google Picker UI to select any file from your Drive.</p>
+                      <p className="text-xs text-slate-900">Launch the official Google Picker UI to select any file from your Drive.</p>
                     </div>
                     <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg flex flex-col items-center justify-center text-center space-y-2">
-                      <FolderOpen size={32} className="text-slate-700" />
-                      <p className="text-xs text-slate-800 max-w-sm mb-2">
+                      <FolderOpen size={32} className="text-slate-900" />
+                      <p className="text-xs text-slate-950 max-w-sm mb-2">
                         Select a spreadsheet, document, image, or folder from your personal Google Drive account.
                       </p>
                       <GooglePicker 
@@ -1768,14 +1768,14 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                   <div className="space-y-2 animate-fadeIn">
                     <div className="border-b border-slate-100 pb-1">
                       <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
-                        <Image className="text-slate-800" size={16} /> Google Photos API
+                        <Image className="text-slate-950" size={16} /> Google Photos API
                       </h3>
-                      <p className="text-xs text-slate-700">Access and manage client media libraries and receipt images.</p>
+                      <p className="text-xs text-slate-900">Access and manage client media libraries and receipt images.</p>
                     </div>
                     <div className="p-2 border border-slate-100 rounded-lg bg-white overflow-hidden">
-                      <span className="text-xs font-semibold capitalize text-slate-700 block mb-2 px-1">Recent Media</span>
+                      <span className="text-xs font-semibold capitalize text-slate-900 block mb-2 px-1">Recent Media</span>
                       {photosList.length === 0 ? (
-                        <div className="text-center py-8 text-slate-700 text-xs italic">No photos found or API restricted.</div>
+                        <div className="text-center py-8 text-slate-900 text-xs italic">No photos found or API restricted.</div>
                       ) : (
                         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
                           {photosList.map((photo) => (
@@ -1810,7 +1810,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                       <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
                         <Calendar className="text-orange-500" size={16} /> Google Calendar Integration
                       </h3>
-                      <p className="text-xs text-slate-700">Manage your schedule and view upcoming events natively.</p>
+                      <p className="text-xs text-slate-900">Manage your schedule and view upcoming events natively.</p>
                     </div>
                     <div className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-2 min-h-0">
                       <div className="lg:col-span-2 border border-slate-200 rounded-xl overflow-hidden bg-slate-50 relative h-full">
@@ -1821,8 +1821,8 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                             title="Google Calendar Embedded"
                           />
                         ) : (
-                          <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-700 p-6 text-center">
-                            <Calendar size={32} className="text-slate-700 mb-2" />
+                          <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-900 p-6 text-center">
+                            <Calendar size={32} className="text-slate-900 mb-2" />
                             <p className="text-sm font-bold">Email Required</p>
                             <p className="text-xs">Your Google account email is required to fetch the default embedded calendar.</p>
                           </div>
@@ -1830,15 +1830,15 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                       </div>
                       
                       <div className="border border-slate-100 rounded-lg bg-white flex flex-col h-full overflow-hidden">
-                        <span className="text-xs font-semibold capitalize text-slate-700 block mb-2 px-1">Upcoming Events</span>
+                        <span className="text-xs font-semibold capitalize text-slate-900 block mb-2 px-1">Upcoming Events</span>
                         <div className="flex-1 overflow-y-auto scrollbar-thin space-y-1.5 pr-1">
                           {calendarEvents.length === 0 ? (
-                            <div className="text-center py-5 text-slate-700 text-xs italic">No upcoming events.</div>
+                            <div className="text-center py-5 text-slate-900 text-xs italic">No upcoming events.</div>
                           ) : (
                             calendarEvents.map((ev) => (
                               <div key={ev.id} className="p-2 border border-slate-100 rounded-xl bg-orange-50/30 hover:border-orange-200 transition-all">
-                                <h4 className="text-xs font-bold text-slate-800 truncate">{ev.summary || 'Untitled Event'}</h4>
-                                <p className="text-xs text-slate-700 mt-0.5">
+                                <h4 className="text-xs font-bold text-slate-950 truncate">{ev.summary || 'Untitled Event'}</h4>
+                                <p className="text-xs text-slate-900 mt-0.5">
                                   {new Date(ev.start?.dateTime || ev.start?.date).toLocaleString()}
                                 </p>
                                 {ev.hangoutLink && (
@@ -1870,8 +1870,8 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
         <div className="fixed inset-0 z-100 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 animate-fadeIn">
           <div className="bg-white rounded-lg shadow-2xl w-full max-w-6xl h-[90vh] flex flex-col overflow-hidden animate-slideUp">
              <div className="flex justify-between items-center px-4 py-3 border-b border-slate-200 bg-slate-50 shrink-0">
-               <h3 className="font-semibold text-slate-800 capitalize text-sm flex items-center gap-2">
-                 <FolderOpen size={16} className="text-slate-800" />
+               <h3 className="font-semibold text-slate-950 capitalize text-sm flex items-center gap-2">
+                 <FolderOpen size={16} className="text-slate-950" />
                  Secure Document Preview
                </h3>
                <div className="flex gap-2">
@@ -1879,13 +1879,13 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                    href={previewFile.replace('/preview', '/view')} 
                    target="_blank" 
                    rel="noreferrer"
-                   className="text-xs font-bold text-slate-800 hover:text-blue-800 flex items-center gap-1 bg-blue-50 px-3 py-1.5 rounded-xl transition-colors"
+                   className="text-xs font-bold text-slate-950 hover:text-blue-800 flex items-center gap-1 bg-blue-50 px-3 py-1.5 rounded-xl transition-colors"
                  >
                    Open in New Tab <ExternalLink size={12} />
                  </a>
                  <button 
                    onClick={() => setPreviewFile(null)} 
-                   className="text-xs font-medium text-slate-700 hover:text-red-600 flex items-center gap-1 bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
+                   className="text-xs font-medium text-slate-900 hover:text-red-600 flex items-center gap-1 bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
                  >
                    Close Viewer
                  </button>

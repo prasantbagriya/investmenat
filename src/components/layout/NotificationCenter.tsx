@@ -67,16 +67,16 @@ export default function NotificationCenter({
             <div className="flex items-center justify-between p-4 bg-white border-b border-slate-200 shrink-0">
               <div className="flex items-center gap-2">
                 <div className="relative">
-                  <Bell size={20} className="text-slate-800" />
+                  <Bell size={20} className="text-slate-950" />
                   {totalNotifications > 0 && (
                     <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-rose-500 rounded-full border border-white" />
                   )}
                 </div>
-                <h2 className="font-semibold text-slate-800 text-lg ">Notifications</h2>
+                <h2 className="font-semibold text-slate-950 text-lg ">Notifications</h2>
               </div>
               <button 
                 onClick={onClose}
-                className="p-1.5 text-slate-700 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className="p-1.5 text-slate-900 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
               >
                 <X size={20} />
               </button>
@@ -85,7 +85,7 @@ export default function NotificationCenter({
             {/* Content List */}
             <div className="flex-1 overflow-y-auto p-3 space-y-3">
               {totalNotifications === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-slate-700 space-y-2 opacity-60">
+                <div className="h-full flex flex-col items-center justify-center text-slate-900 space-y-2 opacity-60">
                   <Bell size={40} />
                   <p className="text-sm font-bold">All caught up!</p>
                 </div>
@@ -98,10 +98,10 @@ export default function NotificationCenter({
                       <div key={b.id} className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm relative overflow-hidden">
                         <div className={`absolute left-0 top-0 bottom-0 w-1 ${isIncome ? 'bg-emerald-500' : 'bg-orange-500'}`} />
                         <div className="pl-1">
-                          <h4 className="font-bold text-sm text-slate-800">
+                          <h4 className="font-bold text-sm text-slate-950">
                             {isIncome ? 'Salary / Income Due' : 'Bill Due'}: {b.title}
                           </h4>
-                          <p className="text-xs font-mono tabular-nums font-bold text-slate-600 mt-1">
+                          <p className="text-xs font-mono tabular-nums font-bold text-slate-900 mt-1">
                             Amount: <span className={isIncome ? 'text-emerald-600' : 'text-rose-600'}>
                               {isIncome ? '+' : '-'}₹{b.amount.toLocaleString()}
                             </span>
@@ -126,7 +126,7 @@ export default function NotificationCenter({
                               </button>
                               <button 
                                 onClick={() => setSkipData(null)}
-                                className="bg-slate-200 text-slate-600 p-1.5 rounded-xl hover:bg-slate-300 transition-colors cursor-pointer"
+                                className="bg-slate-200 text-slate-900 p-1.5 rounded-xl hover:bg-slate-300 transition-colors cursor-pointer"
                               >
                                 <X size={14} />
                               </button>
@@ -141,7 +141,7 @@ export default function NotificationCenter({
                               </button>
                               <button
                                 onClick={() => setSkipData({ id: b.id, date: todayStr })}
-                                className="flex-1 flex justify-center items-center gap-1 text-xs font-medium capitalize py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 active:bg-slate-300 transition-colors cursor-pointer"
+                                className="flex-1 flex justify-center items-center gap-1 text-xs font-medium capitalize py-2 rounded-xl bg-slate-100 text-slate-900 hover:bg-slate-200 active:bg-slate-300 transition-colors cursor-pointer"
                               >
                                 <Calendar size={14} /> Shift / Skip
                               </button>
@@ -161,12 +161,12 @@ export default function NotificationCenter({
                       <div key={p.id} className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm relative overflow-hidden">
                         <div className={`absolute left-0 top-0 bottom-0 w-1 ${isOwedToMe ? 'bg-slate-900' : 'bg-rose-500'}`} />
                         <div className="pl-1">
-                          <h4 className="font-bold text-sm text-slate-800 flex items-center gap-1">
+                          <h4 className="font-bold text-sm text-slate-950 flex items-center gap-1">
                             <AlertTriangle size={14} className={isOwedToMe ? 'text-indigo-500' : 'text-rose-500'} />
                             {isOwedToMe ? 'Pending Income Due' : 'Pending Payment Due'}
                           </h4>
-                          <p className="text-xs font-semibold text-slate-600 mt-0.5">Person: {p.person}</p>
-                          <p className="text-xs font-mono tabular-nums font-bold text-slate-600 mt-1">
+                          <p className="text-xs font-semibold text-slate-900 mt-0.5">Person: {p.person}</p>
+                          <p className="text-xs font-mono tabular-nums font-bold text-slate-900 mt-1">
                             Amount: <span className={isOwedToMe ? 'text-slate-900' : 'text-rose-600'}>
                               {isOwedToMe ? '+' : '-'}₹{p.amount.toLocaleString()}
                             </span>
@@ -192,7 +192,7 @@ export default function NotificationCenter({
                               </button>
                               <button 
                                 onClick={() => setRescheduleData(null)}
-                                className="bg-slate-200 text-slate-700 p-2 rounded-xl hover:bg-slate-300 transition-colors cursor-pointer"
+                                className="bg-slate-200 text-slate-900 p-2 rounded-xl hover:bg-slate-300 transition-colors cursor-pointer"
                               >
                                 <X size={14} />
                               </button>
@@ -207,13 +207,13 @@ export default function NotificationCenter({
                               </button>
                               <button
                                 onClick={() => setRescheduleData({ id: p.id, date: todayStr })}
-                                className="flex justify-center items-center gap-1 text-xs font-medium capitalize py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 active:bg-slate-300 transition-colors cursor-pointer"
+                                className="flex justify-center items-center gap-1 text-xs font-medium capitalize py-2 rounded-xl bg-slate-100 text-slate-900 hover:bg-slate-200 active:bg-slate-300 transition-colors cursor-pointer"
                               >
                                 <Calendar size={12} /> Shift
                               </button>
                               <button
                                 onClick={() => onRejectPending(p)}
-                                className="flex justify-center items-center gap-1 text-xs font-medium capitalize py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer"
+                                className="flex justify-center items-center gap-1 text-xs font-medium capitalize py-2 rounded-xl border border-slate-200 bg-white text-slate-900 hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer"
                               >
                                 <X size={12} /> Reject
                               </button>

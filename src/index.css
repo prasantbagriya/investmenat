@@ -10,7 +10,7 @@
 body {
   font-family: var(--font-sans);
   background-color: #f8fafc;
-  color: #0f172a;
+  color: #020617;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior-y: none; /* Prevents native pull-to-refresh on mobile Chrome */
@@ -247,13 +247,13 @@ body {
 @layer base {
   input::placeholder,
   textarea::placeholder {
-    color: #475569;
+    color: #1e293b;
     opacity: 1;
   }
 
   input,
   select,
   textarea {
-    color: #0f172a;
+    color: #020617;
   }
 }

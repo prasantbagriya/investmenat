@@ -1871,7 +1871,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center">
         <div className="h-10 w-10 border-4 border-slate-300 border-t-slate-900 rounded-full animate-spin" />
-        <p className="mt-2 text-xs font-bold text-slate-700">Loading...</p>
+        <p className="mt-2 text-xs font-bold text-slate-900">Loading...</p>
       </div>
     );
   }
@@ -1968,16 +1968,16 @@ export default function App() {
           >
             <div className="max-w-xs mx-auto flex flex-col gap-3 text-xs ">
               <div className="text-center">
-                <h4 className="font-semibold text-slate-800 flex items-center justify-center gap-1 text-sm">
+                <h4 className="font-semibold text-slate-950 flex items-center justify-center gap-1 text-sm">
                   <Lock size={14} className="text-slate-900" />
                   {userSettings?.pin ? 'Modify Security Lock PIN' : 'Initialize App Protection PIN'}
                 </h4>
-                <p className="text-xs text-slate-700 mt-0.5">Protect your investment sheets. Input exactly 4 digits.</p>
+                <p className="text-xs text-slate-900 mt-0.5">Protect your investment sheets. Input exactly 4 digits.</p>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-slate-700 font-bold text-xs mb-1">Choose 4-digit pin</label>
+                  <label className="block text-slate-900 font-bold text-xs mb-1">Choose 4-digit pin</label>
                   <input
                     type="password"
                     maxLength={4}
@@ -1989,7 +1989,7 @@ export default function App() {
                 </div>
 
                 <div>
-                  <label className="block text-slate-700 font-bold text-xs mb-1">Confirm pin</label>
+                  <label className="block text-slate-900 font-bold text-xs mb-1">Confirm pin</label>
                   <input
                     type="password"
                     maxLength={4}
@@ -2005,7 +2005,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setPinSetupActive(false)}
-                  className="px-2.5 py-1.5 border border-slate-200 text-slate-700 rounded-xl text-xs font-medium cursor-pointer hover:bg-slate-50 transition-colors"
+                  className="px-2.5 py-1.5 border border-slate-200 text-slate-900 rounded-xl text-xs font-medium cursor-pointer hover:bg-slate-50 transition-colors"
                 >
                   Cancel
                 </button>
@@ -2379,13 +2379,13 @@ export default function App() {
           >
             <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} className="bg-white rounded-2xl p-4 w-full max-w-xs shadow-xl space-y-3">
               <h3 className="font-bold text-slate-900">Snooze Task</h3>
-              <p className="text-xs text-slate-700">Select a new date and time for: <br /><b className="text-slate-800">{snoozingTask.title}</b></p>
+              <p className="text-xs text-slate-900">Select a new date and time for: <br /><b className="text-slate-950">{snoozingTask.title}</b></p>
               <div className="space-y-2 pt-1">
                 <input type="date" value={snoozeDate} onChange={e => setSnoozeDate(e.target.value)} className="w-full text-sm p-2 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400" />
                 <input type="time" value={snoozeTime} onChange={e => setSnoozeTime(e.target.value)} className="w-full text-sm p-2 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400" />
               </div>
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 mt-2">
-                <button onClick={() => setSnoozingTask(null)} className="px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-xl cursor-pointer">Cancel</button>
+                <button onClick={() => setSnoozingTask(null)} className="px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-100 rounded-xl cursor-pointer">Cancel</button>
                 <button
                   onClick={async () => {
                     if (!snoozeDate || !snoozeTime) return toast.error("Please select date and time.");

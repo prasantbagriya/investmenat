@@ -46,7 +46,7 @@ export default function LoginScreen({
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Invest<span className="text-emerald-600">Mant</span>
           </h1>
-          <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+          <p className="text-sm text-slate-900 mt-2 leading-relaxed">
             Personal finance ledger, portfolio tracking, and multi-broker reconciliation. Offline-first and private.
           </p>
 
@@ -64,9 +64,9 @@ export default function LoginScreen({
 
             <button
               onClick={handleGuestSignIn}
-              className="w-full flex items-center justify-center gap-2.5 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-800 font-medium py-3 px-4 rounded-xl text-sm transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center gap-2.5 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-950 font-medium py-3 px-4 rounded-xl text-sm transition-colors cursor-pointer"
             >
-              <UserIcon className="w-4 h-4 text-slate-600 shrink-0" strokeWidth={2} />
+              <UserIcon className="w-4 h-4 text-slate-900 shrink-0" strokeWidth={2} />
               <span>Explore as Guest</span>
             </button>
 
@@ -74,9 +74,9 @@ export default function LoginScreen({
               href="https://github.com/prasantbagriya/investmenat/raw/main/app-debug.apk"
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full flex items-center justify-center gap-2.5 border border-slate-200 hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-medium py-3 px-4 rounded-xl text-sm transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center gap-2.5 border border-slate-200 hover:bg-slate-50 active:bg-slate-100 text-slate-900 font-medium py-3 px-4 rounded-xl text-sm transition-colors cursor-pointer"
             >
-              <Download className="w-4 h-4 text-slate-700 shrink-0" strokeWidth={2} />
+              <Download className="w-4 h-4 text-slate-900 shrink-0" strokeWidth={2} />
               <span>Download Android APK</span>
             </a>
           </div>
@@ -86,11 +86,11 @@ export default function LoginScreen({
             <button
               type="button"
               onClick={() => setShowCustomLoginConfig(!showCustomLoginConfig)}
-              className="text-xs font-medium text-slate-700 hover:text-slate-800 transition-colors flex items-center justify-center gap-1.5 mx-auto cursor-pointer"
+              className="text-xs font-medium text-slate-900 hover:text-slate-800 transition-colors flex items-center justify-center gap-1.5 mx-auto cursor-pointer"
             >
-              <Settings size={13} className="text-slate-600" />
+              <Settings size={13} className="text-slate-900" />
               <span>Advanced Setup</span>
-              <ChevronRight size={13} className={`text-slate-600 transition-transform duration-200 ${showCustomLoginConfig ? 'rotate-90' : ''}`} />
+              <ChevronRight size={13} className={`text-slate-900 transition-transform duration-200 ${showCustomLoginConfig ? 'rotate-90' : ''}`} />
             </button>
 
             {showCustomLoginConfig && (
@@ -99,38 +99,38 @@ export default function LoginScreen({
                 animate={{ opacity: 1, height: 'auto' }}
                 className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-xl text-left space-y-3.5"
               >
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <p className="text-xs text-slate-900 leading-relaxed">
                   Provide custom Google OAuth client credentials or supply a temporary playground access token.
                 </p>
 
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-600">Google Client ID</label>
+                  <label className="block text-xs font-medium text-slate-900">Google Client ID</label>
                   <input
                     type="text"
                     value={customLoginClientId}
                     onChange={(e) => setCustomLoginClientId(e.target.value)}
                     placeholder="OAuth Client ID"
-                    className="w-full bg-white border border-slate-200 text-slate-800 placeholder-slate-600 rounded-lg p-2.5 text-xs font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all"
+                    className="w-full bg-white border border-slate-200 text-slate-950 placeholder-slate-800 rounded-lg p-2.5 text-xs font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all"
                   />
                 </div>
 
                 <button
                   type="button"
                   onClick={handleCustomOauthLogin}
-                  className="w-full bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 font-medium py-2 px-3 rounded-xl cursor-pointer text-xs transition-colors shadow-2xs"
+                  className="w-full bg-white border border-slate-300 hover:bg-slate-50 text-slate-950 font-medium py-2 px-3 rounded-xl cursor-pointer text-xs transition-colors shadow-2xs"
                 >
                   Authorize Client
                 </button>
 
                 <div className="pt-3 border-t border-slate-200/80 space-y-1">
-                  <label className="block text-xs font-medium text-slate-600">Access Token Bypass</label>
+                  <label className="block text-xs font-medium text-slate-900">Access Token Bypass</label>
                   <div className="flex gap-2">
                     <input
                       type="text"
                       placeholder="Paste token (ya29...)"
                       value={loginManualToken}
                       onChange={(e) => setLoginManualToken(e.target.value)}
-                      className="flex-1 bg-white border border-slate-200 text-slate-800 placeholder-slate-600 rounded-lg p-2 text-xs font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all"
+                      className="flex-1 bg-white border border-slate-200 text-slate-950 placeholder-slate-800 rounded-lg p-2 text-xs font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all"
                     />
                     <button
                       type="button"
@@ -146,8 +146,8 @@ export default function LoginScreen({
           </div>
         </div>
 
-        <div className="flex items-center justify-center gap-1.5 mt-5 text-xs text-slate-700">
-          <ShieldCheck size={13} className="text-slate-600" />
+        <div className="flex items-center justify-center gap-1.5 mt-5 text-xs text-slate-900">
+          <ShieldCheck size={13} className="text-slate-900" />
           <span>Local offline storage & encrypted cloud backup</span>
         </div>
       </motion.div>

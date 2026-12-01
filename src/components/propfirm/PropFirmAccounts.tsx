@@ -158,13 +158,13 @@ export default function PropFirmAccounts({ accounts, user, setAccounts, firmName
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
             Funded Accounts
           </h2>
-          <p className="text-xs text-slate-700 mt-0.5">Track your live funded accounts and drawdowns</p>
+          <p className="text-xs text-slate-900 mt-0.5">Track your live funded accounts and drawdowns</p>
         </div>
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100 flex justify-between items-center bg-slate-50/60 gap-4">
-          <span className="text-xs font-semibold text-slate-700 shrink-0">
+          <span className="text-xs font-semibold text-slate-900 shrink-0">
             Active Accounts ({accounts.length})
           </span>
           <input 
@@ -172,12 +172,12 @@ export default function PropFirmAccounts({ accounts, user, setAccounts, firmName
             placeholder="Search by firm or account..." 
             value={searchQuery} 
             onChange={(e) => setSearchQuery(e.target.value)} 
-            className="text-xs py-1.5 px-3 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 w-full max-w-[200px] bg-white text-slate-900 placeholder:text-slate-600 font-medium"
+            className="text-xs py-1.5 px-3 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 w-full max-w-[200px] bg-white text-slate-900 placeholder:text-slate-800 font-medium"
           />
         </div>
 
         {accounts.length === 0 ? (
-          <div className="p-8 text-center text-slate-600 bg-white text-xs">
+          <div className="p-8 text-center text-slate-900 bg-white text-xs">
             <Wallet size={32} className="mx-auto mb-2 opacity-20" />
             <p>No funded accounts added yet.</p>
           </div>
@@ -185,7 +185,7 @@ export default function PropFirmAccounts({ accounts, user, setAccounts, firmName
           <div className="overflow-x-auto text-xs">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50/80 text-[11px] font-semibold text-slate-600 border-b border-slate-200">
+                <tr className="bg-slate-50/80 text-[11px] font-semibold text-slate-900 border-b border-slate-200">
                   <th className="p-2.5 px-4 whitespace-nowrap">Firm / Account</th>
                   <th className="p-2.5 whitespace-nowrap">Status</th>
                   <th className="p-2.5 whitespace-nowrap">Balance vs Start</th>
@@ -194,7 +194,7 @@ export default function PropFirmAccounts({ accounts, user, setAccounts, firmName
                   <th className="p-2.5 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
+              <tbody className="divide-y divide-slate-100 text-slate-900">
                 {accounts
                   .filter(a => !searchQuery || 
                     a.firmName.toLowerCase().includes(searchQuery.toLowerCase()) || 
@@ -214,14 +214,14 @@ export default function PropFirmAccounts({ accounts, user, setAccounts, firmName
                     <tr key={a.id} className={`hover:bg-slate-50/50 transition-colors ${isDrawdownWarning && a.status === 'Active' ? 'bg-rose-50/40' : ''}`}>
                       <td className="p-2.5 px-4 whitespace-nowrap">
                         <div className="font-semibold text-slate-900">{a.firmName}</div>
-                        <div className="text-[11px] text-slate-700 font-medium mt-0.5">{a.accountName} {a.accountNumber ? `(#${a.accountNumber})` : ''}</div>
+                        <div className="text-[11px] text-slate-900 font-medium mt-0.5">{a.accountName} {a.accountNumber ? `(#${a.accountNumber})` : ''}</div>
                       </td>
                       <td className="p-2.5 whitespace-nowrap">
                         <div className="flex flex-col items-start gap-1">
                           <span className={`inline-block px-2 py-0.5 rounded-xl text-[11px] font-medium border ${
                             a.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
                             a.status === 'Breached' ? 'bg-rose-50 text-rose-700 border-rose-200' :
-                            'bg-slate-100 text-slate-700 border-slate-200'
+                            'bg-slate-100 text-slate-900 border-slate-200'
                           }`}>
                             {a.status}
                           </span>
@@ -244,16 +244,16 @@ export default function PropFirmAccounts({ accounts, user, setAccounts, firmName
                             style={{ width: `${Math.max(0, Math.min(100, ((a.currentBalance - a.maxDrawdownLimit) / (a.accountSize - a.maxDrawdownLimit)) * 100))}%` }} 
                           />
                         </div>
-                        <div className="flex justify-between mt-1 text-[10px] font-medium text-slate-600">
+                        <div className="flex justify-between mt-1 text-[10px] font-medium text-slate-900">
                           <span className="text-rose-600">DD: ${a.maxDrawdownLimit.toLocaleString()}</span>
                           <span>Start: ${a.accountSize.toLocaleString()}</span>
                         </div>
                       </td>
                       <td className="p-2.5 whitespace-nowrap">
                         <div className="text-xs space-y-0.5">
-                          <p className="text-slate-700 font-medium flex items-center gap-1"><TrendingDown size={11} className="text-amber-500" /> Daily Loss: <span className="font-mono tabular-nums font-semibold text-slate-900">${a.dailyLossLimit.toLocaleString()}</span></p>
+                          <p className="text-slate-900 font-medium flex items-center gap-1"><TrendingDown size={11} className="text-amber-500" /> Daily Loss: <span className="font-mono tabular-nums font-semibold text-slate-900">${a.dailyLossLimit.toLocaleString()}</span></p>
                           {a.profitTarget && (
-                            <p className="text-slate-700 font-medium flex items-center gap-1"><CheckCircle size={11} className="text-emerald-500" /> Target: <span className="font-mono tabular-nums font-semibold text-slate-900">${a.profitTarget.toLocaleString()}</span></p>
+                            <p className="text-slate-900 font-medium flex items-center gap-1"><CheckCircle size={11} className="text-emerald-500" /> Target: <span className="font-mono tabular-nums font-semibold text-slate-900">${a.profitTarget.toLocaleString()}</span></p>
                           )}
                         </div>
                       </td>
@@ -264,11 +264,11 @@ export default function PropFirmAccounts({ accounts, user, setAccounts, firmName
                       </td>
                       <td className="p-2.5 text-right whitespace-nowrap">
                         {isLocked ? (
-                          <div className="flex justify-end gap-1.5 text-slate-700" title="Locked (Account is Breached)">
+                          <div className="flex justify-end gap-1.5 text-slate-900" title="Locked (Account is Breached)">
                             <Lock size={12} className="m-1" />
                           </div>
                         ) : (
-                          <div className="flex justify-end gap-1.5 text-slate-700">
+                          <div className="flex justify-end gap-1.5 text-slate-900">
                             <button onClick={() => openEditModal(a)} className="p-1 hover:text-slate-900 rounded-xl cursor-pointer transition-colors"><Edit2 size={13} /></button>
                             <button onClick={() => handleDelete(a.id)} className="p-1 hover:text-rose-600 rounded-xl cursor-pointer transition-colors"><Trash2 size={13} /></button>
                           </div>
@@ -288,40 +288,40 @@ export default function PropFirmAccounts({ accounts, user, setAccounts, firmName
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg flex flex-col max-h-[92vh]">
             <div className="flex justify-between items-center p-5 border-b border-slate-100 shrink-0">
               <h3 className="font-bold text-slate-900 text-base">{editingId ? 'Edit Account' : 'New Account'}</h3>
-              <button type="button" onClick={() => setIsModalOpen(false)} className="text-slate-600 hover:text-slate-600 cursor-pointer"><X size={18} /></button>
+              <button type="button" onClick={() => setIsModalOpen(false)} className="text-slate-900 hover:text-slate-600 cursor-pointer"><X size={18} /></button>
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1.5">Firm Name</label>
-                  <input required type="text" list="account-firm-names" value={firmName} onChange={e => setFirmName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-600" placeholder="FTMO, TopStep..." />
+                  <label className="block text-xs font-medium text-slate-900 mb-1.5">Firm Name</label>
+                  <input required type="text" list="account-firm-names" value={firmName} onChange={e => setFirmName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-800" placeholder="FTMO, TopStep..." />
                   <datalist id="account-firm-names">
                     {firmNames.map((firm, i) => <option key={i} value={firm} />)}
                   </datalist>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1.5">Account Name</label>
-                  <input required type="text" value={accountName} onChange={e => setAccountName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-600" placeholder="Acc-12345" />
+                  <label className="block text-xs font-medium text-slate-900 mb-1.5">Account Name</label>
+                  <input required type="text" value={accountName} onChange={e => setAccountName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-800" placeholder="Acc-12345" />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1.5">Account Number / Login (Optional)</label>
-                <input type="text" value={accountNumber} onChange={e => setAccountNumber(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-600" placeholder="e.g. 5051234" />
+                <label className="block text-xs font-medium text-slate-900 mb-1.5">Account Number / Login (Optional)</label>
+                <input type="text" value={accountNumber} onChange={e => setAccountNumber(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-800" placeholder="e.g. 5051234" />
               </div>
               
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1.5">Account Size ($)</label>
-                  <input required type="number" value={accountSize} onChange={e => setAccountSize(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-600" placeholder="100000" />
+                  <label className="block text-xs font-medium text-slate-900 mb-1.5">Account Size ($)</label>
+                  <input required type="number" value={accountSize} onChange={e => setAccountSize(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-800" placeholder="100000" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1.5">Current Balance ($)</label>
-                  <input required type="number" step="0.01" value={currentBalance} onChange={e => setCurrentBalance(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-600 text-emerald-700" placeholder="100000" />
+                  <label className="block text-xs font-medium text-slate-900 mb-1.5">Current Balance ($)</label>
+                  <input required type="number" step="0.01" value={currentBalance} onChange={e => setCurrentBalance(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-800 text-emerald-700" placeholder="100000" />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1.5">Status</label>
+                <label className="block text-xs font-medium text-slate-900 mb-1.5">Status</label>
                 <select value={status} onChange={e => setStatus(e.target.value as any)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium">
                   <option value="Active">Active</option>
                   <option value="Breached">Breached</option>
@@ -330,24 +330,24 @@ export default function PropFirmAccounts({ accounts, user, setAccounts, firmName
               </div>
 
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
-                <h4 className="text-xs font-semibold text-slate-800 flex items-center gap-1.5"><AlertTriangle size={14} className="text-amber-500" /> Risk Management</h4>
+                <h4 className="text-xs font-semibold text-slate-950 flex items-center gap-1.5"><AlertTriangle size={14} className="text-amber-500" /> Risk Management</h4>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-700 mb-1">Max Drawdown Limit ($)</label>
+                    <label className="block text-[11px] font-medium text-slate-900 mb-1">Max Drawdown Limit ($)</label>
                     <input required type="number" value={maxDrawdownLimit} onChange={e => setMaxDrawdownLimit(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl p-2 text-xs text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 font-medium" placeholder="90000" />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-700 mb-1">Daily Loss Limit ($)</label>
+                    <label className="block text-[11px] font-medium text-slate-900 mb-1">Daily Loss Limit ($)</label>
                     <input required type="number" value={dailyLossLimit} onChange={e => setDailyLossLimit(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl p-2 text-xs text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 font-medium" placeholder="95000" />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-700 mb-1">Profit Target ($) (Optional)</label>
+                    <label className="block text-[11px] font-medium text-slate-900 mb-1">Profit Target ($) (Optional)</label>
                     <input type="number" value={profitTarget} onChange={e => setProfitTarget(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl p-2 text-xs text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 font-medium" placeholder="110000" />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-700 mb-1">Payout Format</label>
+                    <label className="block text-[11px] font-medium text-slate-900 mb-1">Payout Format</label>
                     <select value={payoutFrequency} onChange={e => setPayoutFrequency(e.target.value as any)} className="w-full bg-white border border-slate-200 rounded-xl p-2 text-xs text-slate-900 focus:outline-none focus:border-slate-400 font-medium">
                       <option value="Bi-Weekly">Bi-Weekly</option>
                       <option value="Weekly">Weekly</option>
@@ -358,13 +358,13 @@ export default function PropFirmAccounts({ accounts, user, setAccounts, firmName
                   </div>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-700 mb-1">Expected Payout Date (Optional)</label>
+                  <label className="block text-[11px] font-medium text-slate-900 mb-1">Expected Payout Date (Optional)</label>
                   <input type="date" value={nextPayoutDate} onChange={e => setNextPayoutDate(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl p-2 text-xs text-slate-900 focus:outline-none focus:border-slate-400 font-medium" />
                 </div>
               </div>
               
               <div className="pt-3 border-t border-slate-100 flex gap-2 justify-end shrink-0 sticky bottom-0 bg-white">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 font-medium text-slate-700 hover:bg-slate-100 rounded-xl text-xs sm:text-sm transition-colors cursor-pointer">Cancel</button>
+                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 font-medium text-slate-900 hover:bg-slate-100 rounded-xl text-xs sm:text-sm transition-colors cursor-pointer">Cancel</button>
                 <button type="submit" disabled={isSaving} className="px-4 py-2 font-medium bg-slate-900 text-white hover:bg-slate-800 active:bg-slate-950 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl text-xs sm:text-sm transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer">
                   {isSaving ? <span className="text-xs">Saving...</span> : <><CheckCircle size={14} />Save</>}
                 </button>

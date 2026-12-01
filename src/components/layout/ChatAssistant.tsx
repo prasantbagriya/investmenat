@@ -112,7 +112,7 @@ export default function ChatAssistant({ bankAccounts, transactions, physicalAsse
             <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50">
               {messages.map((msg, idx) => (
                 <div key={idx} className={`flex items-end gap-2 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
-                  <div className={`shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs ${msg.role === 'user' ? 'bg-slate-200 text-slate-900' : 'bg-gray-200 text-gray-600'}`}>
+                  <div className={`shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs ${msg.role === 'user' ? 'bg-slate-200 text-slate-900' : 'bg-gray-200 text-gray-900'}`}>
                     {msg.role === 'user' ? <User className="w-3 h-3" /> : <Bot className="w-3 h-3" />}
                   </div>
                   <div className={`max-w-[80%] px-3 py-2 text-sm rounded-xl ${msg.role === 'user' ? 'bg-slate-900 text-white' : 'bg-white border border-gray-200 text-gray-800'}`}>
@@ -128,11 +128,11 @@ export default function ChatAssistant({ bankAccounts, transactions, physicalAsse
               ))}
               {isLoading && (
                 <div className="flex items-end gap-2">
-                  <div className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center bg-gray-200 text-gray-600">
+                  <div className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center bg-gray-200 text-gray-900">
                     <Bot className="w-3 h-3" />
                   </div>
                   <div className="bg-white border border-gray-200 px-3 py-2 rounded-xl">
-                    <Loader2 className="w-4 h-4 text-slate-700 animate-spin" />
+                    <Loader2 className="w-4 h-4 text-slate-900 animate-spin" />
                   </div>
                 </div>
               )}

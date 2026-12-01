@@ -584,7 +584,7 @@ export default function ContactsManager({
           <div className="bg-slate-100 text-slate-900 p-2 rounded-xl">
             <Users size={18} />
           </div>
-          <h2 className="text-lg font-bold text-slate-800">Contacts</h2>
+          <h2 className="text-lg font-bold text-slate-950">Contacts</h2>
         </div>
         <button
           id="google-contacts-create-btn"
@@ -598,10 +598,10 @@ export default function ContactsManager({
       {/* Financial Rolodex KPI Overview slots */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2" id="contacts-kpi-grid">
         <div className="bg-white rounded-lg border border-slate-100 p-2 shadow-xs" id="contacts-kpi-total">
-          <p className="text-xs capitalize font-bold text-slate-700">Rolodex Capacity</p>
+          <p className="text-xs capitalize font-bold text-slate-900">Rolodex Capacity</p>
           <div className="flex items-baseline gap-1 mt-1">
             <span className="text-2xl font-semibold text-slate-900">{contacts.length}</span>
-            <span className="text-xs text-slate-700">active associates</span>
+            <span className="text-xs text-slate-900">active associates</span>
           </div>
         </div>
 
@@ -640,7 +640,7 @@ export default function ContactsManager({
 
           {/* Search bar input container */}
           <div className="relative max-w-sm w-full" id="contacts-search-box">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-700" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-900" />
             <input
               type="text"
               value={searchQuery}
@@ -654,14 +654,14 @@ export default function ContactsManager({
         {/* Contacts Matrix */}
         {loading ? (
           <div className="flex flex-col items-center justify-center py-8 gap-1" id="contacts-skeleton-loader">
-            <RefreshCw className="h-8 w-8 text-slate-700 animate-spin" />
-            <span className="text-xs text-slate-700 font-mono tabular-nums">Synchronizing directories...</span>
+            <RefreshCw className="h-8 w-8 text-slate-900 animate-spin" />
+            <span className="text-xs text-slate-900 font-mono tabular-nums">Synchronizing directories...</span>
           </div>
         ) : filteredContacts.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-8 text-center gap-1" id="contacts-empty-state">
-            <Users className="h-10 w-10 text-slate-700" />
-            <h4 className="text-sm font-bold text-slate-700">No matching contacts</h4>
-            <p className="text-xs text-slate-700 max-w-xs leading-relaxed">
+            <Users className="h-10 w-10 text-slate-900" />
+            <h4 className="text-sm font-bold text-slate-900">No matching contacts</h4>
+            <p className="text-xs text-slate-900 max-w-xs leading-relaxed">
               We couldn't find any contact records matching "{searchQuery}" under "{selectedTag}" group.
             </p>
             <button
@@ -712,16 +712,16 @@ export default function ContactsManager({
                               {contact.category && (
                                 <span className={`text-[8px] font-bold px-1.5 py-0.5 rounded-full ${
                                   contact.category === 'Family' ? 'bg-slate-100 text-indigo-650' :
-                                  contact.category === 'Business' ? 'bg-slate-100 text-slate-700' :
+                                  contact.category === 'Business' ? 'bg-slate-100 text-slate-900' :
                                   contact.category === 'Friend' ? 'bg-sky-50 text-sky-650' :
-                                  contact.category === 'Lender' ? 'bg-amber-50 text-amber-700' : 'bg-slate-50 text-slate-700'
+                                  contact.category === 'Lender' ? 'bg-amber-50 text-amber-700' : 'bg-slate-50 text-slate-900'
                                 }`}>
                                   {contact.category}
                                 </span>
                               )}
                             </h4>
                             {contact.organization && (
-                              <p className="text-xs text-slate-700 font-medium leading-none mt-1">{contact.organization}</p>
+                              <p className="text-xs text-slate-900 font-medium leading-none mt-1">{contact.organization}</p>
                             )}
                           </div>
                         </div>
@@ -731,7 +731,7 @@ export default function ContactsManager({
                           <button
                             title="Edit Contact profile"
                             onClick={() => handleOpenForm(contact)}
-                            className="p-1.5 text-slate-700 hover:text-slate-900 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer"
+                            className="p-1.5 text-slate-900 hover:text-slate-900 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer"
                           >
                             <Edit3 size={12} />
                           </button>
@@ -745,7 +745,7 @@ export default function ContactsManager({
                           <button
                             title="Delete Contact"
                             onClick={() => handleDeleteContact(contact)}
-                            className="p-1.5 text-slate-700 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
+                            className="p-1.5 text-slate-900 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
                           >
                             <Trash2 size={12} />
                           </button>
@@ -755,14 +755,14 @@ export default function ContactsManager({
                       {/* Communications Details */}
                       <div className="mt-2 space-y-1.5">
                         {contact.phone && (
-                          <div className="flex items-center gap-1 text-xs text-slate-700">
-                            <Phone className="h-3.5 w-3.5 text-slate-700 shrink-0" />
+                          <div className="flex items-center gap-1 text-xs text-slate-900">
+                            <Phone className="h-3.5 w-3.5 text-slate-900 shrink-0" />
                             <span className="font-mono tabular-nums">{contact.phone}</span>
                           </div>
                         )}
                         {contact.email && (
-                          <div className="flex items-center gap-1 text-xs text-slate-700 truncate">
-                            <Mail className="h-3.5 w-3.5 text-slate-700 shrink-0" />
+                          <div className="flex items-center gap-1 text-xs text-slate-900 truncate">
+                            <Mail className="h-3.5 w-3.5 text-slate-900 shrink-0" />
                             <span className="truncate">{contact.email}</span>
                           </div>
                         )}
@@ -772,7 +772,7 @@ export default function ContactsManager({
                     {/* Integrated Money Flow Widget */}
                     <div className="mt-2 pt-1 border-t border-slate-50 flex items-center justify-between text-xs font-mono tabular-nums">
                       {OweAmount === 0 && OwedAmount === 0 ? (
-                        <span className="text-slate-700">No active dues link</span>
+                        <span className="text-slate-900">No active dues link</span>
                       ) : (
                         <div className="flex flex-col gap-1 w-full">
                           {OwedAmount > 0 && (
@@ -793,23 +793,23 @@ export default function ContactsManager({
                     
                     <button
                       onClick={() => setExpandedContact(expandedContact === contact.resourceName ? null : contact.resourceName)}
-                      className="mt-2 w-full text-center text-xs font-medium text-slate-700 hover:text-slate-900 border border-slate-200 rounded-xl bg-slate-50 hover:bg-slate-100 py-1 rounded-md transition-colors"
+                      className="mt-2 w-full text-center text-xs font-medium text-slate-900 hover:text-slate-900 border border-slate-200 rounded-xl bg-slate-50 hover:bg-slate-100 py-1 rounded-md transition-colors"
                     >
                       {expandedContact === contact.resourceName ? 'Hide Track Record' : 'View Track Record'}
                     </button>
 
                     {expandedContact === contact.resourceName && (
                       <div className="mt-2 pt-2 border-t border-slate-100 space-y-1.5">
-                        <h5 className="text-xs font-bold text-slate-700 capitalize ">History</h5>
+                        <h5 className="text-xs font-bold text-slate-900 capitalize ">History</h5>
                         {(() => {
                           const history = pendingPayments.filter(p => p.person.toLowerCase() === contact.name.toLowerCase());
-                          if (history.length === 0) return <p className="text-xs text-slate-700">No transactions recorded.</p>;
+                          if (history.length === 0) return <p className="text-xs text-slate-900">No transactions recorded.</p>;
                           
                           return history.map(h => (
                             <div key={h.id} className="flex items-center justify-between text-xs bg-white border border-slate-100 p-1 rounded-xl">
                               <div className="flex items-center gap-1">
                                 {h.completed ? <CheckCircle2 size={10} className="text-emerald-500" /> : <Clock size={10} className="text-amber-500" />}
-                                <span className={h.completed ? 'text-slate-700 line-through' : 'text-slate-800'}>{h.dueDate}</span>
+                                <span className={h.completed ? 'text-slate-900 line-through' : 'text-slate-950'}>{h.dueDate}</span>
                               </div>
                               <span className={`font-mono tabular-nums font-bold ${h.type === 'owe' ? 'text-rose-500' : 'text-emerald-500'}`}>
                                 {h.type === 'owe' ? '-' : '+'}₹{h.amount}
@@ -839,7 +839,7 @@ export default function ContactsManager({
           >
             <button
               onClick={() => setIsFormOpen(false)}
-              className="absolute top-4 right-4 text-slate-700 hover:text-slate-900 p-1 rounded-full hover:bg-slate-100"
+              className="absolute top-4 right-4 text-slate-900 hover:text-slate-900 p-1 rounded-full hover:bg-slate-100"
             >
               <X size={18} />
             </button>
@@ -926,7 +926,7 @@ export default function ContactsManager({
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="flex-1 py-1 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-xl transition-all cursor-pointer"
+                  className="flex-1 py-1 text-xs bg-slate-100 hover:bg-slate-200 text-slate-900 font-medium rounded-xl transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -954,7 +954,7 @@ export default function ContactsManager({
           >
             <button
               onClick={() => setIsDueFormOpen(false)}
-              className="absolute top-4 right-4 text-slate-700 hover:text-slate-900 p-1 rounded-full hover:bg-slate-100"
+              className="absolute top-4 right-4 text-slate-900 hover:text-slate-900 p-1 rounded-full hover:bg-slate-100"
             >
               <X size={18} />
             </button>
@@ -976,7 +976,7 @@ export default function ContactsManager({
                     className={`p-1.5 text-xs font-medium rounded-xl border text-center transition-all cursor-pointer ${
                       dueType === 'owe' 
                         ? 'bg-rose-50 border-rose-200 text-rose-700 shadow-xs' 
-                        : 'bg-white text-slate-700 hover:bg-slate-50'
+                        : 'bg-white text-slate-900 hover:bg-slate-50'
                     }`}
                   >
                     I Owe Them (We Pay)
@@ -987,7 +987,7 @@ export default function ContactsManager({
                     className={`p-1.5 text-xs font-medium rounded-xl border text-center transition-all cursor-pointer ${
                       dueType === 'owed' 
                         ? 'bg-emerald-50 border-emerald-205 text-emerald-750 shadow-xs' 
-                        : 'bg-white text-slate-700 hover:bg-slate-50'
+                        : 'bg-white text-slate-900 hover:bg-slate-50'
                     }`}
                   >
                     They Owe Me (We Get)

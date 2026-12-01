@@ -265,7 +265,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
             Payouts & Certs
           </h2>
-          <p className="text-xs text-slate-700 mt-0.5">Record your prop firm payouts and certificates</p>
+          <p className="text-xs text-slate-900 mt-0.5">Record your prop firm payouts and certificates</p>
         </div>
         <button
           onClick={openAddModal}
@@ -278,7 +278,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100 flex justify-between items-center bg-slate-50/60 gap-4">
-          <span className="text-xs font-semibold text-slate-700 shrink-0">
+          <span className="text-xs font-semibold text-slate-900 shrink-0">
             Payout History ({payouts.length})
           </span>
           <div className="flex items-center gap-2">
@@ -287,7 +287,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
               placeholder="Search by firm or account..." 
               value={searchQuery} 
               onChange={(e) => setSearchQuery(e.target.value)} 
-              className="text-xs py-1.5 px-3 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 w-full max-w-[200px] bg-white text-slate-900 placeholder:text-slate-600 font-medium"
+              className="text-xs py-1.5 px-3 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 w-full max-w-[200px] bg-white text-slate-900 placeholder:text-slate-800 font-medium"
             />
             <button 
               onClick={() => setIsFiltersOpen(!isFiltersOpen)}
@@ -305,11 +305,11 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
               <span className="font-semibold text-slate-900 text-xs">Active Filters</span>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Firm</label>
+                  <label className="block text-xs font-medium text-slate-900 mb-1">Firm</label>
                   <select 
                     value={filterFirm}
                     onChange={(e) => setFilterFirm(e.target.value)}
-                    className="w-full text-xs p-2 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 bg-white font-medium text-slate-800"
+                    className="w-full text-xs p-2 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 bg-white font-medium text-slate-950"
                   >
                     <option value="all">All Firms</option>
                     {firmNames.map(f => (
@@ -318,11 +318,11 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
+                  <label className="block text-xs font-medium text-slate-900 mb-1">Status</label>
                   <select 
                     value={filterStatus}
                     onChange={(e) => setFilterStatus(e.target.value)}
-                    className="w-full text-xs p-2 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 bg-white font-medium text-slate-800"
+                    className="w-full text-xs p-2 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 bg-white font-medium text-slate-950"
                   >
                     <option value="all">All Statuses</option>
                     <option value="Requested">Requested</option>
@@ -331,21 +331,21 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Start Date</label>
+                  <label className="block text-xs font-medium text-slate-900 mb-1">Start Date</label>
                   <input 
                     type="date"
                     value={filterStartDate}
                     onChange={(e) => setFilterStartDate(e.target.value)}
-                    className="w-full text-xs p-2 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 bg-white font-medium text-slate-800"
+                    className="w-full text-xs p-2 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 bg-white font-medium text-slate-950"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">End Date</label>
+                  <label className="block text-xs font-medium text-slate-900 mb-1">End Date</label>
                   <input 
                     type="date"
                     value={filterEndDate}
                     onChange={(e) => setFilterEndDate(e.target.value)}
-                    className="w-full text-xs p-2 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 bg-white font-medium text-slate-800"
+                    className="w-full text-xs p-2 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 bg-white font-medium text-slate-950"
                   />
                 </div>
               </div>
@@ -354,7 +354,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
         )}
 
         {payouts.length === 0 ? (
-          <div className="p-8 text-center text-slate-600 bg-white text-xs">
+          <div className="p-8 text-center text-slate-900 bg-white text-xs">
             <Landmark size={32} className="mx-auto mb-2 opacity-20" />
             <p>No payouts recorded yet.</p>
           </div>
@@ -362,7 +362,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
           <div className="overflow-x-auto text-xs">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50/80 text-[11px] font-semibold text-slate-600 border-b border-slate-200">
+                <tr className="bg-slate-50/80 text-[11px] font-semibold text-slate-900 border-b border-slate-200">
                   <th className="p-2.5 px-4 whitespace-nowrap">Firm / Acc</th>
                   <th className="p-2.5 whitespace-nowrap">Status</th>
                   <th className="p-2.5 whitespace-nowrap">Amount</th>
@@ -371,7 +371,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
                   <th className="p-2.5 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
+              <tbody className="divide-y divide-slate-100 text-slate-900">
                 {[...payouts].sort((a, b) => new Date(b.payoutDate).getTime() - new Date(a.payoutDate).getTime()).filter(p => {
                   if (filterFirm !== 'all' && p.firmName !== filterFirm) return false;
                   if (filterStatus !== 'all' && p.status !== filterStatus) return false;
@@ -388,7 +388,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
                     <td className="p-2.5 px-4 whitespace-nowrap">
                       <div className="font-semibold text-slate-900">{p.firmName}</div>
                       {p.accountId && (
-                        <div className="text-[11px] text-slate-700 font-medium mt-0.5">
+                        <div className="text-[11px] text-slate-900 font-medium mt-0.5">
                           Acc: {accounts.find(a => a.id === p.accountId)?.accountName || p.accountId.substring(0,6)}
                         </div>
                       )}
@@ -397,7 +397,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
                       <span className={`inline-block px-2 py-0.5 rounded-xl text-[11px] font-medium border ${
                         p.status === 'Paid' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
                         p.status === 'Processing' ? 'bg-amber-50 text-amber-700 border-amber-200' :
-                        'bg-slate-100 text-slate-700 border-slate-200'
+                        'bg-slate-100 text-slate-900 border-slate-200'
                       }`}>
                         {p.status}
                       </span>
@@ -405,21 +405,21 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
                     <td className="p-2.5 font-semibold font-mono tabular-nums text-xs text-emerald-700 whitespace-nowrap">
                       ${p.amount.toLocaleString()}
                     </td>
-                    <td className="p-2.5 text-slate-700 font-mono tabular-nums text-xs whitespace-nowrap">
+                    <td className="p-2.5 text-slate-900 font-mono tabular-nums text-xs whitespace-nowrap">
                       {p.payoutDate}
                     </td>
-                    <td className="p-2.5 text-slate-700 whitespace-nowrap">
+                    <td className="p-2.5 text-slate-900 whitespace-nowrap">
                       {p.certificateUrl && (
                         <a href={p.certificateUrl} target="_blank" rel="noreferrer" className="text-emerald-700 hover:underline font-medium text-xs flex items-center gap-1">
                           View Cert <ExternalLink size={10} />
                         </a>
                       )}
                       {!p.certificateUrl && (
-                        <span className="text-xs text-slate-600">{p.notes || '—'}</span>
+                        <span className="text-xs text-slate-900">{p.notes || '—'}</span>
                       )}
                     </td>
                     <td className="p-2.5 text-right whitespace-nowrap">
-                      <div className="flex justify-end gap-1.5 text-slate-700">
+                      <div className="flex justify-end gap-1.5 text-slate-900">
                         <button onClick={() => openEditModal(p)} className="p-1 hover:text-slate-900 rounded-xl cursor-pointer transition-colors"><Edit2 size={13} /></button>
                         <button onClick={() => handleDelete(p.id)} className="p-1 hover:text-rose-600 rounded-xl cursor-pointer transition-colors"><Trash2 size={13} /></button>
                       </div>
@@ -430,7 +430,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
             </table>
             {!searchQuery && filterFirm === 'all' && filterStatus === 'all' && !filterStartDate && !filterEndDate && payouts.length > 10 && (
               <div className="p-3 bg-slate-50/60 border-t border-slate-100 flex justify-center">
-                <button onClick={() => setShowAll(!showAll)} className="text-xs font-medium text-slate-700 hover:text-slate-900 transition-colors cursor-pointer bg-white border border-slate-200 hover:bg-slate-50 px-3.5 py-1.5 rounded-xl">
+                <button onClick={() => setShowAll(!showAll)} className="text-xs font-medium text-slate-900 hover:text-slate-900 transition-colors cursor-pointer bg-white border border-slate-200 hover:bg-slate-50 px-3.5 py-1.5 rounded-xl">
                   {showAll ? 'Show Less' : `View All (${payouts.length})`}
                 </button>
               </div>
@@ -444,11 +444,11 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg flex flex-col max-h-[92vh]">
             <div className="flex justify-between items-center p-5 border-b border-slate-100 shrink-0">
               <h3 className="font-bold text-slate-900 text-base">{editingId ? 'Edit Payout' : 'Log Payout'}</h3>
-              <button type="button" onClick={() => setIsModalOpen(false)} className="text-slate-600 hover:text-slate-600 cursor-pointer"><X size={18} /></button>
+              <button type="button" onClick={() => setIsModalOpen(false)} className="text-slate-900 hover:text-slate-600 cursor-pointer"><X size={18} /></button>
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1.5">Firm Name</label>
+                <label className="block text-xs font-medium text-slate-900 mb-1.5">Firm Name</label>
                 {firmNames.length > 0 ? (
                   <select required value={firmName} onChange={e => setFirmName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium">
                     <option value="">-- Select Firm --</option>
@@ -457,12 +457,12 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
                     ))}
                   </select>
                 ) : (
-                  <input required type="text" value={firmName} onChange={e => setFirmName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-600" placeholder="FTMO, TopStep..." />
+                  <input required type="text" value={firmName} onChange={e => setFirmName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-800" placeholder="FTMO, TopStep..." />
                 )}
               </div>
               
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1.5">Link to Account (Optional)</label>
+                <label className="block text-xs font-medium text-slate-900 mb-1.5">Link to Account (Optional)</label>
                 <select value={accountId} onChange={e => setAccountId(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium">
                   <option value="">None / General</option>
                   {accounts.filter(a => a.status !== 'Breached' && (!firmName || a.firmName === firmName)).map(a => (
@@ -473,17 +473,17 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1.5">Amount ($)</label>
-                  <input required type="number" step="0.01" value={amount} onChange={e => setAmount(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-600 text-emerald-700" placeholder="5000" />
+                  <label className="block text-xs font-medium text-slate-900 mb-1.5">Amount ($)</label>
+                  <input required type="number" step="0.01" value={amount} onChange={e => setAmount(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium placeholder:text-slate-800 text-emerald-700" placeholder="5000" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1.5">Payout Date</label>
+                  <label className="block text-xs font-medium text-slate-900 mb-1.5">Payout Date</label>
                   <input required type="date" value={payoutDate} onChange={e => setPayoutDate(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium" />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1.5">Status</label>
+                <label className="block text-xs font-medium text-slate-900 mb-1.5">Status</label>
                 <select value={status} onChange={e => setStatus(e.target.value as any)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all font-medium">
                   <option value="Requested">Requested</option>
                   <option value="Processing">Processing</option>
@@ -493,10 +493,10 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
 
               {status === 'Paid' && (
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3 mt-2">
-                  <h4 className="text-xs font-semibold text-slate-800">Payment Processing</h4>
+                  <h4 className="text-xs font-semibold text-slate-950">Payment Processing</h4>
                   
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1.5">Received Via</label>
+                    <label className="block text-xs font-medium text-slate-900 mb-1.5">Received Via</label>
                     <select value={payoutMethod} onChange={e => setPayoutMethod(e.target.value as any)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 font-medium">
                       <option value="Crypto">Crypto (USDT/BTC)</option>
                       <option value="Rise">Rise</option>
@@ -509,7 +509,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
 
                   {payoutMethod === 'Crypto' && (
                     <div>
-                      <label className="block text-xs font-medium text-slate-600 mb-1.5">Coin Type</label>
+                      <label className="block text-xs font-medium text-slate-900 mb-1.5">Coin Type</label>
                       <select value={cryptoCurrency} onChange={e => setCryptoCurrency(e.target.value as any)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 font-medium">
                         <option value="USDT">USDT (Tether)</option>
                         <option value="BTC">Bitcoin (BTC)</option>
@@ -520,7 +520,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
                   )}
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1.5">Transfer Funds To</label>
+                    <label className="block text-xs font-medium text-slate-900 mb-1.5">Transfer Funds To</label>
                     <select value={transferredTo} onChange={e => { setTransferredTo(e.target.value as any); if (e.target.value !== 'Bank') setSelectedBankAccountId(''); }} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 font-medium">
                       <option value="None">Keep in App / Vault</option>
                       <option value="Bank">Bank / Crypto Wallet</option>
@@ -530,7 +530,7 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
 
                   {transferredTo === 'Bank' && (
                     <div>
-                      <label className="block text-xs font-medium text-slate-600 mb-1.5">Select Account</label>
+                      <label className="block text-xs font-medium text-slate-900 mb-1.5">Select Account</label>
                       <select required value={selectedBankAccountId} onChange={e => setSelectedBankAccountId(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 font-medium">
                         <option value="">-- Choose Account --</option>
                         {bankAccounts?.map(b => (
@@ -550,12 +550,12 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
                     return showExchangeRate ? (
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs font-medium text-slate-600 mb-1.5">Exchange Rate (INR)</label>
+                          <label className="block text-xs font-medium text-slate-900 mb-1.5">Exchange Rate (INR)</label>
                           <input type="number" step="0.01" value={exchangeRate} onChange={e => setExchangeRate(e.target.value ? Number(e.target.value) : '')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 font-mono tabular-nums focus:outline-none focus:border-slate-400 font-medium" placeholder="85.0" />
                         </div>
                         <div>
-                          <label className="block text-xs font-medium text-slate-600 mb-1.5">Final Amount (INR)</label>
-                          <div className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl font-semibold text-slate-800 text-sm font-mono tabular-nums">
+                          <label className="block text-xs font-medium text-slate-900 mb-1.5">Final Amount (INR)</label>
+                          <div className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl font-semibold text-slate-950 text-sm font-mono tabular-nums">
                              ₹ {((Number(amount) || 0) * (Number(exchangeRate) || 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </div>
                         </div>
@@ -563,14 +563,14 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
                     ) : (
                       payoutMethod === 'Direct Bank' ? (
                         <div>
-                          <label className="block text-xs font-medium text-slate-600 mb-1.5">Final Amount Logged</label>
-                          <div className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl font-semibold text-slate-800 text-sm font-mono tabular-nums">
+                          <label className="block text-xs font-medium text-slate-900 mb-1.5">Final Amount Logged</label>
+                          <div className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl font-semibold text-slate-950 text-sm font-mono tabular-nums">
                              {Number(amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </div>
                         </div>
                       ) : isUsdWallet ? (
                         <div>
-                          <label className="block text-xs font-medium text-slate-600 mb-1.5">Amount Deposited to Wallet</label>
+                          <label className="block text-xs font-medium text-slate-900 mb-1.5">Amount Deposited to Wallet</label>
                           <div className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl font-semibold text-emerald-700 text-sm font-mono tabular-nums">
                              {Number(amount).toLocaleString()} {selectedBank.currency}
                           </div>
@@ -582,20 +582,20 @@ export default function PropFirmPayouts({ payouts, accounts, bankAccounts = [], 
               )}
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1.5">Certificate URL (Optional)</label>
+                <label className="block text-xs font-medium text-slate-900 mb-1.5">Certificate URL (Optional)</label>
                 <div className="flex gap-2 items-center">
-                  <input type="url" value={certificateUrl} onChange={e => setCertificateUrl(e.target.value)} className="flex-1 w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 font-medium placeholder:text-slate-600" placeholder="https://..." />
+                  <input type="url" value={certificateUrl} onChange={e => setCertificateUrl(e.target.value)} className="flex-1 w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 font-medium placeholder:text-slate-800" placeholder="https://..." />
                   <GooglePicker label="Drive" onSelect={(file) => setCertificateUrl(file.url)} />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1.5">Notes (Optional)</label>
-                <textarea value={notes} onChange={e => setNotes(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 font-medium placeholder:text-slate-600" rows={2} placeholder="Any details..."></textarea>
+                <label className="block text-xs font-medium text-slate-900 mb-1.5">Notes (Optional)</label>
+                <textarea value={notes} onChange={e => setNotes(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 font-medium placeholder:text-slate-800" rows={2} placeholder="Any details..."></textarea>
               </div>
               
               <div className="pt-3 border-t border-slate-100 flex gap-2 justify-end shrink-0 sticky bottom-0 bg-white">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 font-medium text-slate-700 hover:bg-slate-100 rounded-xl text-xs sm:text-sm transition-colors cursor-pointer">Cancel</button>
+                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 font-medium text-slate-900 hover:bg-slate-100 rounded-xl text-xs sm:text-sm transition-colors cursor-pointer">Cancel</button>
                 <button type="submit" disabled={isSaving} className="px-4 py-2 font-medium bg-slate-900 text-white hover:bg-slate-800 active:bg-slate-950 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl text-xs sm:text-sm transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer">
                   {isSaving ? <span className="text-xs">Saving...</span> : <><CheckCircle size={14} />Save</>}
                 </button>

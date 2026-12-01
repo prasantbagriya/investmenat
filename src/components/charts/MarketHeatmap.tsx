@@ -84,7 +84,7 @@ const MarketHeatmap: React.FC<MarketHeatmapProps> = ({ stocks, title = 'Market H
   }, [stocks, title, theme]);
 
   if (!stocks || stocks.length === 0) {
-    return <div className="flex items-center justify-center h-64 text-slate-600 text-sm">No market data</div>;
+    return <div className="flex items-center justify-center h-64 text-slate-900 text-sm">No market data</div>;
   }
 
   return (

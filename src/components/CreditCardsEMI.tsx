@@ -339,12 +339,12 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
               <h3 className="font-bold text-slate-900 text-lg mb-2">
                 Pay {payingBill ? payingBill.cardName : payingEmi?.itemName}
               </h3>
-              <p className="text-sm text-slate-600 mb-4">
+              <p className="text-sm text-slate-900 mb-4">
                 Amount: <span className="font-bold font-mono tabular-nums">₹{payingBill ? (payingBill.amount + (payingBill.dueEmi || 0) + (payingBill.penalty || 0) + (payingBill.annualCharges || 0)).toLocaleString('en-IN') : payingEmi?.emiAmount.toLocaleString('en-IN')}</span>
               </p>
               
               <div className="space-y-2 mb-5">
-                <label className="block text-xs font-semibold text-slate-700 capitalize ">Select Bank Account to Deduct From</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize ">Select Bank Account to Deduct From</label>
                 <select
                   value={selectedBank}
                   onChange={(e) => setSelectedBank(e.target.value)}
@@ -362,7 +362,7 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
               <div className="flex gap-2">
                 <button
                   onClick={() => { setPayingBill(null); setPayingEmi(null); setSelectedBank(''); }}
-                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium py-2.5 rounded-xl text-sm transition-colors"
+                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-950 font-medium py-2.5 rounded-xl text-sm transition-colors"
                 >
                   Cancel
                 </button>
@@ -387,7 +387,7 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
       {/* Header */}
       <div className="flex flex-row items-center justify-between gap-3 px-1 mb-2">
         <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
-          <CreditCard size={18} className="text-slate-700 shrink-0" />
+          <CreditCard size={18} className="text-slate-900 shrink-0" />
           Credit cards & EMIs
         </h2>
         <button
@@ -403,19 +403,19 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
       {/* Summary Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div className="bg-white border border-slate-200 rounded-lg p-3 text-center">
-          <p className="text-xs font-medium text-slate-700">Overdue bills</p>
+          <p className="text-xs font-medium text-slate-900">Overdue bills</p>
           <p className="text-xl font-semibold text-rose-600 font-mono tabular-nums">{overdueBills.length}</p>
         </div>
         <div className="bg-white border border-slate-200 rounded-lg p-3 text-center">
-          <p className="text-xs font-medium text-slate-700">Due this week</p>
+          <p className="text-xs font-medium text-slate-900">Due this week</p>
           <p className="text-xl font-semibold text-amber-600 font-mono tabular-nums">{dueSoonBills.length}</p>
         </div>
         <div className="bg-white border border-slate-200 rounded-lg p-3 text-center">
-          <p className="text-xs font-medium text-slate-700">Outstanding</p>
+          <p className="text-xs font-medium text-slate-900">Outstanding</p>
           <p className="text-xl font-semibold text-slate-900 font-mono tabular-nums">₹{totalOutstanding.toLocaleString('en-IN')}</p>
         </div>
         <div className="bg-white border border-slate-200 rounded-lg p-3 text-center">
-          <p className="text-xs font-medium text-slate-700">Ongoing EMIs</p>
+          <p className="text-xs font-medium text-slate-900">Ongoing EMIs</p>
           <p className="text-xl font-semibold text-slate-900 font-mono tabular-nums">₹{totalEmiMonthly.toLocaleString('en-IN')}</p>
         </div>
       </div>
@@ -424,13 +424,13 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
       <div className="flex gap-1 bg-slate-100 p-1 rounded-lg w-full max-w-xs border border-slate-200/50">
         <button
           onClick={() => setActiveTab('cards')}
-          className={`flex-1 py-1.5 text-xs font-medium rounded-xl transition-colors ${activeTab === 'cards' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-700 hover:text-slate-700'}`}
+          className={`flex-1 py-1.5 text-xs font-medium rounded-xl transition-colors ${activeTab === 'cards' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-900 hover:text-slate-700'}`}
         >
           Card bills
         </button>
         <button
           onClick={() => setActiveTab('emis')}
-          className={`flex-1 py-1.5 text-xs font-medium rounded-xl transition-colors ${activeTab === 'emis' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-700 hover:text-slate-700'}`}
+          className={`flex-1 py-1.5 text-xs font-medium rounded-xl transition-colors ${activeTab === 'emis' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-900 hover:text-slate-700'}`}
         >
           Loans & EMIs
         </button>
@@ -450,45 +450,45 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
                 <CreditCard size={16} className="text-slate-900" />
                 {editingCard ? 'Edit Card Bill' : 'Add New Card Bill'}
               </h3>
-              <button onClick={resetCardForm} className="text-slate-700 hover:text-slate-600 p-1 rounded-xl cursor-pointer"><X size={16} /></button>
+              <button onClick={resetCardForm} className="text-slate-900 hover:text-slate-600 p-1 rounded-xl cursor-pointer"><X size={16} /></button>
             </div>
             <form onSubmit={handleSaveCard} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Card Name</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Card Name</label>
                 <input required value={cardName} onChange={e => setCardName(e.target.value)} placeholder="e.g. HDFC Millennia" className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Bank</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Bank</label>
                 <select value={cardBank} onChange={e => setCardBank(e.target.value)} className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none">
                   {BANKS.map(b => <option key={b}>{b}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Base Spends (₹)</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Base Spends (₹)</label>
                 <input required type="number" step="0.01" value={cardAmount} onChange={e => setCardAmount(e.target.value)} placeholder="0.00" className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400 font-mono tabular-nums" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Due EMIs (₹) (Optional)</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Due EMIs (₹) (Optional)</label>
                 <input type="number" step="0.01" value={cardDueEmi} onChange={e => setCardDueEmi(e.target.value)} placeholder="0.00" className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400 font-mono tabular-nums" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Penalties/Late Fee (₹) (Optional)</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Penalties/Late Fee (₹) (Optional)</label>
                 <input type="number" step="0.01" value={cardPenalty} onChange={e => setCardPenalty(e.target.value)} placeholder="0.00" className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400 font-mono tabular-nums" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Annual Charges (₹) (Optional)</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Annual Charges (₹) (Optional)</label>
                 <input type="number" step="0.01" value={cardAnnualCharges} onChange={e => setCardAnnualCharges(e.target.value)} placeholder="0.00" className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400 font-mono tabular-nums" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Due Date</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Due Date</label>
                 <input required type="date" value={cardDueDate} onChange={e => setCardDueDate(e.target.value)} className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Notes (Optional)</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Notes (Optional)</label>
                 <input value={cardNotes} onChange={e => setCardNotes(e.target.value)} placeholder="Minimum payment, etc." className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Linked Bank Account</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Linked Bank Account</label>
                 <select value={cardBankAccountId} onChange={e => setCardBankAccountId(e.target.value)} className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none">
                   <option value="">-- No Linked Bank --</option>
                   {bankAccounts?.map(b => <option key={b.id} value={b.id}>{b.bankName} - {b.accountName}</option>)}
@@ -518,19 +518,19 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
                 <BarChart2 size={16} className="text-slate-900" />
                 {editingEmi ? 'Edit EMI' : 'Add New EMI'}
               </h3>
-              <button onClick={resetEmiForm} className="text-slate-700 hover:text-slate-600 p-1 rounded-xl cursor-pointer"><X size={16} /></button>
+              <button onClick={resetEmiForm} className="text-slate-900 hover:text-slate-600 p-1 rounded-xl cursor-pointer"><X size={16} /></button>
             </div>
             <form onSubmit={handleSaveEmi} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Item / Loan Name</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Item / Loan Name</label>
                 <input required value={emiItemName} onChange={e => setEmiItemName(e.target.value)} placeholder="e.g. iPhone 15, HDFC Personal Loan" className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Loan / Account No. (Optional)</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Loan / Account No. (Optional)</label>
                 <input value={emiLoanNumber} onChange={e => setEmiLoanNumber(e.target.value)} placeholder="e.g. LON12345678" className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400 font-mono tabular-nums" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Loan Type</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Loan Type</label>
                 <select value={emiLoanType} onChange={e => setEmiLoanType(e.target.value)} className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none">
                   <option value="Consumer Goods">Consumer Goods (Phone, Laptop, etc.)</option>
                   <option value="Personal Loan">Personal Loan</option>
@@ -541,19 +541,19 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Total Loan Amount (₹)</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Total Loan Amount (₹)</label>
                 <input required type="number" step="0.01" value={emiTotal} onChange={e => setEmiTotal(e.target.value)} placeholder="75000" className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none font-mono tabular-nums" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Penalty / Late Fee (₹) (Optional)</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Penalty / Late Fee (₹) (Optional)</label>
                 <input type="number" step="0.01" value={emiPenalty} onChange={e => setEmiPenalty(e.target.value)} placeholder="0" className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none font-mono tabular-nums" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Other Charges (₹) (Optional)</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Other Charges (₹) (Optional)</label>
                 <input type="number" step="0.01" value={emiOtherCharges} onChange={e => setEmiOtherCharges(e.target.value)} placeholder="0" className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none font-mono tabular-nums" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Payment Frequency</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Payment Frequency</label>
                 <select value={emiFrequency} onChange={e => setEmiFrequency(e.target.value)} className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none">
                   <option value="daily">Daily</option>
                   <option value="weekly">Weekly</option>
@@ -562,31 +562,31 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Installment Amount (₹)</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Installment Amount (₹)</label>
                 <input required type="number" step="0.01" value={emiMonthly} onChange={e => setEmiMonthly(e.target.value)} placeholder="6250" className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none font-mono tabular-nums" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Total Installments (Kishtein)</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Total Installments (Kishtein)</label>
                 <input required type="number" min="1" value={emiTotalMonths} onChange={e => setEmiTotalMonths(e.target.value)} placeholder="12" className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none font-mono tabular-nums" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Paid Installments (so far)</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Paid Installments (so far)</label>
                 <input type="number" min="0" value={emiPaidMonths} onChange={e => setEmiPaidMonths(e.target.value)} placeholder="0" className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none font-mono tabular-nums" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Start Date</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Start Date</label>
                 <input required type="date" value={emiStartDate} onChange={e => setEmiStartDate(e.target.value)} className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Bank / Lender (Optional)</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Bank / Lender (Optional)</label>
                 <input value={emiBank} onChange={e => setEmiBank(e.target.value)} placeholder="e.g. HDFC, Bajaj Finance" className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Notes (Optional)</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Notes (Optional)</label>
                 <input value={emiNotes} onChange={e => setEmiNotes(e.target.value)} placeholder="0% interest, etc." className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Linked Bank Account</label>
+                <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Linked Bank Account</label>
                 <select value={emiBankAccountId} onChange={e => setEmiBankAccountId(e.target.value)} className="w-full border border-slate-200 rounded-xl p-2.5 text-sm bg-slate-50 focus:bg-white focus:outline-none">
                   <option value="">-- No Linked Bank --</option>
                   {bankAccounts?.map(b => <option key={b.id} value={b.id}>{b.bankName} - {b.accountName}</option>)}
@@ -607,8 +607,8 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
         <div className="space-y-3">
           {bills.length === 0 ? (
             <div className="bg-white border border-dashed border-slate-200 rounded-md py-16 text-center">
-              <CreditCard size={40} className="mx-auto mb-3 text-slate-700" />
-              <p className="text-slate-700 font-medium text-sm">No credit card bills added yet.</p>
+              <CreditCard size={40} className="mx-auto mb-3 text-slate-900" />
+              <p className="text-slate-900 font-medium text-sm">No credit card bills added yet.</p>
               <button onClick={() => setShowAddCard(true)} className="mt-3 text-slate-900 font-medium text-xs hover:underline cursor-pointer">+ Add your first bill</button>
             </div>
           ) : (
@@ -629,20 +629,20 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
                     </div>
                     <div className="min-w-0">
                       <p className="font-bold text-slate-900 text-sm truncate">{bill.cardName}</p>
-                      <p className="text-xs text-slate-700 flex items-center gap-1">
+                      <p className="text-xs text-slate-900 flex items-center gap-1">
                         <CalendarDays size={10} />
                         {bill.bank} · Due: {new Date(bill.dueDate + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
                         {isOverdue && <span className="text-red-500 font-bold ml-1">· OVERDUE</span>}
                         {isDueSoon && !isOverdue && <span className="text-amber-600 font-bold ml-1">· Due Soon!</span>}
                       </p>
-                      {bill.notes && <p className="text-xs text-slate-700 mt-0.5 truncate">{bill.notes}</p>}
+                      {bill.notes && <p className="text-xs text-slate-900 mt-0.5 truncate">{bill.notes}</p>}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <div className="text-right flex flex-col justify-end">
-                      <p className={`font-mono tabular-nums font-semibold text-base ${bill.isPaid ? 'text-slate-700 line-through' : 'text-slate-900'}`}>₹{(bill.amount + (bill.dueEmi || 0) + (bill.penalty || 0) + (bill.annualCharges || 0)).toLocaleString('en-IN')}</p>
+                      <p className={`font-mono tabular-nums font-semibold text-base ${bill.isPaid ? 'text-slate-900 line-through' : 'text-slate-900'}`}>₹{(bill.amount + (bill.dueEmi || 0) + (bill.penalty || 0) + (bill.annualCharges || 0)).toLocaleString('en-IN')}</p>
                       {(bill.dueEmi || bill.penalty || bill.annualCharges) ? (
-                        <p className="text-[8px] text-slate-700 font-bold max-w-[120px] leading-tight">
+                        <p className="text-[8px] text-slate-900 font-bold max-w-[120px] leading-tight">
                           (Spends: {bill.amount.toLocaleString('en-IN')}{bill.dueEmi ? ` + EMI: ${bill.dueEmi}` : ''}{bill.penalty ? ` + Penalty: ${bill.penalty}` : ''}{bill.annualCharges ? ` + AMC: ${bill.annualCharges}` : ''})
                         </p>
                       ) : null}
@@ -654,13 +654,13 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
                       </button>
                     )}
                     {locked ? (
-                      <div className="p-1.5 text-slate-700 flex justify-center" title="Locked (older than 30 days)">
+                      <div className="p-1.5 text-slate-900 flex justify-center" title="Locked (older than 30 days)">
                         <Lock size={14} />
                       </div>
                     ) : (
                       <>
-                        <button onClick={() => fillCardForm(bill)} className="p-1.5 text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-xl cursor-pointer"><Edit2 size={14} /></button>
-                        <button onClick={() => handleDeleteCard(bill.id)} className="p-1.5 text-slate-700 hover:text-red-600 hover:bg-red-50 rounded-xl cursor-pointer"><Trash2 size={14} /></button>
+                        <button onClick={() => fillCardForm(bill)} className="p-1.5 text-slate-900 hover:text-slate-900 hover:bg-slate-100 rounded-xl cursor-pointer"><Edit2 size={14} /></button>
+                        <button onClick={() => handleDeleteCard(bill.id)} className="p-1.5 text-slate-900 hover:text-red-600 hover:bg-red-50 rounded-xl cursor-pointer"><Trash2 size={14} /></button>
                       </>
                     )}
                   </div>
@@ -676,8 +676,8 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
         <div className="space-y-3">
           {emis.length === 0 ? (
             <div className="bg-white border border-dashed border-slate-200 rounded-md py-16 text-center">
-              <TrendingDown size={40} className="mx-auto mb-3 text-slate-700" />
-              <p className="text-slate-700 font-medium text-sm">No active EMIs tracked yet.</p>
+              <TrendingDown size={40} className="mx-auto mb-3 text-slate-900" />
+              <p className="text-slate-900 font-medium text-sm">No active EMIs tracked yet.</p>
               <button onClick={() => setShowAddEmi(true)} className="mt-3 text-slate-900 font-medium text-xs hover:underline cursor-pointer">+ Add your first EMI</button>
             </div>
           ) : (
@@ -707,7 +707,7 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
                         <div className="flex items-center gap-2 mb-1">
                           <p className="font-bold text-slate-900 text-sm">{emi.itemName}</p>
                           {emi.loanType && (
-                            <span className="text-xs font-bold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-xl border border-slate-200 capitalize shrink-0">
+                            <span className="text-xs font-bold bg-slate-100 text-slate-900 px-1.5 py-0.5 rounded-xl border border-slate-200 capitalize shrink-0">
                               {emi.loanType}
                             </span>
                           )}
@@ -715,15 +715,15 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
                         </div>
                         
                         {(emi.bank || emi.loanNumber) && (
-                          <p className="text-xs text-slate-700 mb-2 font-medium flex flex-wrap gap-1">
+                          <p className="text-xs text-slate-900 mb-2 font-medium flex flex-wrap gap-1">
                             {emi.bank && <span>{emi.bank}</span>}
                             {emi.bank && emi.loanNumber && <span>•</span>}
-                            {emi.loanNumber && <span className="font-mono tabular-nums text-slate-700">A/C: {emi.loanNumber}</span>}
+                            {emi.loanNumber && <span className="font-mono tabular-nums text-slate-900">A/C: {emi.loanNumber}</span>}
                           </p>
                         )}
                         
                         {(emi.penalty || emi.otherCharges) ? (
-                          <p className="text-xs text-slate-700 font-bold mb-2">
+                          <p className="text-xs text-slate-900 font-bold mb-2">
                             Base: ₹{emi.totalAmount.toLocaleString()}
                             {emi.penalty ? ` + Penalty: ₹${emi.penalty}` : ''}
                             {emi.otherCharges ? ` + Charges: ₹${emi.otherCharges}` : ''}
@@ -736,22 +736,22 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
                     {/* Stats Grid */}
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <div className="bg-slate-50 rounded-md p-2.5">
-                        <p className="text-xs font-bold text-slate-700 capitalize">{emi.frequency || 'Monthly'}</p>
-                        <p className="font-semibold text-slate-800 text-sm font-mono tabular-nums">₹{emi.emiAmount.toLocaleString()}</p>
+                        <p className="text-xs font-bold text-slate-900 capitalize">{emi.frequency || 'Monthly'}</p>
+                        <p className="font-semibold text-slate-950 text-sm font-mono tabular-nums">₹{emi.emiAmount.toLocaleString()}</p>
                       </div>
                       <div className="bg-slate-50 rounded-md p-2.5">
-                        <p className="text-xs font-bold text-slate-700 capitalize">Paid</p>
+                        <p className="text-xs font-bold text-slate-900 capitalize">Paid</p>
                         <p className="font-semibold text-emerald-600 text-sm font-mono tabular-nums">₹{amountPaid.toLocaleString()}</p>
                       </div>
                       <div className="bg-slate-50 rounded-md p-2.5">
-                        <p className="text-xs font-bold text-slate-700 capitalize">Remaining</p>
+                        <p className="text-xs font-bold text-slate-900 capitalize">Remaining</p>
                         <p className="font-semibold text-red-500 text-sm font-mono tabular-nums">₹{amountLeft.toLocaleString()}</p>
                       </div>
                     </div>
 
                     {/* Progress Bar */}
                     <div className="space-y-1">
-                      <div className="flex justify-between items-center text-xs font-bold text-slate-700 mb-1">
+                      <div className="flex justify-between items-center text-xs font-bold text-slate-900 mb-1">
                         <span className="flex items-center gap-1">
                           {emi.paidMonths} / {emi.totalMonths} installments paid
                         </span>
@@ -778,13 +778,13 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
                         
                         <div className="flex gap-2">
                           {locked ? (
-                            <div className="p-1.5 text-slate-700 flex justify-center" title="Locked (older than 30 days)">
+                            <div className="p-1.5 text-slate-900 flex justify-center" title="Locked (older than 30 days)">
                               <Lock size={14} />
                             </div>
                           ) : (
                             <>
-                              <button onClick={() => fillEmiForm(emi)} className="p-1.5 text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-xl cursor-pointer"><Edit2 size={14} /></button>
-                              <button onClick={() => handleDeleteEmi(emi.id)} className="p-1.5 text-slate-700 hover:text-red-600 hover:bg-red-50 rounded-xl cursor-pointer"><Trash2 size={14} /></button>
+                              <button onClick={() => fillEmiForm(emi)} className="p-1.5 text-slate-900 hover:text-slate-900 hover:bg-slate-100 rounded-xl cursor-pointer"><Edit2 size={14} /></button>
+                              <button onClick={() => handleDeleteEmi(emi.id)} className="p-1.5 text-slate-900 hover:text-red-600 hover:bg-red-50 rounded-xl cursor-pointer"><Trash2 size={14} /></button>
                             </>
                           )}
                           
@@ -807,12 +807,12 @@ export function CreditCardsEMI({ user, ccBills = [], ccEmis = [], bankAccounts =
                           >
                             <div className="bg-slate-50 rounded-md p-3 border border-slate-100 space-y-2 max-h-40 overflow-y-auto">
                               {(!emi.paymentHistory || emi.paymentHistory.length === 0) ? (
-                                <p className="text-center text-xs text-slate-700 py-2">No payments recorded yet.</p>
+                                <p className="text-center text-xs text-slate-900 py-2">No payments recorded yet.</p>
                               ) : (
                                 [...emi.paymentHistory].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map(log => (
                                   <div key={log.id} className="flex justify-between items-center border-b border-slate-200/60 pb-1.5 last:border-0 last:pb-0">
                                     <div>
-                                      <p className="text-xs font-bold text-slate-700">{new Date(log.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                                      <p className="text-xs font-bold text-slate-900">{new Date(log.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                                     </div>
                                     <p className="font-mono tabular-nums font-bold text-xs text-emerald-600">₹{log.amount.toLocaleString('en-IN')}</p>
                                   </div>

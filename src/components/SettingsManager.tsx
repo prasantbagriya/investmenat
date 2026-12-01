@@ -465,15 +465,15 @@ export default function SettingsManager({
           </div>
           <div>
             <h2 className="text-base font-semibold text-slate-900">App settings & integrations</h2>
-            <p className="text-xs text-slate-700 mt-0.5">Connected services and Google authorization</p>
+            <p className="text-xs text-slate-900 mt-0.5">Connected services and Google authorization</p>
           </div>
         </div>
         <div className="text-right hidden md:block bg-slate-50 border border-slate-200/60 px-3 py-1.5 rounded-xl">
-          <div className="text-xs font-semibold text-slate-800 flex items-center gap-1.5 justify-end">
-            <Users size={12} className="text-slate-700" />
+          <div className="text-xs font-semibold text-slate-950 flex items-center gap-1.5 justify-end">
+            <Users size={12} className="text-slate-900" />
             {user?.displayName || 'Authorized User'}
           </div>
-          <div className="text-xs font-mono tabular-nums text-slate-700 mt-0.5">{user?.email || 'No email linked'}</div>
+          <div className="text-xs font-mono tabular-nums text-slate-900 mt-0.5">{user?.email || 'No email linked'}</div>
         </div>
       </div>
 
@@ -487,11 +487,11 @@ export default function SettingsManager({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-semibold text-slate-900">Google Gemini AI Engine</h3>
-                <span className="bg-slate-100 text-slate-700 text-[11px] font-mono font-medium px-2 py-0.5 rounded-md border border-slate-200/80">
+                <span className="bg-slate-100 text-slate-900 text-[11px] font-mono font-medium px-2 py-0.5 rounded-md border border-slate-200/80">
                   {GEMINI_MODEL}
                 </span>
               </div>
-              <p className="text-xs text-slate-700 mt-0.5">
+              <p className="text-xs text-slate-900 mt-0.5">
                 Powers financial assistant, SMS parsing, receipt OCR, and bank statement import
               </p>
             </div>
@@ -500,7 +500,7 @@ export default function SettingsManager({
             href="https://aistudio.google.com/apikey"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors self-start sm:self-auto py-1 px-2 rounded-lg hover:bg-slate-100"
+            className="inline-flex items-center gap-1 text-xs font-medium text-slate-900 hover:text-slate-900 transition-colors self-start sm:self-auto py-1 px-2 rounded-lg hover:bg-slate-100"
           >
             <span>Get API key</span>
             <ExternalLink size={12} />
@@ -509,12 +509,12 @@ export default function SettingsManager({
 
         <div className="mt-4 space-y-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1.5">
+            <label className="block text-xs font-medium text-slate-900 mb-1.5">
               API Key
             </label>
             <div className="flex flex-col sm:flex-row gap-2">
               <div className="relative flex-1">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-600">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-900">
                   <Key size={13} />
                 </div>
                 <input
@@ -522,7 +522,7 @@ export default function SettingsManager({
                   value={geminiKeyInput}
                   onChange={(e) => setGeminiKeyInput(e.target.value)}
                   placeholder="Paste your Gemini API key (AQ... or AIza...)"
-                  className="w-full pl-8 pr-3 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 transition-colors placeholder:font-sans placeholder:text-slate-600"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 transition-colors placeholder:font-sans placeholder:text-slate-800"
                 />
               </div>
               <div className="flex gap-2">
@@ -537,7 +537,7 @@ export default function SettingsManager({
                   type="button"
                   onClick={handleTestGemini}
                   disabled={testingGemini}
-                  className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                  className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-900 text-xs font-medium rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <RefreshCw size={12} className={testingGemini ? 'animate-spin' : ''} />
                   <span>{testingGemini ? 'Testing' : 'Test key'}</span>
@@ -565,8 +565,8 @@ export default function SettingsManager({
             </div>
           )}
 
-          <div className="flex items-center gap-1.5 pt-0.5 text-[11px] text-slate-700">
-            <Info size={12} className="shrink-0 text-slate-600" />
+          <div className="flex items-center gap-1.5 pt-0.5 text-[11px] text-slate-900">
+            <Info size={12} className="shrink-0 text-slate-900" />
             <span>Stored locally in private device storage (localStorage). Never sent to third parties.</span>
           </div>
         </div>
@@ -577,7 +577,7 @@ export default function SettingsManager({
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-semibold text-slate-900">Google Workspace integrations</h3>
-            <span className="bg-slate-100 text-slate-600 text-xs font-medium px-2 py-0.5 rounded-full font-mono tabular-nums">
+            <span className="bg-slate-100 text-slate-900 text-xs font-medium px-2 py-0.5 rounded-full font-mono tabular-nums">
               {serviceConfigs.length} modules
             </span>
           </div>
@@ -587,7 +587,7 @@ export default function SettingsManager({
             <div key={config.id} className="bg-white border border-slate-200 rounded-lg p-3.5 flex flex-col justify-between hover:border-slate-300 transition-colors">
               <div>
                 <div className="flex justify-between items-start mb-2">
-                  <div className="p-1.5 rounded-md bg-slate-100 text-slate-700">
+                  <div className="p-1.5 rounded-md bg-slate-100 text-slate-900">
                     <config.icon size={16} />
                   </div>
                   {isLinked(config.id) ? (
@@ -595,14 +595,14 @@ export default function SettingsManager({
                       <Check size={12} /> Connected
                     </span>
                   ) : (
-                    <span className="text-xs font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded-xl">
+                    <span className="text-xs font-medium text-slate-900 bg-slate-100 px-2 py-0.5 rounded-xl">
                       Disconnected
                     </span>
                   )}
                 </div>
                 <h4 className="text-sm font-semibold text-slate-900">{config.name}</h4>
-                <p className="text-xs text-slate-700 mt-0.5 mb-2">{config.category}</p>
-                {config.description && <p className="text-xs text-slate-600 leading-relaxed mb-3">{config.description}</p>}
+                <p className="text-xs text-slate-900 mt-0.5 mb-2">{config.category}</p>
+                {config.description && <p className="text-xs text-slate-900 leading-relaxed mb-3">{config.description}</p>}
               </div>
               
               <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between mt-auto">

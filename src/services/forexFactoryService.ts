@@ -100,7 +100,7 @@ export function getImpactDetails(impact: string) {
   return {
     label: 'Holiday / Info',
     code: 'holiday',
-    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200/80',
+    badgeClass: 'bg-slate-100 text-slate-900 border-slate-200/80',
     dotClass: 'bg-slate-400',
     folderColor: '#94a3b8',
   };

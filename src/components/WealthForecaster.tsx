@@ -119,7 +119,7 @@ export function WealthForecaster({ sips, fds, holdings, physicalAssets = [], ban
 
       <div className="bg-white rounded-lg p-4 shadow-sm border border-slate-100">
         <div className="flex justify-between items-center mb-4">
-          <h3 className="font-bold text-slate-800">Growth Trajectory</h3>
+          <h3 className="font-bold text-slate-950">Growth Trajectory</h3>
         </div>
         <div className="h-64 w-full">
           <ReactEChartsCore 
@@ -196,11 +196,11 @@ export function WealthForecaster({ sips, fds, holdings, physicalAssets = [], ban
       </div>
 
       <div className="bg-white rounded-lg p-5 shadow-sm border border-slate-100 space-y-4">
-        <h3 className="font-bold text-slate-800">Assumptions & Adjustments</h3>
+        <h3 className="font-bold text-slate-950">Assumptions & Adjustments</h3>
         
         <div>
           <div className="flex justify-between mb-1">
-            <label className="text-xs font-semibold text-slate-700">Projection Period</label>
+            <label className="text-xs font-semibold text-slate-900">Projection Period</label>
             <span className="text-xs font-bold text-slate-900">{projectionYears} Years</span>
           </div>
           <input 
@@ -213,7 +213,7 @@ export function WealthForecaster({ sips, fds, holdings, physicalAssets = [], ban
 
         <div>
           <div className="flex justify-between mb-1">
-            <label className="text-xs font-semibold text-slate-700">Expected Equity Return (SIPs & Stocks)</label>
+            <label className="text-xs font-semibold text-slate-900">Expected Equity Return (SIPs & Stocks)</label>
             <span className="text-xs font-bold text-slate-900">{expectedEquityReturn}% p.a.</span>
           </div>
           <input 
@@ -226,7 +226,7 @@ export function WealthForecaster({ sips, fds, holdings, physicalAssets = [], ban
 
         <div>
           <div className="flex justify-between mb-1">
-            <label className="text-xs font-semibold text-slate-700">Expected Debt Return (FDs)</label>
+            <label className="text-xs font-semibold text-slate-900">Expected Debt Return (FDs)</label>
             <span className="text-xs font-bold text-slate-900">{expectedDebtReturn}% p.a.</span>
           </div>
           <input 
@@ -239,7 +239,7 @@ export function WealthForecaster({ sips, fds, holdings, physicalAssets = [], ban
 
         <div>
           <div className="flex justify-between mb-1">
-            <label className="text-xs font-semibold text-slate-700">Expected Physical Asset Return (Real Estate/Gold)</label>
+            <label className="text-xs font-semibold text-slate-900">Expected Physical Asset Return (Real Estate/Gold)</label>
             <span className="text-xs font-bold text-slate-900">{expectedPhysicalReturn}% p.a.</span>
           </div>
           <input 
@@ -252,7 +252,7 @@ export function WealthForecaster({ sips, fds, holdings, physicalAssets = [], ban
 
         <div>
           <div className="flex justify-between mb-1">
-            <label className="text-xs font-semibold text-slate-700">Expected Bank Savings Return</label>
+            <label className="text-xs font-semibold text-slate-900">Expected Bank Savings Return</label>
             <span className="text-xs font-bold text-slate-900">{expectedBankReturn}% p.a.</span>
           </div>
           <input 
@@ -263,7 +263,7 @@ export function WealthForecaster({ sips, fds, holdings, physicalAssets = [], ban
           />
         </div>
 
-        <div className="bg-slate-50 p-3 rounded-xl flex gap-3 text-xs text-slate-700 mt-2">
+        <div className="bg-slate-50 p-3 rounded-xl flex gap-3 text-xs text-slate-900 mt-2">
           <Info size={16} className="text-indigo-400 shrink-0 mt-0.5" />
           <p>This forecast calculates exponential growth compounded monthly based on your current active SIPs ({formatCurrency(sips.reduce((s,x)=>s+x.amount,0))}/mo), FDs, Bank Balances, Physical Assets, and Stock Holdings. Inflation is not factored in.</p>
         </div>

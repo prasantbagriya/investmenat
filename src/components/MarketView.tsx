@@ -174,7 +174,7 @@ export default function MarketView() {
             <BarChart3 className="text-slate-900" size={28} />
             <h1 className="text-2xl font-semibold text-slate-900 tracking-tight font-display">Live Market Data</h1>
           </div>
-          <p className="text-xs text-slate-700 font-medium mt-1 ml-9">
+          <p className="text-xs text-slate-900 font-medium mt-1 ml-9">
             Powered by Upstox API. Real-time quotes and Option Chain.
           </p>
         </div>
@@ -194,7 +194,7 @@ export default function MarketView() {
         <div className="lg:col-span-1 space-y-4">
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5">
             <form onSubmit={handleSearch} className="flex flex-col gap-2">
-              <label className="text-xs font-medium text-slate-700">Search Instrument Key</label>
+              <label className="text-xs font-medium text-slate-900">Search Instrument Key</label>
               <div className="flex bg-slate-50/60 border border-slate-200 rounded-xl overflow-hidden focus-within:border-slate-400 focus-within:ring-1 focus-within:ring-slate-400">
                 <input
                   type="text"
@@ -207,29 +207,29 @@ export default function MarketView() {
                   <Search size={14} />
                 </button>
               </div>
-              <p className="text-xs text-slate-700">Prefix with NSE_EQ| or NSE_INDEX|</p>
+              <p className="text-xs text-slate-900">Prefix with NSE_EQ| or NSE_INDEX|</p>
             </form>
 
             <div className="mt-4 pt-4 border-t border-slate-100">
               {loadingQuote ? (
-                <div className="text-center text-slate-700 py-4"><span className="animate-pulse">Fetching live quote...</span></div>
+                <div className="text-center text-slate-900 py-4"><span className="animate-pulse">Fetching live quote...</span></div>
               ) : quoteData ? (
                 <div className="space-y-3">
                   <div className="flex justify-between items-start">
                     <div>
                       <h2 className="font-semibold text-slate-900 text-base">{quoteData.symbol}</h2>
-                      <p className="text-xs text-slate-700 font-mono tabular-nums break-all">{quoteData.instrument_token}</p>
+                      <p className="text-xs text-slate-900 font-mono tabular-nums break-all">{quoteData.instrument_token}</p>
                     </div>
                   </div>
                   
                   <div>
-                    <div className="text-3xl font-semibold font-mono tabular-nums text-slate-800">
+                    <div className="text-3xl font-semibold font-mono tabular-nums text-slate-950">
                       ₹{quoteData.last_price?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </div>
                     <div className={`text-xs font-medium flex items-center gap-1 ${quoteData.net_change >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                       {quoteData.net_change >= 0 ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
                       {quoteData.net_change >= 0 ? '+' : ''}{quoteData.net_change?.toFixed(2)}
-                      <span className="text-slate-700 font-normal">
+                      <span className="text-slate-900 font-normal">
                         ({((quoteData.net_change / quoteData.close) * 100).toFixed(2)}%)
                       </span>
                     </div>
@@ -261,19 +261,19 @@ export default function MarketView() {
 
                   <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-50">
                     <div className="bg-slate-50/70 p-2 rounded-xl border border-slate-200/60">
-                      <div className="text-slate-700 font-medium capitalize text-xs">Open</div>
+                      <div className="text-slate-900 font-medium capitalize text-xs">Open</div>
                       <div className="font-mono tabular-nums text-slate-900 font-semibold text-xs">{quoteData.open?.toFixed(2)}</div>
                     </div>
                     <div className="bg-slate-50/70 p-2 rounded-xl border border-slate-200/60">
-                      <div className="text-slate-700 font-medium capitalize text-xs">High</div>
+                      <div className="text-slate-900 font-medium capitalize text-xs">High</div>
                       <div className="font-mono tabular-nums text-slate-900 font-semibold text-xs">{quoteData.high?.toFixed(2)}</div>
                     </div>
                     <div className="bg-slate-50/70 p-2 rounded-xl border border-slate-200/60">
-                      <div className="text-slate-700 font-medium capitalize text-xs">Low</div>
+                      <div className="text-slate-900 font-medium capitalize text-xs">Low</div>
                       <div className="font-mono tabular-nums text-slate-900 font-semibold text-xs">{quoteData.low?.toFixed(2)}</div>
                     </div>
                     <div className="bg-slate-50/70 p-2 rounded-xl border border-slate-200/60">
-                      <div className="text-slate-700 font-medium capitalize text-xs">Prev Close</div>
+                      <div className="text-slate-900 font-medium capitalize text-xs">Prev Close</div>
                       <div className="font-mono tabular-nums text-slate-900 font-semibold text-xs">{quoteData.close?.toFixed(2)}</div>
                     </div>
                   </div>
@@ -293,19 +293,19 @@ export default function MarketView() {
                       <h3 className="text-xs font-semibold text-slate-900 mb-2">Fundamentals</h3>
                       <div className="grid grid-cols-2 gap-2 text-xs">
                         <div>
-                          <span className="text-slate-700">Market Cap:</span>
+                          <span className="text-slate-900">Market Cap:</span>
                           <span className="font-medium ml-1 text-slate-900">{fundamentals.market_cap ? `₹${fundamentals.market_cap}Cr` : '-'}</span>
                         </div>
                         <div>
-                          <span className="text-slate-700">P/E Ratio:</span>
+                          <span className="text-slate-900">P/E Ratio:</span>
                           <span className="font-medium ml-1 text-slate-900">{fundamentals.pe || '-'}</span>
                         </div>
                         <div>
-                          <span className="text-slate-700">52W High:</span>
+                          <span className="text-slate-900">52W High:</span>
                           <span className="font-medium ml-1 text-emerald-600">{fundamentals.high_52_week || '-'}</span>
                         </div>
                         <div>
-                          <span className="text-slate-700">52W Low:</span>
+                          <span className="text-slate-900">52W Low:</span>
                           <span className="font-medium ml-1 text-rose-600">{fundamentals.low_52_week || '-'}</span>
                         </div>
                       </div>
@@ -320,7 +320,7 @@ export default function MarketView() {
                         {news.slice(0, 5).map((n, i) => (
                           <a key={i} href={n.link || '#'} target="_blank" rel="noreferrer" className="block p-2.5 bg-slate-50/60 hover:bg-slate-100/80 rounded-xl border border-slate-200/60 transition-all">
                             <p className="text-xs font-medium text-slate-900 line-clamp-2">{n.headline || n.title}</p>
-                            <span className="text-xs text-slate-700 mt-1 block">{n.source || 'Market News'}</span>
+                            <span className="text-xs text-slate-900 mt-1 block">{n.source || 'Market News'}</span>
                           </a>
                         ))}
                       </div>
@@ -334,10 +334,10 @@ export default function MarketView() {
                         <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
                         Forex Factory Economic News
                       </h3>
-                      <span className="text-[10px] text-slate-600 font-mono">Live</span>
+                      <span className="text-[10px] text-slate-900 font-mono">Live</span>
                     </div>
                     {ffEvents.length === 0 ? (
-                      <p className="text-[11px] text-slate-600 py-1">No upcoming events found.</p>
+                      <p className="text-[11px] text-slate-900 py-1">No upcoming events found.</p>
                     ) : (
                       <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1 scrollbar-thin divide-y divide-slate-100">
                         {ffEvents.slice(0, 6).map((item, i) => {
@@ -354,19 +354,19 @@ export default function MarketView() {
                               className="block p-2 bg-slate-50/80 hover:bg-slate-100/80 rounded-lg border border-slate-200/60 transition-colors"
                             >
                               <div className="flex items-center justify-between text-[11px] mb-1">
-                                <span className="flex items-center gap-1 font-semibold text-slate-800">
+                                <span className="flex items-center gap-1 font-semibold text-slate-950">
                                   <span>{flag}</span>
                                   <span>{item.country}</span>
                                   <span className={`px-1.5 py-0.2 rounded text-[9px] font-medium border ${impact.badgeClass}`}>
                                     {item.impact}
                                   </span>
                                 </span>
-                                <span className="font-mono text-slate-600 text-[10px] tabular-nums">{timeLabel || dateLabel}</span>
+                                <span className="font-mono text-slate-900 text-[10px] tabular-nums">{timeLabel || dateLabel}</span>
                               </div>
-                              <p className="text-xs font-medium text-slate-800 line-clamp-2 leading-snug">{item.title}</p>
+                              <p className="text-xs font-medium text-slate-950 line-clamp-2 leading-snug">{item.title}</p>
                               {(item.forecast || item.previous) && (
-                                <div className="flex items-center gap-2 mt-1 text-[10px] font-mono tabular-nums text-slate-700">
-                                  {item.forecast && <span>Exp: <strong className="text-slate-700">{item.forecast}</strong></span>}
+                                <div className="flex items-center gap-2 mt-1 text-[10px] font-mono tabular-nums text-slate-900">
+                                  {item.forecast && <span>Exp: <strong className="text-slate-900">{item.forecast}</strong></span>}
                                   {item.previous && <span>Prev: {item.previous}</span>}
                                 </div>
                               )}
@@ -378,7 +378,7 @@ export default function MarketView() {
                   </div>
                 </div>
               ) : (
-                <div className="text-center text-slate-700 text-xs py-4">No quote loaded</div>
+                <div className="text-center text-slate-900 text-xs py-4">No quote loaded</div>
               )}
             </div>
           </div>
@@ -397,7 +397,7 @@ export default function MarketView() {
                   type="date"
                   value={expiryDate}
                   onChange={(e) => setExpiryDate(e.target.value)}
-                  className="bg-slate-50/80 border border-slate-200 text-xs p-2 rounded-xl focus:border-slate-400 focus:ring-1 focus:ring-slate-400 outline-none flex-1 font-medium font-mono tabular-nums text-slate-800"
+                  className="bg-slate-50/80 border border-slate-200 text-xs p-2 rounded-xl focus:border-slate-400 focus:ring-1 focus:ring-slate-400 outline-none flex-1 font-medium font-mono tabular-nums text-slate-950"
                 />
                 <button
                   onClick={fetchOptionChain}
@@ -417,13 +417,13 @@ export default function MarketView() {
                     <th className="p-1 border-b border-r border-slate-200 bg-slate-200/50">STRIKE</th>
                     <th colSpan={4} className="p-1 border-b border-slate-200 text-rose-700 font-semibold">PUTS (PE)</th>
                   </tr>
-                  <tr className="bg-slate-50 text-slate-700 font-medium">
+                  <tr className="bg-slate-50 text-slate-900 font-medium">
                     <th className="p-1.5 border-r border-b border-slate-200">OI</th>
                     <th className="p-1.5 border-r border-b border-slate-200">Vol</th>
                     <th className="p-1.5 border-r border-b border-slate-200">LTP</th>
                     <th className="p-1.5 border-r border-b border-slate-200">Chng</th>
                     
-                    <th className="p-1.5 border-r border-b border-slate-200 font-semibold text-slate-800 bg-slate-200/50">PRICE</th>
+                    <th className="p-1.5 border-r border-b border-slate-200 font-semibold text-slate-950 bg-slate-200/50">PRICE</th>
                     
                     <th className="p-1.5 border-r border-b border-slate-200">Chng</th>
                     <th className="p-1.5 border-r border-b border-slate-200">LTP</th>
@@ -434,7 +434,7 @@ export default function MarketView() {
                 <tbody className="bg-white">
                   {!Array.isArray(optionChainData) || optionChainData.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="p-8 text-slate-700">
+                      <td colSpan={9} className="p-8 text-slate-900">
                         {expiryDate ? "No chain data found for this expiry." : "Select expiry date and fetch."}
                       </td>
                     </tr>
@@ -472,7 +472,7 @@ export default function MarketView() {
                             {Number(ceChg).toFixed(2)}
                           </td>
                           
-                          <td className="p-1 border-r border-slate-200 font-semibold text-slate-800 bg-slate-50">{strike}</td>
+                          <td className="p-1 border-r border-slate-200 font-semibold text-slate-950 bg-slate-50">{strike}</td>
                           
                           <td className={`p-1 border-r border-slate-100 ${Number(peChg) >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
                             {Number(peChg).toFixed(2)}

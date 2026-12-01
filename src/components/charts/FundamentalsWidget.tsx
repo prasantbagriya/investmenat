@@ -95,7 +95,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
     }
     
     if (!cryptoData?.ticker) {
-      return <div className="w-full h-full bg-white flex items-center justify-center p-6 text-slate-700">Failed to load Crypto Metrics</div>;
+      return <div className="w-full h-full bg-white flex items-center justify-center p-6 text-slate-900">Failed to load Crypto Metrics</div>;
     }
 
     const { ticker, oi, funding } = cryptoData;
@@ -114,41 +114,41 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
         </div>
         
         <div className="p-4 flex-1">
-          <h3 className="text-xs font-semibold text-slate-700 capitalize mb-4">Crypto Metrics (24H)</h3>
+          <h3 className="text-xs font-semibold text-slate-900 capitalize mb-4">Crypto Metrics (24H)</h3>
           
           <div className="grid grid-cols-2 gap-4">
             <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-              <div className="text-xs text-slate-700 mb-1">24h High</div>
-              <div className="font-semibold text-slate-800">${parseFloat(ticker.highPrice).toLocaleString()}</div>
+              <div className="text-xs text-slate-900 mb-1">24h High</div>
+              <div className="font-semibold text-slate-950">${parseFloat(ticker.highPrice).toLocaleString()}</div>
             </div>
             <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-              <div className="text-xs text-slate-700 mb-1">24h Low</div>
-              <div className="font-semibold text-slate-800">${parseFloat(ticker.lowPrice).toLocaleString()}</div>
+              <div className="text-xs text-slate-900 mb-1">24h Low</div>
+              <div className="font-semibold text-slate-950">${parseFloat(ticker.lowPrice).toLocaleString()}</div>
             </div>
             
             <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-              <div className="text-xs text-slate-700 mb-1">24h Volume (Coin)</div>
-              <div className="font-semibold text-slate-800">{parseFloat(ticker.volume).toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
+              <div className="text-xs text-slate-900 mb-1">24h Volume (Coin)</div>
+              <div className="font-semibold text-slate-950">{parseFloat(ticker.volume).toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
             </div>
             <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-              <div className="text-xs text-slate-700 mb-1">24h Volume (USDT)</div>
-              <div className="font-semibold text-slate-800">${(parseFloat(ticker.quoteVolume) / 1000000).toFixed(2)}M</div>
+              <div className="text-xs text-slate-900 mb-1">24h Volume (USDT)</div>
+              <div className="font-semibold text-slate-950">${(parseFloat(ticker.quoteVolume) / 1000000).toFixed(2)}M</div>
             </div>
             
             {oi && (
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 col-span-2">
-                <div className="text-xs text-slate-700 mb-1">Open Interest (Futures)</div>
-                <div className="font-semibold text-slate-800 flex justify-between">
+                <div className="text-xs text-slate-900 mb-1">Open Interest (Futures)</div>
+                <div className="font-semibold text-slate-950 flex justify-between">
                   <span>{parseFloat(oi.openInterest).toLocaleString()} {tvSymbol.replace('BINANCE:', '').replace('USDT', '')}</span>
-                  <span className="text-slate-600 text-sm">~${(parseFloat(oi.openInterest) * parseFloat(ticker.lastPrice)).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                  <span className="text-slate-900 text-sm">~${(parseFloat(oi.openInterest) * parseFloat(ticker.lastPrice)).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
                 </div>
               </div>
             )}
             
             {funding && (
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 col-span-2">
-                <div className="text-xs text-slate-700 mb-1">Current Funding Rate</div>
-                <div className="font-semibold text-slate-800">
+                <div className="text-xs text-slate-900 mb-1">Current Funding Rate</div>
+                <div className="font-semibold text-slate-950">
                   {(parseFloat(funding.lastFundingRate) * 100).toFixed(4)}%
                 </div>
               </div>
@@ -166,7 +166,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
           <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 22h20"/><path d="M17 2v20"/><path d="M22 17H2"/><path d="M7 2v20"/><path d="M22 7H2"/></svg>
         </div>
         <h3 className="text-xl font-semibold text-slate-900 mb-2">Fundamentals Not Available</h3>
-        <p className="text-slate-700 text-sm max-w-sm">
+        <p className="text-slate-900 text-sm max-w-sm">
           Fundamental data (Balance Sheet, Income Statement, etc.) is only available for individual company stocks, not for market indices or forex.
         </p>
       </div>

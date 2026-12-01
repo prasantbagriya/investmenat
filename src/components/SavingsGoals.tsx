@@ -157,11 +157,11 @@ export default function SavingsGoals({
   }, [savingsGoals]);
 
   return (
-    <div className="space-y-2 text-slate-800 ">
+    <div className="space-y-2 text-slate-950 ">
       <div className="flex justify-between items-center mb-2 px-1">
         <div>
           <h2 className="text-base font-semibold text-slate-900">Savings targets</h2>
-          <p className="text-xs text-slate-700 mt-0.5">Track reserves and long-term milestones</p>
+          <p className="text-xs text-slate-900 mt-0.5">Track reserves and long-term milestones</p>
         </div>
         <button
           onClick={() => {
@@ -183,17 +183,17 @@ export default function SavingsGoals({
       {savingsGoals.length > 0 && (
         <div className="bg-white p-4 rounded-xl border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4" id="goals-total-overview">
           <div className="space-y-1">
-            <h3 className="text-xs font-medium text-slate-700">Total savings portfolio</h3>
+            <h3 className="text-xs font-medium text-slate-900">Total savings portfolio</h3>
             <p className="text-2xl font-semibold tracking-tight text-slate-900 font-mono tabular-nums">
               ₹{aggregations.totalSaved.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-              <span className="text-slate-700 text-sm font-sans font-normal"> saved of </span>
+              <span className="text-slate-900 text-sm font-sans font-normal"> saved of </span>
               ₹{aggregations.totalTarget.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
             </p>
-            <p className="text-xs text-slate-700 font-mono tabular-nums">{aggregations.completedGoals} of {savingsGoals.length} targets completed</p>
+            <p className="text-xs text-slate-900 font-mono tabular-nums">{aggregations.completedGoals} of {savingsGoals.length} targets completed</p>
           </div>
 
           <div className="md:w-64 w-full space-y-1.5">
-            <div className="flex justify-between text-xs font-medium text-slate-600">
+            <div className="flex justify-between text-xs font-medium text-slate-900">
               <span>Overall progress</span>
               <span className="font-mono tabular-nums">{aggregations.netPercentage.toFixed(0)}%</span>
             </div>
@@ -225,7 +225,7 @@ export default function SavingsGoals({
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="p-1 text-slate-700 hover:text-slate-900 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="p-1 text-slate-900 hover:text-slate-900 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -235,7 +235,7 @@ export default function SavingsGoals({
                 
                 {/* Title */}
                 <div className="space-y-1.5 md:col-span-2">
-                  <label className="text-xs font-bold text-slate-700 capitalize block ">Goal Name</label>
+                  <label className="text-xs font-bold text-slate-900 capitalize block ">Goal Name</label>
                   <input
                     type="text"
                     required
@@ -249,9 +249,9 @@ export default function SavingsGoals({
 
                 {/* Target amount */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 capitalize block ">Total Target (₹)</label>
+                  <label className="text-xs font-bold text-slate-900 capitalize block ">Total Target (₹)</label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2 text-slate-600 text-xs font-semibold">₹</span>
+                    <span className="absolute left-3 top-2 text-slate-900 text-xs font-semibold">₹</span>
                     <input
                       type="number"
                       step="1"
@@ -267,9 +267,9 @@ export default function SavingsGoals({
 
                 {/* Current Savings */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 capitalize block ">Initial Savings (₹)</label>
+                  <label className="text-xs font-bold text-slate-900 capitalize block ">Initial Savings (₹)</label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2 text-slate-600 text-xs font-semibold">₹</span>
+                    <span className="absolute left-3 top-2 text-slate-900 text-xs font-semibold">₹</span>
                     <input
                       type="number"
                       step="1"
@@ -284,7 +284,7 @@ export default function SavingsGoals({
 
                 {/* Target Deadline */}
                 <div className="space-y-1.5 md:col-span-2">
-                  <label className="text-xs font-bold text-slate-700 capitalize block ">Target Deadline</label>
+                  <label className="text-xs font-bold text-slate-900 capitalize block ">Target Deadline</label>
                   <input
                     type="date"
                     required
@@ -302,7 +302,7 @@ export default function SavingsGoals({
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="px-1 py-1.5 text-slate-700 hover:text-slate-900 hover:bg-slate-50 font-semibold text-xs rounded-xl transition-colors"
+                  className="px-1 py-1.5 text-slate-900 hover:text-slate-900 hover:bg-slate-50 font-semibold text-xs rounded-xl transition-colors"
                 >
                   Cancel
                 </button>
@@ -322,7 +322,7 @@ export default function SavingsGoals({
 
       {/* Grid listing goals */}
       {savingsGoals.length === 0 ? (
-        <div className="bg-white p-6 text-center text-slate-700 rounded-xl border border-slate-200 border-slate-200/80" id="no-goals-container">
+        <div className="bg-white p-6 text-center text-slate-900 rounded-xl border border-slate-200 border-slate-200/80" id="no-goals-container">
           <p className="text-xs">You have not established savings metrics yet. Create your first goal metric above.</p>
         </div>
       ) : (
@@ -354,17 +354,17 @@ export default function SavingsGoals({
 
                   <div className="flex items-baseline gap-1 mt-1 font-mono tabular-nums text-xs">
                     <span className="text-sm font-bold text-slate-955">₹{g.currentSavings.toLocaleString('en-IN')}</span>
-                    <span className="text-slate-700"> of ₹{g.targetAmount.toLocaleString('en-IN')} Target</span>
+                    <span className="text-slate-900"> of ₹{g.targetAmount.toLocaleString('en-IN')} Target</span>
                   </div>
 
                   {/* Deadline countdown */}
-                  <div className="flex items-center gap-1.5 text-xs text-slate-700 mt-1 font-mono tabular-nums">
+                  <div className="flex items-center gap-1.5 text-xs text-slate-900 mt-1 font-mono tabular-nums">
                     <Calendar size={11} /> Deadline: {g.deadline}
                   </div>
 
                   {/* Animated Progress Bar */}
                   <div className="space-y-1.5 mt-2 ">
-                    <div className="flex justify-between text-xs font-bold text-slate-700 font-mono tabular-nums">
+                    <div className="flex justify-between text-xs font-bold text-slate-900 font-mono tabular-nums">
                       <span>Utilization</span>
                       <span>{pct.toFixed(0)}%</span>
                     </div>
@@ -384,7 +384,7 @@ export default function SavingsGoals({
                   {contributingId === g.id ? (
                     <div className="flex gap-1 items-center">
                       <div className="relative shrink min-w-0">
-                        <span className="absolute left-2 top-1 text-xs text-slate-700 font-semibold">₹</span>
+                        <span className="absolute left-2 top-1 text-xs text-slate-900 font-semibold">₹</span>
                         <input
                           type="number"
                           placeholder="Sum"
@@ -402,7 +402,7 @@ export default function SavingsGoals({
                       </button>
                       <button
                         onClick={() => setContributingId(null)}
-                        className="text-slate-600 hover:text-slate-700 hover:bg-slate-100 p-1 rounded-xl cursor-pointer"
+                        className="text-slate-900 hover:text-slate-700 hover:bg-slate-100 p-1 rounded-xl cursor-pointer"
                       >
                         <X size={12} />
                       </button>
@@ -414,20 +414,20 @@ export default function SavingsGoals({
                           setContributingId(g.id);
                           setQuickAmount('');
                         }}
-                        className="text-xs text-slate-700 hover:text-slate-900 font-medium text-left flex items-center gap-1 cursor-pointer"
+                        className="text-xs text-slate-900 hover:text-slate-900 font-medium text-left flex items-center gap-1 cursor-pointer"
                       >
                         <Plus size={12} /> Live capital deposit
                       </button>
                     )
                   )}
 
-                  <div className="flex justify-between items-center text-xs mt-1 text-slate-700 font-mono tabular-nums">
+                  <div className="flex justify-between items-center text-xs mt-1 text-slate-900 font-mono tabular-nums">
                     <span>ID: {g.id.substring(0,6)}</span>
                     
                     <div className="flex gap-1.5">
                       <button
                         onClick={() => startEdit(g)}
-                        className="p-1 text-slate-600 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                        className="p-1 text-slate-900 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
                         title="Edit target fields"
                       >
                         <Edit2 size={11} />
@@ -438,7 +438,7 @@ export default function SavingsGoals({
                             onDeleteGoal(g.id).catch(console.error);
                           }
                         }}
-                        className="p-1 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
+                        className="p-1 text-slate-900 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
                         title="Delete goal"
                       >
                         <Trash2 size={11} />

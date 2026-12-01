@@ -95,13 +95,13 @@ export default function LogEntryForm({ onAddTransaction, bankAccounts = [], isFo
           >
             <form onSubmit={handleSubmit} className="p-3 space-y-3">
               <div className="flex justify-between items-center border-b border-slate-100 pb-2">
-                <h3 className="font-bold text-slate-800 text-xs capitalize ">
+                <h3 className="font-bold text-slate-950 text-xs capitalize ">
                   Record New Income/Expense Log
                 </h3>
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="p-1 text-slate-700 hover:text-slate-900 rounded-xl cursor-pointer"
+                  className="p-1 text-slate-900 hover:text-slate-900 rounded-xl cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -110,7 +110,7 @@ export default function LogEntryForm({ onAddTransaction, bankAccounts = [], isFo
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                 {/* Type Selection */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 capitalize block ">Flow Direction</label>
+                  <label className="text-xs font-bold text-slate-900 capitalize block ">Flow Direction</label>
                   <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-0.5 rounded-lg">
                     <button
                       type="button"
@@ -145,9 +145,9 @@ export default function LogEntryForm({ onAddTransaction, bankAccounts = [], isFo
 
                 {/* Amount */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 capitalize block ">Sum (₹)</label>
+                  <label className="text-xs font-bold text-slate-900 capitalize block ">Sum (₹)</label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2 text-slate-700 text-xs font-semibold">₹</span>
+                    <span className="absolute left-3 top-2 text-slate-900 text-xs font-semibold">₹</span>
                     <input
                       type="number"
                       step="0.01"
@@ -162,7 +162,7 @@ export default function LogEntryForm({ onAddTransaction, bankAccounts = [], isFo
 
                 {/* Category */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 capitalize block ">Asset Category</label>
+                  <label className="text-xs font-bold text-slate-900 capitalize block ">Asset Category</label>
                   <input
                     list="log-categories"
                     value={category}
@@ -183,7 +183,7 @@ export default function LogEntryForm({ onAddTransaction, bankAccounts = [], isFo
                 {/* Bank Account */}
                 {bankAccounts && bankAccounts.length > 0 && (
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700 capitalize block ">
+                    <label className="text-xs font-bold text-slate-900 capitalize block ">
                       {type === 'income' ? 'To Bank Account' : 'From Bank Account'}
                     </label>
                     <select
@@ -204,7 +204,7 @@ export default function LogEntryForm({ onAddTransaction, bankAccounts = [], isFo
                 {/* To Bank Account (For Transfers Only) */}
                 {type === 'transfer' && bankAccounts && bankAccounts.length > 0 && (
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700 capitalize block ">
+                    <label className="text-xs font-bold text-slate-900 capitalize block ">
                       To Bank Account
                     </label>
                     <select
@@ -224,7 +224,7 @@ export default function LogEntryForm({ onAddTransaction, bankAccounts = [], isFo
 
                 {/* Date */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 capitalize block ">Date stamp</label>
+                  <label className="text-xs font-bold text-slate-900 capitalize block ">Date stamp</label>
                   <input
                     type="date"
                     required
@@ -237,7 +237,7 @@ export default function LogEntryForm({ onAddTransaction, bankAccounts = [], isFo
 
               {/* Notes */}
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700 capitalize block ">Narrative Description</label>
+                <label className="text-xs font-bold text-slate-900 capitalize block ">Narrative Description</label>
                 <input
                   type="text"
                   placeholder="e.g., specific notes"
@@ -252,7 +252,7 @@ export default function LogEntryForm({ onAddTransaction, bankAccounts = [], isFo
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="px-3 py-1.5 text-slate-700 hover:text-slate-900 hover:bg-slate-50 font-medium text-xs rounded-xl transition-colors cursor-pointer"
+                  className="px-3 py-1.5 text-slate-900 hover:text-slate-900 hover:bg-slate-50 font-medium text-xs rounded-xl transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>

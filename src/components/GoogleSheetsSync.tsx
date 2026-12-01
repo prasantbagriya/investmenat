@@ -374,9 +374,9 @@ export default function GoogleSheetsSync({
         </div>
         <div className="space-y-1">
           <h2 className="text-lg font-semibold text-slate-900 tracking-tight">Google Sheets Integration Disconnected</h2>
-          <p className="text-xs text-slate-700 font-medium capitalize ">Sync Disabled</p>
+          <p className="text-xs text-slate-900 font-medium capitalize ">Sync Disabled</p>
         </div>
-        <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg max-w-lg mx-auto text-xs text-slate-600 leading-relaxed ">
+        <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg max-w-lg mx-auto text-xs text-slate-900 leading-relaxed ">
           📝 Google Sheets backing up service is currently deactivated. Setup must be initiated exclusively from the central <b>Settings</b> page/tab. We have hidden configuration blocks. Please toggle settings to complete authentication blocks in 1-Click!
         </div>
         {onNavigateToTab && (
@@ -401,7 +401,7 @@ export default function GoogleSheetsSync({
           </div>
           <div>
             <h2 className="text-base font-semibold text-slate-900 tracking-tight">Google Sheets Integration</h2>
-            <p className="text-xs font-bold text-slate-700 capitalize mt-0.5">Real-Two Way Cloud Sync</p>
+            <p className="text-xs font-bold text-slate-900 capitalize mt-0.5">Real-Two Way Cloud Sync</p>
           </div>
         </div>
 
@@ -413,7 +413,7 @@ export default function GoogleSheetsSync({
           {onNavigateToTab && (
             <button
               onClick={() => onNavigateToTab('settings')}
-              className="text-[9.5px] text-slate-700 hover:text-slate-600 capitalize font-medium cursor-pointer"
+              className="text-[9.5px] text-slate-900 hover:text-slate-600 capitalize font-medium cursor-pointer"
             >
               Configure Settings ⚙️
             </button>
@@ -426,28 +426,28 @@ export default function GoogleSheetsSync({
         {/* Workspace details and Sheet ID management */}
         <div className="md:col-span-3 space-y-2">
           <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
-            <h3 className="text-xs font-semibold text-slate-800 capitalize flex items-center gap-1.5">
-              <Settings size={13} className="text-slate-700" /> Sheets Configuration
+            <h3 className="text-xs font-semibold text-slate-950 capitalize flex items-center gap-1.5">
+              <Settings size={13} className="text-slate-900" /> Sheets Configuration
             </h3>
 
             <div className="space-y-1">
-              <label className="block text-xs font-bold text-slate-700 capitalize ">Spreadsheet ID</label>
+              <label className="block text-xs font-bold text-slate-900 capitalize ">Spreadsheet ID</label>
               <div className="flex gap-1">
                 <input
                   type="text"
                   placeholder="e.g. 1aBCdEfGhIjKlMnOpQrStUvWxYz..."
                   value={spreadsheetId}
                   onChange={(e) => setSpreadsheetId(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl p-1 px-1 text-xs font-mono tabular-nums text-slate-800 font-medium tracking-tight"
+                  className="w-full bg-white border border-slate-200 rounded-xl p-1 px-1 text-xs font-mono tabular-nums text-slate-950 font-medium tracking-tight"
                 />
                 <button
                   onClick={() => saveSpreadsheetId(spreadsheetId)}
-                  className="bg-slate-100 hover:bg-slate-200 hover:text-slate-900 text-slate-700 font-medium px-1 rounded-xl border border-slate-200 transition-colors cursor-pointer text-xs shrink-0"
+                  className="bg-slate-100 hover:bg-slate-200 hover:text-slate-900 text-slate-900 font-medium px-1 rounded-xl border border-slate-200 transition-colors cursor-pointer text-xs shrink-0"
                 >
                   Save ID
                 </button>
               </div>
-              <p className="text-xs text-slate-700 leading-normal mt-1">
+              <p className="text-xs text-slate-900 leading-normal mt-1">
                 Found in your Google Spreadsheet URL: <code>https://docs.google.com/spreadsheets/d/<b>SPREADSHEET_ID</b>/edit</code>
               </p>
             </div>
@@ -475,7 +475,7 @@ export default function GoogleSheetsSync({
                     href={`https://docs.google.com/spreadsheets/d/${spreadsheetId}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="bg-white hover:bg-slate-50 text-slate-700 font-medium p-1 px-1.5 rounded-xl text-xs border border-slate-200 transition-all cursor-pointer flex items-center gap-1.5"
+                    className="bg-white hover:bg-slate-50 text-slate-900 font-medium p-1 px-1.5 rounded-xl text-xs border border-slate-200 transition-all cursor-pointer flex items-center gap-1.5"
                   >
                     View Sheets File <ExternalLink size={12} />
                   </a>
@@ -491,10 +491,10 @@ export default function GoogleSheetsSync({
               {/* Push Action */}
               <div className="border border-slate-200 p-2 rounded-lg flex flex-col justify-between space-y-1 bg-white">
                 <div>
-                  <h4 className="font-semibold text-xs text-slate-800 flex items-center gap-1">
+                  <h4 className="font-semibold text-xs text-slate-950 flex items-center gap-1">
                     <ArrowUpRight size={14} className="text-emerald-600" /> Export to Sheets
                   </h4>
-                  <p className="text-xs text-slate-700 leading-normal mt-1">
+                  <p className="text-xs text-slate-900 leading-normal mt-1">
                     Upload transactions, SIPs, holdings, FDs instantly. Overwrites the sheet.
                   </p>
                 </div>
@@ -516,10 +516,10 @@ export default function GoogleSheetsSync({
               {/* Pull Action */}
               <div className="border border-slate-200 p-2 rounded-lg flex flex-col justify-between space-y-1 bg-white">
                 <div>
-                  <h4 className="font-semibold text-xs text-slate-800 flex items-center gap-1">
+                  <h4 className="font-semibold text-xs text-slate-950 flex items-center gap-1">
                     <ArrowDownLeft size={14} className="text-slate-900" /> Import from Sheets
                   </h4>
-                  <p className="text-xs text-slate-700 leading-normal mt-1">
+                  <p className="text-xs text-slate-900 leading-normal mt-1">
                     Download ledger entries from Google Sheet rows back into your private dashboard.
                   </p>
                 </div>
@@ -543,8 +543,8 @@ export default function GoogleSheetsSync({
             <div className="bg-amber-50/50 border border-amber-200/50 p-2 rounded-lg flex gap-1 text-xs text-amber-900 leading-relaxed">
               <AlertTriangle className="text-amber-600 shrink-0 select-none mt-0.5" size={16} />
               <div>
-                <span className="font-semibold text-slate-800">Prerequisites Required:</span> Standard Google API Sheets sync requires you to:
-                <ol className="list-decimal pl-2.5 mt-1.5 space-y-1 text-slate-600 text-xs">
+                <span className="font-semibold text-slate-950">Prerequisites Required:</span> Standard Google API Sheets sync requires you to:
+                <ol className="list-decimal pl-2.5 mt-1.5 space-y-1 text-slate-900 text-xs">
                   <li>Authorize Google Connection by clicking the button above.</li>
                   <li>Provide your Spreadsheet ID OR click "Bootstrap New Sheets" to generate one.</li>
                 </ol>

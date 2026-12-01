@@ -192,7 +192,7 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
             <div className="p-1.5 bg-emerald-500 rounded-full text-white"><CheckCircle size={16} /></div>
             <div>
               <p className="font-bold text-xs text-emerald-400">SIP Reminder Scheduled</p>
-              <p className="text-xs text-slate-700 mt-0.5">We will notify you before "{alertSent}" SIP auto-debit!</p>
+              <p className="text-xs text-slate-900 mt-0.5">We will notify you before "{alertSent}" SIP auto-debit!</p>
             </div>
           </motion.div>
         )}
@@ -209,31 +209,31 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
                 <h3 className="font-semibold text-slate-900 flex items-center gap-2">
                   <Edit2 size={16} className="text-slate-900" /> Edit SIP
                 </h3>
-                <button onClick={closeEditForm} className="p-1.5 text-slate-700 hover:text-slate-700 hover:bg-slate-100 rounded-xl cursor-pointer"><X size={16} /></button>
+                <button onClick={closeEditForm} className="p-1.5 text-slate-900 hover:text-slate-700 hover:bg-slate-100 rounded-xl cursor-pointer"><X size={16} /></button>
               </div>
               <form onSubmit={handleEditSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">SIP Scheme Name</label>
+                  <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">SIP Scheme Name</label>
                   <input required value={editName} onChange={e => setEditName(e.target.value)} placeholder="e.g., Parag Parikh Flexi Cap Fund"
                     className="w-full border border-slate-200 rounded-xl p-2 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Monthly Amount (₹)</label>
+                  <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Monthly Amount (₹)</label>
                   <input required type="number" value={editAmount} onChange={e => setEditAmount(e.target.value)} placeholder="5000"
                     className="w-full border border-slate-200 rounded-xl p-2 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400 font-mono tabular-nums" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">SIP Day of Month (1-28)</label>
+                  <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">SIP Day of Month (1-28)</label>
                   <input required type="number" min="1" max="28" value={editSipDate} onChange={e => setEditSipDate(parseInt(e.target.value))}
                     className="w-full border border-slate-200 rounded-xl p-2 bg-slate-50 focus:bg-white focus:outline-none font-mono tabular-nums" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Start Date</label>
+                  <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Start Date</label>
                   <input required type="date" value={editStartDate} onChange={e => setEditStartDate(e.target.value)}
                     className="w-full border border-slate-200 rounded-xl p-2 bg-slate-50 focus:bg-white focus:outline-none" />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Asset Class</label>
+                  <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Asset Class</label>
                   <select value={editAssetClass} onChange={e => setEditAssetClass(e.target.value as any)}
                     className="w-full border border-slate-200 rounded-xl p-2 bg-slate-50 focus:bg-white focus:outline-none">
                     <option value="Equity">Equity</option>
@@ -244,7 +244,7 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 capitalize mb-1">Broker Platform</label>
+                  <label className="block text-xs font-semibold text-slate-900 capitalize mb-1">Broker Platform</label>
                   <select value={editBroker} onChange={e => setEditBroker(e.target.value)}
                     className="w-full border border-slate-200 rounded-xl p-2 bg-slate-50 focus:bg-white focus:outline-none">
                     <option value="Zerodha">Zerodha (Coin)</option>
@@ -256,7 +256,7 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
                 </div>
                 <div className="md:col-span-2 flex gap-2 pt-2 border-t border-slate-100">
                   <button type="button" onClick={closeEditForm}
-                    className="flex-1 py-2 border border-slate-200 text-slate-600 rounded-xl font-medium text-sm cursor-pointer hover:bg-slate-50">
+                    className="flex-1 py-2 border border-slate-200 text-slate-900 rounded-xl font-medium text-sm cursor-pointer hover:bg-slate-50">
                     Cancel
                   </button>
                   <button type="submit" disabled={isSaving}
@@ -278,12 +278,12 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
           <p className="text-xs text-slate-500 mt-1.5">Sum of all systematic commitments.</p>
         </div>
         <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-sm">
-          <p className="text-xs capitalize text-slate-700 font-bold">SIP Invested Capital</p>
+          <p className="text-xs capitalize text-slate-900 font-bold">SIP Invested Capital</p>
           <p className="text-2xl font-semibold mt-1 font-display text-slate-900">₹{totals.totalInvested.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
-          <p className="text-xs text-slate-700 mt-1.5">Total auto-accrued principal base.</p>
+          <p className="text-xs text-slate-900 mt-1.5">Total auto-accrued principal base.</p>
         </div>
         <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-sm">
-          <p className="text-xs capitalize text-slate-700 font-bold">Current SIP Valuation</p>
+          <p className="text-xs capitalize text-slate-900 font-bold">Current SIP Valuation</p>
           <p className="text-2xl font-semibold mt-1 font-display text-slate-900">₹{totals.totalCurrent.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
           <div className="flex items-center gap-1 mt-1">
             <TrendingUp size={12} className="text-emerald-500" />
@@ -291,9 +291,9 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-sm">
-          <p className="text-xs capitalize text-slate-700 font-bold">Estimated SIP XIRR</p>
+          <p className="text-xs capitalize text-slate-900 font-bold">Estimated SIP XIRR</p>
           <p className="text-2xl font-semibold mt-1 font-display text-emerald-600">{overallSipXirr > 0 ? '+' : ''}{overallSipXirr.toFixed(2)}%</p>
-          <p className="text-xs text-slate-700 mt-1.5">Weighted average annualized CAGR.</p>
+          <p className="text-xs text-slate-900 mt-1.5">Weighted average annualized CAGR.</p>
         </div>
       </div>
 
@@ -303,8 +303,8 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
           <div className="bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
             <div className="px-2 py-2 border-b border-slate-200 flex justify-between items-center bg-slate-50/50">
               <div className="flex items-center gap-1">
-                <CalIcon className="text-slate-800" size={18} />
-                <h3 className="font-bold text-sm text-slate-800 font-display">Systematic Investment Portfolios</h3>
+                <CalIcon className="text-slate-950" size={18} />
+                <h3 className="font-bold text-sm text-slate-950 font-display">Systematic Investment Portfolios</h3>
               </div>
               <button onClick={() => setIsAdding(!isAdding)}
                 className="bg-slate-900 hover:bg-slate-800 text-white font-medium py-1.5 px-1 rounded-xl text-xs flex items-center gap-1 transition-all cursor-pointer">
@@ -319,27 +319,27 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
                   className="overflow-hidden border-b border-slate-100 bg-slate-50/20">
                   <form onSubmit={handleSubmit} className="p-2 grid grid-cols-1 md:grid-cols-3 gap-2 text-xs ">
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">SIP Scheme Name</label>
+                      <label className="block text-slate-900 font-semibold mb-1">SIP Scheme Name</label>
                       <input type="text" required placeholder="e.g., Parag Parikh Flexi Cap Fund" value={name} onChange={e => setName(e.target.value)}
                         className="w-full bg-white border border-slate-200 rounded-lg p-1 text-xs focus:ring-1 focus:ring-slate-900" />
                     </div>
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">Monthly Cost (₹)</label>
+                      <label className="block text-slate-900 font-semibold mb-1">Monthly Cost (₹)</label>
                       <input type="number" required placeholder="5000" value={amount} onChange={e => setAmount(e.target.value)}
                         className="w-full bg-white border border-slate-200 rounded-lg p-1 text-xs focus:ring-1 focus:ring-slate-900" />
                     </div>
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">SIP Day of Month (1-28)</label>
+                      <label className="block text-slate-900 font-semibold mb-1">SIP Day of Month (1-28)</label>
                       <input type="number" min="1" max="28" required placeholder="5" value={sipDate} onChange={e => setSipDate(parseInt(e.target.value))}
                         className="w-full bg-white border border-slate-200 rounded-lg p-1 text-xs" />
                     </div>
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">SIP Start Date</label>
+                      <label className="block text-slate-900 font-semibold mb-1">SIP Start Date</label>
                       <input type="date" required value={startDate} onChange={e => setStartDate(e.target.value)}
                         className="w-full bg-white border border-slate-200 rounded-lg p-1 text-xs" />
                     </div>
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">Asset Allocation</label>
+                      <label className="block text-slate-900 font-semibold mb-1">Asset Allocation</label>
                       <select value={assetClass} onChange={e => setAssetClass(e.target.value as any)}
                         className="w-full bg-white border border-slate-200 rounded-lg p-1 text-xs">
                         <option value="Equity">Equity (Growth Fund)</option>
@@ -350,7 +350,7 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
                       </select>
                     </div>
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">Broker Platform</label>
+                      <label className="block text-slate-900 font-semibold mb-1">Broker Platform</label>
                       <select value={broker} onChange={e => setBroker(e.target.value)}
                         className="w-full bg-white border border-slate-200 rounded-lg p-1 text-xs">
                         <option value="Zerodha">Zerodha (Coin)</option>
@@ -361,7 +361,7 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
                       </select>
                     </div>
                     <div className="col-span-1 md:col-span-3 flex justify-end gap-1 border-t border-slate-100 pt-1">
-                      <button type="button" onClick={() => setIsAdding(false)} className="px-2 py-1 border border-slate-200 text-slate-700 rounded-xl font-medium cursor-pointer">Cancel</button>
+                      <button type="button" onClick={() => setIsAdding(false)} className="px-2 py-1 border border-slate-200 text-slate-900 rounded-xl font-medium cursor-pointer">Cancel</button>
                       <button type="submit" disabled={isSaving} className="px-2 py-1 bg-slate-900 text-white rounded-xl font-medium hover:bg-slate-800 active:bg-slate-950 cursor-pointer disabled:opacity-50">Start New SIP</button>
                     </div>
                   </form>
@@ -372,15 +372,15 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
             {/* List */}
             {processedSips.length === 0 ? (
               <div className="p-4 flex flex-col items-center justify-center text-center space-y-1">
-                <div className="p-1 bg-slate-50 rounded-full text-slate-700"><CalIcon size={24} /></div>
-                <h3 className="text-xs font-bold text-slate-700">No active SIPs</h3>
-                <p className="text-xs text-slate-700 max-w-xs">Establish monthly systematic investment schedules to auto-accrue portfolio valuations.</p>
+                <div className="p-1 bg-slate-50 rounded-full text-slate-900"><CalIcon size={24} /></div>
+                <h3 className="text-xs font-bold text-slate-900">No active SIPs</h3>
+                <p className="text-xs text-slate-900 max-w-xs">Establish monthly systematic investment schedules to auto-accrue portfolio valuations.</p>
               </div>
             ) : (
               <div className="overflow-x-auto text-xs">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50/40 text-slate-700 capitalize text-xs font-bold">
+                    <tr className="border-b border-slate-200 bg-slate-50/40 text-slate-900 capitalize text-xs font-bold">
                       <th className="p-2">SIP Information</th>
                       <th className="p-2">Execution Rules</th>
                       <th className="p-2 text-right">Amortized Cost</th>
@@ -395,19 +395,19 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
                       return (
                       <tr key={sip.id} className="border-b border-slate-100 hover:bg-slate-50/50">
                         <td className="p-2 max-w-[180px]">
-                          <p className="font-bold text-slate-800 truncate" title={sip.name}>{sip.name}</p>
-                          <p className="text-xs text-slate-700 mt-0.5">Asset: {sip.assetClass} • Platform: {sip.broker}</p>
+                          <p className="font-bold text-slate-950 truncate" title={sip.name}>{sip.name}</p>
+                          <p className="text-xs text-slate-900 mt-0.5">Asset: {sip.assetClass} • Platform: {sip.broker}</p>
                         </td>
                         <td className="p-2">
-                          <p className="font-bold text-slate-700">Day {sip.sipDate} monthly</p>
-                          <p className="text-xs text-slate-700">Elapsed: {sip.months} installments</p>
+                          <p className="font-bold text-slate-900">Day {sip.sipDate} monthly</p>
+                          <p className="text-xs text-slate-900">Elapsed: {sip.months} installments</p>
                         </td>
                         <td className="p-2 text-right font-semibold font-mono tabular-nums text-xs">
                           <div>₹{sip.totalInvested.toLocaleString('en-IN')}</div>
-                          <div className="text-xs text-slate-700">₹{sip.amount.toLocaleString('en-IN')}/mo</div>
+                          <div className="text-xs text-slate-900">₹{sip.amount.toLocaleString('en-IN')}/mo</div>
                         </td>
                         <td className="p-2 text-right">
-                          <p className="font-bold font-mono tabular-nums text-xs text-slate-800">₹{sip.currentValue.toLocaleString('en-IN')}</p>
+                          <p className="font-bold font-mono tabular-nums text-xs text-slate-950">₹{sip.currentValue.toLocaleString('en-IN')}</p>
                           <p className="text-xs font-bold text-emerald-600">+{sip.absReturnPercent.toFixed(1)}% absolute</p>
                         </td>
                         <td className="p-2 text-center font-bold font-mono tabular-nums text-xs text-blue-700">
@@ -416,21 +416,21 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
                         <td className="p-2 text-center">
                           <div className="flex items-center justify-center gap-1">
                             <button onClick={() => triggerNotificationAlert(sip.name, sip.sipDate)}
-                              className="p-1 border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer" title="Schedule SIP Reminder">
-                              <Bell size={10} className="text-slate-700" />
+                              className="p-1 border border-slate-200 hover:bg-slate-50 text-slate-900 rounded-xl text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer" title="Schedule SIP Reminder">
+                              <Bell size={10} className="text-slate-900" />
                             </button>
                             {locked ? (
-                              <div className="p-1 text-slate-700" title="Locked (older than 30 days)">
+                              <div className="p-1 text-slate-900" title="Locked (older than 30 days)">
                                 <Lock size={13} />
                               </div>
                             ) : (
                               <>
                                 <button onClick={() => openEditForm(sip)}
-                                  className="p-1 border border-slate-200 hover:bg-slate-100 hover:border-slate-200 text-slate-700 hover:text-slate-900 rounded-xl transition-colors cursor-pointer" title="Edit SIP">
+                                  className="p-1 border border-slate-200 hover:bg-slate-100 hover:border-slate-200 text-slate-900 hover:text-slate-900 rounded-xl transition-colors cursor-pointer" title="Edit SIP">
                                   <Edit2 size={11} />
                                 </button>
                                 <button onClick={() => onDeleteSip(sip.id)}
-                                  className="text-slate-600 hover:text-red-500 p-1 rounded-xl cursor-pointer transition-colors" title="Delete SIP">
+                                  className="text-slate-900 hover:text-red-500 p-1 rounded-xl cursor-pointer transition-colors" title="Delete SIP">
                                   <Trash2 size={13} />
                                 </button>
                               </>
@@ -450,10 +450,10 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
         <div className="space-y-3">
           <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-sm space-y-2">
             <div className="flex items-center gap-1.5 border-b border-slate-100 pb-1.5">
-              <CalIcon size={16} className="text-slate-700" />
-              <h3 className="font-bold text-xs text-slate-700 font-display">SIP Calendar Highlight</h3>
+              <CalIcon size={16} className="text-slate-900" />
+              <h3 className="font-bold text-xs text-slate-900 font-display">SIP Calendar Highlight</h3>
             </div>
-            <p className="text-xs text-slate-700 leading-relaxed">Days on which a systematic plan executes are highlighted so you can budget your bank balance accordingly.</p>
+            <p className="text-xs text-slate-900 leading-relaxed">Days on which a systematic plan executes are highlighted so you can budget your bank balance accordingly.</p>
             <div className="grid grid-cols-7 gap-1.5 text-center mt-1 font-mono tabular-nums">
               {Array.from({ length: 28 }, (_, i) => i + 1).map((day) => {
                 const hasSip = activeSipDays.includes(day);
@@ -469,17 +469,17 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
               })}
             </div>
             <div className="border-t border-slate-100 pt-1 space-y-1">
-              <div className="flex items-center gap-1 text-xs font-bold text-slate-700">
+              <div className="flex items-center gap-1 text-xs font-bold text-slate-900">
                 <Sparkles size={11} className="text-emerald-500" />
                 <span>Upcoming Debits</span>
               </div>
               {sips.length === 0 ? (
-                <p className="text-xs text-slate-700">No scheduled debits.</p>
+                <p className="text-xs text-slate-900">No scheduled debits.</p>
               ) : (
                 sips.map((s) => (
                   <div key={s.id} className="flex justify-between items-center text-xs p-1 bg-slate-50 rounded-lg">
-                    <span className="font-bold text-slate-700 truncate max-w-[120px]">{s.name}</span>
-                    <span className="font-bold text-right font-mono tabular-nums">₹{s.amount.toLocaleString()} <span className="text-xs font-normal text-slate-700">on Day {s.sipDate}</span></span>
+                    <span className="font-bold text-slate-900 truncate max-w-[120px]">{s.name}</span>
+                    <span className="font-bold text-right font-mono tabular-nums">₹{s.amount.toLocaleString()} <span className="text-xs font-normal text-slate-900">on Day {s.sipDate}</span></span>
                   </div>
                 ))
               )}

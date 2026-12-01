@@ -256,7 +256,7 @@ export default function BankProfiles({
       {/* Header */}
       <div className="flex flex-row items-center justify-between gap-2 px-1 mb-2">
         <p className="text-base sm:text-xl font-semibold text-slate-900 tracking-tight flex items-center gap-1.5 sm:gap-2 capitalize whitespace-nowrap">
-          <Wallet className="text-slate-800 shrink-0 w-4 h-4 sm:w-5 sm:h-5" />
+          <Wallet className="text-slate-950 shrink-0 w-4 h-4 sm:w-5 sm:h-5" />
           <span className="hidden sm:inline">Accounts & Wallets</span>
           <span className="sm:hidden">Accounts</span>
         </p>
@@ -265,7 +265,7 @@ export default function BankProfiles({
             <button
               type="button"
               onClick={() => onNavigateToTab('transactions')}
-              className="flex items-center justify-center gap-1 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl font-medium text-xs sm:text-xs transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+              className="flex items-center justify-center gap-1 bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl font-medium text-xs sm:text-xs transition-colors shadow-sm cursor-pointer whitespace-nowrap"
             >
               <ArrowLeftRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> <span>Journal Ledger</span>
             </button>
@@ -291,13 +291,13 @@ export default function BankProfiles({
           >
             <button
               onClick={closeForm}
-              className="absolute top-3 right-3 text-slate-600 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-full cursor-pointer transition-colors"
+              className="absolute top-3 right-3 text-slate-900 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-full cursor-pointer transition-colors"
             >
               <X size={16} />
             </button>
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pr-6">
               <h3 className="font-bold text-slate-900 text-xs flex items-center gap-1.5 shrink-0">
-                {editingBank ? <><Edit2 size={14} className="text-slate-800" /> Edit Account Profile</> : <><Plus size={14} className="text-slate-800" /> Add New Account/Wallet</>}
+                {editingBank ? <><Edit2 size={14} className="text-slate-950" /> Edit Account Profile</> : <><Plus size={14} className="text-slate-950" /> Add New Account/Wallet</>}
               </h3>
               <div className="flex flex-wrap gap-2">
                 {['Bank', 'Crypto Wallet', 'Platform Wallet', 'Cash'].map(type => (
@@ -314,16 +314,16 @@ export default function BankProfiles({
             </div>
             <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">{accountType === 'Bank' ? 'Bank Name' : 'Platform / Name'}</label>
+                <label className="text-xs font-bold text-slate-900 block mb-1">{accountType === 'Bank' ? 'Bank Name' : 'Platform / Name'}</label>
                 <input required placeholder={accountType === 'Bank' ? 'e.g. HDFC, SBI' : accountType === 'Crypto Wallet' ? 'e.g. Binance, Trust Wallet' : accountType === 'Platform Wallet' ? 'e.g. Rise, Deel' : 'e.g. Petty Cash'} value={bankName} onChange={e => setBankName(e.target.value)} className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-xl focus:outline-hidden bg-white transition-all " />
               </div>
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Account Label</label>
+                <label className="text-xs font-bold text-slate-900 block mb-1">Account Label</label>
                 <input required placeholder="e.g. Primary Savings" value={accountName} onChange={e => setAccountName(e.target.value)} className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-xl focus:outline-hidden bg-white transition-all " />
               </div>
               {accountType !== 'Cash' && (
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                  <label className="text-xs font-bold text-slate-900 block mb-1">
                     {accountType === 'Bank' ? 'A/C Number (Last 4 digits)' : 
                      accountType === 'Crypto Wallet' ? 'Crypto Address' : 'Platform ID / Rise ID'}
                   </label>
@@ -333,22 +333,22 @@ export default function BankProfiles({
               {accountType === 'Bank' && (
                 <>
                   <div>
-                    <label className="text-xs font-bold text-slate-700 block mb-1">IFSC Code</label>
+                    <label className="text-xs font-bold text-slate-900 block mb-1">IFSC Code</label>
                     <input placeholder="e.g. HDFC0001234 (Optional)" value={ifscCode} onChange={e => setIfscCode(e.target.value)} className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-xl focus:outline-hidden bg-white transition-all " />
                   </div>
                   <div className="md:col-span-2">
-                    <label className="text-xs font-bold text-slate-700 block mb-1">UPI IDs (Comma separated)</label>
+                    <label className="text-xs font-bold text-slate-900 block mb-1">UPI IDs (Comma separated)</label>
                     <input placeholder="e.g. user@upi, 9876543210@paytm" value={upiIdsText} onChange={e => setUpiIdsText(e.target.value)} className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-xl focus:outline-hidden bg-white transition-all " />
                   </div>
                 </>
               )}
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">{editingBank ? 'Adjust Current Balance' : 'Initial Balance'} ({currency === 'INR' ? '₹' : currency === 'USD' ? '$' : 'USDT'})</label>
+                <label className="text-xs font-bold text-slate-900 block mb-1">{editingBank ? 'Adjust Current Balance' : 'Initial Balance'} ({currency === 'INR' ? '₹' : currency === 'USD' ? '$' : 'USDT'})</label>
                 <input required type="number" step="0.01" placeholder="0.00" value={initialBalance} onChange={e => setInitialBalance(e.target.value)} className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-xl focus:outline-hidden bg-white transition-all font-mono tabular-nums" />
               </div>
               {editingBank && (
                 <div className="flex items-end md:col-span-2">
-                  <p className="text-xs text-slate-700 italic ">Adjusting the current balance here will directly overwrite it to match your real-world bank account.</p>
+                  <p className="text-xs text-slate-900 italic ">Adjusting the current balance here will directly overwrite it to match your real-world bank account.</p>
                 </div>
               )}
               <div className="md:col-span-2 pt-2">
@@ -365,7 +365,7 @@ export default function BankProfiles({
       {!selectedBankId && (
         <div className="space-y-6">
           {bankAccounts.length === 0 ? (
-            <div className="py-10 text-center text-slate-700 border border-dashed border-slate-300 rounded-lg">
+            <div className="py-10 text-center text-slate-900 border border-dashed border-slate-300 rounded-lg">
               <Landmark size={32} className="mx-auto mb-2 opacity-50" />
               <p className="text-sm">No accounts or wallets added yet.</p>
               <button onClick={openAddForm} className="mt-3 text-slate-900 font-medium text-xs hover:underline cursor-pointer">+ Add your first account</button>
@@ -376,7 +376,7 @@ export default function BankProfiles({
               if (groupAccounts.length === 0) return null;
               return (
                 <div key={groupType}>
-                  <h3 className="text-xs font-bold text-slate-700 capitalize mb-3 border-b border-slate-100 pb-1">{groupType}s</h3>
+                  <h3 className="text-xs font-bold text-slate-900 capitalize mb-3 border-b border-slate-100 pb-1">{groupType}s</h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {groupAccounts.map(b => (
                       <motion.div 
@@ -388,21 +388,21 @@ export default function BankProfiles({
                         
                         <div className="flex justify-between items-start relative z-10">
                           <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-xl bg-linear-to-br from-slate-100 to-slate-200 flex items-center justify-center text-slate-700 shadow-inner">
+                            <div className="w-12 h-12 rounded-xl bg-linear-to-br from-slate-100 to-slate-200 flex items-center justify-center text-slate-900 shadow-inner">
                               {b.accountType === 'Crypto Wallet' ? <TrendingUp size={20} /> : b.accountType === 'Cash' ? <Wallet size={20} /> : <Landmark size={20} />}
                             </div>
                             <div>
-                              <h4 className="font-bold text-slate-800 text-lg leading-tight">{b.bankName}</h4>
-                              <p className="text-xs text-slate-700 font-medium">{b.accountName} {b.accountNumber ? `(..${b.accountNumber})` : ''}</p>
+                              <h4 className="font-bold text-slate-950 text-lg leading-tight">{b.bankName}</h4>
+                              <p className="text-xs text-slate-900 font-medium">{b.accountName} {b.accountNumber ? `(..${b.accountNumber})` : ''}</p>
                               {b.upiIds && b.upiIds.length > 0 && (
-                                <p className="text-xs text-slate-600 mt-1 truncate max-w-[150px]">UPI: {b.upiIds[0]}</p>
+                                <p className="text-xs text-slate-900 mt-1 truncate max-w-[150px]">UPI: {b.upiIds[0]}</p>
                               )}
                             </div>
                           </div>
                           <div className="flex items-center gap-1">
                             <button
                               onClick={(e) => openEditForm(b, e)}
-                              className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors"
+                              className="p-2 text-slate-900 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors"
                               title="Edit profile"
                             >
                               <Edit2 size={14} />
@@ -411,20 +411,20 @@ export default function BankProfiles({
                         </div>
                         <div className="mt-5 pt-4 border-t border-slate-100/80 flex justify-between items-end relative z-10">
                           <div>
-                            <p className="text-xs capitalize font-bold text-slate-600 ">Current Balance</p>
+                            <p className="text-xs capitalize font-bold text-slate-900 ">Current Balance</p>
                             {b.accountType === 'Crypto Wallet' && b.cryptoBalances ? (
                               <div className="mt-1 flex flex-col gap-0.5">
                                 {Object.entries(b.cryptoBalances).map(([coin, amount]) => (
-                                  <p key={coin} className="text-lg font-semibold text-slate-900 font-mono tabular-nums tracking-tight leading-none">{amount.toLocaleString()} <span className="text-xs font-bold text-slate-700">{coin}</span></p>
+                                  <p key={coin} className="text-lg font-semibold text-slate-900 font-mono tabular-nums tracking-tight leading-none">{amount.toLocaleString()} <span className="text-xs font-bold text-slate-900">{coin}</span></p>
                                 ))}
-                                {Object.keys(b.cryptoBalances).length === 0 && <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums tracking-tight leading-none">0 <span className="text-xs font-bold text-slate-700">Coins</span></p>}
+                                {Object.keys(b.cryptoBalances).length === 0 && <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums tracking-tight leading-none">0 <span className="text-xs font-bold text-slate-900">Coins</span></p>}
                               </div>
                             ) : (
                               <p className="text-2xl font-semibold text-slate-900 font-mono tabular-nums tracking-tight mt-0.5">{formatBalance(b.currentBalance, b.currency)}</p>
                             )}
                           </div>
                           <div className="w-8 h-8 rounded-full bg-slate-50 flex items-center justify-center group-hover:bg-slate-100 group-hover:text-slate-900 transition-colors">
-                            <ChevronRight size={16} className="text-slate-600 group-hover:text-slate-900" />
+                            <ChevronRight size={16} className="text-slate-900 group-hover:text-slate-900" />
                           </div>
                         </div>
                       </motion.div>
@@ -490,21 +490,21 @@ export default function BankProfiles({
                   className="overflow-hidden bg-white p-3 sm:p-4 rounded-lg border border-slate-200/60 shadow-sm mx-1 mb-4"
                 >
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-                    <span className="font-bold text-slate-800 text-xs ">Filter Transactions</span>
-                    <span className="text-xs text-slate-700 font-bold bg-slate-100 px-2 py-0.5 rounded-xl border border-slate-200/50">
+                    <span className="font-bold text-slate-950 text-xs ">Filter Transactions</span>
+                    <span className="text-xs text-slate-900 font-bold bg-slate-100 px-2 py-0.5 rounded-xl border border-slate-200/50">
                       {filteredTransactions.length} results
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div className="relative">
-                      <span className="absolute left-3 top-2.5 text-slate-600"><Search size={14} /></span>
+                      <span className="absolute left-3 top-2.5 text-slate-900"><Search size={14} /></span>
                       <input 
                         type="text"
                         placeholder="Search notes..."
                         value={searchQuery}
                         onChange={e => setSearchQuery(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:ring-1 focus:ring-slate-900 focus:border-slate-900 transition-all outline-hidden placeholder:text-slate-600"
+                        className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:ring-1 focus:ring-slate-900 focus:border-slate-900 transition-all outline-hidden placeholder:text-slate-800"
                       />
                     </div>
                     
@@ -522,26 +522,26 @@ export default function BankProfiles({
 
                     <div className="relative group">
                       <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                        <Calendar size={14} className="text-slate-600 group-hover:text-slate-600 transition-colors" />
+                        <Calendar size={14} className="text-slate-900 group-hover:text-slate-600 transition-colors" />
                       </div>
                       <input 
                         type="date"
                         value={startDate}
                         onChange={e => setStartDate(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 bg-slate-50 rounded-xl font-mono tabular-nums focus:bg-white focus:ring-1 focus:ring-slate-900 focus:border-slate-900 transition-all outline-hidden text-slate-700 cursor-pointer"
+                        className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 bg-slate-50 rounded-xl font-mono tabular-nums focus:bg-white focus:ring-1 focus:ring-slate-900 focus:border-slate-900 transition-all outline-hidden text-slate-900 cursor-pointer"
                         title="Start Date"
                       />
                     </div>
 
                     <div className="relative group">
                       <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                        <Calendar size={14} className="text-slate-600 group-hover:text-slate-600 transition-colors" />
+                        <Calendar size={14} className="text-slate-900 group-hover:text-slate-600 transition-colors" />
                       </div>
                       <input 
                         type="date"
                         value={endDate}
                         onChange={e => setEndDate(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 bg-slate-50 rounded-xl font-mono tabular-nums focus:bg-white focus:ring-1 focus:ring-slate-900 focus:border-slate-900 transition-all outline-hidden text-slate-700 cursor-pointer"
+                        className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 bg-slate-50 rounded-xl font-mono tabular-nums focus:bg-white focus:ring-1 focus:ring-slate-900 focus:border-slate-900 transition-all outline-hidden text-slate-900 cursor-pointer"
                         title="End Date"
                       />
                     </div>
@@ -553,7 +553,7 @@ export default function BankProfiles({
             {/* Transactions List */}
             <div className="mx-1 mt-3">
               <div className="flex flex-wrap items-center justify-between mb-3 ml-2 mr-1 gap-2">
-                <h4 className="text-sm font-bold text-slate-700 capitalize ">Recent History</h4>
+                <h4 className="text-sm font-bold text-slate-900 capitalize ">Recent History</h4>
                 <div className="flex items-center gap-1.5 flex-wrap">
 
                   <button 
@@ -561,7 +561,7 @@ export default function BankProfiles({
                     className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-medium text-xs cursor-pointer transition-all border ${
                       showFilters
                         ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400 hover:text-slate-700'
+                        : 'bg-white border-slate-200 text-slate-900 hover:border-slate-400 hover:text-slate-700'
                     }`}
                   >
                     <Filter size={12} /> Filters
@@ -588,7 +588,7 @@ export default function BankProfiles({
                       openEditForm(selectedBank, e as any);
                       setSelectedBankId(null);
                     }}
-                    className="flex items-center gap-1 px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 rounded-xl transition-colors cursor-pointer font-medium text-xs"
+                    className="flex items-center gap-1 px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 rounded-xl transition-colors cursor-pointer font-medium text-xs"
                     title="Edit Profile"
                   >
                     <Edit2 size={12} /> <span className="hidden sm:inline">Edit</span>
@@ -610,7 +610,7 @@ export default function BankProfiles({
               
               {filteredTransactions.length === 0 ? (
                 <div className="py-8 text-center bg-white rounded-xl shadow-xs border border-slate-100">
-                  <p className="text-slate-600 text-sm font-medium">No transactions found.</p>
+                  <p className="text-slate-900 text-sm font-medium">No transactions found.</p>
                 </div>
               ) : (
                 <div className="overflow-hidden divide-y divide-slate-100/80 max-h-[50vh] overflow-y-auto bg-white rounded-xl shadow-xs border border-slate-100">
@@ -625,22 +625,22 @@ export default function BankProfiles({
                       className="p-3.5 sm:p-4 flex justify-between items-center hover:bg-slate-50 transition-colors group cursor-default"
                     >
                       <div className="flex items-center gap-3 sm:gap-4">
-                        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isCredit ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-600'}`}>
+                        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isCredit ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-900'}`}>
                           {isCredit ? <ArrowDownRight className="w-5 h-5" /> : <ArrowUpRight className="w-5 h-5" />}
                         </div>
                         <div>
-                          <p className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                          <p className="text-sm font-bold text-slate-950 flex items-center gap-2">
                             {t.category} 
                             {t.type === 'transfer' && <span className="text-xs bg-slate-100 text-slate-900 px-1.5 py-0.5 rounded-xl font-bold capitalize border border-indigo-100">Transfer</span>}
                           </p>
-                          <p className="text-xs text-slate-700 truncate max-w-[140px] xs:max-w-[180px] sm:max-w-[220px] md:max-w-sm mt-0.5">{t.notes || 'No description'}</p>
+                          <p className="text-xs text-slate-900 truncate max-w-[140px] xs:max-w-[180px] sm:max-w-[220px] md:max-w-sm mt-0.5">{t.notes || 'No description'}</p>
                         </div>
                       </div>
                       <div className="text-right shrink-0">
                         <p className={`font-mono tabular-nums font-bold text-sm sm:text-base ${isCredit ? 'text-emerald-600' : 'text-slate-900'}`}>
                           {isCredit ? '+' : '-'}₹{t.amount.toLocaleString(undefined, {minimumFractionDigits: 2})}
                         </p>
-                        <p className="text-xs font-medium text-slate-600 mt-0.5">{t.date}</p>
+                        <p className="text-xs font-medium text-slate-900 mt-0.5">{t.date}</p>
                       </div>
                     </motion.div>
                   )})}
@@ -668,12 +668,12 @@ export default function BankProfiles({
             >
               <div className="flex justify-between items-center p-4 border-b border-slate-100 bg-slate-50">
                 <h3 className="font-semibold text-slate-900">Withdraw / Exchange</h3>
-                <button onClick={() => setIsWithdrawModalOpen(false)} className="text-slate-600 hover:text-slate-700 hover:bg-slate-200 p-1.5 rounded-full cursor-pointer transition-colors"><X size={18} /></button>
+                <button onClick={() => setIsWithdrawModalOpen(false)} className="text-slate-900 hover:text-slate-700 hover:bg-slate-200 p-1.5 rounded-full cursor-pointer transition-colors"><X size={18} /></button>
               </div>
               <form onSubmit={handleWithdrawSubmit} className="p-4 space-y-4">
                 {selectedBank.accountType === 'Crypto Wallet' && selectedBank.cryptoBalances && (
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 capitalize mb-1">Select Coin</label>
+                    <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Select Coin</label>
                     <select required value={withdrawCoin} onChange={e => setWithdrawCoin(e.target.value)} className="w-full p-2 border border-slate-200 rounded-xl focus:outline-hidden focus:border-slate-400">
                       <option value="">-- Choose Coin --</option>
                       {Object.keys(selectedBank.cryptoBalances).map(coin => (
@@ -683,15 +683,15 @@ export default function BankProfiles({
                   </div>
                 )}
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 capitalize mb-1">Amount ({selectedBank.accountType === 'Crypto Wallet' && withdrawCoin ? withdrawCoin : selectedBank.currency})</label>
+                  <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Amount ({selectedBank.accountType === 'Crypto Wallet' && withdrawCoin ? withdrawCoin : selectedBank.currency})</label>
                   <input required type="number" step="0.01" value={withdrawAmount} onChange={e => setWithdrawAmount(e.target.value)} className="w-full p-2 border border-slate-200 rounded-xl focus:outline-hidden focus:border-slate-400" placeholder={`Max ${selectedBank.accountType === 'Crypto Wallet' ? (selectedBank.cryptoBalances?.[withdrawCoin] ?? 0) : selectedBank.currentBalance}`} />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 capitalize mb-1">Exchange Rate (1 {selectedBank.accountType === 'Crypto Wallet' && withdrawCoin ? withdrawCoin : selectedBank.currency} = ? INR)</label>
+                  <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Exchange Rate (1 {selectedBank.accountType === 'Crypto Wallet' && withdrawCoin ? withdrawCoin : selectedBank.currency} = ? INR)</label>
                   <input required type="number" step="0.01" value={withdrawRate} onChange={e => setWithdrawRate(e.target.value)} className="w-full p-2 border border-slate-200 rounded-xl focus:outline-hidden focus:border-slate-400" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 capitalize mb-1">Transfer to Bank Account</label>
+                  <label className="block text-xs font-bold text-slate-900 capitalize mb-1">Transfer to Bank Account</label>
                   <select required value={withdrawToBankId} onChange={e => setWithdrawToBankId(e.target.value)} className="w-full p-2 border border-slate-200 rounded-xl focus:outline-hidden focus:border-slate-400">
                     <option value="">-- Choose Indian Bank --</option>
                     {bankAccounts.filter(b => b.currency === 'INR' || !b.currency).map(b => (

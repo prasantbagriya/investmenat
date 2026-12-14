@@ -23,41 +23,84 @@ export function logLines() {
 
 // ------------------------------------------------------------------ Built-in Instrument Universe
 const INSTRUMENTS = [
-  { key: 'NSE:99926000', symbol: 'NIFTY', display: 'NIFTY', name: 'Nifty 50 Index', exch: 'NSE', seg: 'IDX', tick: 0.05, lot: 1, yahoo: '^NSEI' },
-  { key: 'BSE:99919000', symbol: 'SENSEX', display: 'SENSEX', name: 'BSE Sensex 30 Index', exch: 'BSE', seg: 'IDX', tick: 0.05, lot: 1, yahoo: '^BSESN' },
-  { key: 'NSE:99926009', symbol: 'BANKNIFTY', display: 'BANKNIFTY', name: 'Nifty Bank Index', exch: 'NSE', seg: 'IDX', tick: 0.05, lot: 1, yahoo: '^NSEBANK' },
-  { key: 'NSE:99926037', symbol: 'FINNIFTY', display: 'FINNIFTY', name: 'Nifty Financial Services', exch: 'NSE', seg: 'IDX', tick: 0.05, lot: 1, yahoo: '^CNXFIN' },
-  { key: 'NSE:99926017', symbol: 'INDIAVIX', display: 'INDIA VIX', name: 'India VIX Volatility Index', exch: 'NSE', seg: 'IDX', tick: 0.01, lot: 1, yahoo: '^INDIAVIX' },
-  { key: 'NSE:RELIANCE', symbol: 'RELIANCE', display: 'RELIANCE', name: 'Reliance Industries Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'RELIANCE.NS' },
-  { key: 'NSE:HDFCBANK', symbol: 'HDFCBANK', display: 'HDFCBANK', name: 'HDFC Bank Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'HDFCBANK.NS' },
-  { key: 'NSE:ICICIBANK', symbol: 'ICICIBANK', display: 'ICICIBANK', name: 'ICICI Bank Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'ICICIBANK.NS' },
-  { key: 'NSE:INFY', symbol: 'INFY', display: 'INFY', name: 'Infosys Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'INFY.NS' },
-  { key: 'NSE:TCS', symbol: 'TCS', display: 'TCS', name: 'Tata Consultancy Services Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'TCS.NS' },
-  { key: 'NSE:SBIN', symbol: 'SBIN', display: 'SBIN', name: 'State Bank of India', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'SBIN.NS' },
-  { key: 'NSE:BHARTIARTL', symbol: 'BHARTIARTL', display: 'BHARTIARTL', name: 'Bharti Airtel Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'BHARTIARTL.NS' },
-  { key: 'NSE:ITC', symbol: 'ITC', display: 'ITC', name: 'ITC Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'ITC.NS' },
-  { key: 'NSE:LT', symbol: 'LT', display: 'LT', name: 'Larsen & Toubro Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'LT.NS' },
-  { key: 'NSE:BAJFINANCE', symbol: 'BAJFINANCE', display: 'BAJFINANCE', name: 'Bajaj Finance Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'BAJFINANCE.NS' },
-  { key: 'NSE:AXISBANK', symbol: 'AXISBANK', display: 'AXISBANK', name: 'Axis Bank Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'AXISBANK.NS' },
-  { key: 'NSE:WIPRO', symbol: 'WIPRO', display: 'WIPRO', name: 'Wipro Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'WIPRO.NS' },
-  { key: 'BINANCE:BTCUSDT', symbol: 'BTCUSDT', display: 'BTCUSDT', name: 'Bitcoin / TetherUS', exch: 'BINANCE', seg: 'CRYPTO', tick: 0.01, lot: 1 },
-  { key: 'BINANCE:ETHUSDT', symbol: 'ETHUSDT', display: 'ETHUSDT', name: 'Ethereum / TetherUS', exch: 'BINANCE', seg: 'CRYPTO', tick: 0.01, lot: 1 },
-  { key: 'BINANCE:SOLUSDT', symbol: 'SOLUSDT', display: 'SOLUSDT', name: 'Solana / TetherUS', exch: 'BINANCE', seg: 'CRYPTO', tick: 0.01, lot: 1 },
-  { key: 'BINANCE:BNBUSDT', symbol: 'BNBUSDT', display: 'BNBUSDT', name: 'BNB / TetherUS', exch: 'BINANCE', seg: 'CRYPTO', tick: 0.01, lot: 1 },
-  { key: 'BINANCE:XRPUSDT', symbol: 'XRPUSDT', display: 'XRPUSDT', name: 'XRP / TetherUS', exch: 'BINANCE', seg: 'CRYPTO', tick: 0.0001, lot: 1 },
-  { key: 'TVC:GOLD', symbol: 'GOLD', display: 'GOLD', name: 'Gold Futures', exch: 'TVC', seg: 'CMDTY', tick: 0.1, lot: 1, yahoo: 'GC=F' },
-  { key: 'OANDA:EURUSD', symbol: 'EURUSD', display: 'EURUSD', name: 'Euro / US Dollar', exch: 'FX', seg: 'FX', tick: 0.0001, lot: 1, yahoo: 'EURUSD=X' },
-  { key: 'MT5:EURUSD', symbol: 'EURUSD', display: 'EURUSD', name: 'MT5 Euro / US Dollar', exch: 'MT5', seg: 'FX', tick: 0.00001, lot: 0.01, yahoo: 'EURUSD=X' },
-  { key: 'MT5:GBPUSD', symbol: 'GBPUSD', display: 'GBPUSD', name: 'MT5 British Pound / US Dollar', exch: 'MT5', seg: 'FX', tick: 0.00001, lot: 0.01, yahoo: 'GBPUSD=X' },
-  { key: 'MT5:USDJPY', symbol: 'USDJPY', display: 'USDJPY', name: 'MT5 US Dollar / Japanese Yen', exch: 'MT5', seg: 'FX', tick: 0.001, lot: 0.01, yahoo: 'USDJPY=X' },
-  { key: 'MT5:XAUUSD', symbol: 'XAUUSD', display: 'XAUUSD', name: 'MT5 Gold / US Dollar', exch: 'MT5', seg: 'CMDTY', tick: 0.01, lot: 0.01, yahoo: 'GC=F' },
-  { key: 'MT5:XAGUSD', symbol: 'XAGUSD', display: 'XAGUSD', name: 'MT5 Silver / US Dollar', exch: 'MT5', seg: 'CMDTY', tick: 0.001, lot: 0.01, yahoo: 'SI=F' },
-  { key: 'MT5:AUDUSD', symbol: 'AUDUSD', display: 'AUDUSD', name: 'MT5 Australian Dollar / US Dollar', exch: 'MT5', seg: 'FX', tick: 0.00001, lot: 0.01, yahoo: 'AUDUSD=X' },
-  { key: 'MT5:USDCAD', symbol: 'USDCAD', display: 'USDCAD', name: 'MT5 US Dollar / Canadian Dollar', exch: 'MT5', seg: 'FX', tick: 0.00001, lot: 0.01, yahoo: 'USDCAD=X' },
-  { key: 'MT5:USDCHF', symbol: 'USDCHF', display: 'USDCHF', name: 'MT5 US Dollar / Swiss Franc', exch: 'MT5', seg: 'FX', tick: 0.00001, lot: 0.01, yahoo: 'USDCHF=X' },
-  { key: 'MT5:GBPJPY', symbol: 'GBPJPY', display: 'GBPJPY', name: 'MT5 British Pound / Japanese Yen', exch: 'MT5', seg: 'FX', tick: 0.001, lot: 0.01, yahoo: 'GBPJPY=X' },
-  { key: 'MT5:EURJPY', symbol: 'EURJPY', display: 'EURJPY', name: 'MT5 Euro / Japanese Yen', exch: 'MT5', seg: 'FX', tick: 0.001, lot: 0.01, yahoo: 'EURJPY=X' },
+  { key: 'NSE:99926000', symbol: 'NIFTY', display: 'NIFTY', name: 'Nifty 50 Index', exch: 'NSE', type: 'INDEX', tick: 0.05, lot: 1, yahoo: '^NSEI' },
+  { key: 'BSE:99919000', symbol: 'SENSEX', display: 'SENSEX', name: 'BSE Sensex 30 Index', exch: 'BSE', type: 'INDEX', tick: 0.05, lot: 1, yahoo: '^BSESN' },
+  { key: 'NSE:99926009', symbol: 'BANKNIFTY', display: 'BANKNIFTY', name: 'Nifty Bank Index', exch: 'NSE', type: 'INDEX', tick: 0.05, lot: 1, yahoo: '^NSEBANK' },
+  { key: 'NSE:99926037', symbol: 'FINNIFTY', display: 'FINNIFTY', name: 'Nifty Financial Services', exch: 'NSE', type: 'INDEX', tick: 0.05, lot: 1, yahoo: '^CNXFIN' },
+  { key: 'NSE:99926017', symbol: 'INDIAVIX', display: 'INDIA VIX', name: 'India VIX Volatility Index', exch: 'NSE', type: 'INDEX', tick: 0.01, lot: 1, yahoo: '^INDIAVIX' },
+  { key: 'NSE:RELIANCE', symbol: 'RELIANCE', display: 'RELIANCE', name: 'Reliance Industries Ltd', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'RELIANCE.NS' },
+  { key: 'NSE:HDFCBANK', symbol: 'HDFCBANK', display: 'HDFCBANK', name: 'HDFC Bank Ltd', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'HDFCBANK.NS' },
+  { key: 'NSE:ICICIBANK', symbol: 'ICICIBANK', display: 'ICICIBANK', name: 'ICICI Bank Ltd', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'ICICIBANK.NS' },
+  { key: 'NSE:INFY', symbol: 'INFY', display: 'INFY', name: 'Infosys Ltd', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'INFY.NS' },
+  { key: 'NSE:TCS', symbol: 'TCS', display: 'TCS', name: 'Tata Consultancy Services Ltd', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'TCS.NS' },
+  { key: 'NSE:SBIN', symbol: 'SBIN', display: 'SBIN', name: 'State Bank of India', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'SBIN.NS' },
+  { key: 'NSE:BHARTIARTL', symbol: 'BHARTIARTL', display: 'BHARTIARTL', name: 'Bharti Airtel Ltd', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'BHARTIARTL.NS' },
+  { key: 'NSE:ITC', symbol: 'ITC', display: 'ITC', name: 'ITC Ltd', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'ITC.NS' },
+  { key: 'NSE:LT', symbol: 'LT', display: 'LT', name: 'Larsen & Toubro Ltd', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'LT.NS' },
+  { key: 'NSE:BAJFINANCE', symbol: 'BAJFINANCE', display: 'BAJFINANCE', name: 'Bajaj Finance Ltd', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'BAJFINANCE.NS' },
+  { key: 'NSE:AXISBANK', symbol: 'AXISBANK', display: 'AXISBANK', name: 'Axis Bank Ltd', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'AXISBANK.NS' },
+  { key: 'NSE:WIPRO', symbol: 'WIPRO', display: 'WIPRO', name: 'Wipro Ltd', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'WIPRO.NS' },
+  { key: 'NSE:TATAMOTORS', symbol: 'TATAMOTORS', display: 'TATAMOTORS', name: 'Tata Motors Ltd', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'TATAMOTORS.NS' },
+  { key: 'NSE:MARUTI', symbol: 'MARUTI', display: 'MARUTI', name: 'Maruti Suzuki India Ltd', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'MARUTI.NS' },
+  { key: 'NSE:SUNPHARMA', symbol: 'SUNPHARMA', display: 'SUNPHARMA', name: 'Sun Pharmaceutical Industries', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'SUNPHARMA.NS' },
+  { key: 'NSE:ADANIENT', symbol: 'ADANIENT', display: 'ADANIENT', name: 'Adani Enterprises Ltd', exch: 'NSE', type: 'EQ', tick: 0.05, lot: 1, yahoo: 'ADANIENT.NS' },
+  { key: 'BINANCE:BTCUSDT', symbol: 'BTCUSDT', display: 'BTCUSDT', name: 'Bitcoin / TetherUS', exch: 'BINANCE', type: 'CRYPTO', tick: 0.01, lot: 1 },
+  { key: 'BINANCE:ETHUSDT', symbol: 'ETHUSDT', display: 'ETHUSDT', name: 'Ethereum / TetherUS', exch: 'BINANCE', type: 'CRYPTO', tick: 0.01, lot: 1 },
+  { key: 'BINANCE:SOLUSDT', symbol: 'SOLUSDT', display: 'SOLUSDT', name: 'Solana / TetherUS', exch: 'BINANCE', type: 'CRYPTO', tick: 0.01, lot: 1 },
+  { key: 'BINANCE:BNBUSDT', symbol: 'BNBUSDT', display: 'BNBUSDT', name: 'BNB / TetherUS', exch: 'BINANCE', type: 'CRYPTO', tick: 0.01, lot: 1 },
+  { key: 'BINANCE:XRPUSDT', symbol: 'XRPUSDT', display: 'XRPUSDT', name: 'XRP / TetherUS', exch: 'BINANCE', type: 'CRYPTO', tick: 0.0001, lot: 1 },
+  { key: 'TVC:GOLD', symbol: 'GOLD', display: 'GOLD', name: 'Gold Futures', exch: 'TVC', type: 'COMMODITY', tick: 0.1, lot: 1, yahoo: 'GC=F' },
+  { key: 'OANDA:EURUSD', symbol: 'EURUSD', display: 'EURUSD', name: 'Euro / US Dollar', exch: 'FX', type: 'FOREX', tick: 0.0001, lot: 1, yahoo: 'EURUSD=X' },
+  { key: 'MT5:EURUSD', symbol: 'EURUSD', display: 'EURUSD', name: 'MT5 Euro / US Dollar', exch: 'MT5', type: 'FOREX', tick: 0.00001, lot: 0.01, yahoo: 'EURUSD=X' },
+  { key: 'MT5:GBPUSD', symbol: 'GBPUSD', display: 'GBPUSD', name: 'MT5 British Pound / US Dollar', exch: 'MT5', type: 'FOREX', tick: 0.00001, lot: 0.01, yahoo: 'GBPUSD=X' },
+  { key: 'MT5:USDJPY', symbol: 'USDJPY', display: 'USDJPY', name: 'MT5 US Dollar / Japanese Yen', exch: 'MT5', type: 'FOREX', tick: 0.001, lot: 0.01, yahoo: 'USDJPY=X' },
+  { key: 'MT5:XAUUSD', symbol: 'XAUUSD', display: 'XAUUSD', name: 'MT5 Gold / US Dollar', exch: 'MT5', type: 'COMMODITY', tick: 0.01, lot: 0.01, yahoo: 'GC=F' },
+  { key: 'MT5:XAGUSD', symbol: 'XAGUSD', display: 'XAGUSD', name: 'MT5 Silver / US Dollar', exch: 'MT5', type: 'COMMODITY', tick: 0.001, lot: 0.01, yahoo: 'SI=F' },
+  { key: 'MT5:AUDUSD', symbol: 'AUDUSD', display: 'AUDUSD', name: 'MT5 Australian Dollar / US Dollar', exch: 'MT5', type: 'FOREX', tick: 0.00001, lot: 0.01, yahoo: 'AUDUSD=X' },
+  { key: 'MT5:USDCAD', symbol: 'USDCAD', display: 'USDCAD', name: 'MT5 US Dollar / Canadian Dollar', exch: 'MT5', type: 'FOREX', tick: 0.00001, lot: 0.01, yahoo: 'USDCAD=X' },
+  { key: 'MT5:USDCHF', symbol: 'USDCHF', display: 'USDCHF', name: 'MT5 US Dollar / Swiss Franc', exch: 'MT5', type: 'FOREX', tick: 0.00001, lot: 0.01, yahoo: 'USDCHF=X' },
+  { key: 'MT5:GBPJPY', symbol: 'GBPJPY', display: 'GBPJPY', name: 'MT5 British Pound / Japanese Yen', exch: 'MT5', type: 'FOREX', tick: 0.001, lot: 0.01, yahoo: 'GBPJPY=X' },
+  { key: 'MT5:EURJPY', symbol: 'EURJPY', display: 'EURJPY', name: 'MT5 Euro / Japanese Yen', exch: 'MT5', type: 'FOREX', tick: 0.001, lot: 0.01, yahoo: 'EURJPY=X' },
 ];
+
+let mt5SymbolsCache = null;
+async function getMt5Catalog() {
+  if (mt5SymbolsCache) return mt5SymbolsCache;
+  for (const base of getMt5BridgeUrls()) {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 1200);
+      const r = await fetch(`${base}/api/mt5/symbols`, { signal: ctrl.signal });
+      clearTimeout(t);
+      if (!r.ok) continue;
+      const d = await r.json();
+      if (Array.isArray(d?.symbols) && d.symbols.length > 0) {
+        mt5SymbolsCache = d.symbols.map((s) => {
+          const p = (s.p || '').toLowerCase();
+          let type = 'FOREX';
+          if (p.includes('metal') || /^(XAU|XAG|XPT|XPD)/i.test(s.s)) type = 'COMMODITY';
+          else if (p.includes('crypto')) type = 'CRYPTO';
+          else if (p.includes('ind') || p.includes('stock') || p.includes('cfd')) type = 'INDEX';
+          return {
+            key: `MT5:${s.s}`,
+            symbol: s.s,
+            display: s.s,
+            name: s.d || s.s,
+            exch: 'MT5',
+            type,
+            tick: s.pt || 0.00001,
+            lot: s.vs || 0.01,
+            canon: s.c || null,
+          };
+        });
+        return mt5SymbolsCache;
+      }
+    } catch {
+      // try next
+    }
+  }
+  return [];
+}
 
 function findInstrument(key) {
   if (!key) return INSTRUMENTS[0];
@@ -411,7 +454,7 @@ async function fetchLiveQuotes(keysCsv) {
       // ignore
     }
   }
-  return { quotes };
+  return quotes;
 }
 
 // ------------------------------------------------------------------ Local API Router
@@ -444,8 +487,13 @@ async function handleLocalApi(rawPath, opts = {}) {
         return item || { id, data: {} };
       }
       if (kind === 'settings') {
-        const s = readStore('docs_settings_obj', { theme: localStorage.getItem('mws.theme') || 'dark', tz: 'Asia/Kolkata' });
-        return { items: [{ id: 'default', data: s }], ...s };
+        if (list.length === 0) {
+          const s = readStore('docs_settings_obj', { theme: localStorage.getItem('mws.theme') || 'dark', tz: 'Asia/Kolkata' });
+          const defSet = [{ id: 'default', name: 'prefs', data: s }];
+          writeStore(`docs_${kind}`, defSet);
+          return defSet;
+        }
+        return list;
       }
       if (kind === 'watchlist' && list.length === 0) {
         const defWl = [
@@ -454,14 +502,27 @@ async function handleLocalApi(rawPath, opts = {}) {
             name: 'Main',
             data: {
               name: 'Main',
-              items: ['NSE:99926000', 'NSE:99926009', 'BSE:99919000', 'NSE:RELIANCE', 'NSE:HDFCBANK', 'NSE:TCS', 'NSE:INFY', 'BINANCE:BTCUSDT', 'BINANCE:ETHUSDT'],
+              columns: ['ltp', 'chgp'],
+              items: [
+                { key: 'NSE:99926000' },
+                { key: 'NSE:99926009' },
+                { key: 'BSE:99919000' },
+                { key: 'MT5:XAUUSD' },
+                { key: 'MT5:EURUSD' },
+                { key: 'MT5:GBPUSD' },
+                { key: 'NSE:RELIANCE' },
+                { key: 'NSE:HDFCBANK' },
+                { key: 'NSE:TCS' },
+                { key: 'BINANCE:BTCUSDT' },
+                { key: 'BINANCE:ETHUSDT' },
+              ],
             },
           },
         ];
         writeStore(`docs_${kind}`, defWl);
-        return { items: defWl };
+        return defWl;
       }
-      return { items: list };
+      return list;
     }
     if (method === 'POST' || method === 'PUT') {
       if (kind === 'settings') {
@@ -486,17 +547,85 @@ async function handleLocalApi(rawPath, opts = {}) {
   // Instruments
   if (p === '/api/instruments/search') {
     const query = (q.get('q') || '').trim().toLowerCase();
-    const limit = parseInt(q.get('limit') || '50', 10);
-    const matches = INSTRUMENTS.filter(
-      (i) => !query || i.symbol.toLowerCase().includes(query) || i.name.toLowerCase().includes(query) || i.key.toLowerCase().includes(query)
-    ).slice(0, limit);
-    return { items: matches };
+    const exchFilter = (q.get('exch') || '').trim().toUpperCase();
+    const typeFilter = (q.get('type') || '').trim().toUpperCase();
+    const limit = parseInt(q.get('limit') || '60', 10);
+
+    // Merge built-in catalog + live MT5 terminal symbols
+    const mt5List = await getMt5Catalog();
+    const seen = new Set();
+    const combined = [];
+    for (const item of [...mt5List, ...INSTRUMENTS]) {
+      if (!seen.has(item.key)) {
+        seen.add(item.key);
+        combined.push(item);
+      }
+    }
+
+    let matches = combined.filter((i) => {
+      if (exchFilter && i.exch.toUpperCase() !== exchFilter) return false;
+      if (typeFilter && (i.type || '').toUpperCase() !== typeFilter) return false;
+      if (!query) return true;
+      return (
+        i.symbol.toLowerCase().includes(query) ||
+        i.display.toLowerCase().includes(query) ||
+        i.name.toLowerCase().includes(query) ||
+        i.key.toLowerCase().includes(query)
+      );
+    });
+
+    // If user typed a query, also query local Yahoo Search bridge for global stocks/indices
+    if (query.length >= 2) {
+      for (const base of getMt5BridgeUrls()) {
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 1200);
+          const r = await fetch(`${base}/api/yahoo/search?q=${encodeURIComponent(query)}`, { signal: ctrl.signal });
+          clearTimeout(t);
+          if (r.ok) {
+            const yRows = await r.json();
+            if (Array.isArray(yRows)) {
+              for (const yr of yRows) {
+                if (exchFilter && yr.exch !== exchFilter) continue;
+                if (typeFilter && yr.type !== typeFilter) continue;
+                if (!seen.has(yr.key)) {
+                  seen.add(yr.key);
+                  matches.push(yr);
+                }
+              }
+            }
+            break;
+          }
+        } catch {
+          // try next
+        }
+      }
+      if (matches.length === 0) {
+        const up = query.toUpperCase();
+        const isCrypto = up.endsWith('USDT') || up.endsWith('BTC');
+        matches.push({
+          key: up.includes(':') ? up : `${isCrypto ? 'BINANCE' : exchFilter || 'NSE'}:${up}`,
+          symbol: up.includes(':') ? up.split(':')[1] : up,
+          display: up.includes(':') ? up.split(':')[1] : up,
+          name: `${up} (Custom Lookup)`,
+          exch: up.includes(':') ? up.split(':')[0] : isCrypto ? 'BINANCE' : exchFilter || 'NSE',
+          type: isCrypto ? 'CRYPTO' : typeFilter || 'EQ',
+          tick: 0.05,
+          lot: 1,
+        });
+      }
+    }
+
+    return matches.slice(0, limit);
   }
   if (p === '/api/instruments/get') {
-    return findInstrument(q.get('key'));
+    const k = q.get('key');
+    const mt5List = await getMt5Catalog();
+    const foundMt5 = mt5List.find((x) => x.key === k || x.symbol === k);
+    return foundMt5 || findInstrument(k);
   }
   if (p === '/api/universe/NIFTY500') {
-    return { items: INSTRUMENTS.filter((i) => i.exch === 'NSE' || i.exch === 'BSE') };
+    return INSTRUMENTS.filter((i) => i.exch === 'NSE' || i.exch === 'BSE');
   }
 
   // History & Quote
@@ -523,13 +652,23 @@ async function handleLocalApi(rawPath, opts = {}) {
   if (p.startsWith('/api/alerts')) {
     const alerts = readStore('alerts', []);
     if (p === '/api/alerts/channels') return { channels: ['browser', 'sound'] };
-    if (p === '/api/alerts/events') return { events: [] };
-    if (method === 'GET') return { items: alerts };
+    if (p === '/api/alerts/events') return [];
+    if (method === 'GET') return alerts;
     if (method === 'POST') {
-      const a = { id: `al_${Date.now()}`, ...body, active: true, created_at: Date.now() };
+      const a = { id: Date.now(), status: 'active', ...body, created_at: Date.now() };
       alerts.push(a);
       writeStore('alerts', alerts);
       return a;
+    }
+    if (method === 'PUT') {
+      const id = p.split('/').pop();
+      const idx = alerts.findIndex((x) => String(x.id) === String(id));
+      if (idx >= 0) {
+        Object.assign(alerts[idx], body || {});
+        writeStore('alerts', alerts);
+        return alerts[idx];
+      }
+      return { ok: true };
     }
     if (method === 'DELETE') {
       const id = p.split('/').pop();
@@ -544,17 +683,17 @@ async function handleLocalApi(rawPath, opts = {}) {
     if (p === '/api/paper/account' || p === '/api/paper/summary') return acc;
     if (p === '/api/paper/orders') {
       if (method === 'POST') {
-        const o = { id: `ord_${Date.now()}`, status: 'FILLED', ...body, ts: Date.now() };
+        const o = { id: Date.now(), status: 'FILLED', ...body, ts: Date.now() };
         acc.orders.unshift(o);
         writeStore('paper_account', acc);
         return o;
       }
-      return { items: acc.orders };
+      return acc.orders;
     }
-    if (p === '/api/paper/fills') return { items: acc.fills };
-    if (p === '/api/paper/trades') return { items: acc.trades };
-    if (p === '/api/paper/brackets') return { items: [] };
-    if (p === '/api/paper/journal') return { items: [] };
+    if (p === '/api/paper/fills') return acc.fills;
+    if (p === '/api/paper/trades') return acc.trades;
+    if (p === '/api/paper/brackets') return [];
+    if (p === '/api/paper/journal') return [];
     if (p === '/api/paper/chart') return { orders: [], positions: [] };
     if (p === '/api/paper/reset') {
       const fresh = { cash: 1000000, equity: 1000000, realized_pnl: 0, positions: [], orders: [], fills: [], trades: [] };

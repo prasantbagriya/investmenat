@@ -854,6 +854,42 @@ If the input is for Trading (e.g., deposits to a Brokerage/Prop Firm), tag it as
     if (req.method === "OPTIONS") return res.sendStatus(204);
     next();
   });
+  app.get("/api/yahoo/search", async (req, res) => {
+    try {
+      const q = String(req.query.q || "").trim();
+      if (!q) return res.json([]);
+      const r = await fetch(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=15&newsCount=0`, {
+        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" }
+      });
+      if (!r.ok) return res.json([]);
+      const d: any = await r.json();
+      const quotes = (d?.quotes || []).filter((x: any) => x.symbol).map((x: any) => {
+        const sym = String(x.symbol);
+        let exch = "NSE";
+        let key = `NSE:${sym.replace(/\.(NS|BO)$/i, "")}`;
+        let type = "EQ";
+        if (sym.endsWith(".BO")) { exch = "BSE"; key = `BSE:${sym.replace(/\.BO$/i, "")}`; }
+        else if (sym.endsWith("=X")) { exch = "FX"; key = `FX:${sym.replace("=X", "")}`; type = "FOREX"; }
+        else if (sym.endsWith("=F")) { exch = "TVC"; key = `TVC:${sym.replace("=F", "")}`; type = "COMMODITY"; }
+        else if (sym.startsWith("^")) { exch = sym.includes("BSESN") ? "BSE" : "NSE"; key = `${exch}:${sym.replace("^", "")}`; type = "INDEX"; }
+        else if (!sym.includes(".")) { exch = String(x.exchDisp || "NASDAQ").toUpperCase(); key = `${exch}:${sym}`; }
+        return {
+          key,
+          symbol: sym.replace(/\.(NS|BO|=X|=F)$/i, ""),
+          display: sym.replace(/\.(NS|BO|=X|=F)$/i, ""),
+          name: x.shortname || x.longname || sym,
+          exch,
+          type,
+          tick: type === "FOREX" ? 0.0001 : 0.05,
+          lot: 1,
+          yahoo: sym,
+        };
+      });
+      return res.json(quotes);
+    } catch {
+      return res.json([]);
+    }
+  });
   app.get("/api/yahoo/history", async (req, res) => {
     try {
       const symbol = String(req.query.symbol || "").trim();

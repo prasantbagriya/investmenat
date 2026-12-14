@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { List, Settings, LayoutGrid, Flame, Calendar, Bell, MessageSquare, Plus, ChevronDown, FileText, Maximize2, Newspaper } from 'lucide-react';
 import FinnhubNews from './FinnhubNews';
+import NewsWidget from '../charts/NewsWidget';
 import { getQuote, getCompanyProfile, FMPProfile } from '../../services/fmpApi';
 import { getAngelQuote } from '../../services/angelApi';
 
@@ -329,13 +330,7 @@ export default function WatchlistSidebar({ theme, activeSymbol, onSymbolSelect, 
           ) : activeTab === 'calendar' ? (
             <div className="flex-1 flex flex-col h-full bg-white">
               <div className="flex-1 overflow-hidden">
-                <iframe 
-                  scrolling="no" 
-                  allowTransparency 
-                  frameBorder="0" 
-                  src={`https://s.tradingview.com/embed-widget/events/?locale=en&colorTheme=${theme}`} 
-                  style={{ boxSizing: 'border-box', height: '100%', width: '100%' }}
-                ></iframe>
+                <NewsWidget theme={theme} />
               </div>
             </div>
           ) : activeTab === 'data' ? (

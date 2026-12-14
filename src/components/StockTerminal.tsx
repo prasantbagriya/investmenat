@@ -1,81 +1,26 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { createChart, ColorType, CrosshairMode, ISeriesApi, CandlestickSeries } from 'lightweight-charts';
+import React, { useEffect, useState } from 'react';
 import { proxyFetch } from '../utils/proxyFetch';
 import { ArrowLeft, Maximize, Minimize, RefreshCw, Activity, TrendingUp, TrendingDown } from 'lucide-react';
 import { motion } from 'motion/react';
+import MwsChartTerminal from './charts/MwsChartTerminal';
+import { rawArrayToMwsBars, MwsBars } from '../chart-engine/dataAdapter';
 
 export default function StockTerminal() {
   const upstoxToken = localStorage.getItem('upstox_access_token');
-  const chartContainerRef = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<any>(null);
-  const candlestickSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
-  
   const [symbol, setSymbol] = useState('NSE_EQ|INE002A01018'); // Reliance by default
   const [inputSymbol, setInputSymbol] = useState('NSE_EQ|INE002A01018');
-  const [interval, setInterval] = useState('1minute');
+  const [bars, setBars] = useState<MwsBars | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fundamentals, setFundamentals] = useState<any>(null);
   const [quote, setQuote] = useState<any>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  useEffect(() => {
-    if (!chartContainerRef.current) return;
-
-    // Initialize Lightweight Chart
-    const chart = createChart(chartContainerRef.current, {
-      layout: {
-        background: { type: ColorType.Solid, color: '#ffffff' },
-        textColor: '#334155', // slate-700
-      },
-      grid: {
-        vertLines: { color: '#f1f5f9' },
-        horzLines: { color: '#f1f5f9' },
-      },
-      crosshair: {
-        mode: CrosshairMode.Normal,
-      },
-      rightPriceScale: {
-        borderColor: '#cbd5e1',
-      },
-      timeScale: {
-        borderColor: '#cbd5e1',
-        timeVisible: true,
-        secondsVisible: false,
-      },
-      autoSize: true,
-    });
-
-    const candlestickSeries = chart.addSeries(CandlestickSeries, {
-      upColor: '#10b981',
-      downColor: '#ef4444',
-      borderVisible: false,
-      wickUpColor: '#10b981',
-      wickDownColor: '#ef4444',
-    });
-
-    chartRef.current = chart;
-    candlestickSeriesRef.current = candlestickSeries;
-
-    const handleResize = () => {
-      if (chartContainerRef.current) {
-        chart.applyOptions({ width: chartContainerRef.current.clientWidth, height: chartContainerRef.current.clientHeight });
-      }
-    };
-    window.addEventListener('resize', handleResize);
-
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      chart.remove();
-    };
-  }, []);
-
   const loadChartData = async () => {
     if (!upstoxToken || !symbol) return;
     setLoading(true);
     setError(null);
     try {
-      // Fetch historical data
       const res = await proxyFetch(`/api/upstox/historical-data?instrument_key=${encodeURIComponent(symbol)}`, {
         headers: { 'Authorization': `Bearer ${upstoxToken}` }
       });
@@ -88,23 +33,7 @@ export default function StockTerminal() {
       }
       
       if (data.data && data.data.candles) {
-        // Upstox historical candles format: [ timestamp, open, high, low, close, volume, OI ]
-        const formattedData = data.data.candles.map((c: any) => {
-          // Parse the ISO date string to a unix timestamp
-          const date = new Date(c[0]);
-          // Lightweight charts needs timestamp in seconds (Unix time)
-          const time = date.getTime() / 1000;
-          return {
-            time: time as any,
-            open: parseFloat(c[1]),
-            high: parseFloat(c[2]),
-            low: parseFloat(c[3]),
-            close: parseFloat(c[4])
-          };
-        }).reverse(); // Upstox returns newest first, lightweight charts needs oldest first
-
-        candlestickSeriesRef.current?.setData(formattedData);
-        chartRef.current?.timeScale().fitContent();
+        setBars(rawArrayToMwsBars(data.data.candles));
       } else {
         throw new Error("No chart data available for this symbol.");
       }
@@ -140,7 +69,7 @@ export default function StockTerminal() {
   };
 
   useEffect(() => {
-    if (upstoxToken && candlestickSeriesRef.current) {
+    if (upstoxToken) {
       loadChartData();
     }
   }, [upstoxToken, symbol]);
@@ -212,8 +141,13 @@ export default function StockTerminal() {
 
       <div className="flex flex-col md:flex-row flex-1 overflow-auto md:overflow-hidden">
         {/* Chart Area */}
-        <div className="flex-1 bg-white relative min-h-[300px] md:min-h-0">
-          <div ref={chartContainerRef} className="absolute inset-0" />
+        <div className="flex-1 bg-white relative min-h-[350px] md:min-h-0">
+          <MwsChartTerminal
+            symbol={symbol}
+            onSymbolChange={(s) => { setSymbol(s); setInputSymbol(s); }}
+            externalBars={bars}
+            theme="light"
+          />
         </div>
 
         {/* Fundamentals Sidebar */}

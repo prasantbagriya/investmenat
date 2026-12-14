@@ -846,6 +846,63 @@ If the input is for Trading (e.g., deposits to a Brokerage/Prop Firm), tag it as
     }
   });
 
+  // Historical OHLCV bars from Yahoo Finance for MWS Charts
+  app.get("/api/yahoo/history", async (req, res) => {
+    try {
+      const symbol = String(req.query.symbol || "").trim();
+      const tf = String(req.query.tf || "1D").trim();
+      if (!symbol) return res.status(400).json({ error: "symbol is required" });
+
+      let interval = "1d";
+      let range = "5y";
+      if (tf === "1m") { interval = "1m"; range = "7d"; }
+      else if (tf === "3m" || tf === "5m") { interval = "5m"; range = "1mo"; }
+      else if (tf === "15m") { interval = "15m"; range = "1mo"; }
+      else if (tf === "30m") { interval = "30m"; range = "1mo"; }
+      else if (tf === "1h" || tf === "1H") { interval = "1h"; range = "6mo"; }
+      else if (tf === "1D" || tf === "D" || tf === "1d") { interval = "1d"; range = "5y"; }
+      else if (tf === "1W" || tf === "W" || tf === "1w") { interval = "1wk"; range = "10y"; }
+      else if (tf === "1M" || tf === "M") { interval = "1mo"; range = "max"; }
+
+      const headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+      };
+      let apiResp = await fetch(
+        `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}`,
+        { headers }
+      );
+      if (!apiResp.ok) {
+        apiResp = await fetch(
+          `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}`,
+          { headers }
+        );
+      }
+      if (!apiResp.ok) {
+        return res.status(apiResp.status).json({ error: `Yahoo returned ${apiResp.status}` });
+      }
+      const data: any = await apiResp.json();
+      const result = data?.chart?.result?.[0];
+      const timestamps = result?.timestamp || [];
+      const q = result?.indicators?.quote?.[0] || {};
+      const bars = [];
+      for (let i = 0; i < timestamps.length; i++) {
+        if (q.open?.[i] != null && q.high?.[i] != null && q.low?.[i] != null && q.close?.[i] != null) {
+          bars.push({
+            timestamp: timestamps[i],
+            open: q.open[i],
+            high: q.high[i],
+            low: q.low[i],
+            close: q.close[i],
+            volume: q.volume?.[i] ?? 0
+          });
+        }
+      }
+      return res.json({ symbol, tf, bars });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || String(err) });
+    }
+  });
+
   // Proxy endpoint to fetch Mutual Fund NAV with caching and payload reduction (10-minute TTL)
   app.get("/api/mf-nav", async (req, res) => {
     try {

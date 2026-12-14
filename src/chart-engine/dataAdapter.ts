@@ -1,0 +1,284 @@
+import { fetchBinanceBars, subscribeToBinanceTicks, getBinanceSymbol } from '../services/binanceApi';
+import { fetchAngelBars } from '../services/angelApi';
+import { fetchFmpBars } from '../services/fmpApi';
+import { proxyFetch } from '../utils/proxyFetch';
+
+export interface MwsBars {
+  time: Float64Array;
+  open: Float64Array;
+  high: Float64Array;
+  low: Float64Array;
+  close: Float64Array;
+  volume: Float64Array;
+}
+
+export interface MwsMeta {
+  tf: string;
+  tfSec: number;
+  instrument: {
+    key: string;
+    symbol: string;
+    exchange: string;
+    name: string;
+    tick?: number;
+  };
+}
+
+export function tfToSeconds(tf: string): number {
+  const m = tf.match(/^(\d+)([smhdwM])$/i);
+  if (!m) {
+    if (tf === 'D' || tf === '1D') return 86400;
+    if (tf === 'W' || tf === '1W') return 604800;
+    if (tf === 'M' || tf === '1M') return 2592000;
+    return 86400;
+  }
+  const n = parseInt(m[1], 10);
+  const u = m[2];
+  if (u === 's') return n;
+  if (u === 'm') return n * 60;
+  if (u === 'h' || u === 'H') return n * 3600;
+  if (u === 'd' || u === 'D') return n * 86400;
+  if (u === 'w' || u === 'W') return n * 604800;
+  if (u === 'M') return n * 2592000;
+  return 86400;
+}
+
+export function parseTimeframe(tf: string): { span: number; type: string } {
+  if (tf === 'D') return { span: 1, type: 'day' };
+  if (tf === 'W') return { span: 1, type: 'week' };
+  if (tf === 'M') return { span: 1, type: 'month' };
+  const m = tf.match(/^(\d+)([a-zA-Z]+)$/);
+  if (!m) return { span: 1, type: 'day' };
+  const span = parseInt(m[1], 10);
+  const u = m[2];
+  if (u === 's') return { span, type: 'second' };
+  if (u === 'm') return { span, type: 'minute' };
+  if (u === 'h' || u === 'H') return { span, type: 'hour' };
+  if (u === 'd' || u === 'D') return { span, type: 'day' };
+  if (u === 'w' || u === 'W') return { span, type: 'week' };
+  if (u === 'M') return { span, type: 'month' };
+  return { span: 1, type: 'day' };
+}
+
+export function isCryptoSymbol(sym: string): boolean {
+  const s = sym.toUpperCase().trim();
+  if (s.startsWith('BINANCE:') || s.startsWith('CRYPTO:')) return true;
+  if (s.includes(':')) return false;
+  return s.endsWith('USDT') || s.endsWith('BUSD') || s.endsWith('BTC') || s.endsWith('ETH') || s.endsWith('USDC');
+}
+
+export function toYahooSymbol(sym: string): string {
+  const raw = sym.trim().toUpperCase();
+  if (raw === 'BSE:SENSEX' || raw === 'SENSEX') return '^BSESN';
+  if (raw === 'NSE:NIFTY' || raw === 'NSE:NIFTY50' || raw === 'NIFTY' || raw === 'NIFTY 50') return '^NSEI';
+  if (raw === 'NSE:BANKNIFTY' || raw === 'BANKNIFTY' || raw === 'NIFTY BANK') return '^NSEBANK';
+  if (raw === 'NSE:INDIAVIX' || raw === 'INDIAVIX') return '^INDIAVIX';
+  if (raw === 'NSE:CNXIT' || raw === 'NIFTY IT') return '^CNXIT';
+
+  if (raw.startsWith('NSE:')) return `${raw.slice(4)}.NS`;
+  if (raw.startsWith('BSE:')) return `${raw.slice(4)}.BO`;
+  if (raw.startsWith('NASDAQ:') || raw.startsWith('NYSE:')) return raw.split(':')[1];
+
+  if (raw.includes('|')) {
+    if (raw.includes('002A01018')) return 'RELIANCE.NS';
+    if (raw.includes('467B01029')) return 'TCS.NS';
+    if (raw.includes('009A01021')) return 'INFY.NS';
+    if (raw.includes('040A01034')) return 'HDFCBANK.NS';
+    if (raw.includes('090A01021')) return 'ICICIBANK.NS';
+    if (raw.includes('075A01022')) return 'WIPRO.NS';
+    if (raw.includes('062A01020')) return 'SBIN.NS';
+    if (raw.includes('112A01023')) return 'BAJFINANCE.NS';
+    return '^NSEI';
+  }
+
+  if (!raw.includes('.') && !raw.startsWith('^')) {
+    return `${raw}.NS`;
+  }
+  return raw;
+}
+
+export function parseInstrumentMeta(sym: string, tf: string): MwsMeta {
+  const clean = sym.trim() || 'NSE:NIFTY';
+  const [ex, code] = clean.includes(':') ? clean.split(':') : [isCryptoSymbol(clean) ? 'BINANCE' : 'NSE', clean];
+  return {
+    tf,
+    tfSec: tfToSeconds(tf),
+    instrument: {
+      key: clean,
+      symbol: code || clean,
+      exchange: ex || 'NSE',
+      name: code || clean,
+      tick: isCryptoSymbol(clean) ? 0.01 : 0.05,
+    },
+  };
+}
+
+export function candlesToMwsBars(candles: Array<{ timestamp: number; open: number; high: number; low: number; close: number; volume?: number }>): MwsBars {
+  const sorted = [...candles]
+    .filter((c) => Number.isFinite(c.open) && Number.isFinite(c.high) && Number.isFinite(c.low) && Number.isFinite(c.close))
+    .sort((a, b) => a.timestamp - b.timestamp);
+
+  // Deduplicate by timestamp (in seconds)
+  const deduped: typeof sorted = [];
+  let lastSec = -1;
+  for (const c of sorted) {
+    const sec = c.timestamp > 1e12 ? Math.floor(c.timestamp / 1000) : Math.floor(c.timestamp);
+    if (sec === lastSec && deduped.length > 0) {
+      deduped[deduped.length - 1] = { ...c, timestamp: sec };
+    } else if (sec > lastSec) {
+      deduped.push({ ...c, timestamp: sec });
+      lastSec = sec;
+    }
+  }
+
+  const n = deduped.length;
+  const time = new Float64Array(n);
+  const open = new Float64Array(n);
+  const high = new Float64Array(n);
+  const low = new Float64Array(n);
+  const close = new Float64Array(n);
+  const volume = new Float64Array(n);
+
+  for (let i = 0; i < n; i++) {
+    time[i] = deduped[i].timestamp;
+    open[i] = deduped[i].open;
+    high[i] = deduped[i].high;
+    low[i] = deduped[i].low;
+    close[i] = deduped[i].close;
+    volume[i] = deduped[i].volume ?? 0;
+  }
+
+  return { time, open, high, low, close, volume };
+}
+
+export function rawArrayToMwsBars(data: any[]): MwsBars {
+  const mapped = (data || []).map((item) => {
+    if (Array.isArray(item)) {
+      const ts = typeof item[0] === 'number' ? item[0] : new Date(item[0]).getTime();
+      return {
+        timestamp: ts,
+        open: Number(item[1]),
+        high: Number(item[2]),
+        low: Number(item[3]),
+        close: Number(item[4]),
+        volume: Number(item[5] || 0),
+      };
+    }
+    const ts = typeof item.timestamp === 'number'
+      ? item.timestamp
+      : typeof item.time === 'number'
+        ? item.time
+        : new Date(item.time || item.timestamp || item.date).getTime();
+    return {
+      timestamp: ts,
+      open: Number(item.open),
+      high: Number(item.high),
+      low: Number(item.low),
+      close: Number(item.close),
+      volume: Number(item.volume || 0),
+    };
+  });
+  return candlesToMwsBars(mapped);
+}
+
+export async function loadMwsBars(
+  symbol: string,
+  timeframe: string,
+  onTick?: (bar: { time: number; open: number; high: number; low: number; close: number; volume: number }) => void
+): Promise<{ bars: MwsBars; meta: MwsMeta; unsubscribe: (() => void) | null; source: string }> {
+  const meta = parseInstrumentMeta(symbol, timeframe);
+  const { span, type } = parseTimeframe(timeframe);
+  let limit = 1500;
+  if (type === 'hour') limit = 2000;
+  if (type === 'day' || type === 'week' || type === 'month') limit = 3000;
+
+  // 1. Check custom watchlist for Angel One token metadata
+  let angelMeta: { exchange: string; token: string } | null = null;
+  try {
+    const saved = localStorage.getItem('custom_watchlist');
+    if (saved) {
+      const items = JSON.parse(saved);
+      const found = items.find((i: any) => i.symbol === symbol);
+      if (found && found.type === 'angel' && found.angelToken) {
+        angelMeta = { exchange: found.exchange || 'NSE', token: found.angelToken };
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  // 2. Crypto via Binance REST + WebSocket
+  if (isCryptoSymbol(symbol)) {
+    const cleanSym = getBinanceSymbol(symbol.includes(':') ? symbol.split(':')[1] : symbol);
+    const candles = (await fetchBinanceBars(cleanSym, span, type, limit)) || [];
+    const bars = candlesToMwsBars(candles);
+    let unsubscribe: (() => void) | null = null;
+    if (onTick) {
+      unsubscribe = subscribeToBinanceTicks(cleanSym, span, type, (c: any) => {
+        onTick({
+          time: c.timestamp > 1e12 ? Math.floor(c.timestamp / 1000) : Math.floor(c.timestamp),
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close,
+          volume: c.volume || 0,
+        });
+      });
+    }
+    return { bars, meta, unsubscribe, source: 'Binance Live' };
+  }
+
+  // 3. Angel One if configured
+  if (angelMeta) {
+    try {
+      const candles = (await fetchAngelBars(angelMeta.exchange, angelMeta.token, timeframe)) || [];
+      if (candles.length > 0) {
+        return { bars: candlesToMwsBars(candles), meta, unsubscribe: null, source: 'Angel One' };
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // 4. Upstox if token present and instrument key looks like Upstox
+  const upstoxToken = localStorage.getItem('upstox_access_token');
+  if (upstoxToken && symbol.includes('|')) {
+    try {
+      const res = await proxyFetch(`/api/upstox/historical-data?instrument_key=${encodeURIComponent(symbol)}`, {
+        headers: { Authorization: `Bearer ${upstoxToken}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.data?.candles?.length) {
+          return { bars: rawArrayToMwsBars(data.data.candles), meta, unsubscribe: null, source: 'Upstox' };
+        }
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // 5. Yahoo Finance via local backend proxy first, then direct FMP/Yahoo fallback
+  const ySym = toYahooSymbol(symbol);
+  try {
+    const res = await proxyFetch(
+      `/api/yahoo/history?symbol=${encodeURIComponent(ySym)}&tf=${encodeURIComponent(timeframe)}`
+    );
+    if (res.ok) {
+      const json = await res.json();
+      if (Array.isArray(json?.bars) && json.bars.length > 0) {
+        return { bars: candlesToMwsBars(json.bars), meta, unsubscribe: null, source: 'Yahoo Finance' };
+      }
+    }
+  } catch {
+    // fall through to direct fetch
+  }
+
+  const fmpCandles = (await fetchFmpBars(ySym, timeframe)) || [];
+  return {
+    bars: candlesToMwsBars(fmpCandles),
+    meta,
+    unsubscribe: null,
+    source: fmpCandles.length > 0 ? 'Yahoo Finance' : 'No Data',
+  };
+}

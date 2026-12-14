@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, TrendingUp, TrendingDown, Building2, AlertCircle } from 'lucide-react';
 import { proxyFetch } from '../utils/proxyFetch';
+import MwsChartTerminal from './charts/MwsChartTerminal';
 
 interface TradeExecutionModalProps {
   isOpen: boolean;
@@ -187,12 +188,12 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
 
             <div className="p-5 space-y-5">
               
-              {/* TradingView Chart */}
-              <div className="w-full h-[350px] bg-slate-50 rounded-xl overflow-hidden border border-slate-200">
-                <iframe 
-                  src={`https://s.tradingview.com/widgetembed/?frameElementId=tradingview_1&symbol=${encodeURIComponent('NSE:' + symbol.replace('.NS', '').replace('.BO', ''))}&interval=D&hidesidetoolbar=1&symboledit=0&saveimage=0&toolbarbg=f1f3f6&studies=%5B%5D&theme=light&style=1&timezone=Asia%2FKolkata&withdateranges=1`}
-                  style={{ width: '100%', height: '100%', border: 'none' }}
-                  title="TradingView Advanced Chart"
+              {/* MWS Real-Time Chart */}
+              <div className="w-full h-[350px] bg-white rounded-xl overflow-hidden border border-slate-200">
+                <MwsChartTerminal
+                  symbol={symbol.includes(':') ? symbol : `NSE:${symbol.replace('.NS', '').replace('.BO', '')}`}
+                  theme="light"
+                  compact
                 />
               </div>
 

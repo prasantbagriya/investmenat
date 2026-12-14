@@ -39,8 +39,6 @@
     "firebase-admin": "^14.0.0",
     "google-auth-library": "^10.7.0",
     "jspdf": "^4.2.1",
-    "klinecharts": "^10.0.1",
-    "lightweight-charts": "^5.2.0",
     "lucide-react": "^0.546.0",
     "metaapi.cloud-sdk": "^29.3.3",
     "motion": "^12.23.24",

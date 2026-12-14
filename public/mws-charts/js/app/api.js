@@ -295,8 +295,159 @@ async function fetchFrankfurterFxBars(symbol) {
   return null;
 }
 
+const UPSTOX_KEY_MAP = {
+  'NSE:99926000': 'NSE_INDEX|Nifty 50',
+  'NSE:NIFTY': 'NSE_INDEX|Nifty 50',
+  'BSE:99919000': 'BSE_INDEX|SENSEX',
+  'BSE:SENSEX': 'BSE_INDEX|SENSEX',
+  'NSE:99926009': 'NSE_INDEX|Nifty Bank',
+  'NSE:BANKNIFTY': 'NSE_INDEX|Nifty Bank',
+  'NSE:99926037': 'NSE_INDEX|Nifty Fin Service',
+  'NSE:FINNIFTY': 'NSE_INDEX|Nifty Fin Service',
+  'NSE:99926017': 'NSE_INDEX|India VIX',
+  'NSE:INDIAVIX': 'NSE_INDEX|India VIX',
+  'NSE:RELIANCE': 'NSE_EQ|INE002A01018',
+  'NSE:HDFCBANK': 'NSE_EQ|INE040A01034',
+  'NSE:ICICIBANK': 'NSE_EQ|INE090A01021',
+  'NSE:INFY': 'NSE_EQ|INE009A01021',
+  'NSE:TCS': 'NSE_EQ|INE467B01029',
+  'NSE:SBIN': 'NSE_EQ|INE062A01020',
+  'NSE:BHARTIARTL': 'NSE_EQ|INE397D01024',
+  'NSE:ITC': 'NSE_EQ|INE154A01025',
+  'NSE:LT': 'NSE_EQ|INE018A01030',
+  'NSE:BAJFINANCE': 'NSE_EQ|INE296A01024',
+  'NSE:AXISBANK': 'NSE_EQ|INE238A01034',
+  'NSE:WIPRO': 'NSE_EQ|INE075A01022',
+  'NSE:TATAMOTORS': 'NSE_EQ|INE155A01022',
+  'NSE:MARUTI': 'NSE_EQ|INE585B01010',
+  'NSE:SUNPHARMA': 'NSE_EQ|INE044A01036',
+  'NSE:ADANIENT': 'NSE_EQ|INE423A01024',
+};
+
+function toUpstoxKey(key) {
+  const k = String(key || '').toUpperCase().trim();
+  if (k.includes('|')) return key;
+  return UPSTOX_KEY_MAP[k] || null;
+}
+
+function aggregateUpstoxBars(bars, bucketSec) {
+  if (!bucketSec || bucketSec <= 60) return bars;
+  const out = [];
+  let cur = null;
+  for (const b of bars) {
+    const bt = Math.floor(b[0] / bucketSec) * bucketSec;
+    if (!cur || bt !== cur[0]) {
+      cur = [bt, b[1], b[2], b[3], b[4], b[5] || 0];
+      out.push(cur);
+    } else {
+      cur[2] = Math.max(cur[2], b[2]);
+      cur[3] = Math.min(cur[3], b[3]);
+      cur[4] = b[4];
+      cur[5] += b[5] || 0;
+    }
+  }
+  return out;
+}
+
+async function fetchUpstoxBars(key, tf) {
+  const token = localStorage.getItem('upstox_access_token') || '';
+  const uKey = toUpstoxKey(key);
+  if (!token || !uKey) return null;
+
+  let interval = 'day';
+  let daysBack = 730;
+  let aggSec = 0;
+  if (tf === '1m') { interval = '1minute'; daysBack = 5; }
+  else if (tf === '3m') { interval = '1minute'; daysBack = 5; aggSec = 180; }
+  else if (tf === '5m') { interval = '1minute'; daysBack = 5; aggSec = 300; }
+  else if (tf === '10m') { interval = '1minute'; daysBack = 5; aggSec = 600; }
+  else if (tf === '15m') { interval = '1minute'; daysBack = 7; aggSec = 900; }
+  else if (tf === '30m') { interval = '30minute'; daysBack = 30; }
+  else if (tf === '1H' || tf === '1h') { interval = '30minute'; daysBack = 60; aggSec = 3600; }
+  else if (tf === '1W' || tf === 'W') { interval = 'week'; daysBack = 1825; }
+  else if (tf === '1M' || tf === 'M') { interval = 'month'; daysBack = 3650; }
+
+  const toDate = new Date().toISOString().slice(0, 10);
+  const fromDate = new Date(Date.now() - daysBack * 86400 * 1000).toISOString().slice(0, 10);
+  const headers = { 'Api-Version': '2.0', Authorization: `Bearer ${token}`, Accept: 'application/json' };
+
+  try {
+    const histUrl = `https://api.upstox.com/v2/historical-candle/${encodeURIComponent(uKey)}/${interval}/${toDate}/${fromDate}`;
+    const reqs = [fetch(histUrl, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null)];
+    if (interval === '1minute' || interval === '30minute') {
+      const intraUrl = `https://api.upstox.com/v2/historical-candle/intraday/${encodeURIComponent(uKey)}/${interval}`;
+      reqs.push(fetch(intraUrl, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+    }
+    const [histData, intraData] = await Promise.all(reqs);
+    const mapCandles = (arr) =>
+      (arr || []).map((c) => [Math.floor(new Date(c[0]).getTime() / 1000), +c[1], +c[2], +c[3], +c[4], +(c[5] || 0)]);
+
+    const combined = [...mapCandles(histData?.data?.candles), ...mapCandles(intraData?.data?.candles)]
+      .sort((a, b) => a[0] - b[0]);
+
+    // Deduplicate by timestamp
+    const deduped = [];
+    for (const b of combined) {
+      if (deduped.length && deduped[deduped.length - 1][0] === b[0]) deduped[deduped.length - 1] = b;
+      else deduped.push(b);
+    }
+
+    const finalBars = aggSec ? aggregateUpstoxBars(deduped, aggSec) : deduped;
+    if (finalBars.length > 0) {
+      return { bars: finalBars, source: 'Upstox Live', src: 'upstox', native: tf, aggregated: !!aggSec };
+    }
+  } catch {
+    // ignore and fall back
+  }
+  return null;
+}
+
+async function fetchUpstoxQuote(key) {
+  const token = localStorage.getItem('upstox_access_token') || '';
+  const uKey = toUpstoxKey(key);
+  if (!token || !uKey) return null;
+  try {
+    const r = await fetch(`https://api.upstox.com/v2/market-quote/quotes?instrument_key=${encodeURIComponent(uKey)}`, {
+      headers: { 'Api-Version': '2.0', Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    });
+    if (!r.ok) return null;
+    const d = await r.json();
+    const firstKey = d?.data ? Object.keys(d.data)[0] : null;
+    const q = firstKey ? d.data[firstKey] : null;
+    if (!q || q.last_price == null) return null;
+    const ohlc = q.ohlc || {};
+    const prev = ohlc.close || q.last_price;
+    const chg = q.net_change ?? (q.last_price - prev);
+    const chgp = prev ? (chg / prev) * 100 : 0;
+    return {
+      ltp: q.last_price,
+      open: ohlc.open || q.last_price,
+      high: ohlc.high || q.last_price,
+      low: ohlc.low || q.last_price,
+      close: prev,
+      chg,
+      chgp,
+      vol: q.volume || 0,
+      oi: q.oi || 0,
+      atp: q.average_price || q.last_price,
+      uc: q.upper_circuit_limit || null,
+      lc: q.lower_circuit_limit || null,
+      t: Math.floor(Date.now() / 1000),
+      rx: Math.floor(Date.now() / 1000),
+      src: 'upstox',
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function fetchLiveBars(key, tf) {
   const ins = findInstrument(key);
+  // Upstox Live for NSE/BSE when linked
+  if (ins.exch === 'NSE' || ins.exch === 'BSE') {
+    const upxRes = await fetchUpstoxBars(ins.key, tf);
+    if (upxRes) return upxRes;
+  }
   if (ins.exch === 'MT5' || ins.exch === 'FX') {
     const mt5Res = await fetchMt5MetaApiBars(ins.symbol, tf);
     if (mt5Res) return mt5Res;
@@ -449,6 +600,38 @@ async function fetchLiveQuotes(keysCsv) {
         }
       } catch {
         // ignore
+      }
+    }
+    if (ins.exch === 'MT5' || ins.exch === 'FX') {
+      const local = await fetchLocalMt5Ticks();
+      const match = local?.data?.t?.find((x) => x.s === ins.symbol || String(x.s).toUpperCase().startsWith(ins.symbol.toUpperCase()));
+      if (match && match.b > 0) {
+        const prev = match.pc || match.o || match.b;
+        const chg = match.b - prev;
+        const chgp = prev ? (chg / prev) * 100 : 0;
+        const off = local.data.off || 0;
+        quotes[k] = {
+          ltp: match.b,
+          bid: match.b,
+          ask: match.a,
+          open: match.o || match.b,
+          high: match.h || match.b,
+          low: match.lo || match.b,
+          close: prev,
+          chg,
+          chgp,
+          vol: match.v || 0,
+          t: match.ms ? Math.floor(match.ms / 1000) - off : Math.floor(Date.now() / 1000),
+          src: 'mt5',
+        };
+        continue;
+      }
+    }
+    if (ins.exch === 'NSE' || ins.exch === 'BSE') {
+      const uq = await fetchUpstoxQuote(k);
+      if (uq) {
+        quotes[k] = uq;
+        continue;
       }
     }
     // Cached or Yahoo quote
@@ -801,6 +984,47 @@ class Live extends Emitter {
   _startStream(k) {
     const ins = findInstrument(k);
     if (ins.exch === 'MT5' || ins.exch === 'FX') {
+      const local = await fetchLocalMt5Ticks();
+      const match = local?.data?.t?.find((x) => x.s === ins.symbol || String(x.s).toUpperCase().startsWith(ins.symbol.toUpperCase()));
+      if (match && match.b > 0) {
+        const prev = match.pc || match.o || match.b;
+        const chg = match.b - prev;
+        const chgp = prev ? (chg / prev) * 100 : 0;
+        const off = local.data.off || 0;
+        quotes[k] = {
+          ltp: match.b,
+          bid: match.b,
+          ask: match.a,
+          open: match.o || match.b,
+          high: match.h || match.b,
+          low: match.lo || match.b,
+          close: prev,
+          chg,
+          chgp,
+          vol: match.v || 0,
+          t: match.ms ? Math.floor(match.ms / 1000) - off : Math.floor(Date.now() / 1000),
+          src: 'mt5',
+        };
+        continue;
+      }
+    }
+    if (ins.exch === 'NSE' || ins.exch === 'BSE') {
+      const token = localStorage.getItem('upstox_access_token') || '';
+      if (token && toUpstoxKey(k)) {
+        const timer = setInterval(async () => {
+          const uq = await fetchUpstoxQuote(k);
+          if (uq) {
+            this.lastMsg = Date.now();
+            this.ticks.set(k, uq);
+            this.emit('tick:' + k, uq);
+            this.emit('ticks', { [k]: uq });
+          }
+        }, 1500);
+        this._sockets.set(k, { close: () => clearInterval(timer) });
+      }
+      return;
+    }
+    if (ins.exch === 'MT5' || ins.exch === 'FX') {
       // Poll local MWS_Feed MT5 bridge (500ms) first, else MetaApi REST (2s)
       const timer = setInterval(async () => {
         try {
@@ -808,7 +1032,8 @@ class Live extends Emitter {
           if (local && Array.isArray(local.data.t)) {
             const match = local.data.t.find((x) => x.s === ins.symbol || String(x.s).toUpperCase().startsWith(ins.symbol.toUpperCase()));
             if (match && match.b > 0) {
-              const t = Math.floor((match.ms || Date.now()) / 1000);
+              const off = local.data.off || 0;
+              const t = match.ms ? Math.floor(match.ms / 1000) - off : Math.floor(Date.now() / 1000);
               const tick = {
                 ltp: match.b,
                 bid: match.b,

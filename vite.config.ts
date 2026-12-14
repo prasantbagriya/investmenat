@@ -15,6 +15,9 @@ export default defineConfig(() => {
         includeAssets: ['pwa-192x192.png', 'pwa-512x512.png'],
         workbox: {
           maximumFileSizeToCacheInBytes: 5000000, // 5MB limit
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
         },
         manifest: {
           name: "InvestMant App",

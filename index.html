@@ -16,6 +16,15 @@
       console.warn('New app version detected, reloading to fetch latest assets...');
       window.location.reload();
     });
+    if ('serviceWorker' in navigator) {
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!refreshing) {
+          refreshing = true;
+          window.location.reload();
+        }
+      });
+    }
   </script>
 </head>
 

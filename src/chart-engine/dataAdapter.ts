@@ -275,10 +275,69 @@ export async function loadMwsBars(
   }
 
   const fmpCandles = (await fetchFmpBars(ySym, timeframe)) || [];
+  if (fmpCandles.length > 0) {
+    return {
+      bars: candlesToMwsBars(fmpCandles),
+      meta,
+      unsubscribe: null,
+      source: 'Yahoo Finance',
+    };
+  }
+
+  // 6. CORS-safe fallback for static Firebase Hosting / client-only environments
+  try {
+    let interval = '1d';
+    let range = '5y';
+    if (timeframe === '1m') { interval = '1m'; range = '7d'; }
+    else if (timeframe === '5m') { interval = '5m'; range = '1mo'; }
+    else if (timeframe === '15m') { interval = '15m'; range = '1mo'; }
+    else if (timeframe === '1h' || timeframe === '1H') { interval = '1h'; range = '6mo'; }
+    else if (timeframe === '1W' || timeframe === 'W') { interval = '1wk'; range = '10y'; }
+    else if (timeframe === '1M' || timeframe === 'M') { interval = '1mo'; range = 'max'; }
+
+    const target = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ySym)}?interval=${interval}&range=${range}`;
+    const proxyUrls = [
+      `https://corsproxy.io/?${encodeURIComponent(target)}`,
+      `https://api.allorigins.win/raw?url=${encodeURIComponent(target)}`,
+    ];
+    for (const pUrl of proxyUrls) {
+      try {
+        const r = await fetch(pUrl);
+        if (!r.ok) continue;
+        const data = await r.json();
+        const result = data?.chart?.result?.[0];
+        const ts = result?.timestamp;
+        const q = result?.indicators?.quote?.[0];
+        if (ts && q) {
+          const bars: any[] = [];
+          for (let i = 0; i < ts.length; i++) {
+            if (q.open?.[i] != null && q.close?.[i] != null) {
+              bars.push({
+                timestamp: ts[i],
+                open: q.open[i],
+                high: q.high[i],
+                low: q.low[i],
+                close: q.close[i],
+                volume: q.volume?.[i] ?? 0,
+              });
+            }
+          }
+          if (bars.length > 0) {
+            return { bars: candlesToMwsBars(bars), meta, unsubscribe: null, source: 'Yahoo Finance' };
+          }
+        }
+      } catch {
+        // try next proxy
+      }
+    }
+  } catch {
+    // ignore
+  }
+
   return {
-    bars: candlesToMwsBars(fmpCandles),
+    bars: candlesToMwsBars([]),
     meta,
     unsubscribe: null,
-    source: fmpCandles.length > 0 ? 'Yahoo Finance' : 'No Data',
+    source: 'No Data',
   };
 }

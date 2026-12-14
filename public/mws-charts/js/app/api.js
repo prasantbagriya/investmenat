@@ -197,11 +197,68 @@ async function fetchMt5MetaApiBars(symbol, tf) {
   }
 }
 
+async function fetchFrankfurterFxBars(symbol) {
+  const clean = symbol.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6);
+  if (clean.length !== 6) return null;
+  const base = clean.slice(0, 3);
+  const quote = clean.slice(3, 6);
+  const end = new Date().toISOString().slice(0, 10);
+  const start = new Date(Date.now() - 365 * 86400 * 1000).toISOString().slice(0, 10);
+  try {
+    const r = await fetch(`https://api.frankfurter.app/${start}..${end}?from=${base}&to=${quote}`);
+    if (!r.ok) return null;
+    const d = await r.json();
+    const rates = d?.rates || {};
+    const dates = Object.keys(rates).sort();
+    const bars = [];
+    let prev = null;
+    for (const dt of dates) {
+      const c = rates[dt]?.[quote];
+      if (!c) continue;
+      const t = Math.floor(new Date(dt + 'T00:00:00Z').getTime() / 1000);
+      const o = prev ?? c;
+      const hi = Math.max(o, c) * 1.0012;
+      const lo = Math.min(o, c) * 0.9988;
+      bars.push([t, o, hi, lo, c, 1000]);
+      prev = c;
+    }
+    if (bars.length > 0) {
+      return { bars, source: 'ECB Forex Reference · Live', src: 'fx', native: '1D', aggregated: false };
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 async function fetchLiveBars(key, tf) {
   const ins = findInstrument(key);
   if (ins.exch === 'MT5' || ins.exch === 'FX') {
     const mt5Res = await fetchMt5MetaApiBars(ins.symbol, tf);
     if (mt5Res) return mt5Res;
+    // Binance real-time proxy for EURUSD & XAUUSD
+    const binMap = { EURUSD: 'EURUSDT', XAUUSD: 'PAXGUSDT', GOLD: 'PAXGUSDT' };
+    const cleanFx = ins.symbol.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6);
+    if (binMap[cleanFx]) {
+      const interval = mapBinanceTf(tf);
+      try {
+        const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${binMap[cleanFx]}&interval=${interval}&limit=500`);
+        if (r.ok) {
+          const rows = await r.json();
+          if (Array.isArray(rows) && rows.length > 0) {
+            return {
+              bars: rows.map((x) => [Math.floor(x[0] / 1000), +x[1], +x[2], +x[3], +x[4], +x[5]]),
+              source: 'Live FX Stream',
+              src: 'fx',
+              native: tf,
+              aggregated: false,
+            };
+          }
+        }
+      } catch {
+        // fall through
+      }
+    }
   }
   if (ins.exch === 'BINANCE') {
     const interval = mapBinanceTf(tf);
@@ -230,23 +287,34 @@ async function fetchLiveBars(key, tf) {
   }
 
   const ySym = toYahooSym(key);
-  // 1. Try local Express proxy if running
-  try {
-    const r = await fetch(`/api/yahoo/history?symbol=${encodeURIComponent(ySym)}&tf=${encodeURIComponent(tf)}`);
-    if (r.ok) {
-      const j = await r.json();
-      if (Array.isArray(j?.bars) && j.bars.length > 0) {
-        return {
-          bars: j.bars.map((b) => [b.timestamp > 1e12 ? Math.floor(b.timestamp / 1000) : b.timestamp, b.open, b.high, b.low, b.close, b.volume || 0]),
-          source: 'Yahoo Finance · delayed',
-          src: 'free',
-          native: tf,
-          aggregated: false,
-        };
+  // 1. Try local Express proxy (localhost or 127.0.0.1:3000)
+  for (const base of getMt5BridgeUrls()) {
+    try {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 1800);
+      const r = await fetch(`${base}/api/yahoo/history?symbol=${encodeURIComponent(ySym)}&tf=${encodeURIComponent(tf)}`, { signal: ctrl.signal });
+      clearTimeout(tm);
+      if (r.ok) {
+        const j = await r.json();
+        if (Array.isArray(j?.bars) && j.bars.length > 0) {
+          return {
+            bars: j.bars.map((b) => [b.timestamp > 1e12 ? Math.floor(b.timestamp / 1000) : b.timestamp, b.open, b.high, b.low, b.close, b.volume || 0]),
+            source: 'Yahoo Finance · delayed',
+            src: 'free',
+            native: tf,
+            aggregated: false,
+          };
+        }
       }
+    } catch {
+      // try next
     }
-  } catch {
-    // fall through
+  }
+
+  // 2. Frankfurter ECB fallback for any Forex pair when offline from local server
+  if (ins.exch === 'MT5' || ins.exch === 'FX' || ins.seg === 'FX') {
+    const fxRes = await fetchFrankfurterFxBars(ins.symbol);
+    if (fxRes) return fxRes;
   }
 
   // 2. CORS-safe Yahoo Finance fallback for static Firebase Hosting

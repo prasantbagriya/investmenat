@@ -847,6 +847,13 @@ If the input is for Trading (e.g., deposits to a Brokerage/Prop Firm), tag it as
   });
 
   // Historical OHLCV bars from Yahoo Finance for MWS Charts
+  app.use("/api/yahoo", (req, res, next) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Private-Network", "true");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    if (req.method === "OPTIONS") return res.sendStatus(204);
+    next();
+  });
   app.get("/api/yahoo/history", async (req, res) => {
     try {
       const symbol = String(req.query.symbol || "").trim();

@@ -23,7 +23,7 @@ import { renderLeftBar, renderFavBarEl, setHidden } from './lefttoolbar.js';
 import { toolIcon } from '../drawings/icons.js';
 import { scrollArrows } from './scroll-arrows.js';
 const FS_EXIT = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
-const BRAND = { name: 'Markets with Sanjeevv', handle: '@MARKETSWITHSANJEEVV', ig: 'https://www.instagram.com/marketswithsanjeevv/' };
+const BRAND = { name: 'InvestMant', handle: 'Real-Time Charts' };
 const brandIcon = () => `<img class="brand-ic th-light" src="/mws-charts/img/logo-icon-light.png" alt="${BRAND.name}" width="35" height="29"><img class="brand-ic th-dark" src="/mws-charts/img/logo-icon-dark.png" alt="${BRAND.name}" width="35" height="29">`;
 const brandText = () => `<span class="brand-txt"><b>${BRAND.name}</b><small>${BRAND.handle}</small></span>`;
 
@@ -178,7 +178,7 @@ class App extends Emitter {
       palette: () => D.palette(), trade: () => this.openRight('trade'),
       snap: () => this.snapshot(anchor), theme: () => this.setTheme(this.theme === 'dark' ? 'light' : 'dark'), settings: () => D.chartSettings(c),
       full: () => this.toggleFullscreen(),
-      user: () => menu(anchor, [{ html: `<span class="brand-menu">${brandIcon()}${brandText()}</span>` }, { label: 'Open Instagram ' + BRAND.handle, action: () => window.open(BRAND.ig, '_blank', 'noopener') }, { sep: 1 }, { head: this.user.email }, { label: 'Account & broker', icon: 'user', action: () => D.account() }, { label: 'Keyboard shortcuts', icon: 'keyboard', action: () => D.shortcuts() },
+      user: () => menu(anchor, [{ html: `<span class="brand-menu">${brandIcon()}${brandText()}</span>` }, { sep: 1 }, { head: this.user.email }, { label: 'Account & broker', icon: 'user', action: () => D.account() }, { label: 'Keyboard shortcuts', icon: 'keyboard', action: () => D.shortcuts() },
         { label: 'Command palette', key: 'Ctrl K', action: () => D.palette() }, { label: 'Guided tour', action: () => this.tour() }, ...(this.me?.no_login ? [] : [{ sep: 1 }, { label: 'Sign out', action: async () => { this.saveNow(); await post('/api/auth/logout'); location.reload(); } }])]),
     })[a]?.();
   }

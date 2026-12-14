@@ -999,10 +999,11 @@ If the input is for Trading (e.g., deposits to a Brokerage/Prop Firm), tag it as
   };
 
   app.use("/api/mt5", (req, res, next) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Origin", req.headers.origin || "*");
+    res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Private-Network", "true");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Requested-With");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Requested-With, Access-Control-Request-Private-Network");
     if (req.method === "OPTIONS") return res.sendStatus(204);
     next();
   });

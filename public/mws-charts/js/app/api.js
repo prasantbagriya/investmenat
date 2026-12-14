@@ -69,8 +69,8 @@ async function getMt5Catalog() {
   for (const base of getMt5BridgeUrls()) {
     try {
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 1200);
-      const r = await fetch(`${base}/api/mt5/symbols`, { signal: ctrl.signal });
+      const t = setTimeout(() => ctrl.abort(), 3000);
+      const r = await fetch(`${base}/api/mt5/symbols`, { signal: ctrl.signal, mode: 'cors' });
       clearTimeout(t);
       if (!r.ok) continue;
       const d = await r.json();
@@ -102,21 +102,92 @@ async function getMt5Catalog() {
   return [];
 }
 
+const FX_CURRENCIES = new Set([
+  'USD', 'EUR', 'GBP', 'JPY', 'CHF', 'AUD', 'CAD', 'NZD',
+  'SGD', 'HKD', 'NOK', 'SEK', 'DKK', 'PLN', 'TRY', 'ZAR', 'MXN', 'CNH', 'INR',
+]);
+const CRYPTO_TICKERS = new Set([
+  'BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'DOGE', 'ADA', 'AVAX', 'DOT', 'MATIC', 'POL',
+  'LINK', 'LTC', 'SHIB', 'PEPE', 'SUI', 'TON', 'ARB', 'OP', 'NEAR', 'APT', 'UNI',
+  'ATOM', 'TRX', 'FIL', 'AAVE', 'BCH', 'ETC', 'XLM', 'ALGO', 'ICP', 'VET',
+]);
+
+function isFxCode(sym) {
+  const clean = String(sym || '').toUpperCase().replace(/[/\-_]/g, '');
+  if (/^(XAUUSD|XAGUSD|XPTUSD|XPDUSD|XAUEUR|XTIUSD|XBRUSD|USOIL|UKOIL)$/.test(clean)) return true;
+  if (clean.length === 6) {
+    return FX_CURRENCIES.has(clean.slice(0, 3)) && FX_CURRENCIES.has(clean.slice(3, 6)) && clean.slice(0, 3) !== clean.slice(3, 6);
+  }
+  return false;
+}
+
+function normalizeBinanceSym(sym) {
+  let s = String(sym || '').toUpperCase().replace(/[/\-\s]/g, '');
+  if (/(USDT|USDC|BUSD|FDUSD)$/.test(s)) return s;
+  if (s.length > 3 && (s.endsWith('BTC') || s.endsWith('ETH') || s.endsWith('BNB'))) return s;
+  if (s.endsWith('USD') && s.length > 3) return s.replace(/USD$/, 'USDT');
+  return `${s}USDT`;
+}
+
 function findInstrument(key) {
   if (!key) return INSTRUMENTS[0];
   const k = String(key).trim().toUpperCase();
   const exact = INSTRUMENTS.find((i) => i.key === k || i.symbol === k);
   if (exact) return exact;
-  const [ex, sym] = k.includes(':') ? k.split(':') : ['NSE', k];
-  const isCrypto = ex === 'BINANCE' || sym.endsWith('USDT') || sym.endsWith('BTC') || sym.endsWith('ETH');
+  const [ex, rawSym] = k.includes(':') ? k.split(':') : ['', k];
+  const sym = rawSym || k;
+  const isCrypto =
+    ex === 'BINANCE' ||
+    ex === 'CRYPTO' ||
+    (!ex && (
+      CRYPTO_TICKERS.has(sym) ||
+      (sym.endsWith('USD') && CRYPTO_TICKERS.has(sym.slice(0, -3))) ||
+      /(USDT|USDC|BUSD|FDUSD)$/.test(sym) ||
+      (sym.length > 3 && (sym.endsWith('BTC') || sym.endsWith('ETH')))
+    ));
+  if (isCrypto) {
+    const bSym = normalizeBinanceSym(sym);
+    return {
+      key: `BINANCE:${bSym}`,
+      symbol: bSym,
+      display: bSym,
+      name: bSym,
+      exch: 'BINANCE',
+      type: 'CRYPTO',
+      seg: 'CRYPTO',
+      tick: 0.01,
+      lot: 1,
+    };
+  }
+  const isFx =
+    ex === 'MT5' ||
+    ex === 'FX' ||
+    ex === 'OANDA' ||
+    ex === 'FOREX' ||
+    ex === 'FOREXCOM' ||
+    (!ex && isFxCode(sym));
+  if (isFx) {
+    return {
+      key: `MT5:${sym}`,
+      symbol: sym,
+      display: sym,
+      name: sym,
+      exch: 'MT5',
+      type: 'FOREX',
+      seg: 'FX',
+      tick: sym.includes('JPY') ? 0.001 : 0.00001,
+      lot: 0.01,
+    };
+  }
+  const finalEx = ex || 'NSE';
   return {
-    key: k.includes(':') ? k : `${isCrypto ? 'BINANCE' : 'NSE'}:${sym}`,
+    key: k.includes(':') ? k : `${finalEx}:${sym}`,
     symbol: sym,
     display: sym,
     name: sym,
-    exch: isCrypto ? 'BINANCE' : ex || 'NSE',
-    seg: isCrypto ? 'CRYPTO' : 'EQ',
-    tick: isCrypto ? 0.01 : 0.05,
+    exch: finalEx,
+    seg: 'EQ',
+    tick: 0.05,
     lot: 1,
   };
 }
@@ -173,8 +244,8 @@ function getMt5BridgeUrls() {
   if (typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     list.push('');
   }
-  list.push('http://127.0.0.1:3000');
   list.push('http://localhost:3000');
+  list.push('http://127.0.0.1:3000');
   return [...new Set(list)];
 }
 
@@ -182,8 +253,11 @@ async function fetchLocalMt5Bars(symbol, tf) {
   for (const base of getMt5BridgeUrls()) {
     try {
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 1800);
-      const r = await fetch(`${base}/api/mt5/history?symbol=${encodeURIComponent(symbol)}&tf=${encodeURIComponent(tf)}&count=1000`, { signal: ctrl.signal });
+      const t = setTimeout(() => ctrl.abort(), 8000);
+      const r = await fetch(`${base}/api/mt5/history?symbol=${encodeURIComponent(symbol)}&tf=${encodeURIComponent(tf)}&count=1000`, {
+        signal: ctrl.signal,
+        mode: 'cors',
+      });
       clearTimeout(t);
       if (!r.ok) continue;
       const j = await r.json();
@@ -201,8 +275,8 @@ async function fetchLocalMt5Ticks() {
   for (const base of getMt5BridgeUrls()) {
     try {
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 1000);
-      const r = await fetch(`${base}/api/mt5/ticks`, { signal: ctrl.signal });
+      const t = setTimeout(() => ctrl.abort(), 3000);
+      const r = await fetch(`${base}/api/mt5/ticks`, { signal: ctrl.signal, mode: 'cors' });
       clearTimeout(t);
       if (!r.ok) continue;
       const j = await r.json();
@@ -324,10 +398,42 @@ const UPSTOX_KEY_MAP = {
   'NSE:ADANIENT': 'NSE_EQ|INE423A01024',
 };
 
+const UPSTOX_ISIN_MAP = {
+  RELIANCE: 'INE002A01018',
+  HDFCBANK: 'INE040A01034',
+  ICICIBANK: 'INE090A01021',
+  INFY: 'INE009A01021',
+  TCS: 'INE467B01029',
+  SBIN: 'INE062A01020',
+  SBI: 'INE062A01020',
+  BHARTIARTL: 'INE397D01024',
+  ITC: 'INE154A01025',
+  LT: 'INE018A01030',
+  BAJFINANCE: 'INE296A01024',
+  AXISBANK: 'INE238A01034',
+  WIPRO: 'INE075A01022',
+  TATAMOTORS: 'INE155A01022',
+  MARUTI: 'INE585B01010',
+  SUNPHARMA: 'INE044A01036',
+  ADANIENT: 'INE423A01024',
+  KOTAKBANK: 'INE237A01028',
+  HINDUNILVR: 'INE030A01027',
+  ASIANPAINT: 'INE021A01026',
+  TITAN: 'INE280A01028',
+  ZOMATO: 'INE758T01015',
+  NIFTYBEES: 'INF204KB14I2',
+  GOLDBEES: 'INF204KB17I5',
+};
+
 function toUpstoxKey(key) {
   const k = String(key || '').toUpperCase().trim();
   if (k.includes('|')) return key;
-  return UPSTOX_KEY_MAP[k] || null;
+  if (UPSTOX_KEY_MAP[k]) return UPSTOX_KEY_MAP[k];
+  const isBse = k.startsWith('BSE:') || k.endsWith('.BO');
+  const clean = k.replace(/^(NSE|BSE):/, '').replace(/\.(NS|BO)$/, '').trim();
+  const isin = UPSTOX_ISIN_MAP[clean];
+  if (isin) return `${isBse ? 'BSE_EQ' : 'NSE_EQ'}|${isin}`;
+  return null;
 }
 
 function aggregateUpstoxBars(bars, bucketSec) {
@@ -451,29 +557,7 @@ async function fetchLiveBars(key, tf) {
   if (ins.exch === 'MT5' || ins.exch === 'FX') {
     const mt5Res = await fetchMt5MetaApiBars(ins.symbol, tf);
     if (mt5Res) return mt5Res;
-    // Binance real-time proxy for EURUSD & XAUUSD
-    const binMap = { EURUSD: 'EURUSDT', XAUUSD: 'PAXGUSDT', GOLD: 'PAXGUSDT' };
-    const cleanFx = ins.symbol.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6);
-    if (binMap[cleanFx]) {
-      const interval = mapBinanceTf(tf);
-      try {
-        const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${binMap[cleanFx]}&interval=${interval}&limit=500`);
-        if (r.ok) {
-          const rows = await r.json();
-          if (Array.isArray(rows) && rows.length > 0) {
-            return {
-              bars: rows.map((x) => [Math.floor(x[0] / 1000), +x[1], +x[2], +x[3], +x[4], +x[5]]),
-              source: 'Live FX Stream',
-              src: 'fx',
-              native: tf,
-              aggregated: false,
-            };
-          }
-        }
-      } catch {
-        // fall through
-      }
-    }
+    return { bars: [], source: 'MT5 (Not Connected)', src: 'mt5', native: tf, aggregated: false };
   }
   if (ins.exch === 'BINANCE') {
     const interval = mapBinanceTf(tf);
@@ -524,12 +608,6 @@ async function fetchLiveBars(key, tf) {
     } catch {
       // try next
     }
-  }
-
-  // 2. Frankfurter ECB fallback for any Forex pair when offline from local server
-  if (ins.exch === 'MT5' || ins.exch === 'FX' || ins.seg === 'FX') {
-    const fxRes = await fetchFrankfurterFxBars(ins.symbol);
-    if (fxRes) return fxRes;
   }
 
   // 2. CORS-safe Yahoo Finance fallback for static Firebase Hosting
@@ -735,8 +813,8 @@ async function handleLocalApi(rawPath, opts = {}) {
         return { id: 'default', data: merged };
       }
       const docId = id || body?.id || `${kind}_${Date.now()}`;
-      const doc = { id: docId, name: body?.name || docId, data: body?.data ?? body, updated_at: Date.now() };
       const idx = list.findIndex((x) => String(x.id) === String(docId));
+      const doc = { id: docId, name: body?.name || (idx >= 0 ? list[idx].name : docId), data: body?.data ?? body, updated_at: Date.now() };
       if (idx >= 0) list[idx] = doc;
       else list.push(doc);
       writeStore(`docs_${kind}`, list);
@@ -806,16 +884,11 @@ async function handleLocalApi(rawPath, opts = {}) {
       }
       if (matches.length === 0) {
         const up = query.toUpperCase();
-        const isCrypto = up.endsWith('USDT') || up.endsWith('BTC');
+        const customIns = findInstrument(up.includes(':') || !exchFilter ? up : `${exchFilter}:${up}`);
         matches.push({
-          key: up.includes(':') ? up : `${isCrypto ? 'BINANCE' : exchFilter || 'NSE'}:${up}`,
-          symbol: up.includes(':') ? up.split(':')[1] : up,
-          display: up.includes(':') ? up.split(':')[1] : up,
-          name: `${up} (Custom Lookup)`,
-          exch: up.includes(':') ? up.split(':')[0] : isCrypto ? 'BINANCE' : exchFilter || 'NSE',
-          type: isCrypto ? 'CRYPTO' : typeFilter || 'EQ',
-          tick: 0.05,
-          lot: 1,
+          ...customIns,
+          name: `${customIns.symbol} (Custom Lookup)`,
+          type: customIns.type || typeFilter || (customIns.exch === 'BINANCE' ? 'CRYPTO' : customIns.exch === 'MT5' ? 'FOREX' : 'EQ'),
         });
       }
     }
@@ -842,14 +915,28 @@ async function handleLocalApi(rawPath, opts = {}) {
 
   // Watchlist presets
   if (p.startsWith('/api/watchlists/presets')) {
-    return {
-      presets: [
-        { id: 'nifty', name: 'Indian Indices', items: ['NSE:99926000', 'NSE:99926009', 'NSE:99926037', 'BSE:99919000', 'NSE:99926017'] },
-        { id: 'bluechip', name: 'NSE Bluechips', items: ['NSE:RELIANCE', 'NSE:HDFCBANK', 'NSE:ICICIBANK', 'NSE:INFY', 'NSE:TCS', 'NSE:SBIN'] },
-        { id: 'forex', name: 'Forex (MT5)', items: ['MT5:EURUSD', 'MT5:GBPUSD', 'MT5:USDJPY', 'MT5:XAUUSD', 'MT5:XAGUSD', 'MT5:AUDUSD', 'MT5:GBPJPY'] },
-        { id: 'crypto', name: 'Crypto Live', items: ['BINANCE:BTCUSDT', 'BINANCE:ETHUSDT', 'BINANCE:SOLUSDT', 'BINANCE:BNBUSDT', 'BINANCE:XRPUSDT'] },
-      ],
-    };
+    const presetList = [
+      { name: 'nifty', label: 'Indian Indices', group: 'Indices', items: ['NSE:99926000', 'NSE:99926009', 'NSE:99926037', 'BSE:99919000', 'NSE:99926017'] },
+      { name: 'bluechip', label: 'NSE Bluechips', group: 'Sectors', items: ['NSE:RELIANCE', 'NSE:HDFCBANK', 'NSE:ICICIBANK', 'NSE:INFY', 'NSE:TCS', 'NSE:SBIN'] },
+      { name: 'forex', label: 'Forex (MT5)', group: 'Indices', items: ['MT5:EURUSD', 'MT5:GBPUSD', 'MT5:USDJPY', 'MT5:XAUUSD', 'MT5:XAGUSD', 'MT5:AUDUSD', 'MT5:GBPJPY'] },
+      { name: 'crypto', label: 'Crypto Live (Binance)', group: 'Sectors', items: ['BINANCE:BTCUSDT', 'BINANCE:ETHUSDT', 'BINANCE:SOLUSDT', 'BINANCE:BNBUSDT', 'BINANCE:XRPUSDT'] },
+    ];
+    const sub = p.slice('/api/watchlists/presets'.length).replace(/^\//, '');
+    if (sub) {
+      const found = presetList.find((x) => x.name === sub) || presetList[0];
+      return {
+        name: found.name,
+        label: found.label,
+        count: found.items.length,
+        source: 'InvestMant',
+        asof: new Date().toISOString().slice(0, 10),
+        members: found.items.map((k) => {
+          const ins = findInstrument(k);
+          return { key: ins.key, symbol: ins.symbol, ins };
+        }),
+      };
+    }
+    return presetList;
   }
 
   // Alerts
@@ -983,31 +1070,6 @@ class Live extends Emitter {
   }
   _startStream(k) {
     const ins = findInstrument(k);
-    if (ins.exch === 'MT5' || ins.exch === 'FX') {
-      const local = await fetchLocalMt5Ticks();
-      const match = local?.data?.t?.find((x) => x.s === ins.symbol || String(x.s).toUpperCase().startsWith(ins.symbol.toUpperCase()));
-      if (match && match.b > 0) {
-        const prev = match.pc || match.o || match.b;
-        const chg = match.b - prev;
-        const chgp = prev ? (chg / prev) * 100 : 0;
-        const off = local.data.off || 0;
-        quotes[k] = {
-          ltp: match.b,
-          bid: match.b,
-          ask: match.a,
-          open: match.o || match.b,
-          high: match.h || match.b,
-          low: match.lo || match.b,
-          close: prev,
-          chg,
-          chgp,
-          vol: match.v || 0,
-          t: match.ms ? Math.floor(match.ms / 1000) - off : Math.floor(Date.now() / 1000),
-          src: 'mt5',
-        };
-        continue;
-      }
-    }
     if (ins.exch === 'NSE' || ins.exch === 'BSE') {
       const token = localStorage.getItem('upstox_access_token') || '';
       if (token && toUpstoxKey(k)) {
@@ -1033,7 +1095,9 @@ class Live extends Emitter {
             const match = local.data.t.find((x) => x.s === ins.symbol || String(x.s).toUpperCase().startsWith(ins.symbol.toUpperCase()));
             if (match && match.b > 0) {
               const off = local.data.off || 0;
-              const t = match.ms ? Math.floor(match.ms / 1000) - off : Math.floor(Date.now() / 1000);
+              const nowSec = local.data.gmt || Math.floor(Date.now() / 1000);
+              const rawT = match.ms ? Math.floor(match.ms / 1000) - off : nowSec;
+              const t = Math.abs(nowSec - rawT) > 120 ? nowSec : rawT;
               const tick = {
                 ltp: match.b,
                 bid: match.b,

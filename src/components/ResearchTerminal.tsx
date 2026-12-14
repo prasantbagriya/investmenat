@@ -756,7 +756,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 {/* Exact MWS Charts App */}
                 <div className="flex-1 flex flex-col h-full bg-[#0f0f0f] overflow-hidden relative">
                   <iframe
-                    src="/mws-charts/index.html?v=3"
+                    src="/mws-charts/index.html?v=4"
                     title="MWS Charts"
                     className="w-full h-full border-0 block"
                     allow="fullscreen"

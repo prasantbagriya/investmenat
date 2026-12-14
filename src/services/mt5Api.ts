@@ -39,8 +39,31 @@ function generateMockData(count: number = 200, lastData?: KLineData, symbol?: st
   return data;
 }
 
-const META_API_TOKEN = import.meta.env.VITE_META_API_TOKEN || '';
-const META_ACCOUNT_ID = import.meta.env.VITE_META_ACCOUNT_ID || '';
+const ENV_META_TOKEN = import.meta.env.VITE_META_API_TOKEN || '';
+const ENV_META_ACCOUNT = import.meta.env.VITE_META_ACCOUNT_ID || '';
+
+export function getMetaApiCredentials() {
+  const token = ENV_META_TOKEN || (typeof localStorage !== 'undefined' ? localStorage.getItem('mws_metaapi_token') || '' : '');
+  const accountId = ENV_META_ACCOUNT || (typeof localStorage !== 'undefined' ? localStorage.getItem('mws_metaapi_account_id') || '' : '');
+  return { token, accountId };
+}
+
+export function setMetaApiCredentials(token: string, accountId: string) {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem('mws_metaapi_token', token.trim());
+    localStorage.setItem('mws_metaapi_account_id', accountId.trim());
+  }
+  rpcConnection = null;
+  streamConnection = null;
+  metaApi = null;
+}
+
+export function isForexSymbol(sym: string): boolean {
+  const s = sym.trim().toUpperCase();
+  if (s.startsWith('MT5:') || s.startsWith('OANDA:') || s.startsWith('FX:')) return true;
+  const code = s.includes(':') ? s.split(':')[1] : s;
+  return /^(EURUSD|GBPUSD|USDJPY|USDCHF|AUDUSD|USDCAD|NZDUSD|EURGBP|EURJPY|GBPJPY|XAUUSD|XAGUSD)$/.test(code);
+}
 
 // Global connection cache to avoid reconnecting on every fetch
 let metaApi: MetaApi | null = null;
@@ -48,16 +71,17 @@ let rpcConnection: any = null;
 let streamConnection: any = null;
 
 async function initMetaApiConnection() {
-  if (!META_API_TOKEN || !META_ACCOUNT_ID) {
-    throw new Error('MetaApi credentials not configured in .env');
+  const { token, accountId } = getMetaApiCredentials();
+  if (!token || !accountId) {
+    throw new Error('MetaApi credentials not configured');
   }
   
   if (!metaApi) {
-    metaApi = new MetaApi(META_API_TOKEN);
+    metaApi = new MetaApi(token);
   }
 
   if (!rpcConnection) {
-    const account = await metaApi.metatraderAccountApi.getAccount(META_ACCOUNT_ID);
+    const account = await metaApi.metatraderAccountApi.getAccount(accountId);
     await account.waitConnected();
     rpcConnection = account.getRPCConnection();
     await rpcConnection.connect();
@@ -75,7 +99,8 @@ async function initMetaApiConnection() {
  * Fetches historical bars from MetaApi Cloud (fallback to mock data if no API key is present)
  */
 export async function fetchMT5Bars(symbol: string, timeframe: string, limit: number = 500): Promise<KLineData[]> {
-  if (!META_API_TOKEN || !META_ACCOUNT_ID) {
+  const { token, accountId } = getMetaApiCredentials();
+  if (!token || !accountId) {
     console.warn("MetaApi Token or Account ID not found. Falling back to mock data.");
     return generateMockData(limit, undefined, symbol);
   }
@@ -127,7 +152,8 @@ export async function fetchMT5Bars(symbol: string, timeframe: string, limit: num
  * Subscribes to live market data ticks via MetaApi Streaming Connection
  */
 export async function subscribeToTicks(symbol: string, onTick: (tick: any) => void): Promise<() => void> {
-  if (!META_API_TOKEN || !META_ACCOUNT_ID) {
+  const { token, accountId } = getMetaApiCredentials();
+  if (!token || !accountId) {
     console.warn("MetaApi credentials missing, cannot subscribe to live ticks.");
     return () => {};
   }

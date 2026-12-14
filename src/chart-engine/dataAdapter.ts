@@ -1,6 +1,7 @@
 import { fetchBinanceBars, subscribeToBinanceTicks, getBinanceSymbol } from '../services/binanceApi';
 import { fetchAngelBars } from '../services/angelApi';
 import { fetchFmpBars } from '../services/fmpApi';
+import { fetchMT5Bars, subscribeToTicks as subscribeToMT5Ticks, isForexSymbol, getMetaApiCredentials } from '../services/mt5Api';
 import { proxyFetch } from '../utils/proxyFetch';
 
 export interface MwsBars {
@@ -234,6 +235,34 @@ export async function loadMwsBars(
       });
     }
     return { bars, meta, unsubscribe, source: 'Binance Live' };
+  }
+
+  // 2.5 Forex / MT5 via MetaApi live SDK (when configured)
+  if (isForexSymbol(symbol)) {
+    const cleanFx = symbol.includes(':') ? symbol.split(':')[1] : symbol;
+    const { token, accountId } = getMetaApiCredentials();
+    if (token && accountId) {
+      try {
+        const candles = await fetchMT5Bars(cleanFx, timeframe, 500);
+        if (candles.length > 0) {
+          let unsubscribe: (() => void) | null = null;
+          if (onTick) {
+            let unsubFn: (() => void) | null = null;
+            subscribeToMT5Ticks(cleanFx, (price: any) => {
+              const ltp = price.bid ?? price.ask ?? price.last;
+              if (ltp == null) return;
+              const tSec = Math.floor(new Date(price.time || Date.now()).getTime() / 1000);
+              const bt = Math.floor(tSec / meta.tfSec) * meta.tfSec;
+              onTick({ time: bt, open: ltp, high: ltp, low: ltp, close: ltp, volume: 0 });
+            }).then((fn) => { unsubFn = fn; }).catch(() => {});
+            unsubscribe = () => { unsubFn?.(); };
+          }
+          return { bars: candlesToMwsBars(candles), meta, unsubscribe, source: 'MT5 MetaApi Live' };
+        }
+      } catch {
+        // fall through to Yahoo Finance FX
+      }
+    }
   }
 
   // 3. Angel One if configured

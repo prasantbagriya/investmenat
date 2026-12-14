@@ -47,6 +47,16 @@ const INSTRUMENTS = [
   { key: 'BINANCE:XRPUSDT', symbol: 'XRPUSDT', display: 'XRPUSDT', name: 'XRP / TetherUS', exch: 'BINANCE', seg: 'CRYPTO', tick: 0.0001, lot: 1 },
   { key: 'TVC:GOLD', symbol: 'GOLD', display: 'GOLD', name: 'Gold Futures', exch: 'TVC', seg: 'CMDTY', tick: 0.1, lot: 1, yahoo: 'GC=F' },
   { key: 'OANDA:EURUSD', symbol: 'EURUSD', display: 'EURUSD', name: 'Euro / US Dollar', exch: 'FX', seg: 'FX', tick: 0.0001, lot: 1, yahoo: 'EURUSD=X' },
+  { key: 'MT5:EURUSD', symbol: 'EURUSD', display: 'EURUSD', name: 'MT5 Euro / US Dollar', exch: 'MT5', seg: 'FX', tick: 0.00001, lot: 0.01, yahoo: 'EURUSD=X' },
+  { key: 'MT5:GBPUSD', symbol: 'GBPUSD', display: 'GBPUSD', name: 'MT5 British Pound / US Dollar', exch: 'MT5', seg: 'FX', tick: 0.00001, lot: 0.01, yahoo: 'GBPUSD=X' },
+  { key: 'MT5:USDJPY', symbol: 'USDJPY', display: 'USDJPY', name: 'MT5 US Dollar / Japanese Yen', exch: 'MT5', seg: 'FX', tick: 0.001, lot: 0.01, yahoo: 'USDJPY=X' },
+  { key: 'MT5:XAUUSD', symbol: 'XAUUSD', display: 'XAUUSD', name: 'MT5 Gold / US Dollar', exch: 'MT5', seg: 'CMDTY', tick: 0.01, lot: 0.01, yahoo: 'GC=F' },
+  { key: 'MT5:XAGUSD', symbol: 'XAGUSD', display: 'XAGUSD', name: 'MT5 Silver / US Dollar', exch: 'MT5', seg: 'CMDTY', tick: 0.001, lot: 0.01, yahoo: 'SI=F' },
+  { key: 'MT5:AUDUSD', symbol: 'AUDUSD', display: 'AUDUSD', name: 'MT5 Australian Dollar / US Dollar', exch: 'MT5', seg: 'FX', tick: 0.00001, lot: 0.01, yahoo: 'AUDUSD=X' },
+  { key: 'MT5:USDCAD', symbol: 'USDCAD', display: 'USDCAD', name: 'MT5 US Dollar / Canadian Dollar', exch: 'MT5', seg: 'FX', tick: 0.00001, lot: 0.01, yahoo: 'USDCAD=X' },
+  { key: 'MT5:USDCHF', symbol: 'USDCHF', display: 'USDCHF', name: 'MT5 US Dollar / Swiss Franc', exch: 'MT5', seg: 'FX', tick: 0.00001, lot: 0.01, yahoo: 'USDCHF=X' },
+  { key: 'MT5:GBPJPY', symbol: 'GBPJPY', display: 'GBPJPY', name: 'MT5 British Pound / Japanese Yen', exch: 'MT5', seg: 'FX', tick: 0.001, lot: 0.01, yahoo: 'GBPJPY=X' },
+  { key: 'MT5:EURJPY', symbol: 'EURJPY', display: 'EURJPY', name: 'MT5 Euro / Japanese Yen', exch: 'MT5', seg: 'FX', tick: 0.001, lot: 0.01, yahoo: 'EURJPY=X' },
 ];
 
 function findInstrument(key) {
@@ -113,8 +123,35 @@ function mapBinanceTf(tf) {
   return tf;
 }
 
+async function fetchMt5MetaApiBars(symbol, tf) {
+  const token = localStorage.getItem('mws_metaapi_token') || '';
+  const accountId = localStorage.getItem('mws_metaapi_account_id') || '';
+  if (!token || !accountId) return null;
+  const metaTf = tf.toLowerCase();
+  const url = `https://mt-client-api-v1.agiliumtrade.agiliumtrade.ai/users/current/accounts/${encodeURIComponent(accountId)}/historical-market-data/symbols/${encodeURIComponent(symbol)}/timeframes/${encodeURIComponent(metaTf)}/candles?limit=500`;
+  try {
+    const r = await fetch(url, { headers: { 'auth-token': token } });
+    if (!r.ok) return null;
+    const rows = await r.json();
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    return {
+      bars: rows.map((c) => [Math.floor(new Date(c.time).getTime() / 1000), c.open, c.high, c.low, c.close, c.tickVolume || c.volume || 0]),
+      source: 'MT5 MetaApi Live',
+      src: 'mt5',
+      native: tf,
+      aggregated: false,
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function fetchLiveBars(key, tf) {
   const ins = findInstrument(key);
+  if (ins.exch === 'MT5' || ins.exch === 'FX') {
+    const mt5Res = await fetchMt5MetaApiBars(ins.symbol, tf);
+    if (mt5Res) return mt5Res;
+  }
   if (ins.exch === 'BINANCE') {
     const interval = mapBinanceTf(tf);
     const urls = [
@@ -357,6 +394,7 @@ async function handleLocalApi(rawPath, opts = {}) {
       presets: [
         { id: 'nifty', name: 'Indian Indices', items: ['NSE:99926000', 'NSE:99926009', 'NSE:99926037', 'BSE:99919000', 'NSE:99926017'] },
         { id: 'bluechip', name: 'NSE Bluechips', items: ['NSE:RELIANCE', 'NSE:HDFCBANK', 'NSE:ICICIBANK', 'NSE:INFY', 'NSE:TCS', 'NSE:SBIN'] },
+        { id: 'forex', name: 'Forex (MT5)', items: ['MT5:EURUSD', 'MT5:GBPUSD', 'MT5:USDJPY', 'MT5:XAUUSD', 'MT5:XAGUSD', 'MT5:AUDUSD', 'MT5:GBPJPY'] },
         { id: 'crypto', name: 'Crypto Live', items: ['BINANCE:BTCUSDT', 'BINANCE:ETHUSDT', 'BINANCE:SOLUSDT', 'BINANCE:BNBUSDT', 'BINANCE:XRPUSDT'] },
       ],
     };
@@ -483,6 +521,32 @@ class Live extends Emitter {
   }
   _startStream(k) {
     const ins = findInstrument(k);
+    if (ins.exch === 'MT5' || ins.exch === 'FX') {
+      const token = localStorage.getItem('mws_metaapi_token') || '';
+      const accountId = localStorage.getItem('mws_metaapi_account_id') || '';
+      if (token && accountId) {
+        const timer = setInterval(async () => {
+          try {
+            const url = `https://mt-client-api-v1.agiliumtrade.agiliumtrade.ai/users/current/accounts/${encodeURIComponent(accountId)}/symbols/${encodeURIComponent(ins.symbol)}/current-price`;
+            const r = await fetch(url, { headers: { 'auth-token': token } });
+            if (!r.ok) return;
+            const p = await r.json();
+            const ltp = p.bid ?? p.ask;
+            if (ltp == null) return;
+            const t = Math.floor(new Date(p.time || Date.now()).getTime() / 1000);
+            const tick = { ltp, bid: p.bid, ask: p.ask, open: ltp, high: ltp, low: ltp, close: ltp, vol: 0, t, rx: Math.floor(Date.now() / 1000) };
+            this.lastMsg = Date.now();
+            this.ticks.set(k, tick);
+            this.emit('tick:' + k, tick);
+            this.emit('ticks', { [k]: tick });
+          } catch {
+            // ignore
+          }
+        }, 2000);
+        this._sockets.set(k, { close: () => clearInterval(timer) });
+      }
+      return;
+    }
     if (ins.exch !== 'BINANCE') return;
     try {
       const ws = new WebSocket(`wss://stream.binance.com:9443/ws/${ins.symbol.toLowerCase()}@ticker`);

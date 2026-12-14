@@ -124,6 +124,13 @@ interface ResearchTerminalProps {
 export default function ResearchTerminal({ userSettings, onUpdateSettings, livePrices = {} }: ResearchTerminalProps) {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
+
+  useEffect(() => {
+    const t = import.meta.env.VITE_META_API_TOKEN;
+    const id = import.meta.env.VITE_META_ACCOUNT_ID;
+    if (t && !localStorage.getItem('mws_metaapi_token')) localStorage.setItem('mws_metaapi_token', t);
+    if (id && !localStorage.getItem('mws_metaapi_account_id')) localStorage.setItem('mws_metaapi_account_id', id);
+  }, []);
   const [historicalData, setHistoricalData] = useState<any[]>([]);
   const [optionChainData, setOptionChainData] = useState<any[]>([]);
   const [portfolioData, setPortfolioData] = useState<any[]>([]);

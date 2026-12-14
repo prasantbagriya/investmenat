@@ -214,6 +214,26 @@ async function fetchLocalMt5Ticks() {
   return null;
 }
 
+let metaApiRegionCache = null;
+async function getMetaApiRegion(token, accountId) {
+  if (metaApiRegionCache) return metaApiRegionCache;
+  try {
+    const r = await fetch(`https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai/users/current/accounts/${encodeURIComponent(accountId)}`, {
+      headers: { 'auth-token': token },
+    });
+    if (r.ok) {
+      const acc = await r.json();
+      if (acc?.region) {
+        metaApiRegionCache = acc.region;
+        return acc.region;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return 'london';
+}
+
 async function fetchMt5MetaApiBars(symbol, tf) {
   const localMt5 = await fetchLocalMt5Bars(symbol, tf);
   if (localMt5) return localMt5;
@@ -221,8 +241,9 @@ async function fetchMt5MetaApiBars(symbol, tf) {
   const token = localStorage.getItem('mws_metaapi_token') || '';
   const accountId = localStorage.getItem('mws_metaapi_account_id') || '';
   if (!token || !accountId) return null;
+  const reg = await getMetaApiRegion(token, accountId);
   const metaTf = tf.toLowerCase();
-  const url = `https://mt-client-api-v1.agiliumtrade.agiliumtrade.ai/users/current/accounts/${encodeURIComponent(accountId)}/historical-market-data/symbols/${encodeURIComponent(symbol)}/timeframes/${encodeURIComponent(metaTf)}/candles?limit=500`;
+  const url = `https://mt-market-data-client-api-v1.${reg}.agiliumtrade.ai/users/current/accounts/${encodeURIComponent(accountId)}/historical-market-data/symbols/${encodeURIComponent(symbol)}/timeframes/${encodeURIComponent(metaTf)}/candles?limit=500`;
   try {
     const r = await fetch(url, { headers: { 'auth-token': token } });
     if (!r.ok) return null;
@@ -810,7 +831,8 @@ class Live extends Emitter {
           const token = localStorage.getItem('mws_metaapi_token') || '';
           const accountId = localStorage.getItem('mws_metaapi_account_id') || '';
           if (token && accountId) {
-            const url = `https://mt-client-api-v1.agiliumtrade.agiliumtrade.ai/users/current/accounts/${encodeURIComponent(accountId)}/symbols/${encodeURIComponent(ins.symbol)}/current-price`;
+            const reg = await getMetaApiRegion(token, accountId);
+            const url = `https://mt-client-api-v1.${reg}.agiliumtrade.ai/users/current/accounts/${encodeURIComponent(accountId)}/symbols/${encodeURIComponent(ins.symbol)}/current-price`;
             const r = await fetch(url, { headers: { 'auth-token': token } });
             if (!r.ok) return;
             const p = await r.json();

@@ -123,7 +123,20 @@ interface ResearchTerminalProps {
 
 export default function ResearchTerminal({ userSettings, onUpdateSettings, livePrices = {} }: ResearchTerminalProps) {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<TabId>('dashboard');
+  const [activeTab, setActiveTabState] = useState<TabId>(() => {
+    try {
+      const saved = sessionStorage.getItem('mws_research_active_tab') as TabId | null;
+      if (saved && ['dashboard', 'candlestick', 'options', 'portfolio', 'heatmap', 'fundamentals', 'pnl'].includes(saved)) {
+        return saved;
+      }
+    } catch {}
+    return 'dashboard';
+  });
+  const setActiveTab = useCallback((tab: TabId) => {
+    setActiveTabState(tab);
+    try { sessionStorage.setItem('mws_research_active_tab', tab); } catch {}
+  }, []);
+  const didMountSettingsRef = useRef(false);
 
   useEffect(() => {
     const t = import.meta.env.VITE_META_API_TOKEN;
@@ -200,6 +213,10 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
 
   // Save watchlist to local storage or Firebase
   useEffect(() => {
+    if (!didMountSettingsRef.current) {
+      didMountSettingsRef.current = true;
+      return;
+    }
     if (onUpdateSettings) {
       onUpdateSettings({
         researchTerminal: {

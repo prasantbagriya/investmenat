@@ -88,7 +88,7 @@ const PropFirmChallenges = React.lazy(() => import('./components/propfirm/PropFi
 const PropFirmAccounts = React.lazy(() => import('./components/propfirm/PropFirmAccounts.tsx'));
 const PropFirmPayouts = React.lazy(() => import('./components/propfirm/PropFirmPayouts.tsx'));
 
-const KlineWorkspace = React.lazy(() => import('./components/kline/KlineWorkspace'));
+
 
 import LoginScreen from './components/auth/LoginScreen';
 import PinLockScreen from './components/auth/PinLockScreen';
@@ -1936,7 +1936,7 @@ export default function App() {
       <Toaster position="top-right" toastOptions={{ className: 'text-sm font-bold', style: { borderRadius: '12px', background: '#334155', color: '#fff' } }} />
 
       {/* Top Navigation */}
-      {activeTab !== 'market' && activeTab !== 'kline-test' && (
+      {activeTab !== 'market' && (
         <Header
           user={user}
           currentWorkspace={currentWorkspace}
@@ -2023,7 +2023,7 @@ export default function App() {
       </AnimatePresence>
 
       {/* Mobile Bottom Sticky Bar - Redesigned to show the Workspace Switcher + Horizontally scrollable row containing all tabs */}
-      {activeTab !== 'market' && activeTab !== 'kline-test' && (
+      {activeTab !== 'market' && (
         <BottomNavigation
         currentWorkspace={currentWorkspace}
         setCurrentWorkspace={setCurrentWorkspace}
@@ -2033,12 +2033,11 @@ export default function App() {
       )}
 
       {/* Primary Display Content Container */}
-      <main className={`w-full grow ${(location.pathname === '/market' || location.pathname === '/kline-test') ? '' : 'md:pb-0 w-full mx-auto px-2 sm:px-3 lg:px-4 mt-3'}`}>
+      <main className={`w-full grow ${location.pathname === '/market' ? '' : 'md:pb-0 w-full mx-auto px-2 sm:px-3 lg:px-4 mt-3'}`}>
         <div className="transition-all duration-300 h-full">
           <ErrorBoundary>
             <React.Suspense key={location.pathname} fallback={<div className="flex h-64 items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500"></div></div>}>
               <Routes>
-                <Route path="/kline-test" element={<KlineWorkspace />} />
                 <Route path="/about" element={<AboutUs />} />
                 <Route path="/privacy" element={<PrivacyPolicy />} />
                 <Route path="/terms" element={<TermsConditions />} />

@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LineChart, BarChart2, Activity, PieChart, TrendingUp, Search, RefreshCw, Zap, Globe, AlertTriangle, ExternalLink, CheckCircle, ArrowLeft, List, Clock, LayoutGrid, Home, CalendarDays, Building2, Newspaper } from 'lucide-react';
 import toast from 'react-hot-toast';
-import AdvancedChartWidget from './charts/AdvancedChartWidget';
 import OptionChainChart from './charts/OptionChainChart';
 import PortfolioDonutChart from './charts/PortfolioDonutChart';
 import MarketHeatmap from './charts/MarketHeatmap';
@@ -14,7 +13,7 @@ import EconomicCalendarWidget from './charts/EconomicCalendarWidget';
 import NewsWidget from './charts/NewsWidget';
 import { upstoxApi } from '../services/upstoxApi';
 
-type TabId = 'dashboard' | 'candlestick' | 'options' | 'portfolio' | 'heatmap' | 'pnl' | 'order' | 'fundamentals' | 'calendar' | 'news' | 'kline';
+type TabId = 'dashboard' | 'candlestick' | 'options' | 'portfolio' | 'heatmap' | 'pnl' | 'order' | 'fundamentals' | 'calendar' | 'news';
 
 const TABS = [
   { id: 'candlestick' as TabId, label: 'Historical Chart', icon: LineChart, color: 'text-slate-900', desc: 'View detailed candlestick patterns and technical analysis.' },
@@ -26,7 +25,6 @@ const TABS = [
   { id: 'portfolio' as TabId, label: 'Portfolio Analytics', icon: PieChart, color: 'text-slate-900', desc: 'Visualize your holdings distribution and exposure.' },
   { id: 'heatmap' as TabId, label: 'Market Heatmap', icon: Globe, color: 'text-slate-900', desc: 'Spot top gainers and losers in the market at a glance.' },
   { id: 'pnl' as TabId, label: 'P&L Tracker', icon: TrendingUp, color: 'text-slate-900', desc: 'Track your realized and unrealized profit & loss over time.' },
-  { id: 'kline' as TabId, label: 'Advanced Kline Chart', icon: Activity, color: 'text-slate-900', desc: 'New isolated workspace with persistent drawings and indicators.' },
 ];
 
 const POPULAR_STOCKS = [
@@ -551,13 +549,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             {TABS.map(tab => (
               <button
                 key={tab.id}
-                onClick={() => {
-                  if (tab.id === 'kline') {
-                    navigate('/kline-test');
-                  } else {
-                    setActiveTab(tab.id);
-                  }
-                }}
+                onClick={() => setActiveTab(tab.id)}
                 className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs hover:border-slate-300 hover:shadow-sm transition-all flex flex-col items-start text-left group cursor-pointer"
               >
                 <div className="p-3 rounded-xl bg-slate-100 text-slate-900 group-hover:bg-slate-900 group-hover:text-white transition-all mb-4">
@@ -754,41 +746,14 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 >
                   <ArrowLeft size={18} />
                 </button>
-                {/* Chart Grid Area */}
-                <div className="flex-1 flex flex-col h-full bg-slate-100 overflow-hidden relative">
-                   {/* Dynamic Grid */}
-                   <div className={`w-full h-full ${
-                      chartLayout === '1' ? 'flex' :
-                      chartLayout === 'split-v' ? 'flex flex-row' :
-                      chartLayout === 'split-h' ? 'flex flex-col' :
-                      chartLayout === 'grid-8' ? 'grid grid-cols-4 grid-rows-2' :
-                      'grid grid-cols-2 grid-rows-2'
-                   }`}>
-                      {Array.from({ length: chartLayout === '1' ? 1 : chartLayout === 'grid-4' ? 4 : chartLayout === 'grid-8' ? 8 : 2 }).map((_, i) => (
-                         <div key={i} onClick={() => setActiveChartIndex(i)} className={`flex-1 relative border-0 transition-colors ${activeChartIndex === i ? 'z-0' : ''}`}>
-                             <AdvancedChartWidget 
-                               symbol={chartSymbols[i]} 
-                               theme="light" 
-                               widgetId={`tv_chart_slot_${i}`} 
-                               chartLayout={chartLayout}
-                               onLayoutChange={(layout: any) => setChartLayout(layout)}
-                               isPrimary={i === 0}
-                               watchlistSymbols={tvWatchlistSymbols}
-                               onAddWatchlistSymbol={(sym: string) => {
-                                 if (!tvWatchlistSymbols.includes(sym)) setTvWatchlistSymbols([sym, ...tvWatchlistSymbols]);
-                               }}
-                               onRemoveWatchlistSymbol={(sym: string) => {
-                                 setTvWatchlistSymbols(tvWatchlistSymbols.filter(s => s !== sym));
-                               }}
-                               onSymbolChange={(sym: string) => {
-                                 const newCharts = [...chartSymbols];
-                                 newCharts[i] = sym;
-                                 setChartSymbols(newCharts);
-                               }}
-                             />
-                         </div>
-                      ))}
-                   </div>
+                {/* Exact MWS Charts App */}
+                <div className="flex-1 flex flex-col h-full bg-[#0f0f0f] overflow-hidden relative">
+                  <iframe
+                    src="/mws-charts/index.html"
+                    title="MWS Charts"
+                    className="w-full h-full border-0 block"
+                    allow="fullscreen"
+                  />
                 </div>
              </div>
           )}

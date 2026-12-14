@@ -35,7 +35,7 @@ export function makeDialogs(app) {
     const run = debounce(async () => {
       const p = new URLSearchParams({ q: q.value, limit: 60 });
       const ex = box.querySelector('#ss-ex').value; if (ex) p.set('exch', ex); if (type) p.set('type', type);
-      try { rows = await get('/api/instruments/search?' + p); sel = 0; render(); } catch (e) { list.innerHTML = `<div class="ss-empty">${esc(e.message)}</div>`; }
+      try { const res = await get('/api/instruments/search?' + p); rows = Array.isArray(res) ? res : (res?.items || []); sel = 0; render(); } catch (e) { list.innerHTML = `<div class="ss-empty">${esc(e.message)}</div>`; }
     }, 120);
     q.oninput = run; box.querySelector('#ss-ex').onchange = run;
     box.querySelector('#ss-clr').onclick = () => { q.value = ''; q.focus(); run(); };

@@ -903,6 +903,170 @@ If the input is for Trading (e.g., deposits to a Brokerage/Prop Firm), tag it as
     }
   });
 
+  // =========================================================================
+  // MWS MT5 Terminal Bridge (MQL5/Files/mws via MWS_Feed.mq5)
+  // Works on localhost AND from Firebase Hosting (via Private Network CORS)
+  // =========================================================================
+  const findMt5MwsDir = (): string | null => {
+    if (process.env.MWS_MT5_FILES) {
+      const p = path.join(process.env.MWS_MT5_FILES, "mws");
+      if (fs.existsSync(p)) return p;
+    }
+    const candidates: string[] = [];
+    const appData = process.env.APPDATA;
+    if (appData) {
+      const mqDir = path.join(appData, "MetaQuotes", "Terminal");
+      if (fs.existsSync(mqDir)) {
+        for (const entry of fs.readdirSync(mqDir, { withFileTypes: true })) {
+          if (entry.isDirectory()) {
+            candidates.push(path.join(mqDir, entry.name, "MQL5", "Files", "mws"));
+          }
+        }
+      }
+    }
+    for (const pf of [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], "C:\\Program Files"]) {
+      if (pf && fs.existsSync(pf)) {
+        try {
+          for (const entry of fs.readdirSync(pf, { withFileTypes: true })) {
+            if (entry.isDirectory() && entry.name.toLowerCase().includes("metatrader")) {
+              candidates.push(path.join(pf, entry.name, "MQL5", "Files", "mws"));
+            }
+          }
+        } catch {
+          // ignore permission errors
+        }
+      }
+    }
+    const existing = candidates.filter((c) => fs.existsSync(c));
+    if (!existing.length) return null;
+    const withTicks = existing.filter((c) => fs.existsSync(path.join(c, "ticks.json")));
+    const pool = withTicks.length ? withTicks : existing;
+    pool.sort((a, b) => {
+      const ta = fs.existsSync(path.join(a, "ticks.json")) ? fs.statSync(path.join(a, "ticks.json")).mtimeMs : fs.statSync(a).mtimeMs;
+      const tb = fs.existsSync(path.join(b, "ticks.json")) ? fs.statSync(path.join(b, "ticks.json")).mtimeMs : fs.statSync(b).mtimeMs;
+      return tb - ta;
+    });
+    return pool[0];
+  };
+
+  const MT5_TF_MAP: Record<string, string> = {
+    "1m": "M1", "2m": "M2", "3m": "M3", "5m": "M5", "10m": "M10", "15m": "M15", "20m": "M20", "30m": "M30",
+    "1H": "H1", "1h": "H1", "2H": "H2", "3H": "H3", "4H": "H4", "6H": "H6", "8H": "H8", "12H": "H12",
+    "1D": "D1", "D": "D1", "1d": "D1", "1W": "W1", "W": "W1", "1M": "MN1", "M": "MN1"
+  };
+
+  app.use("/api/mt5", (req, res, next) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Private-Network", "true");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Requested-With");
+    if (req.method === "OPTIONS") return res.sendStatus(204);
+    next();
+  });
+
+  app.get("/api/mt5/status", (_req, res) => {
+    const dir = findMt5MwsDir();
+    if (!dir) return res.json({ connected: false, reason: "MQL5/Files/mws folder not found" });
+    const ticksPath = path.join(dir, "ticks.json");
+    if (!fs.existsSync(ticksPath)) return res.json({ connected: false, dir, reason: "ticks.json not found (attach MWS_Feed EA)" });
+    const ageMs = Date.now() - fs.statSync(ticksPath).mtimeMs;
+    let connected = ageMs < 10000;
+    try {
+      const head = fs.readFileSync(ticksPath, "utf8").slice(0, 200);
+      if (head.includes('"connected":false')) connected = false;
+    } catch {
+      connected = false;
+    }
+    return res.json({ connected, dir, ageMs });
+  });
+
+  app.get("/api/mt5/symbols", (_req, res) => {
+    const dir = findMt5MwsDir();
+    if (!dir) return res.status(404).json({ error: "MT5 MWS folder not found" });
+    const symPath = path.join(dir, "symbols.json");
+    if (!fs.existsSync(symPath)) return res.json({ symbols: [] });
+    try {
+      const data = JSON.parse(fs.readFileSync(symPath, "utf8"));
+      return res.json(data);
+    } catch (e: any) {
+      return res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get("/api/mt5/ticks", (_req, res) => {
+    const dir = findMt5MwsDir();
+    if (!dir) return res.status(404).json({ error: "MT5 MWS folder not found" });
+    const ticksPath = path.join(dir, "ticks.json");
+    if (!fs.existsSync(ticksPath)) return res.status(404).json({ error: "ticks.json not found" });
+    try {
+      const data = JSON.parse(fs.readFileSync(ticksPath, "utf8"));
+      return res.json(data);
+    } catch (e: any) {
+      return res.status(500).json({ error: e.message });
+    }
+  });
+
+  app.get("/api/mt5/history", async (req, res) => {
+    const dir = findMt5MwsDir();
+    if (!dir) return res.status(503).json({ error: "MT5 MWS folder not found" });
+    const rawSym = String(req.query.symbol || "EURUSD").replace(/^MT5:/i, "").trim();
+    const tf = String(req.query.tf || "1D").trim();
+    const mt5Tf = MT5_TF_MAP[tf] || "D1";
+    const count = Math.min(5000, Math.max(100, parseInt(String(req.query.count || "1000"), 10)));
+
+    // Resolve broker suffix from symbols.json if present (e.g. XAUUSD -> XAUUSD.m)
+    let targetSym = rawSym;
+    const symPath = path.join(dir, "symbols.json");
+    if (fs.existsSync(symPath)) {
+      try {
+        const sData = JSON.parse(fs.readFileSync(symPath, "utf8"));
+        const list: any[] = sData.symbols || [];
+        const exact = list.find((x) => x.s === rawSym || x.c === rawSym);
+        const prefix = list.find((x) => String(x.s).toUpperCase().startsWith(rawSym.toUpperCase()));
+        if (exact) targetSym = exact.s;
+        else if (prefix) targetSym = prefix.s;
+      } catch {
+        // ignore
+      }
+    }
+
+    const rid = crypto.randomBytes(5).toString("hex");
+    const tmpReq = path.join(dir, `req_${rid}.tmp`);
+    const txtReq = path.join(dir, `req_${rid}.txt`);
+    const csvOut = path.join(dir, `hist_${rid}.csv`);
+
+    try {
+      fs.writeFileSync(tmpReq, `${targetSym},${mt5Tf},${count}`, "utf8");
+      fs.renameSync(tmpReq, txtReq);
+
+      const t0 = Date.now();
+      while (!fs.existsSync(csvOut)) {
+        if (Date.now() - t0 > 12000) {
+          try { if (fs.existsSync(txtReq)) fs.unlinkSync(txtReq); } catch {}
+          return res.status(504).json({ error: "MT5 MWS_Feed did not respond in time" });
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+
+      const raw = fs.readFileSync(csvOut, "utf8").trim();
+      try { fs.unlinkSync(csvOut); } catch {}
+
+      const lines = raw.split(/\r?\n/);
+      const head = lines[0]?.split(",") || [];
+      const off = head[0] === "off" ? parseInt(head[1] || "0", 10) : 0;
+      const bars = [];
+      for (let i = 1; i < lines.length; i++) {
+        const p = lines[i].split(",");
+        if (p.length >= 6) {
+          bars.push([parseInt(p[0], 10) - off, parseFloat(p[1]), parseFloat(p[2]), parseFloat(p[3]), parseFloat(p[4]), parseFloat(p[5])]);
+        }
+      }
+      return res.json({ bars, tf, tz_offset: off, symbol: targetSym, source: "MetaTrader 5 (MWS_Feed Live)" });
+    } catch (e: any) {
+      return res.status(500).json({ error: e.message || String(e) });
+    }
+  });
+
   // Proxy endpoint to fetch Mutual Fund NAV with caching and payload reduction (10-minute TTL)
   app.get("/api/mf-nav", async (req, res) => {
     try {

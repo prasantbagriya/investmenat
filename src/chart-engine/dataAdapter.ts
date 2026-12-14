@@ -237,9 +237,51 @@ export async function loadMwsBars(
     return { bars, meta, unsubscribe, source: 'Binance Live' };
   }
 
-  // 2.5 Forex / MT5 via MetaApi live SDK (when configured)
+  // 2.5 Forex / MT5: try Local MWS_Feed MT5 bridge first (works on localhost AND Firebase when local server runs), then MetaApi SDK
   if (isForexSymbol(symbol)) {
     const cleanFx = symbol.includes(':') ? symbol.split(':')[1] : symbol;
+    const bridgeBases = [
+      ...(typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? [''] : []),
+      'http://127.0.0.1:3000',
+      'http://localhost:3000',
+    ];
+    for (const base of bridgeBases) {
+      try {
+        const ctrl = new AbortController();
+        const timerId = setTimeout(() => ctrl.abort(), 1500);
+        const r = await fetch(`${base}/api/mt5/history?symbol=${encodeURIComponent(cleanFx)}&tf=${encodeURIComponent(timeframe)}&count=1000`, { signal: ctrl.signal });
+        clearTimeout(timerId);
+        if (r.ok) {
+          const j = await r.json();
+          if (Array.isArray(j?.bars) && j.bars.length > 0) {
+            const bars = candlesToMwsBars(
+              j.bars.map((b: any) => ({ timestamp: b[0], open: b[1], high: b[2], low: b[3], close: b[4], volume: b[5] }))
+            );
+            let unsubscribe: (() => void) | null = null;
+            if (onTick) {
+              const poll = setInterval(async () => {
+                try {
+                  const tr = await fetch(`${base}/api/mt5/ticks`);
+                  if (!tr.ok) return;
+                  const td = await tr.json();
+                  const m = td?.t?.find((x: any) => x.s === cleanFx || String(x.s).toUpperCase().startsWith(cleanFx.toUpperCase()));
+                  if (m && m.b > 0) {
+                    const tSec = Math.floor((m.ms || Date.now()) / 1000);
+                    const bt = Math.floor(tSec / meta.tfSec) * meta.tfSec;
+                    onTick({ time: bt, open: m.b, high: m.b, low: m.b, close: m.b, volume: m.v || 0 });
+                  }
+                } catch {}
+              }, 500);
+              unsubscribe = () => clearInterval(poll);
+            }
+            return { bars, meta, unsubscribe, source: 'MT5 MWS_Feed Live' };
+          }
+        }
+      } catch {
+        // try next bridge
+      }
+    }
+
     const { token, accountId } = getMetaApiCredentials();
     if (token && accountId) {
       try {

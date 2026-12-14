@@ -123,7 +123,58 @@ function mapBinanceTf(tf) {
   return tf;
 }
 
+function getMt5BridgeUrls() {
+  const custom = localStorage.getItem('mws_local_mt5_url');
+  const list = [];
+  if (custom) list.push(custom.replace(/\/$/, ''));
+  if (typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    list.push('');
+  }
+  list.push('http://127.0.0.1:3000');
+  list.push('http://localhost:3000');
+  return [...new Set(list)];
+}
+
+async function fetchLocalMt5Bars(symbol, tf) {
+  for (const base of getMt5BridgeUrls()) {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 1800);
+      const r = await fetch(`${base}/api/mt5/history?symbol=${encodeURIComponent(symbol)}&tf=${encodeURIComponent(tf)}&count=1000`, { signal: ctrl.signal });
+      clearTimeout(t);
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (Array.isArray(j?.bars) && j.bars.length > 0) {
+        return { bars: j.bars, source: j.source || 'MT5 Terminal Live', src: 'mt5', native: tf, aggregated: false, tz_offset: j.tz_offset || 0 };
+      }
+    } catch {
+      // try next bridge URL
+    }
+  }
+  return null;
+}
+
+async function fetchLocalMt5Ticks() {
+  for (const base of getMt5BridgeUrls()) {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 1000);
+      const r = await fetch(`${base}/api/mt5/ticks`, { signal: ctrl.signal });
+      clearTimeout(t);
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (Array.isArray(j?.t)) return { base, data: j };
+    } catch {
+      // try next
+    }
+  }
+  return null;
+}
+
 async function fetchMt5MetaApiBars(symbol, tf) {
+  const localMt5 = await fetchLocalMt5Bars(symbol, tf);
+  if (localMt5) return localMt5;
+
   const token = localStorage.getItem('mws_metaapi_token') || '';
   const accountId = localStorage.getItem('mws_metaapi_account_id') || '';
   if (!token || !accountId) return null;
@@ -522,11 +573,36 @@ class Live extends Emitter {
   _startStream(k) {
     const ins = findInstrument(k);
     if (ins.exch === 'MT5' || ins.exch === 'FX') {
-      const token = localStorage.getItem('mws_metaapi_token') || '';
-      const accountId = localStorage.getItem('mws_metaapi_account_id') || '';
-      if (token && accountId) {
-        const timer = setInterval(async () => {
-          try {
+      // Poll local MWS_Feed MT5 bridge (500ms) first, else MetaApi REST (2s)
+      const timer = setInterval(async () => {
+        try {
+          const local = await fetchLocalMt5Ticks();
+          if (local && Array.isArray(local.data.t)) {
+            const match = local.data.t.find((x) => x.s === ins.symbol || String(x.s).toUpperCase().startsWith(ins.symbol.toUpperCase()));
+            if (match && match.b > 0) {
+              const t = Math.floor((match.ms || Date.now()) / 1000);
+              const tick = {
+                ltp: match.b,
+                bid: match.b,
+                ask: match.a,
+                open: match.o || match.b,
+                high: match.h || match.b,
+                low: match.lo || match.b,
+                close: match.pc || match.b,
+                vol: match.v || 0,
+                t,
+                rx: Math.floor(Date.now() / 1000),
+              };
+              this.lastMsg = Date.now();
+              this.ticks.set(k, tick);
+              this.emit('tick:' + k, tick);
+              this.emit('ticks', { [k]: tick });
+              return;
+            }
+          }
+          const token = localStorage.getItem('mws_metaapi_token') || '';
+          const accountId = localStorage.getItem('mws_metaapi_account_id') || '';
+          if (token && accountId) {
             const url = `https://mt-client-api-v1.agiliumtrade.agiliumtrade.ai/users/current/accounts/${encodeURIComponent(accountId)}/symbols/${encodeURIComponent(ins.symbol)}/current-price`;
             const r = await fetch(url, { headers: { 'auth-token': token } });
             if (!r.ok) return;
@@ -539,12 +615,12 @@ class Live extends Emitter {
             this.ticks.set(k, tick);
             this.emit('tick:' + k, tick);
             this.emit('ticks', { [k]: tick });
-          } catch {
-            // ignore
           }
-        }, 2000);
-        this._sockets.set(k, { close: () => clearInterval(timer) });
-      }
+        } catch {
+          // ignore
+        }
+      }, 500);
+      this._sockets.set(k, { close: () => clearInterval(timer) });
       return;
     }
     if (ins.exch !== 'BINANCE') return;

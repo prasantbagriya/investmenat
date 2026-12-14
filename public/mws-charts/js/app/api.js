@@ -764,9 +764,15 @@ async function handleLocalApi(rawPath, opts = {}) {
     const list = readStore(`docs_${kind}`, []);
 
     if (method === 'GET') {
+      const normalizeWl = (wl) => {
+        if (kind === 'watchlist' && wl?.data?.items) {
+          wl.data.items = wl.data.items.map((it) => (typeof it === 'string' ? { key: it } : it)).filter((it) => it && (it.key || it.type === 'folder'));
+        }
+        return wl;
+      };
       if (id) {
         const item = list.find((x) => String(x.id) === String(id));
-        return item || { id, data: {} };
+        return normalizeWl(item || { id, data: {} });
       }
       if (kind === 'settings') {
         if (list.length === 0) {
@@ -804,7 +810,7 @@ async function handleLocalApi(rawPath, opts = {}) {
         writeStore(`docs_${kind}`, defWl);
         return defWl;
       }
-      return list;
+      return kind === 'watchlist' ? list.map(normalizeWl) : list;
     }
     if (method === 'POST' || method === 'PUT') {
       if (kind === 'settings') {

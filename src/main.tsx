@@ -4,6 +4,11 @@ import { HashRouter } from 'react-router-dom';
 import App from './App.tsx';
 import './index.css';
 
+// Support clean URLs like /terminal or /market with HashRouter
+if (typeof window !== 'undefined' && !window.location.hash && window.location.pathname && window.location.pathname !== '/') {
+  window.history.replaceState(null, '', `/#${window.location.pathname}${window.location.search}`);
+}
+
 // Force cleanup Service Workers inside Android/Capacitor WebView 
 // to prevent aggressive caching from blocking APK updates.
 if (typeof window !== 'undefined') {

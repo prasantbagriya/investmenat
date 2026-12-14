@@ -1,0 +1,517 @@
+// Standalone + Live Data API Adapter for MWS Charts inside InvestMant
+import { Emitter } from '../core/util.js';
+
+export class ApiError extends Error {
+  constructor(msg, status, code) {
+    super(msg);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export const log = new Emitter();
+const LOG = [];
+export function logLine(level, msg, data) {
+  const e = { ts: Date.now(), level, msg: String(msg), data };
+  LOG.push(e);
+  if (LOG.length > 1000) LOG.shift();
+  log.emit('line', e);
+}
+export function logLines() {
+  return LOG.slice();
+}
+
+// ------------------------------------------------------------------ Built-in Instrument Universe
+const INSTRUMENTS = [
+  { key: 'NSE:99926000', symbol: 'NIFTY', display: 'NIFTY', name: 'Nifty 50 Index', exch: 'NSE', seg: 'IDX', tick: 0.05, lot: 1, yahoo: '^NSEI' },
+  { key: 'BSE:99919000', symbol: 'SENSEX', display: 'SENSEX', name: 'BSE Sensex 30 Index', exch: 'BSE', seg: 'IDX', tick: 0.05, lot: 1, yahoo: '^BSESN' },
+  { key: 'NSE:99926009', symbol: 'BANKNIFTY', display: 'BANKNIFTY', name: 'Nifty Bank Index', exch: 'NSE', seg: 'IDX', tick: 0.05, lot: 1, yahoo: '^NSEBANK' },
+  { key: 'NSE:99926037', symbol: 'FINNIFTY', display: 'FINNIFTY', name: 'Nifty Financial Services', exch: 'NSE', seg: 'IDX', tick: 0.05, lot: 1, yahoo: '^CNXFIN' },
+  { key: 'NSE:99926017', symbol: 'INDIAVIX', display: 'INDIA VIX', name: 'India VIX Volatility Index', exch: 'NSE', seg: 'IDX', tick: 0.01, lot: 1, yahoo: '^INDIAVIX' },
+  { key: 'NSE:RELIANCE', symbol: 'RELIANCE', display: 'RELIANCE', name: 'Reliance Industries Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'RELIANCE.NS' },
+  { key: 'NSE:HDFCBANK', symbol: 'HDFCBANK', display: 'HDFCBANK', name: 'HDFC Bank Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'HDFCBANK.NS' },
+  { key: 'NSE:ICICIBANK', symbol: 'ICICIBANK', display: 'ICICIBANK', name: 'ICICI Bank Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'ICICIBANK.NS' },
+  { key: 'NSE:INFY', symbol: 'INFY', display: 'INFY', name: 'Infosys Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'INFY.NS' },
+  { key: 'NSE:TCS', symbol: 'TCS', display: 'TCS', name: 'Tata Consultancy Services Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'TCS.NS' },
+  { key: 'NSE:SBIN', symbol: 'SBIN', display: 'SBIN', name: 'State Bank of India', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'SBIN.NS' },
+  { key: 'NSE:BHARTIARTL', symbol: 'BHARTIARTL', display: 'BHARTIARTL', name: 'Bharti Airtel Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'BHARTIARTL.NS' },
+  { key: 'NSE:ITC', symbol: 'ITC', display: 'ITC', name: 'ITC Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'ITC.NS' },
+  { key: 'NSE:LT', symbol: 'LT', display: 'LT', name: 'Larsen & Toubro Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'LT.NS' },
+  { key: 'NSE:BAJFINANCE', symbol: 'BAJFINANCE', display: 'BAJFINANCE', name: 'Bajaj Finance Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'BAJFINANCE.NS' },
+  { key: 'NSE:AXISBANK', symbol: 'AXISBANK', display: 'AXISBANK', name: 'Axis Bank Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'AXISBANK.NS' },
+  { key: 'NSE:WIPRO', symbol: 'WIPRO', display: 'WIPRO', name: 'Wipro Ltd', exch: 'NSE', seg: 'EQ', tick: 0.05, lot: 1, yahoo: 'WIPRO.NS' },
+  { key: 'BINANCE:BTCUSDT', symbol: 'BTCUSDT', display: 'BTCUSDT', name: 'Bitcoin / TetherUS', exch: 'BINANCE', seg: 'CRYPTO', tick: 0.01, lot: 1 },
+  { key: 'BINANCE:ETHUSDT', symbol: 'ETHUSDT', display: 'ETHUSDT', name: 'Ethereum / TetherUS', exch: 'BINANCE', seg: 'CRYPTO', tick: 0.01, lot: 1 },
+  { key: 'BINANCE:SOLUSDT', symbol: 'SOLUSDT', display: 'SOLUSDT', name: 'Solana / TetherUS', exch: 'BINANCE', seg: 'CRYPTO', tick: 0.01, lot: 1 },
+  { key: 'BINANCE:BNBUSDT', symbol: 'BNBUSDT', display: 'BNBUSDT', name: 'BNB / TetherUS', exch: 'BINANCE', seg: 'CRYPTO', tick: 0.01, lot: 1 },
+  { key: 'BINANCE:XRPUSDT', symbol: 'XRPUSDT', display: 'XRPUSDT', name: 'XRP / TetherUS', exch: 'BINANCE', seg: 'CRYPTO', tick: 0.0001, lot: 1 },
+  { key: 'TVC:GOLD', symbol: 'GOLD', display: 'GOLD', name: 'Gold Futures', exch: 'TVC', seg: 'CMDTY', tick: 0.1, lot: 1, yahoo: 'GC=F' },
+  { key: 'OANDA:EURUSD', symbol: 'EURUSD', display: 'EURUSD', name: 'Euro / US Dollar', exch: 'FX', seg: 'FX', tick: 0.0001, lot: 1, yahoo: 'EURUSD=X' },
+];
+
+function findInstrument(key) {
+  if (!key) return INSTRUMENTS[0];
+  const k = String(key).trim().toUpperCase();
+  const exact = INSTRUMENTS.find((i) => i.key === k || i.symbol === k);
+  if (exact) return exact;
+  const [ex, sym] = k.includes(':') ? k.split(':') : ['NSE', k];
+  const isCrypto = ex === 'BINANCE' || sym.endsWith('USDT') || sym.endsWith('BTC') || sym.endsWith('ETH');
+  return {
+    key: k.includes(':') ? k : `${isCrypto ? 'BINANCE' : 'NSE'}:${sym}`,
+    symbol: sym,
+    display: sym,
+    name: sym,
+    exch: isCrypto ? 'BINANCE' : ex || 'NSE',
+    seg: isCrypto ? 'CRYPTO' : 'EQ',
+    tick: isCrypto ? 0.01 : 0.05,
+    lot: 1,
+  };
+}
+
+function toYahooSym(key) {
+  const ins = findInstrument(key);
+  if (ins.yahoo) return ins.yahoo;
+  const raw = ins.key;
+  if (raw === 'NSE:NIFTY' || raw === 'NSE:99926000') return '^NSEI';
+  if (raw === 'BSE:SENSEX' || raw === 'BSE:99919000') return '^BSESN';
+  if (raw === 'NSE:BANKNIFTY' || raw === 'NSE:99926009') return '^NSEBANK';
+  if (raw === 'TVC:GOLD' || raw === 'OANDA:XAUUSD') return 'GC=F';
+  if (raw.startsWith('NSE:')) return `${raw.slice(4)}.NS`;
+  if (raw.startsWith('BSE:')) return `${raw.slice(4)}.BO`;
+  if (raw.startsWith('FX:') || raw.startsWith('OANDA:')) return `${raw.split(':')[1]}=X`;
+  return `${ins.symbol}.NS`;
+}
+
+// ------------------------------------------------------------------ LocalStorage Doc Store
+function readStore(name, def) {
+  try {
+    const raw = localStorage.getItem(`mws.store.${name}`);
+    return raw ? JSON.parse(raw) : def;
+  } catch {
+    return def;
+  }
+}
+function writeStore(name, val) {
+  try {
+    localStorage.setItem(`mws.store.${name}`, JSON.stringify(val));
+  } catch {
+    // ignore
+  }
+}
+
+function mapBinanceTf(tf) {
+  if (tf === '1H') return '1h';
+  if (tf === '2H') return '2h';
+  if (tf === '4H') return '4h';
+  if (tf === '6H') return '6h';
+  if (tf === '8H') return '8h';
+  if (tf === '12H') return '12h';
+  if (tf === '1D' || tf === 'D') return '1d';
+  if (tf === '3D') return '3d';
+  if (tf === '1W' || tf === 'W') return '1w';
+  if (tf === '1M' || tf === 'M') return '1M';
+  return tf;
+}
+
+async function fetchLiveBars(key, tf) {
+  const ins = findInstrument(key);
+  if (ins.exch === 'BINANCE') {
+    const interval = mapBinanceTf(tf);
+    const urls = [
+      `https://api.binance.com/api/v3/klines?symbol=${ins.symbol}&interval=${interval}&limit=1000`,
+      `https://api1.binance.com/api/v3/klines?symbol=${ins.symbol}&interval=${interval}&limit=1000`,
+    ];
+    for (const u of urls) {
+      try {
+        const r = await fetch(u);
+        if (!r.ok) continue;
+        const rows = await r.json();
+        if (Array.isArray(rows) && rows.length > 0) {
+          return {
+            bars: rows.map((x) => [Math.floor(x[0] / 1000), +x[1], +x[2], +x[3], +x[4], +x[5]]),
+            source: 'Binance Live',
+            src: 'binance',
+            native: tf,
+            aggregated: false,
+          };
+        }
+      } catch {
+        // try next
+      }
+    }
+  }
+
+  const ySym = toYahooSym(key);
+  // 1. Try local Express proxy if running
+  try {
+    const r = await fetch(`/api/yahoo/history?symbol=${encodeURIComponent(ySym)}&tf=${encodeURIComponent(tf)}`);
+    if (r.ok) {
+      const j = await r.json();
+      if (Array.isArray(j?.bars) && j.bars.length > 0) {
+        return {
+          bars: j.bars.map((b) => [b.timestamp > 1e12 ? Math.floor(b.timestamp / 1000) : b.timestamp, b.open, b.high, b.low, b.close, b.volume || 0]),
+          source: 'Yahoo Finance · delayed',
+          src: 'free',
+          native: tf,
+          aggregated: false,
+        };
+      }
+    }
+  } catch {
+    // fall through
+  }
+
+  // 2. CORS-safe Yahoo Finance fallback for static Firebase Hosting
+  let interval = '1d';
+  let range = '5y';
+  if (tf === '1m') { interval = '1m'; range = '7d'; }
+  else if (tf === '3m' || tf === '5m') { interval = '5m'; range = '1mo'; }
+  else if (tf === '15m') { interval = '15m'; range = '1mo'; }
+  else if (tf === '30m') { interval = '30m'; range = '1mo'; }
+  else if (tf === '1H' || tf === '1h') { interval = '1h'; range = '6mo'; }
+  else if (tf === '1W' || tf === 'W') { interval = '1wk'; range = '10y'; }
+  else if (tf === '1M' || tf === 'M') { interval = '1mo'; range = 'max'; }
+
+  const target = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ySym)}?interval=${interval}&range=${range}`;
+  for (const pUrl of [
+    `https://corsproxy.io/?${encodeURIComponent(target)}`,
+    `https://api.allorigins.win/raw?url=${encodeURIComponent(target)}`,
+  ]) {
+    try {
+      const r = await fetch(pUrl);
+      if (!r.ok) continue;
+      const d = await r.json();
+      const res0 = d?.chart?.result?.[0];
+      const ts = res0?.timestamp || [];
+      const q = res0?.indicators?.quote?.[0] || {};
+      const bars = [];
+      for (let i = 0; i < ts.length; i++) {
+        if (q.open?.[i] != null && q.close?.[i] != null) {
+          bars.push([ts[i], q.open[i], q.high[i], q.low[i], q.close[i], q.volume?.[i] ?? 0]);
+        }
+      }
+      if (bars.length > 0) {
+        return { bars, source: 'Yahoo Finance · delayed', src: 'free', native: tf, aggregated: false };
+      }
+    } catch {
+      // next proxy
+    }
+  }
+
+  return { bars: [], source: 'No data', src: 'free', native: tf, aggregated: false };
+}
+
+async function fetchLiveQuotes(keysCsv) {
+  const keys = String(keysCsv || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const quotes = {};
+  for (const k of keys) {
+    const ins = findInstrument(k);
+    if (ins.exch === 'BINANCE') {
+      try {
+        const r = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${ins.symbol}`);
+        if (r.ok) {
+          const t = await r.json();
+          const ltp = parseFloat(t.lastPrice);
+          const chg = parseFloat(t.priceChange);
+          const chgp = parseFloat(t.priceChangePercent);
+          quotes[k] = {
+            ltp,
+            open: parseFloat(t.openPrice),
+            high: parseFloat(t.highPrice),
+            low: parseFloat(t.lowPrice),
+            close: parseFloat(t.prevClosePrice),
+            chg,
+            chgp,
+            vol: parseFloat(t.volume),
+            t: Math.floor(Date.now() / 1000),
+          };
+          continue;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    // Cached or Yahoo quote
+    try {
+      const { bars } = await fetchLiveBars(k, '1D');
+      if (bars.length > 0) {
+        const last = bars[bars.length - 1];
+        const prev = bars.length > 1 ? bars[bars.length - 2] : last;
+        const chg = last[4] - prev[4];
+        const chgp = prev[4] ? (chg / prev[4]) * 100 : 0;
+        quotes[k] = {
+          ltp: last[4],
+          open: last[1],
+          high: last[2],
+          low: last[3],
+          close: prev[4],
+          chg,
+          chgp,
+          vol: last[5],
+          t: last[0],
+        };
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return { quotes };
+}
+
+// ------------------------------------------------------------------ Local API Router
+async function handleLocalApi(rawPath, opts = {}) {
+  const method = (opts.method || 'GET').toUpperCase();
+  const url = new URL(rawPath, 'https://local.mws');
+  const p = url.pathname;
+  const q = url.searchParams;
+  const body = opts.body;
+
+  // Auth
+  if (p === '/api/auth/me') {
+    return {
+      user: { id: 1, name: 'InvestMant Trader', email: 'trader@investmant.app' },
+      data_source: { active: 'free' },
+    };
+  }
+  if (p.startsWith('/api/auth/')) return { ok: true };
+
+  // Docs CRUD (/api/docs/:kind or /api/docs/:kind/:id)
+  if (p.startsWith('/api/docs/')) {
+    const parts = p.slice('/api/docs/'.length).split('/').filter(Boolean);
+    const kind = parts[0];
+    const id = parts[1];
+    const list = readStore(`docs_${kind}`, []);
+
+    if (method === 'GET') {
+      if (id) {
+        const item = list.find((x) => String(x.id) === String(id));
+        return item || { id, data: {} };
+      }
+      if (kind === 'settings') {
+        const s = readStore('docs_settings_obj', { theme: localStorage.getItem('mws.theme') || 'dark', tz: 'Asia/Kolkata' });
+        return { items: [{ id: 'default', data: s }], ...s };
+      }
+      if (kind === 'watchlist' && list.length === 0) {
+        const defWl = [
+          {
+            id: 'main',
+            name: 'Main',
+            data: {
+              name: 'Main',
+              items: ['NSE:99926000', 'NSE:99926009', 'BSE:99919000', 'NSE:RELIANCE', 'NSE:HDFCBANK', 'NSE:TCS', 'NSE:INFY', 'BINANCE:BTCUSDT', 'BINANCE:ETHUSDT'],
+            },
+          },
+        ];
+        writeStore(`docs_${kind}`, defWl);
+        return { items: defWl };
+      }
+      return { items: list };
+    }
+    if (method === 'POST' || method === 'PUT') {
+      if (kind === 'settings') {
+        const merged = Object.assign(readStore('docs_settings_obj', {}), body?.data || body || {});
+        writeStore('docs_settings_obj', merged);
+        return { id: 'default', data: merged };
+      }
+      const docId = id || body?.id || `${kind}_${Date.now()}`;
+      const doc = { id: docId, name: body?.name || docId, data: body?.data ?? body, updated_at: Date.now() };
+      const idx = list.findIndex((x) => String(x.id) === String(docId));
+      if (idx >= 0) list[idx] = doc;
+      else list.push(doc);
+      writeStore(`docs_${kind}`, list);
+      return doc;
+    }
+    if (method === 'DELETE' && id) {
+      writeStore(`docs_${kind}`, list.filter((x) => String(x.id) !== String(id)));
+      return { ok: true };
+    }
+  }
+
+  // Instruments
+  if (p === '/api/instruments/search') {
+    const query = (q.get('q') || '').trim().toLowerCase();
+    const limit = parseInt(q.get('limit') || '50', 10);
+    const matches = INSTRUMENTS.filter(
+      (i) => !query || i.symbol.toLowerCase().includes(query) || i.name.toLowerCase().includes(query) || i.key.toLowerCase().includes(query)
+    ).slice(0, limit);
+    return { items: matches };
+  }
+  if (p === '/api/instruments/get') {
+    return findInstrument(q.get('key'));
+  }
+  if (p === '/api/universe/NIFTY500') {
+    return { items: INSTRUMENTS.filter((i) => i.exch === 'NSE' || i.exch === 'BSE') };
+  }
+
+  // History & Quote
+  if (p === '/api/history') {
+    return await fetchLiveBars(q.get('key') || 'NSE:99926000', q.get('tf') || '1D');
+  }
+  if (p === '/api/quote') {
+    return await fetchLiveQuotes(q.get('keys') || '');
+  }
+
+  // Watchlist presets
+  if (p.startsWith('/api/watchlists/presets')) {
+    return {
+      presets: [
+        { id: 'nifty', name: 'Indian Indices', items: ['NSE:99926000', 'NSE:99926009', 'NSE:99926037', 'BSE:99919000', 'NSE:99926017'] },
+        { id: 'bluechip', name: 'NSE Bluechips', items: ['NSE:RELIANCE', 'NSE:HDFCBANK', 'NSE:ICICIBANK', 'NSE:INFY', 'NSE:TCS', 'NSE:SBIN'] },
+        { id: 'crypto', name: 'Crypto Live', items: ['BINANCE:BTCUSDT', 'BINANCE:ETHUSDT', 'BINANCE:SOLUSDT', 'BINANCE:BNBUSDT', 'BINANCE:XRPUSDT'] },
+      ],
+    };
+  }
+
+  // Alerts
+  if (p.startsWith('/api/alerts')) {
+    const alerts = readStore('alerts', []);
+    if (p === '/api/alerts/channels') return { channels: ['browser', 'sound'] };
+    if (p === '/api/alerts/events') return { events: [] };
+    if (method === 'GET') return { items: alerts };
+    if (method === 'POST') {
+      const a = { id: `al_${Date.now()}`, ...body, active: true, created_at: Date.now() };
+      alerts.push(a);
+      writeStore('alerts', alerts);
+      return a;
+    }
+    if (method === 'DELETE') {
+      const id = p.split('/').pop();
+      writeStore('alerts', alerts.filter((x) => String(x.id) !== String(id)));
+      return { ok: true };
+    }
+  }
+
+  // Paper Trading
+  if (p.startsWith('/api/paper/')) {
+    const acc = readStore('paper_account', { cash: 1000000, equity: 1000000, realized_pnl: 0, positions: [], orders: [], fills: [], trades: [] });
+    if (p === '/api/paper/account' || p === '/api/paper/summary') return acc;
+    if (p === '/api/paper/orders') {
+      if (method === 'POST') {
+        const o = { id: `ord_${Date.now()}`, status: 'FILLED', ...body, ts: Date.now() };
+        acc.orders.unshift(o);
+        writeStore('paper_account', acc);
+        return o;
+      }
+      return { items: acc.orders };
+    }
+    if (p === '/api/paper/fills') return { items: acc.fills };
+    if (p === '/api/paper/trades') return { items: acc.trades };
+    if (p === '/api/paper/brackets') return { items: [] };
+    if (p === '/api/paper/journal') return { items: [] };
+    if (p === '/api/paper/chart') return { orders: [], positions: [] };
+    if (p === '/api/paper/reset') {
+      const fresh = { cash: 1000000, equity: 1000000, realized_pnl: 0, positions: [], orders: [], fills: [], trades: [] };
+      writeStore('paper_account', fresh);
+      return fresh;
+    }
+    return { ok: true };
+  }
+
+  // Broker / Data Source / Events / Research / Screener / Scripts
+  if (p === '/api/broker/status') return { connected: false, provider: 'free' };
+  if (p === '/api/broker/holdings') return { items: [] };
+  if (p === '/api/data/source') return { active: 'free', available: ['free'] };
+  if (p === '/api/events') return { events: [] };
+  if (p === '/api/research') return { key: q.get('key'), score: null, summary: 'Free data mode active.' };
+  if (p === '/api/screener/run') return { rows: [] };
+  if (p === '/api/library/scripts') return { items: [] };
+  if (p === '/api/options/underlyings') return { items: ['NSE:99926000', 'NSE:99926009', 'NSE:99926037'] };
+
+  return { ok: true };
+}
+
+export async function api(path, opts = {}) {
+  const t0 = performance.now();
+  try {
+    const j = await handleLocalApi(path, opts);
+    const ms = Math.round(performance.now() - t0);
+    logLine('info', `${opts.method || 'GET'} ${path.split('?')[0]} → 200 (${ms} ms)`);
+    return j;
+  } catch (e) {
+    logLine('error', `${opts.method || 'GET'} ${path.split('?')[0]} error: ${e.message}`);
+    throw new ApiError(e.message || 'API error', 500);
+  }
+}
+
+export const get = (p) => api(p);
+export const post = (p, body) => api(p, { method: 'POST', body: body ?? {} });
+export const put = (p, body) => api(p, { method: 'PUT', body });
+export const del = (p) => api(p, { method: 'DELETE' });
+
+// ------------------------------------------------------------------ Live Ticks (Binance WebSocket for Crypto)
+class Live extends Emitter {
+  constructor() {
+    super();
+    this.refs = new Map();
+    this.depth = new Map();
+    this.ticks = new Map();
+    this.state = 'connected';
+    this.feed = 'live';
+    this.lastMsg = Date.now();
+    this._sockets = new Map();
+  }
+  connect() {
+    this.state = 'connected';
+    this.emit('status');
+  }
+  close() {
+    for (const ws of this._sockets.values()) ws.close();
+    this._sockets.clear();
+  }
+  send() {}
+  sub(keys) {
+    for (const k of keys) {
+      const n = (this.refs.get(k) || 0) + 1;
+      this.refs.set(k, n);
+      if (n === 1) this._startStream(k);
+    }
+  }
+  unsub(keys) {
+    for (const k of keys) {
+      const n = (this.refs.get(k) || 0) - 1;
+      if (n <= 0) {
+        this.refs.delete(k);
+        const ws = this._sockets.get(k);
+        if (ws) {
+          ws.close();
+          this._sockets.delete(k);
+        }
+      } else {
+        this.refs.set(k, n);
+      }
+    }
+  }
+  _startStream(k) {
+    const ins = findInstrument(k);
+    if (ins.exch !== 'BINANCE') return;
+    try {
+      const ws = new WebSocket(`wss://stream.binance.com:9443/ws/${ins.symbol.toLowerCase()}@ticker`);
+      ws.onmessage = (ev) => {
+        try {
+          const d = JSON.parse(ev.data);
+          const ltp = parseFloat(d.c);
+          const open = parseFloat(d.o);
+          const high = parseFloat(d.h);
+          const low = parseFloat(d.l);
+          const vol = parseFloat(d.v);
+          const t = Math.floor((d.E || Date.now()) / 1000);
+          const tick = { ltp, open, high, low, close: parseFloat(d.x || open), vol, chg: parseFloat(d.p), chgp: parseFloat(d.P), t, rx: Math.floor(Date.now() / 1000) };
+          this.lastMsg = Date.now();
+          this.ticks.set(k, tick);
+          this.emit('tick:' + k, tick);
+          this.emit('ticks', { [k]: tick });
+        } catch {
+          // ignore
+        }
+      };
+      this._sockets.set(k, ws);
+    } catch {
+      // ignore
+    }
+  }
+  stale() {
+    return false;
+  }
+}
+
+export const live = new Live();

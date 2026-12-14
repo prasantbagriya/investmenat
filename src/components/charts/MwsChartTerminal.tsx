@@ -26,7 +26,17 @@ export interface MwsChartTerminalProps {
   extraTopRight?: React.ReactNode;
 }
 
-const TIMEFRAMES = ['1m', '5m', '15m', '1h', '1D', '1W', '1M'];
+const TIMEFRAMES = ['1m', '3m', '5m', '15m', '1h', '1D', '1W', '1M'];
+const QUICK_RANGES = [
+  { id: '1D', label: '1D', sec: 86400 },
+  { id: '5D', label: '5D', sec: 5 * 86400 },
+  { id: '1M', label: '1M', sec: 30 * 86400 },
+  { id: '3M', label: '3M', sec: 90 * 86400 },
+  { id: '6M', label: '6M', sec: 180 * 86400 },
+  { id: '1Y', label: '1Y', sec: 365 * 86400 },
+  { id: '5Y', label: '5Y', sec: 5 * 365 * 86400 },
+  { id: 'All', label: 'All', sec: 0 },
+];
 
 const PRESET_SYMBOLS = [
   { symbol: 'NSE:NIFTY', name: 'Nifty 50 Index', exchange: 'NSE' },
@@ -73,6 +83,9 @@ export default function MwsChartTerminal({
   const [lockedAll, setLockedAll] = useState(false);
   const [hiddenDrawings, setHiddenDrawings] = useState(false);
   const [logScale, setLogScale] = useState(false);
+  const [scaleMode, setScaleMode] = useState<'normal' | 'percent'>('normal');
+  const [autoScale, setAutoScale] = useState(true);
+  const [istClock, setIstClock] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [dataSource, setDataSource] = useState('');
@@ -95,6 +108,23 @@ export default function MwsChartTerminal({
   useEffect(() => {
     setTheme(propTheme);
   }, [propTheme]);
+
+  // Live IST clock for bottom range bar
+  useEffect(() => {
+    const updateClock = () => {
+      const s = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+      }).format(new Date());
+      setIstClock(`${s} UTC+5:30`);
+    };
+    updateClock();
+    const id = window.setInterval(updateClock, 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // Initialize Chart + DrawingManager once
   useEffect(() => {
@@ -308,6 +338,48 @@ export default function MwsChartTerminal({
       chartRef.current.settings.logScale = next;
       chartRef.current.invalidate();
     }
+  };
+
+  const togglePercentScale = () => {
+    const next = scaleMode === 'percent' ? 'normal' : 'percent';
+    setScaleMode(next);
+    if (chartRef.current) {
+      chartRef.current.settings.scaleMode = next;
+      chartRef.current.invalidate();
+    }
+  };
+
+  const toggleAutoScale = () => {
+    const next = !autoScale;
+    setAutoScale(next);
+    if (chartRef.current && chartRef.current.mainPane) {
+      chartRef.current.mainPane.auto = next;
+      chartRef.current.invalidate();
+    }
+  };
+
+  const handleQuickRange = (sec: number) => {
+    const ch = chartRef.current;
+    if (!ch || !ch.n) return;
+    if (sec === 0) {
+      ch.fit();
+      return;
+    }
+    const lastT = ch.disp.time[ch.n - 1];
+    const fromT = lastT - sec;
+    let startIdx = 0;
+    for (let i = 0; i < ch.n; i++) {
+      if (ch.disp.time[i] >= fromT) {
+        startIdx = i;
+        break;
+      }
+    }
+    const count = Math.max(10, ch.n - startIdx);
+    const plotW = ch.plotW || 600;
+    ch.view.spacing = Math.max(0.5, Math.min(80, plotW / (count + ch.settings.rightOffset)));
+    ch.view.end = ch.n - 1 + ch.settings.rightOffset;
+    ch.follow = true;
+    ch.invalidate();
   };
 
   const isDark = theme === 'dark';
@@ -695,6 +767,64 @@ export default function MwsChartTerminal({
           )}
         </div>
       </div>
+
+      {/* MWS Bottom Range & Scale Bar */}
+      {!compact && !hideToolbar && (
+        <div
+          className={`flex items-center justify-between px-2 h-8 border-t text-xs shrink-0 select-none ${
+            isDark ? 'bg-[#0f0f0f] border-[#2a2e39] text-[#b2b5be]' : 'bg-white border-slate-200 text-slate-900'
+          }`}
+        >
+          <div className="flex items-center gap-0.5 overflow-x-auto scrollbar-hide">
+            {QUICK_RANGES.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => handleQuickRange(r.sec)}
+                className={`px-2 h-6 rounded text-xs font-medium cursor-pointer transition-colors ${
+                  isDark ? 'hover:bg-[#2a2a2a] text-[#dbdbdb]' : 'hover:bg-slate-100 text-slate-900'
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="hidden sm:inline font-mono tabular-nums text-[11px] opacity-80">{istClock}</span>
+            <div className={`w-px h-3.5 ${isDark ? 'bg-[#2a2e39]' : 'bg-slate-200'}`} />
+            <button
+              type="button"
+              onClick={togglePercentScale}
+              className={`px-1.5 h-6 rounded text-[11px] font-semibold cursor-pointer ${
+                scaleMode === 'percent' ? 'bg-blue-600 text-white' : isDark ? 'hover:bg-[#2a2a2a]' : 'hover:bg-slate-100'
+              }`}
+              title="Percentage Scale"
+            >
+              %
+            </button>
+            <button
+              type="button"
+              onClick={toggleLogScale}
+              className={`px-1.5 h-6 rounded text-[11px] font-semibold cursor-pointer ${
+                logScale ? 'bg-blue-600 text-white' : isDark ? 'hover:bg-[#2a2a2a]' : 'hover:bg-slate-100'
+              }`}
+              title="Logarithmic Scale"
+            >
+              log
+            </button>
+            <button
+              type="button"
+              onClick={toggleAutoScale}
+              className={`px-1.5 h-6 rounded text-[11px] font-semibold cursor-pointer ${
+                autoScale ? 'bg-blue-600 text-white' : isDark ? 'hover:bg-[#2a2a2a]' : 'hover:bg-slate-100'
+              }`}
+              title="Auto Scale"
+            >
+              auto
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Symbol Search Modal */}
       {showSymbolModal && (

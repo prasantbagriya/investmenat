@@ -72,12 +72,20 @@ export function toYahooSymbol(sym: string): string {
   if (raw === 'BSE:SENSEX' || raw === 'SENSEX') return '^BSESN';
   if (raw === 'NSE:NIFTY' || raw === 'NSE:NIFTY50' || raw === 'NIFTY' || raw === 'NIFTY 50') return '^NSEI';
   if (raw === 'NSE:BANKNIFTY' || raw === 'BANKNIFTY' || raw === 'NIFTY BANK') return '^NSEBANK';
+  if (raw === 'NSE:FINNIFTY' || raw === 'FINNIFTY') return '^CNXFIN';
   if (raw === 'NSE:INDIAVIX' || raw === 'INDIAVIX') return '^INDIAVIX';
   if (raw === 'NSE:CNXIT' || raw === 'NIFTY IT') return '^CNXIT';
+  if (raw === 'TVC:GOLD' || raw === 'OANDA:XAUUSD' || raw === 'XAUUSD' || raw === 'GOLD') return 'GC=F';
+  if (raw === 'TVC:SILVER' || raw === 'OANDA:XAGUSD' || raw === 'XAGUSD' || raw === 'SILVER') return 'SI=F';
+  if (raw === 'TVC:USOIL' || raw === 'USOIL' || raw === 'CRUDEOIL') return 'CL=F';
+  if (raw === 'OANDA:EURUSD' || raw === 'EURUSD') return 'EURUSD=X';
+  if (raw === 'OANDA:GBPUSD' || raw === 'GBPUSD') return 'GBPUSD=X';
+  if (raw === 'OANDA:USDJPY' || raw === 'USDJPY') return 'USDJPY=X';
 
   if (raw.startsWith('NSE:')) return `${raw.slice(4)}.NS`;
   if (raw.startsWith('BSE:')) return `${raw.slice(4)}.BO`;
-  if (raw.startsWith('NASDAQ:') || raw.startsWith('NYSE:')) return raw.split(':')[1];
+  if (raw.startsWith('NASDAQ:') || raw.startsWith('NYSE:') || raw.startsWith('TVC:')) return raw.split(':')[1];
+  if (raw.startsWith('OANDA:') || raw.startsWith('FX:')) return `${raw.split(':')[1]}=X`;
 
   if (raw.includes('|')) {
     if (raw.includes('002A01018')) return 'RELIANCE.NS';

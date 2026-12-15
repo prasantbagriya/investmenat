@@ -515,7 +515,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
   const stockLabel = POPULAR_STOCKS.find(s => s.key === instrumentKey)?.label || instrumentKey.split('|')[1];
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className={activeTab === 'candlestick' ? 'h-[100dvh] w-full bg-[#0f0f0f] overflow-hidden' : 'min-h-screen bg-slate-50'}>
 
       {/* ─── BANNERS (Only visible on Dashboard) ───────────────────────────────── */}
       {activeTab === 'dashboard' && !isConnected && (
@@ -611,7 +611,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
           </div>
         )}
 
-        <div className={activeTab === 'candlestick' ? 'fixed inset-0 z-[100] bg-white w-full h-[100dvh]' : 'w-full mx-auto px-2 sm:px-2 lg:px-2 mt-2 mb-8'}>
+        <div className={activeTab === 'candlestick' ? 'fixed inset-0 z-[100] bg-[#0f0f0f] w-full h-[100dvh] flex flex-col overflow-hidden' : 'w-full mx-auto px-2 sm:px-2 lg:px-2 mt-2 mb-8'}>
           {/* Quick Stock Chips + Interval Selector (Only when inside relevant tool) */}
           {(activeTab === 'options' || activeTab === 'fundamentals') && (
             <div className="flex gap-1.5 overflow-x-auto pb-3 mb-2 scrollbar-hide px-4 lg:px-0">
@@ -759,7 +759,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
         )}
 
         {/* Tool Content Wrapper */}
-        <div className="flex-1 flex w-full overflow-hidden">
+        <div className="flex-1 flex w-full h-full min-h-0 overflow-hidden">
           <div className={`flex-1 flex flex-col min-w-0 ${activeTab === 'candlestick' ? 'h-full bg-slate-100' : 'bg-slate-50/30 p-0 sm:p-2'}`}>
           {activeTab === 'candlestick' && (
             <div className="flex-1 flex w-full h-full relative">

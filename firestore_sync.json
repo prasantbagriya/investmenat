@@ -339,24 +339,10 @@
     "data": {
       "id": "hWMNQeFSxEUTBpUB3I8UkT5qteg2",
       "researchTerminal": {
-        "tvNativeWatchlist": [
-          "OANDA:XAUUSD"
-        ],
-        "tvChartSymbolsV3": [
-          "TVC:GOLD",
-          "NSE_EQ|INE040A01034",
-          "NSE_EQ|INE467B01029",
-          "NSE_EQ|INE009A01021",
-          "NSE_EQ|INE090A01021",
-          "NSE_EQ|INE062A01020",
-          "NSE_EQ|INE075A01022",
-          "NSE_EQ|INE112A01023"
-        ],
-        "lastInputKey": "NSE_EQ|INE002A01018",
-        "lastInstrumentKey": "NSE_EQ|INE002A01018"
+        "lastInputKey": "NSE_EQ|INE002A01018"
       }
     },
-    "updated_at": "2026-08-06T11:46:56.132Z"
+    "updated_at": "2026-12-15T06:00:11.957Z"
   },
   "ledger_profiles:a4a8ec4a-1266-4143-bbba-57d784df166f": {
     "collection": "ledger_profiles",

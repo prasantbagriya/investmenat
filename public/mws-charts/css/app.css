@@ -172,6 +172,46 @@ input[type=color].swatch { background: none; } input[type=color]::-webkit-color-
   #strip .lt { width: 30px; }
   #right.open { position: fixed; right: 0; top: var(--top); bottom: 22px; width: min(92vw, 360px); z-index: 50; }
   .field { grid-template-columns: 1fr; }
+
+  /* Mobile popups & menus: fit viewport, larger touch targets, smooth scroll */
+  .pop {
+    max-width: calc(100vw - 12px) !important;
+    max-height: 75dvh !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .pop .mi {
+    min-height: 40px !important;
+    height: auto !important;
+    padding: 8px 14px !important;
+    white-space: normal !important;
+  }
+  .pop.lay-pop {
+    width: calc(100vw - 16px) !important;
+    left: 8px !important;
+  }
+
+  /* Mobile modals: full-fit, reachable close button, stacked inner panels */
+  .modal-back { padding: 6px !important; }
+  .modal, .modal.wide, .modal.ss-modal, .modal.id-modal, .modal.cs-modal, .modal.al-modal, .modal.tbd-modal, .modal.rs-modal {
+    width: 100% !important;
+    max-width: calc(100vw - 12px) !important;
+    max-height: 92dvh !important;
+    height: auto !important;
+  }
+  .modal.ss-modal, .modal.id-modal, .modal.cs-modal {
+    height: 90dvh !important;
+  }
+  .modal-h { padding: 12px 14px !important; font-size: 16px !important; }
+  .modal-h .x { width: 36px !important; height: 36px !important; flex-shrink: 0; }
+  .modal-b { padding: 10px 14px !important; -webkit-overflow-scrolling: touch; }
+  .modal-f { padding: 10px 14px !important; flex-wrap: wrap; }
+  .id-main { flex-direction: column !important; }
+  .id-nav { width: 100% !important; max-height: 110px; border-right: 0 !important; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; overflow-y: auto; }
+  .ss-pills { flex-wrap: wrap !important; }
+  .ss-row { grid-template-columns: 28px minmax(0, 1fr) auto !important; }
+  .ss-desc { display: none; }
 }
 
 /* ================= TradingView-style overrides ================= */

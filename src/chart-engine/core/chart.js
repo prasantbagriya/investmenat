@@ -95,9 +95,13 @@ export class Chart extends Emitter {
     this.el.addEventListener('pointerleave', () => { this.plus.style.display = 'none'; });
     this.ctx = this.cv.getContext('2d'); this.tctx = this.top.getContext('2d');
     const t = this.top;
+    t.style.touchAction = 'none';
+    this._ptrs = new Map();
+    this._pinch = null;
     t.addEventListener('pointerdown', e => this._down(e));
     t.addEventListener('pointermove', e => this._move(e));
     t.addEventListener('pointerup', e => this._up(e));
+    t.addEventListener('pointercancel', e => this._up(e));
     t.addEventListener('pointerleave', () => { if (!this._drag) { this.hover = null; this._drawTop(); this.emit('crosshair', null); this._legend(); } });
     t.addEventListener('wheel', e => this._wheel(e), { passive: false });
     t.addEventListener('dblclick', e => this._dbl(e));
@@ -761,8 +765,22 @@ export class Chart extends Emitter {
   }
 
   _down(e) {
-    this.top.setPointerCapture(e.pointerId);
+    try { this.top.setPointerCapture(e.pointerId); } catch (_) { /* */ }
     const h = this._hit(e);
+    this._ptrs.set(e.pointerId, { x: h.x, y: h.y });
+    if (this._ptrs.size === 2) {
+      const [p1, p2] = [...this._ptrs.values()];
+      const dist0 = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      const midX = (p1.x + p2.x) / 2;
+      this._drag = null;
+      this._pinch = {
+        dist0,
+        spacing0: this.view.spacing,
+        midX0: midX,
+        anchor: this.indexAtX(midX),
+      };
+      return;
+    }
     this.emit('focus');
     if (e.button === 0 && h.area === 'plot' && h.pane?.id === 'main' && !(this.drawings && this.drawings.tool !== 'cursor' && this.drawings.tool !== 'cross' && this.drawings.tool !== 'dot')) {
       const al = alertAt(this._alertHit, h.x, h.y);
@@ -782,6 +800,21 @@ export class Chart extends Emitter {
   }
   _move(e) {
     const h = this._hit(e);
+    if (this._ptrs.has(e.pointerId)) this._ptrs.set(e.pointerId, { x: h.x, y: h.y });
+    if (this._ptrs.size >= 2 && this._pinch) {
+      const [p1, p2] = [...this._ptrs.values()];
+      const dist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      const midX = (p1.x + p2.x) / 2;
+      const ratio = dist / this._pinch.dist0;
+      this.view.spacing = clamp(this._pinch.spacing0 * ratio, 0.5, 80);
+      this.view.end = clamp(
+        this._pinch.anchor + (this.plotX0 + this.plotW - this.view.spacing / 2 - midX) / this.view.spacing,
+        -5,
+        this.n - 1 + 0.9 * this.plotW / this.view.spacing
+      );
+      this._userView(); this.invalidate(); this.emit('viewport', this.visibleRange());
+      return;
+    }
     const d = this._drag;
     if (d?.kind === 'drawing') { this.hover = this._snap(h); this.drawings.pointerMove(this.hover, e); this.invalidate(); return; }
     if (d?.kind === 'trading') { this.trading.pointerMove(h, e); this.hover = this._snap(h); this.top.style.cursor = 'ns-resize'; this._drawTop(); return; }
@@ -820,6 +853,12 @@ export class Chart extends Emitter {
     this.emit('crosshair', h.area === 'plot' ? { t: this.indexToTime(h.i), price: h.pane?.id === 'main' ? h.price : null, i: h.i } : null);
   }
   _up(e) {
+    this._ptrs.delete(e.pointerId);
+    if (this._pinch) {
+      if (this._ptrs.size < 2) this._pinch = null;
+      try { this.top.releasePointerCapture(e.pointerId); } catch (_) { /* */ }
+      return;
+    }
     const d = this._drag; this._drag = null;
     try { this.top.releasePointerCapture(e.pointerId); } catch (_) { /* */ }
     this.top.style.cursor = 'crosshair';

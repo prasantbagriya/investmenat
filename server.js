@@ -262,9 +262,10 @@ function setupUpstoxRoutes(app2) {
       const { instrument_key, interval, to_date, from_date } = req.query;
       if (!token) return res.status(401).json({ error: "Missing authorization token" });
       if (!instrument_key) return res.status(400).json({ error: "Missing instrument_key" });
-      let url = `https://api.upstox.com/v2/historical-candle/intraday/${encodeURIComponent(instrument_key)}/1minute`;
-      if (interval && to_date && from_date) {
-        url = `https://api.upstox.com/v2/historical-candle/${encodeURIComponent(instrument_key)}/${encodeURIComponent(interval)}/${encodeURIComponent(to_date)}/${encodeURIComponent(from_date)}`;
+      const upstoxInterval = interval || "1minute";
+      let url = `https://api.upstox.com/v2/historical-candle/intraday/${encodeURIComponent(instrument_key)}/${encodeURIComponent(upstoxInterval)}`;
+      if (to_date && from_date) {
+        url = `https://api.upstox.com/v2/historical-candle/${encodeURIComponent(instrument_key)}/${encodeURIComponent(upstoxInterval)}/${encodeURIComponent(to_date)}/${encodeURIComponent(from_date)}`;
       }
       const response = await fetch(url, {
         headers: {
@@ -447,6 +448,20 @@ function setupDhanRoutes(app2) {
 }
 
 // angelProxy.ts
+function angelHeaders(apiKey, token) {
+  const h = {
+    "Content-Type": "application/json",
+    "Accept": "application/json",
+    "X-UserType": "USER",
+    "X-SourceID": "WEB",
+    "X-ClientLocalIP": "127.0.0.1",
+    "X-ClientPublicIP": "127.0.0.1",
+    "X-MACAddress": "00-00-00-00-00-00",
+    "X-PrivateKey": apiKey
+  };
+  if (token) h["Authorization"] = token;
+  return h;
+}
 function setupAngelRoutes(app2) {
   app2.post("/api/angel/login", async (req, res) => {
     try {
@@ -456,15 +471,7 @@ function setupAngelRoutes(app2) {
       }
       const response = await fetch("https://apiconnect.angelbroking.com/rest/auth/angelbroking/user/v1/loginByPassword", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json",
-          "X-PrivateKey": api_key,
-          "X-MACAddress": "00-00-00-00-00-00",
-          // Mock MAC
-          "X-ClientLocalIP": "127.0.0.1",
-          "X-ClientPublicIP": "127.0.0.1"
-        },
+        headers: angelHeaders(api_key),
         body: JSON.stringify({
           clientcode,
           password,
@@ -472,6 +479,7 @@ function setupAngelRoutes(app2) {
         })
       });
       const data = await response.json();
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ""}`);
       res.status(response.status).json(data);
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -485,13 +493,10 @@ function setupAngelRoutes(app2) {
         return res.status(401).json({ error: "Missing Angel One credentials" });
       }
       const response = await fetch("https://apiconnect.angelbroking.com/rest/secure/angelbroking/user/v1/getRMS", {
-        headers: {
-          "Authorization": token,
-          "X-PrivateKey": apiKey,
-          "Accept": "application/json"
-        }
+        headers: angelHeaders(apiKey, token)
       });
       const data = await response.json();
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ""}`);
       res.status(response.status).json(data);
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -505,13 +510,10 @@ function setupAngelRoutes(app2) {
         return res.status(401).json({ error: "Missing Angel One credentials" });
       }
       const response = await fetch("https://apiconnect.angelbroking.com/rest/secure/angelbroking/portfolio/v1/getHolding", {
-        headers: {
-          "Authorization": token,
-          "X-PrivateKey": apiKey,
-          "Accept": "application/json"
-        }
+        headers: angelHeaders(apiKey, token)
       });
       const data = await response.json();
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ""}`);
       res.status(response.status).json(data);
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -524,15 +526,11 @@ function setupAngelRoutes(app2) {
       if (!token || !apiKey) return res.status(401).json({ error: "Missing Angel One credentials" });
       const response = await fetch("https://apiconnect.angelbroking.com/rest/secure/angelbroking/order/v1/placeOrder", {
         method: "POST",
-        headers: {
-          "Authorization": token,
-          "X-PrivateKey": apiKey,
-          "Content-Type": "application/json",
-          "Accept": "application/json"
-        },
+        headers: angelHeaders(apiKey, token),
         body: JSON.stringify(req.body)
       });
       const data = await response.json();
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ""}`);
       res.status(response.status).json(data);
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -548,6 +546,11 @@ function setupAngelRoutes(app2) {
         headers: {
           "Authorization": token,
           "X-PrivateKey": apiKey,
+          "X-UserType": "USER",
+          "X-SourceID": "WEB",
+          "X-ClientLocalIP": "127.0.0.1",
+          "X-ClientPublicIP": "127.0.0.1",
+          "X-MACAddress": "00-00-00-00-00-00",
           "Content-Type": "application/json",
           "Accept": "application/json"
         },
@@ -555,6 +558,7 @@ function setupAngelRoutes(app2) {
         // { exchange, tradingsymbol, symboltoken }
       });
       const data = await response.json();
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ""}`);
       res.status(response.status).json(data);
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -570,6 +574,11 @@ function setupAngelRoutes(app2) {
         headers: {
           "Authorization": token,
           "X-PrivateKey": apiKey,
+          "X-UserType": "USER",
+          "X-SourceID": "WEB",
+          "X-ClientLocalIP": "127.0.0.1",
+          "X-ClientPublicIP": "127.0.0.1",
+          "X-MACAddress": "00-00-00-00-00-00",
           "Content-Type": "application/json",
           "Accept": "application/json"
         },
@@ -577,6 +586,7 @@ function setupAngelRoutes(app2) {
         // { exchange, symboltoken, interval, fromdate, todate }
       });
       const data = await response.json();
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ""}`);
       res.status(response.status).json(data);
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -842,6 +852,10 @@ var app;
 async function startServer() {
   app = express();
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3e3;
+  app.use((req, res, next) => {
+    res.setHeader("Access-Control-Allow-Private-Network", "true");
+    next();
+  });
   app.use(cors({ origin: true }));
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
@@ -1335,18 +1349,18 @@ If the input is for Trading (e.g., deposits to a Brokerage/Prop Firm), tag it as
         return res.status(400).json({ error: "Stock symbol query parameter is required" });
       }
       let cleanSymbol = symbol.trim().toUpperCase();
-      if (!cleanSymbol.endsWith(".NS") && !cleanSymbol.endsWith(".BO") && !cleanSymbol.includes(".")) {
+      if (!cleanSymbol.endsWith(".NS") && !cleanSymbol.endsWith(".BO") && !cleanSymbol.includes(".") && !cleanSymbol.startsWith("^")) {
         cleanSymbol += ".NS";
       }
       const cached = stockCache.get(cleanSymbol);
-      if (cached && Date.now() - cached.timestamp < 60 * 1e3) {
+      if (cached && Date.now() - cached.timestamp < 2 * 1e3) {
         return res.json(cached.data);
       }
       console.log(`[StockProxy] Fetching price for symbol: ${cleanSymbol}`);
       let apiResponse;
       let usedQuery = "query2";
       try {
-        apiResponse = await fetch(`https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(cleanSymbol)}`, {
+        apiResponse = await fetch(`https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(cleanSymbol)}?interval=1m&range=1d`, {
           headers: {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
           }
@@ -1357,7 +1371,7 @@ If the input is for Trading (e.g., deposits to a Brokerage/Prop Firm), tag it as
       } catch (e) {
         console.warn(`[StockProxy] query2 failed for ${cleanSymbol}, trying query1:`, e);
         usedQuery = "query1";
-        apiResponse = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(cleanSymbol)}`, {
+        apiResponse = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(cleanSymbol)}?interval=1m&range=1d`, {
           headers: {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
           }
@@ -1410,6 +1424,304 @@ If the input is for Trading (e.g., deposits to a Brokerage/Prop Firm), tag it as
     } catch (err) {
       console.error("[StockProxy] Fetch exception:", err);
       res.status(500).json({ error: err.message || String(err) });
+    }
+  });
+  app.use("/api/yahoo", (req, res, next) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Private-Network", "true");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    if (req.method === "OPTIONS") return res.sendStatus(204);
+    next();
+  });
+  app.get("/api/yahoo/search", async (req, res) => {
+    try {
+      const q = String(req.query.q || "").trim();
+      if (!q) return res.json([]);
+      const r = await fetch(`https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=15&newsCount=0`, {
+        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" }
+      });
+      if (!r.ok) return res.json([]);
+      const d = await r.json();
+      const quotes = (d?.quotes || []).filter((x) => x.symbol).map((x) => {
+        const sym = String(x.symbol);
+        let exch = "NSE";
+        let key = `NSE:${sym.replace(/\.(NS|BO)$/i, "")}`;
+        let type = "EQ";
+        if (sym.endsWith(".BO")) {
+          exch = "BSE";
+          key = `BSE:${sym.replace(/\.BO$/i, "")}`;
+        } else if (sym.endsWith("=X")) {
+          exch = "FX";
+          key = `FX:${sym.replace("=X", "")}`;
+          type = "FOREX";
+        } else if (sym.endsWith("=F")) {
+          exch = "TVC";
+          key = `TVC:${sym.replace("=F", "")}`;
+          type = "COMMODITY";
+        } else if (sym.startsWith("^")) {
+          exch = sym.includes("BSESN") ? "BSE" : "NSE";
+          key = `${exch}:${sym.replace("^", "")}`;
+          type = "INDEX";
+        } else if (!sym.includes(".")) {
+          exch = String(x.exchDisp || "NASDAQ").toUpperCase();
+          key = `${exch}:${sym}`;
+        }
+        return {
+          key,
+          symbol: sym.replace(/\.(NS|BO|=X|=F)$/i, ""),
+          display: sym.replace(/\.(NS|BO|=X|=F)$/i, ""),
+          name: x.shortname || x.longname || sym,
+          exch,
+          type,
+          tick: type === "FOREX" ? 1e-4 : 0.05,
+          lot: 1,
+          yahoo: sym
+        };
+      });
+      return res.json(quotes);
+    } catch {
+      return res.json([]);
+    }
+  });
+  app.get("/api/yahoo/history", async (req, res) => {
+    try {
+      const symbol = String(req.query.symbol || "").trim();
+      const tf = String(req.query.tf || "1D").trim();
+      if (!symbol) return res.status(400).json({ error: "symbol is required" });
+      let interval = "1d";
+      let range = "5y";
+      if (tf === "1m") {
+        interval = "1m";
+        range = "7d";
+      } else if (tf === "3m" || tf === "5m") {
+        interval = "5m";
+        range = "1mo";
+      } else if (tf === "15m") {
+        interval = "15m";
+        range = "1mo";
+      } else if (tf === "30m") {
+        interval = "30m";
+        range = "1mo";
+      } else if (tf === "1h" || tf === "1H") {
+        interval = "1h";
+        range = "6mo";
+      } else if (tf === "1D" || tf === "D" || tf === "1d") {
+        interval = "1d";
+        range = "5y";
+      } else if (tf === "1W" || tf === "W" || tf === "1w") {
+        interval = "1wk";
+        range = "10y";
+      } else if (tf === "1M" || tf === "M") {
+        interval = "1mo";
+        range = "max";
+      }
+      const headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+      };
+      let apiResp = await fetch(
+        `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}`,
+        { headers }
+      );
+      if (!apiResp.ok) {
+        apiResp = await fetch(
+          `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}`,
+          { headers }
+        );
+      }
+      if (!apiResp.ok) {
+        return res.status(apiResp.status).json({ error: `Yahoo returned ${apiResp.status}` });
+      }
+      const data = await apiResp.json();
+      const result = data?.chart?.result?.[0];
+      const timestamps = result?.timestamp || [];
+      const q = result?.indicators?.quote?.[0] || {};
+      const bars = [];
+      for (let i = 0; i < timestamps.length; i++) {
+        if (q.open?.[i] != null && q.high?.[i] != null && q.low?.[i] != null && q.close?.[i] != null) {
+          bars.push({
+            timestamp: timestamps[i],
+            open: q.open[i],
+            high: q.high[i],
+            low: q.low[i],
+            close: q.close[i],
+            volume: q.volume?.[i] ?? 0
+          });
+        }
+      }
+      return res.json({ symbol, tf, bars });
+    } catch (err) {
+      return res.status(500).json({ error: err.message || String(err) });
+    }
+  });
+  const findMt5MwsDir = () => {
+    if (process.env.MWS_MT5_FILES) {
+      const p = path.join(process.env.MWS_MT5_FILES, "mws");
+      if (fs.existsSync(p)) return p;
+    }
+    const candidates = [];
+    const appData = process.env.APPDATA;
+    if (appData) {
+      const mqDir = path.join(appData, "MetaQuotes", "Terminal");
+      if (fs.existsSync(mqDir)) {
+        for (const entry of fs.readdirSync(mqDir, { withFileTypes: true })) {
+          if (entry.isDirectory()) {
+            candidates.push(path.join(mqDir, entry.name, "MQL5", "Files", "mws"));
+          }
+        }
+      }
+    }
+    for (const pf of [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], "C:\\Program Files"]) {
+      if (pf && fs.existsSync(pf)) {
+        try {
+          for (const entry of fs.readdirSync(pf, { withFileTypes: true })) {
+            if (entry.isDirectory() && entry.name.toLowerCase().includes("metatrader")) {
+              candidates.push(path.join(pf, entry.name, "MQL5", "Files", "mws"));
+            }
+          }
+        } catch {
+        }
+      }
+    }
+    const existing = candidates.filter((c) => fs.existsSync(c));
+    if (!existing.length) return null;
+    const withTicks = existing.filter((c) => fs.existsSync(path.join(c, "ticks.json")));
+    const pool = withTicks.length ? withTicks : existing;
+    pool.sort((a, b) => {
+      const ta = fs.existsSync(path.join(a, "ticks.json")) ? fs.statSync(path.join(a, "ticks.json")).mtimeMs : fs.statSync(a).mtimeMs;
+      const tb = fs.existsSync(path.join(b, "ticks.json")) ? fs.statSync(path.join(b, "ticks.json")).mtimeMs : fs.statSync(b).mtimeMs;
+      return tb - ta;
+    });
+    return pool[0];
+  };
+  const MT5_TF_MAP = {
+    "1m": "M1",
+    "2m": "M2",
+    "3m": "M3",
+    "5m": "M5",
+    "10m": "M10",
+    "15m": "M15",
+    "20m": "M20",
+    "30m": "M30",
+    "1H": "H1",
+    "1h": "H1",
+    "2H": "H2",
+    "3H": "H3",
+    "4H": "H4",
+    "6H": "H6",
+    "8H": "H8",
+    "12H": "H12",
+    "1D": "D1",
+    "D": "D1",
+    "1d": "D1",
+    "1W": "W1",
+    "W": "W1",
+    "1M": "MN1",
+    "M": "MN1"
+  };
+  app.use("/api/mt5", (req, res, next) => {
+    res.setHeader("Access-Control-Allow-Origin", req.headers.origin || "*");
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Private-Network", "true");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Requested-With, Access-Control-Request-Private-Network");
+    if (req.method === "OPTIONS") return res.sendStatus(204);
+    next();
+  });
+  app.get("/api/mt5/status", (_req, res) => {
+    const dir = findMt5MwsDir();
+    if (!dir) return res.json({ connected: false, reason: "MQL5/Files/mws folder not found" });
+    const ticksPath = path.join(dir, "ticks.json");
+    if (!fs.existsSync(ticksPath)) return res.json({ connected: false, dir, reason: "ticks.json not found (attach MWS_Feed EA)" });
+    const ageMs = Date.now() - fs.statSync(ticksPath).mtimeMs;
+    let connected = ageMs < 1e4;
+    try {
+      const head = fs.readFileSync(ticksPath, "utf8").slice(0, 200);
+      if (head.includes('"connected":false')) connected = false;
+    } catch {
+      connected = false;
+    }
+    return res.json({ connected, dir, ageMs });
+  });
+  app.get("/api/mt5/symbols", (_req, res) => {
+    const dir = findMt5MwsDir();
+    if (!dir) return res.status(404).json({ error: "MT5 MWS folder not found" });
+    const symPath = path.join(dir, "symbols.json");
+    if (!fs.existsSync(symPath)) return res.json({ symbols: [] });
+    try {
+      const data = JSON.parse(fs.readFileSync(symPath, "utf8"));
+      return res.json(data);
+    } catch (e) {
+      return res.status(500).json({ error: e.message });
+    }
+  });
+  app.get("/api/mt5/ticks", (_req, res) => {
+    const dir = findMt5MwsDir();
+    if (!dir) return res.status(404).json({ error: "MT5 MWS folder not found" });
+    const ticksPath = path.join(dir, "ticks.json");
+    if (!fs.existsSync(ticksPath)) return res.status(404).json({ error: "ticks.json not found" });
+    try {
+      const data = JSON.parse(fs.readFileSync(ticksPath, "utf8"));
+      return res.json(data);
+    } catch (e) {
+      return res.status(500).json({ error: e.message });
+    }
+  });
+  app.get("/api/mt5/history", async (req, res) => {
+    const dir = findMt5MwsDir();
+    if (!dir) return res.status(503).json({ error: "MT5 MWS folder not found" });
+    const rawSym = String(req.query.symbol || "EURUSD").replace(/^MT5:/i, "").trim();
+    const tf = String(req.query.tf || "1D").trim();
+    const mt5Tf = MT5_TF_MAP[tf] || "D1";
+    const count = Math.min(5e3, Math.max(100, parseInt(String(req.query.count || "1000"), 10)));
+    let targetSym = rawSym;
+    const symPath = path.join(dir, "symbols.json");
+    if (fs.existsSync(symPath)) {
+      try {
+        const sData = JSON.parse(fs.readFileSync(symPath, "utf8"));
+        const list = sData.symbols || [];
+        const exact = list.find((x) => x.s === rawSym || x.c === rawSym);
+        const prefix = list.find((x) => String(x.s).toUpperCase().startsWith(rawSym.toUpperCase()));
+        if (exact) targetSym = exact.s;
+        else if (prefix) targetSym = prefix.s;
+      } catch {
+      }
+    }
+    const rid = crypto2.randomBytes(5).toString("hex");
+    const tmpReq = path.join(dir, `req_${rid}.tmp`);
+    const txtReq = path.join(dir, `req_${rid}.txt`);
+    const csvOut = path.join(dir, `hist_${rid}.csv`);
+    try {
+      fs.writeFileSync(tmpReq, `${targetSym},${mt5Tf},${count}`, "utf8");
+      fs.renameSync(tmpReq, txtReq);
+      const t0 = Date.now();
+      while (!fs.existsSync(csvOut)) {
+        if (Date.now() - t0 > 12e3) {
+          try {
+            if (fs.existsSync(txtReq)) fs.unlinkSync(txtReq);
+          } catch {
+          }
+          return res.status(504).json({ error: "MT5 MWS_Feed did not respond in time" });
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      const raw = fs.readFileSync(csvOut, "utf8").trim();
+      try {
+        fs.unlinkSync(csvOut);
+      } catch {
+      }
+      const lines = raw.split(/\r?\n/);
+      const head = lines[0]?.split(",") || [];
+      const off = head[0] === "off" ? parseInt(head[1] || "0", 10) : 0;
+      const bars = [];
+      for (let i = 1; i < lines.length; i++) {
+        const p = lines[i].split(",");
+        if (p.length >= 6) {
+          bars.push([parseInt(p[0], 10) - off, parseFloat(p[1]), parseFloat(p[2]), parseFloat(p[3]), parseFloat(p[4]), parseFloat(p[5])]);
+        }
+      }
+      return res.json({ bars, tf, tz_offset: off, symbol: targetSym, source: "MetaTrader 5 (MWS_Feed Live)" });
+    } catch (e) {
+      return res.status(500).json({ error: e.message || String(e) });
     }
   });
   app.get("/api/mf-nav", async (req, res) => {

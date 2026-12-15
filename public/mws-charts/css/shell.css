@@ -43,8 +43,8 @@
 /* ---------- watchlist: logos, no overlapping columns at any panel width */
 .wl-wrap { container-type: inline-size; container-name: wl; min-height: 0; }
 .wl-top { min-height: 0; }
-.wl-logo { width: 20px; height: 20px; border-radius: 50%; object-fit: contain; background: #fff; flex-shrink: 0; display: block; }
-.wl-logo.badge { background: transparent; }
+.wl-logo { width: 20px; height: 20px; border-radius: 50%; object-fit: contain; background: #2962ff; color: #fff; font-size: 9px; font-weight: 700; line-height: 1; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; letter-spacing: -0.3px; user-select: none; }
+.wl-logo.badge { background: #2962ff; }
 .wl-row { min-width: 0; }
 .wl-row > * { min-width: 0; }
 .wl-row .v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

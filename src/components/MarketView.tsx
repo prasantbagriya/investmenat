@@ -4,6 +4,7 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'rec
 import { motion, AnimatePresence } from 'motion/react';
 import TradeExecutionModal from './TradeExecutionModal';
 import { proxyFetch } from '../utils/proxyFetch';
+import { toUpstoxInstrumentKey } from '../services/upstoxApi';
 import { fetchForexFactoryCalendar, ForexFactoryEvent, getImpactDetails, getCountryFlag, formatEventTime } from '../services/forexFactoryService';
 
 interface MarketQuote {
@@ -147,7 +148,7 @@ export default function MarketView() {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
-      const key = searchQuery.includes('|') ? searchQuery : `NSE_EQ|${searchQuery.toUpperCase()}`;
+      const key = toUpstoxInstrumentKey(searchQuery) || (searchQuery.includes('|') ? searchQuery : `NSE_EQ|${searchQuery.toUpperCase()}`);
       setInstrumentKey(key);
       fetchQuote(key);
       fetchNewsAndFundamentals(key);

@@ -1,5 +1,20 @@
 import express from "express";
 
+function angelHeaders(apiKey: string, token?: string): Record<string, string> {
+  const h: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+    'X-UserType': 'USER',
+    'X-SourceID': 'WEB',
+    'X-ClientLocalIP': '127.0.0.1',
+    'X-ClientPublicIP': '127.0.0.1',
+    'X-MACAddress': '00-00-00-00-00-00',
+    'X-PrivateKey': apiKey,
+  };
+  if (token) h['Authorization'] = token;
+  return h;
+}
+
 export function setupAngelRoutes(app: express.Application) {
   
   // 1. Angel One SmartAPI Login (Generates JWT)
@@ -13,14 +28,7 @@ export function setupAngelRoutes(app: express.Application) {
 
       const response = await fetch('https://apiconnect.angelbroking.com/rest/auth/angelbroking/user/v1/loginByPassword', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          'X-PrivateKey': api_key,
-          'X-MACAddress': '00-00-00-00-00-00', // Mock MAC
-          'X-ClientLocalIP': '127.0.0.1',
-          'X-ClientPublicIP': '127.0.0.1'
-        },
+        headers: angelHeaders(api_key),
         body: JSON.stringify({
           clientcode,
           password,
@@ -28,6 +36,7 @@ export function setupAngelRoutes(app: express.Application) {
         })
       });
       const data = await response.json();
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ''}`);
       res.status(response.status).json(data);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -45,13 +54,10 @@ export function setupAngelRoutes(app: express.Application) {
       }
 
       const response = await fetch('https://apiconnect.angelbroking.com/rest/secure/angelbroking/user/v1/getRMS', {
-        headers: {
-          'Authorization': token,
-          'X-PrivateKey': apiKey as string,
-          'Accept': 'application/json'
-        }
+        headers: angelHeaders(apiKey as string, token)
       });
       const data = await response.json();
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ''}`);
       res.status(response.status).json(data);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -69,13 +75,10 @@ export function setupAngelRoutes(app: express.Application) {
       }
 
       const response = await fetch('https://apiconnect.angelbroking.com/rest/secure/angelbroking/portfolio/v1/getHolding', {
-        headers: {
-          'Authorization': token,
-          'X-PrivateKey': apiKey as string,
-          'Accept': 'application/json'
-        }
+        headers: angelHeaders(apiKey as string, token)
       });
       const data = await response.json();
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ''}`);
       res.status(response.status).json(data);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -92,16 +95,12 @@ export function setupAngelRoutes(app: express.Application) {
 
       const response = await fetch('https://apiconnect.angelbroking.com/rest/secure/angelbroking/order/v1/placeOrder', {
         method: 'POST',
-        headers: {
-          'Authorization': token,
-          'X-PrivateKey': apiKey as string,
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
+        headers: angelHeaders(apiKey as string, token),
         body: JSON.stringify(req.body)
       });
       
       const data = await response.json();
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ''}`);
       res.status(response.status).json(data);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -121,6 +120,11 @@ export function setupAngelRoutes(app: express.Application) {
         headers: {
           'Authorization': token,
           'X-PrivateKey': apiKey as string,
+          'X-UserType': 'USER',
+          'X-SourceID': 'WEB',
+          'X-ClientLocalIP': '127.0.0.1',
+          'X-ClientPublicIP': '127.0.0.1',
+          'X-MACAddress': '00-00-00-00-00-00',
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         },
@@ -128,6 +132,7 @@ export function setupAngelRoutes(app: express.Application) {
       });
       
       const data = await response.json();
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ''}`);
       res.status(response.status).json(data);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -147,6 +152,11 @@ export function setupAngelRoutes(app: express.Application) {
         headers: {
           'Authorization': token,
           'X-PrivateKey': apiKey as string,
+          'X-UserType': 'USER',
+          'X-SourceID': 'WEB',
+          'X-ClientLocalIP': '127.0.0.1',
+          'X-ClientPublicIP': '127.0.0.1',
+          'X-MACAddress': '00-00-00-00-00-00',
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         },
@@ -154,6 +164,7 @@ export function setupAngelRoutes(app: express.Application) {
       });
       
       const data = await response.json();
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ''}`);
       res.status(response.status).json(data);
     } catch (err: any) {
       res.status(500).json({ error: err.message });

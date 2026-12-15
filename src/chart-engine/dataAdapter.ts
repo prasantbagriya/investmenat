@@ -1,7 +1,8 @@
 import { fetchBinanceBars, subscribeToBinanceTicks, getBinanceSymbol } from '../services/binanceApi';
-import { fetchAngelBars } from '../services/angelApi';
+import { fetchAngelBars, getAngelQuote, resolveAngelInstrument } from '../services/angelApi';
 import { fetchFmpBars } from '../services/fmpApi';
 import { fetchMT5Bars, subscribeToTicks as subscribeToMT5Ticks, isForexSymbol, getMetaApiCredentials } from '../services/mt5Api';
+import { fetchUpstoxHistoricalBars, fetchUpstoxQuoteData, isNseBseSymbol, toUpstoxInstrumentKey } from '../services/upstoxApi';
 import { proxyFetch } from '../utils/proxyFetch';
 
 export interface MwsBars {
@@ -61,11 +62,28 @@ export function parseTimeframe(tf: string): { span: number; type: string } {
   return { span: 1, type: 'day' };
 }
 
+const CRYPTO_TICKERS = new Set([
+  'BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'DOGE', 'ADA', 'AVAX', 'DOT', 'MATIC', 'POL',
+  'LINK', 'LTC', 'SHIB', 'PEPE', 'SUI', 'TON', 'ARB', 'OP', 'NEAR', 'APT', 'UNI',
+  'ATOM', 'TRX', 'FIL', 'AAVE', 'BCH', 'ETC', 'XLM', 'ALGO', 'ICP', 'VET', 'FET',
+  'RENDER', 'INJ', 'SEI', 'TIA', 'WIF', 'BONK', 'FLOKI', 'TRUMP',
+]);
+
 export function isCryptoSymbol(sym: string): boolean {
   const s = sym.toUpperCase().trim();
+  if (!s) return false;
   if (s.startsWith('BINANCE:') || s.startsWith('CRYPTO:')) return true;
   if (s.includes(':')) return false;
-  return s.endsWith('USDT') || s.endsWith('BUSD') || s.endsWith('BTC') || s.endsWith('ETH') || s.endsWith('USDC');
+  const clean = s.replace(/[/\-\s]/g, '');
+  if (CRYPTO_TICKERS.has(clean)) return true;
+  if (clean.endsWith('USD') && CRYPTO_TICKERS.has(clean.slice(0, -3))) return true;
+  return (
+    clean.endsWith('USDT') ||
+    clean.endsWith('BUSD') ||
+    clean.endsWith('FDUSD') ||
+    clean.endsWith('USDC') ||
+    (clean.length > 3 && (clean.endsWith('BTC') || clean.endsWith('ETH')))
+  );
 }
 
 export function toYahooSymbol(sym: string): string {
@@ -108,16 +126,23 @@ export function toYahooSymbol(sym: string): string {
 
 export function parseInstrumentMeta(sym: string, tf: string): MwsMeta {
   const clean = sym.trim() || 'NSE:NIFTY';
-  const [ex, code] = clean.includes(':') ? clean.split(':') : [isCryptoSymbol(clean) ? 'BINANCE' : 'NSE', clean];
+  const defaultEx = isCryptoSymbol(clean)
+    ? 'BINANCE'
+    : isForexSymbol(clean)
+      ? 'MT5'
+      : clean.toUpperCase().endsWith('.BO')
+        ? 'BSE'
+        : 'NSE';
+  const [ex, code] = clean.includes(':') ? clean.split(':') : [defaultEx, clean];
   return {
     tf,
     tfSec: tfToSeconds(tf),
     instrument: {
       key: clean,
       symbol: code || clean,
-      exchange: ex || 'NSE',
+      exchange: ex || defaultEx,
       name: code || clean,
-      tick: isCryptoSymbol(clean) ? 0.01 : 0.05,
+      tick: isCryptoSymbol(clean) ? 0.01 : isForexSymbol(clean) ? 0.0001 : 0.05,
     },
   };
 }
@@ -242,14 +267,17 @@ export async function loadMwsBars(
     const cleanFx = symbol.includes(':') ? symbol.split(':')[1] : symbol;
     const bridgeBases = [
       ...(typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? [''] : []),
-      'http://127.0.0.1:3000',
       'http://localhost:3000',
+      'http://127.0.0.1:3000',
     ];
     for (const base of bridgeBases) {
       try {
         const ctrl = new AbortController();
-        const timerId = setTimeout(() => ctrl.abort(), 1500);
-        const r = await fetch(`${base}/api/mt5/history?symbol=${encodeURIComponent(cleanFx)}&tf=${encodeURIComponent(timeframe)}&count=1000`, { signal: ctrl.signal });
+        const timerId = setTimeout(() => ctrl.abort(), 8000);
+        const r = await fetch(`${base}/api/mt5/history?symbol=${encodeURIComponent(cleanFx)}&tf=${encodeURIComponent(timeframe)}&count=1000`, {
+          signal: ctrl.signal,
+          mode: 'cors',
+        });
         clearTimeout(timerId);
         if (r.ok) {
           const j = await r.json();
@@ -302,35 +330,91 @@ export async function loadMwsBars(
           return { bars: candlesToMwsBars(candles), meta, unsubscribe, source: 'MT5 MetaApi Live' };
         }
       } catch {
-        // fall through to Yahoo Finance FX
+        // MT5 MetaApi failed
       }
     }
+
+    // All Forex data strictly comes from MT5 (MWS_Feed or MetaApi)
+    return {
+      bars: candlesToMwsBars([]),
+      meta,
+      unsubscribe: null,
+      source: 'MT5 (Not Connected)',
+    };
   }
 
-  // 3. Angel One if configured
-  if (angelMeta) {
+  // 3. Angel One (permanent live link when connected)
+  const angelJwt = typeof localStorage !== 'undefined' ? localStorage.getItem('angel_access_token') : null;
+  const angelApiKey = typeof localStorage !== 'undefined' ? localStorage.getItem('angel_api_key') : null;
+  if (angelJwt && angelApiKey && (angelMeta || isNseBseSymbol(symbol))) {
     try {
-      const candles = (await fetchAngelBars(angelMeta.exchange, angelMeta.token, timeframe)) || [];
-      if (candles.length > 0) {
-        return { bars: candlesToMwsBars(candles), meta, unsubscribe: null, source: 'Angel One' };
+      const resolved = angelMeta
+        ? { exchange: angelMeta.exchange, token: angelMeta.token, tradingsymbol: meta.instrument.symbol }
+        : await resolveAngelInstrument(symbol);
+      if (resolved) {
+        const candles = (await fetchAngelBars(resolved.exchange, resolved.token, timeframe)) || [];
+        if (candles.length > 0) {
+          let unsubscribe: (() => void) | null = null;
+          if (onTick) {
+            const poll = setInterval(async () => {
+              try {
+                const q = await getAngelQuote(resolved.exchange, resolved.tradingsymbol, resolved.token);
+                if (q && q.price > 0) {
+                  const tSec = Math.floor(Date.now() / 1000);
+                  const bt = Math.floor(tSec / meta.tfSec) * meta.tfSec;
+                  onTick({
+                    time: bt,
+                    open: q.price,
+                    high: q.price,
+                    low: q.price,
+                    close: q.price,
+                    volume: 0,
+                  });
+                }
+              } catch {
+                // ignore poll error
+              }
+            }, 1500);
+            unsubscribe = () => clearInterval(poll);
+          }
+          return { bars: candlesToMwsBars(candles), meta, unsubscribe, source: 'Angel One Live' };
+        }
       }
     } catch {
       // fall through
     }
   }
 
-  // 4. Upstox if token present and instrument key looks like Upstox
-  const upstoxToken = localStorage.getItem('upstox_access_token');
-  if (upstoxToken && symbol.includes('|')) {
+  // 4. Upstox for NSE / BSE when connected
+  const upstoxToken = typeof localStorage !== 'undefined' ? localStorage.getItem('upstox_access_token') : null;
+  if (upstoxToken && (isNseBseSymbol(symbol) || toUpstoxInstrumentKey(symbol))) {
     try {
-      const res = await proxyFetch(`/api/upstox/historical-data?instrument_key=${encodeURIComponent(symbol)}`, {
-        headers: { Authorization: `Bearer ${upstoxToken}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.data?.candles?.length) {
-          return { bars: rawArrayToMwsBars(data.data.candles), meta, unsubscribe: null, source: 'Upstox' };
+      const candles = await fetchUpstoxHistoricalBars(symbol, timeframe, upstoxToken);
+      if (candles.length > 0) {
+        let unsubscribe: (() => void) | null = null;
+        if (onTick) {
+          const poll = setInterval(async () => {
+            try {
+              const q = await fetchUpstoxQuoteData(symbol, upstoxToken);
+              if (q && q.currentPrice > 0) {
+                const tSec = Math.floor(Date.now() / 1000);
+                const bt = Math.floor(tSec / meta.tfSec) * meta.tfSec;
+                onTick({
+                  time: bt,
+                  open: q.currentPrice,
+                  high: q.currentPrice,
+                  low: q.currentPrice,
+                  close: q.currentPrice,
+                  volume: q.volume || 0,
+                });
+              }
+            } catch {
+              // ignore poll error
+            }
+          }, 3000);
+          unsubscribe = () => clearInterval(poll);
         }
+        return { bars: candlesToMwsBars(candles), meta, unsubscribe, source: 'Upstox Live' };
       }
     } catch {
       // fall through

@@ -307,9 +307,10 @@ export function setupUpstoxRoutes(app: express.Application) {
       if (!instrument_key) return res.status(400).json({ error: "Missing instrument_key" });
 
       // Support for both intraday (no to/from date) and historical
-      let url = `https://api.upstox.com/v2/historical-candle/intraday/${encodeURIComponent(instrument_key as string)}/1minute`;
-      if (interval && to_date && from_date) {
-        url = `https://api.upstox.com/v2/historical-candle/${encodeURIComponent(instrument_key as string)}/${encodeURIComponent(interval as string)}/${encodeURIComponent(to_date as string)}/${encodeURIComponent(from_date as string)}`;
+      const upstoxInterval = (interval as string) || '1minute';
+      let url = `https://api.upstox.com/v2/historical-candle/intraday/${encodeURIComponent(instrument_key as string)}/${encodeURIComponent(upstoxInterval)}`;
+      if (to_date && from_date) {
+        url = `https://api.upstox.com/v2/historical-candle/${encodeURIComponent(instrument_key as string)}/${encodeURIComponent(upstoxInterval)}/${encodeURIComponent(to_date as string)}/${encodeURIComponent(from_date as string)}`;
       }
 
       const response = await fetch(url, {

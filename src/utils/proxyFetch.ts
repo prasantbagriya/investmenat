@@ -57,7 +57,10 @@ export async function proxyFetch(url: string | URL | Request, options: RequestIn
       '/api/parse-csv-ai'
     ].includes(urlStr);
 
-    let backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+    let backendUrl = (import.meta.env.VITE_BACKEND_URL || '').trim();
+    if (backendUrl.includes('your-app-name.onrender.com')) {
+      backendUrl = '';
+    }
     
     if (Capacitor.isNativePlatform() && !backendUrl) {
       // If it's an AI route in Native APK, handle directly on device using Gemini API
@@ -85,6 +88,7 @@ export async function proxyFetch(url: string | URL | Request, options: RequestIn
     }
 
     // On Web with no VITE_BACKEND_URL, it fetches '/api/...' directly, which Vite's proxy handles.
+    // On static Firebase Hosting, '/api/...' returns index.html (text/html), so fall back to http://localhost:3000.
     const finalUrl = backendUrl ? `${backendUrl}${urlStr}` : urlStr;
     try {
       const resp = await fetch(finalUrl, options);
@@ -97,12 +101,27 @@ export async function proxyFetch(url: string | URL | Request, options: RequestIn
           if (clientRes) return clientRes;
         }
       }
+      if (!backendUrl && !Capacitor.isNativePlatform() && !contentType.includes('application/json')) {
+        try {
+          const localResp = await fetch(`http://localhost:3000${urlStr}`, { ...options, mode: 'cors' });
+          return localResp;
+        } catch {
+          // ignore if local server is unreachable
+        }
+      }
       return resp;
     } catch (err) {
       if (isAiRoute) {
         console.log('[proxyFetch] Network failed for AI route, falling back to Client Gemini API:', urlStr);
         const clientRes = await handleClientAiRoute(urlStr, options);
         if (clientRes) return clientRes;
+      }
+      if (!backendUrl && !Capacitor.isNativePlatform()) {
+        try {
+          return await fetch(`http://localhost:3000${urlStr}`, { ...options, mode: 'cors' });
+        } catch {
+          // fall through
+        }
       }
       throw err;
     }

@@ -192,18 +192,60 @@ function findInstrument(key) {
   };
 }
 
+const NUMERIC_YAHOO_MAP = {
+  'NSE:99926000': '^NSEI',
+  'NSE:NIFTY': '^NSEI',
+  'BSE:99919000': '^BSESN',
+  'BSE:SENSEX': '^BSESN',
+  'NSE:99926009': '^NSEBANK',
+  'NSE:BANKNIFTY': '^NSEBANK',
+  'NSE:99926037': '^CNXFIN',
+  'NSE:FINNIFTY': '^CNXFIN',
+  'NSE:99926017': '^INDIAVIX',
+  'NSE:INDIAVIX': '^INDIAVIX',
+  'NSE:2885': 'RELIANCE.NS',
+  'NSE:1333': 'HDFCBANK.NS',
+  'NSE:4963': 'ICICIBANK.NS',
+  'NSE:1594': 'INFY.NS',
+  'NSE:11536': 'TCS.NS',
+  'NSE:3045': 'SBIN.NS',
+};
+
 function toYahooSym(key) {
   const ins = findInstrument(key);
   if (ins.yahoo) return ins.yahoo;
   const raw = ins.key;
-  if (raw === 'NSE:NIFTY' || raw === 'NSE:99926000') return '^NSEI';
-  if (raw === 'BSE:SENSEX' || raw === 'BSE:99919000') return '^BSESN';
-  if (raw === 'NSE:BANKNIFTY' || raw === 'NSE:99926009') return '^NSEBANK';
+  if (NUMERIC_YAHOO_MAP[raw]) return NUMERIC_YAHOO_MAP[raw];
   if (raw === 'TVC:GOLD' || raw === 'OANDA:XAUUSD') return 'GC=F';
   if (raw.startsWith('NSE:')) return `${raw.slice(4)}.NS`;
   if (raw.startsWith('BSE:')) return `${raw.slice(4)}.BO`;
   if (raw.startsWith('FX:') || raw.startsWith('OANDA:')) return `${raw.split(':')[1]}=X`;
   return `${ins.symbol}.NS`;
+}
+
+async function fetchYahooQuote(key) {
+  const ySym = toYahooSym(key);
+  for (const base of getMt5BridgeUrls()) {
+    try {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 3500);
+      const r = await fetch(`${base}/api/stock-price?symbol=${encodeURIComponent(ySym)}`, { signal: ctrl.signal, mode: 'cors' });
+      clearTimeout(tm);
+      if (!r.ok) continue;
+      const d = await r.json();
+      if (d && d.currentPrice > 0) {
+        const ltp = Number(d.currentPrice);
+        const chgp = Number(d.dayChangePercent || 0);
+        const prev = chgp ? ltp / (1 + chgp / 100) : ltp;
+        const chg = ltp - prev;
+        const nowSec = Math.floor(Date.now() / 1000);
+        return { ltp, open: prev, high: ltp, low: ltp, close: prev, chg, chgp, vol: 0, t: nowSec, rx: nowSec, src: 'free' };
+      }
+    } catch {
+      // try next
+    }
+  }
+  return null;
 }
 
 // ------------------------------------------------------------------ LocalStorage Doc Store
@@ -547,10 +589,193 @@ async function fetchUpstoxQuote(key) {
   }
 }
 
+const ANGEL_TOKEN_MAP = {
+  'NSE:99926000': { exchange: 'NSE', token: '99926000', tradingsymbol: 'Nifty 50' },
+  'NSE:NIFTY': { exchange: 'NSE', token: '99926000', tradingsymbol: 'Nifty 50' },
+  'BSE:99919000': { exchange: 'BSE', token: '99919000', tradingsymbol: 'SENSEX' },
+  'BSE:SENSEX': { exchange: 'BSE', token: '99919000', tradingsymbol: 'SENSEX' },
+  'NSE:99926009': { exchange: 'NSE', token: '99926009', tradingsymbol: 'Nifty Bank' },
+  'NSE:BANKNIFTY': { exchange: 'NSE', token: '99926009', tradingsymbol: 'Nifty Bank' },
+  'NSE:99926037': { exchange: 'NSE', token: '99926037', tradingsymbol: 'Nifty Fin Service' },
+  'NSE:FINNIFTY': { exchange: 'NSE', token: '99926037', tradingsymbol: 'Nifty Fin Service' },
+  'NSE:99926017': { exchange: 'NSE', token: '99926017', tradingsymbol: 'India VIX' },
+  'NSE:INDIAVIX': { exchange: 'NSE', token: '99926017', tradingsymbol: 'India VIX' },
+  'NSE:RELIANCE': { exchange: 'NSE', token: '2885', tradingsymbol: 'RELIANCE-EQ' },
+  'NSE:HDFCBANK': { exchange: 'NSE', token: '1333', tradingsymbol: 'HDFCBANK-EQ' },
+  'NSE:ICICIBANK': { exchange: 'NSE', token: '4963', tradingsymbol: 'ICICIBANK-EQ' },
+  'NSE:INFY': { exchange: 'NSE', token: '1594', tradingsymbol: 'INFY-EQ' },
+  'NSE:TCS': { exchange: 'NSE', token: '11536', tradingsymbol: 'TCS-EQ' },
+  'NSE:SBIN': { exchange: 'NSE', token: '3045', tradingsymbol: 'SBIN-EQ' },
+  'NSE:BHARTIARTL': { exchange: 'NSE', token: '10604', tradingsymbol: 'BHARTIARTL-EQ' },
+  'NSE:ITC': { exchange: 'NSE', token: '1660', tradingsymbol: 'ITC-EQ' },
+  'NSE:LT': { exchange: 'NSE', token: '11483', tradingsymbol: 'LT-EQ' },
+  'NSE:BAJFINANCE': { exchange: 'NSE', token: '317', tradingsymbol: 'BAJFINANCE-EQ' },
+  'NSE:AXISBANK': { exchange: 'NSE', token: '5900', tradingsymbol: 'AXISBANK-EQ' },
+  'NSE:WIPRO': { exchange: 'NSE', token: '3787', tradingsymbol: 'WIPRO-EQ' },
+  'NSE:TATAMOTORS': { exchange: 'NSE', token: '3456', tradingsymbol: 'TATAMOTORS-EQ' },
+  'NSE:MARUTI': { exchange: 'NSE', token: '10999', tradingsymbol: 'MARUTI-EQ' },
+  'NSE:SUNPHARMA': { exchange: 'NSE', token: '3351', tradingsymbol: 'SUNPHARMA-EQ' },
+  'NSE:ADANIENT': { exchange: 'NSE', token: '25', tradingsymbol: 'ADANIENT-EQ' },
+  'NSE:KOTAKBANK': { exchange: 'NSE', token: '1922', tradingsymbol: 'KOTAKBANK-EQ' },
+  'NSE:HINDUNILVR': { exchange: 'NSE', token: '1394', tradingsymbol: 'HINDUNILVR-EQ' },
+  'NSE:TITAN': { exchange: 'NSE', token: '3506', tradingsymbol: 'TITAN-EQ' },
+  'NSE:ZOMATO': { exchange: 'NSE', token: '5097', tradingsymbol: 'ZOMATO-EQ' },
+};
+
+const angelResolvedCache = new Map();
+async function toAngelInstrument(key) {
+  const k = String(key || '').toUpperCase().trim();
+  if (!k) return null;
+  if (ANGEL_TOKEN_MAP[k]) return ANGEL_TOKEN_MAP[k];
+  if (angelResolvedCache.has(k)) return angelResolvedCache.get(k);
+
+  const [ex, sym] = k.includes(':') ? k.split(':') : ['NSE', k];
+  if (/^\d+$/.test(sym)) {
+    const res = { exchange: ex || 'NSE', token: sym, tradingsymbol: sym };
+    angelResolvedCache.set(k, res);
+    return res;
+  }
+
+  for (const base of getMt5BridgeUrls()) {
+    try {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 3000);
+      const r = await fetch(`${base}/api/angel/search?q=${encodeURIComponent(sym)}`, { signal: ctrl.signal, mode: 'cors' });
+      clearTimeout(tm);
+      if (!r.ok) continue;
+      const rows = await r.json();
+      if (Array.isArray(rows) && rows.length > 0) {
+        const match = rows.find((x) => x.exch_seg === (ex || 'NSE') && String(x.symbol).toUpperCase().startsWith(sym)) || rows[0];
+        const res = { exchange: match.exch_seg || ex || 'NSE', token: match.token, tradingsymbol: match.symbol };
+        angelResolvedCache.set(k, res);
+        return res;
+      }
+    } catch {
+      // try next
+    }
+  }
+  return null;
+}
+
+async function fetchAngelBars(key, tf) {
+  const jwt = localStorage.getItem('angel_access_token') || '';
+  const apiKey = localStorage.getItem('angel_api_key') || '';
+  if (!jwt || !apiKey) return null;
+  const aIns = await toAngelInstrument(key);
+  if (!aIns) return null;
+
+  let interval = 'ONE_DAY';
+  let daysBack = 730;
+  if (tf === '1m') { interval = 'ONE_MINUTE'; daysBack = 5; }
+  else if (tf === '3m') { interval = 'THREE_MINUTE'; daysBack = 15; }
+  else if (tf === '5m') { interval = 'FIVE_MINUTE'; daysBack = 30; }
+  else if (tf === '10m') { interval = 'TEN_MINUTE'; daysBack = 30; }
+  else if (tf === '15m') { interval = 'FIFTEEN_MINUTE'; daysBack = 45; }
+  else if (tf === '30m') { interval = 'THIRTY_MINUTE'; daysBack = 60; }
+  else if (tf === '1H' || tf === '1h') { interval = 'ONE_HOUR'; daysBack = 180; }
+
+  const toDate = new Date();
+  const fromDate = new Date(Date.now() - daysBack * 86400 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+  for (const base of getMt5BridgeUrls()) {
+    try {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 5000);
+      const r = await fetch(`${base}/api/angel/historical`, {
+        method: 'POST',
+        signal: ctrl.signal,
+        mode: 'cors',
+        headers: {
+          Authorization: `Bearer ${jwt}`,
+          'X-PrivateKey': apiKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          exchange: aIns.exchange,
+          symboltoken: aIns.token,
+          interval,
+          fromdate: fmt(fromDate),
+          todate: fmt(toDate),
+        }),
+      });
+      clearTimeout(tm);
+      if (!r.ok) continue;
+      const d = await r.json();
+      if (d?.status && Array.isArray(d.data) && d.data.length > 0) {
+        const bars = d.data.map((c) => [Math.floor(new Date(c[0]).getTime() / 1000), +c[1], +c[2], +c[3], +c[4], +(c[5] || 0)]);
+        return { bars, source: 'Angel One Live', src: 'angel', native: tf, aggregated: false };
+      }
+    } catch {
+      // try next
+    }
+  }
+  return null;
+}
+
+async function fetchAngelQuote(key) {
+  const jwt = localStorage.getItem('angel_access_token') || '';
+  const apiKey = localStorage.getItem('angel_api_key') || '';
+  if (!jwt || !apiKey) return null;
+  const aIns = await toAngelInstrument(key);
+  if (!aIns) return null;
+
+  for (const base of getMt5BridgeUrls()) {
+    try {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 2500);
+      const r = await fetch(`${base}/api/angel/quote`, {
+        method: 'POST',
+        signal: ctrl.signal,
+        mode: 'cors',
+        headers: {
+          Authorization: `Bearer ${jwt}`,
+          'X-PrivateKey': apiKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          exchange: aIns.exchange,
+          tradingsymbol: aIns.tradingsymbol,
+          symboltoken: aIns.token,
+        }),
+      });
+      clearTimeout(tm);
+      if (!r.ok) continue;
+      const d = await r.json();
+      const q = d?.data;
+      if (!q || q.ltp == null) continue;
+      const ltp = Number(q.ltp);
+      const prev = Number(q.close || ltp);
+      const chg = prev ? ltp - prev : 0;
+      const chgp = prev ? (chg / prev) * 100 : 0;
+      const nowSec = Math.floor(Date.now() / 1000);
+      return {
+        ltp,
+        open: Number(q.open || ltp),
+        high: Number(q.high || ltp),
+        low: Number(q.low || ltp),
+        close: prev,
+        chg,
+        chgp,
+        vol: 0,
+        t: nowSec,
+        rx: nowSec,
+        src: 'angel',
+      };
+    } catch {
+      // try next
+    }
+  }
+  return null;
+}
+
 async function fetchLiveBars(key, tf) {
   const ins = findInstrument(key);
-  // Upstox Live for NSE/BSE when linked
-  if (ins.exch === 'NSE' || ins.exch === 'BSE') {
+  // Angel One Live first (when connected), then Upstox Live for Indian markets
+  if (['NSE', 'BSE', 'NFO', 'BFO', 'MCX', 'CDS'].includes(ins.exch)) {
+    const angRes = await fetchAngelBars(ins.key, tf);
+    if (angRes) return angRes;
     const upxRes = await fetchUpstoxBars(ins.key, tf);
     if (upxRes) return upxRes;
   }
@@ -653,7 +878,7 @@ async function fetchLiveBars(key, tf) {
 async function fetchLiveQuotes(keysCsv) {
   const keys = String(keysCsv || '').split(',').map((s) => s.trim()).filter(Boolean);
   const quotes = {};
-  for (const k of keys) {
+  await Promise.all(keys.map(async (k) => {
     const ins = findInstrument(k);
     if (ins.exch === 'BINANCE') {
       try {
@@ -674,7 +899,7 @@ async function fetchLiveQuotes(keysCsv) {
             vol: parseFloat(t.volume),
             t: Math.floor(Date.now() / 1000),
           };
-          continue;
+          return;
         }
       } catch {
         // ignore
@@ -702,17 +927,28 @@ async function fetchLiveQuotes(keysCsv) {
           t: match.ms ? Math.floor(match.ms / 1000) - off : Math.floor(Date.now() / 1000),
           src: 'mt5',
         };
-        continue;
+        return;
       }
+      return;
     }
-    if (ins.exch === 'NSE' || ins.exch === 'BSE') {
+    if (['NSE', 'BSE', 'NFO', 'BFO', 'MCX', 'CDS'].includes(ins.exch)) {
+      const aq = await fetchAngelQuote(k);
+      if (aq) {
+        quotes[k] = aq;
+        return;
+      }
       const uq = await fetchUpstoxQuote(k);
       if (uq) {
         quotes[k] = uq;
-        continue;
+        return;
+      }
+      const yq = await fetchYahooQuote(k);
+      if (yq) {
+        quotes[k] = yq;
+        return;
       }
     }
-    // Cached or Yahoo quote
+    // Cached or Yahoo bar fallback
     try {
       const { bars } = await fetchLiveBars(k, '1D');
       if (bars.length > 0) {
@@ -735,7 +971,7 @@ async function fetchLiveQuotes(keysCsv) {
     } catch {
       // ignore
     }
-  }
+  }));
   return quotes;
 }
 
@@ -1076,20 +1312,37 @@ class Live extends Emitter {
   }
   _startStream(k) {
     const ins = findInstrument(k);
-    if (ins.exch === 'NSE' || ins.exch === 'BSE') {
-      const token = localStorage.getItem('upstox_access_token') || '';
-      if (token && toUpstoxKey(k)) {
-        const timer = setInterval(async () => {
-          const uq = await fetchUpstoxQuote(k);
-          if (uq) {
-            this.lastMsg = Date.now();
-            this.ticks.set(k, uq);
-            this.emit('tick:' + k, uq);
-            this.emit('ticks', { [k]: uq });
+    if (['NSE', 'BSE', 'NFO', 'BFO', 'MCX', 'CDS'].includes(ins.exch)) {
+      let busy = false;
+      let tickCount = 0;
+      const timer = setInterval(async () => {
+        if (busy) return;
+        busy = true;
+        try {
+          const angelJwt = localStorage.getItem('angel_access_token') || '';
+          const angelKey = localStorage.getItem('angel_api_key') || '';
+          let q = null;
+          if (angelJwt && angelKey) {
+            q = await fetchAngelQuote(k);
+          } else if (localStorage.getItem('upstox_access_token') && toUpstoxKey(k)) {
+            q = await fetchUpstoxQuote(k);
+          } else if (tickCount % 2 === 0) {
+            q = await fetchYahooQuote(k);
           }
-        }, 1500);
-        this._sockets.set(k, { close: () => clearInterval(timer) });
-      }
+          tickCount++;
+          if (q) {
+            this.lastMsg = Date.now();
+            this.ticks.set(k, q);
+            this.emit('tick:' + k, q);
+            this.emit('ticks', { [k]: q });
+          }
+        } catch {
+          // keep polling
+        } finally {
+          busy = false;
+        }
+      }, 1500);
+      this._sockets.set(k, { close: () => clearInterval(timer) });
       return;
     }
     if (ins.exch === 'MT5' || ins.exch === 'FX') {
@@ -1148,30 +1401,49 @@ class Live extends Emitter {
       return;
     }
     if (ins.exch !== 'BINANCE') return;
-    try {
-      const ws = new WebSocket(`wss://stream.binance.com:9443/ws/${ins.symbol.toLowerCase()}@ticker`);
-      ws.onmessage = (ev) => {
-        try {
-          const d = JSON.parse(ev.data);
-          const ltp = parseFloat(d.c);
-          const open = parseFloat(d.o);
-          const high = parseFloat(d.h);
-          const low = parseFloat(d.l);
-          const vol = parseFloat(d.v);
-          const t = Math.floor((d.E || Date.now()) / 1000);
-          const tick = { ltp, open, high, low, close: parseFloat(d.x || open), vol, chg: parseFloat(d.p), chgp: parseFloat(d.P), t, rx: Math.floor(Date.now() / 1000) };
-          this.lastMsg = Date.now();
-          this.ticks.set(k, tick);
-          this.emit('tick:' + k, tick);
-          this.emit('ticks', { [k]: tick });
-        } catch {
-          // ignore
-        }
-      };
-      this._sockets.set(k, ws);
-    } catch {
-      // ignore
-    }
+    let closed = false;
+    let ws = null;
+    let reconnTimer = null;
+    const connect = () => {
+      if (closed) return;
+      try {
+        ws = new WebSocket(`wss://stream.binance.com:9443/ws/${ins.symbol.toLowerCase()}@ticker`);
+        ws.onmessage = (ev) => {
+          try {
+            const d = JSON.parse(ev.data);
+            const ltp = parseFloat(d.c);
+            const open = parseFloat(d.o);
+            const high = parseFloat(d.h);
+            const low = parseFloat(d.l);
+            const vol = parseFloat(d.v);
+            const t = Math.floor((d.E || Date.now()) / 1000);
+            const tick = { ltp, open, high, low, close: parseFloat(d.x || open), vol, chg: parseFloat(d.p), chgp: parseFloat(d.P), t, rx: Math.floor(Date.now() / 1000) };
+            this.lastMsg = Date.now();
+            this.ticks.set(k, tick);
+            this.emit('tick:' + k, tick);
+            this.emit('ticks', { [k]: tick });
+          } catch {
+            // ignore
+          }
+        };
+        ws.onclose = () => {
+          if (!closed) reconnTimer = setTimeout(connect, 2000);
+        };
+        ws.onerror = () => {
+          try { ws.close(); } catch {}
+        };
+      } catch {
+        if (!closed) reconnTimer = setTimeout(connect, 2000);
+      }
+    };
+    connect();
+    this._sockets.set(k, {
+      close: () => {
+        closed = true;
+        clearTimeout(reconnTimer);
+        try { ws?.close(); } catch {}
+      },
+    });
   }
   stale() {
     return false;

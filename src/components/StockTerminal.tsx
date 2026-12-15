@@ -4,6 +4,7 @@ import { ArrowLeft, Maximize, Minimize, RefreshCw, Activity, TrendingUp, Trendin
 import { motion } from 'motion/react';
 import MwsChartTerminal from './charts/MwsChartTerminal';
 import { rawArrayToMwsBars, MwsBars } from '../chart-engine/dataAdapter';
+import { toUpstoxInstrumentKey } from '../services/upstoxApi';
 
 export default function StockTerminal() {
   const upstoxToken = localStorage.getItem('upstox_access_token');
@@ -18,10 +19,13 @@ export default function StockTerminal() {
 
   const loadChartData = async () => {
     if (!upstoxToken || !symbol) return;
+    const resolvedKey = toUpstoxInstrumentKey(symbol) || symbol;
     setLoading(true);
     setError(null);
     try {
-      const res = await proxyFetch(`/api/upstox/historical-data?instrument_key=${encodeURIComponent(symbol)}`, {
+      const toDate = new Date().toISOString().slice(0, 10);
+      const fromDate = new Date(Date.now() - 365 * 86400 * 1000).toISOString().slice(0, 10);
+      const res = await proxyFetch(`/api/upstox/historical-data?instrument_key=${encodeURIComponent(resolvedKey)}&interval=day&to_date=${toDate}&from_date=${fromDate}`, {
         headers: { 'Authorization': `Bearer ${upstoxToken}` }
       });
       const data = await res.json();
@@ -40,8 +44,8 @@ export default function StockTerminal() {
 
       // Fetch fundamentals and quote in parallel
       const [fundRes, quoteRes] = await Promise.all([
-        proxyFetch(`/api/upstox/fundamentals?symbol=${encodeURIComponent(symbol)}`, { headers: { 'Authorization': `Bearer ${upstoxToken}` } }),
-        proxyFetch(`/api/upstox/market-quote?symbol=${encodeURIComponent(symbol)}`, { headers: { 'Authorization': `Bearer ${upstoxToken}` } })
+        proxyFetch(`/api/upstox/fundamentals?symbol=${encodeURIComponent(resolvedKey)}`, { headers: { 'Authorization': `Bearer ${upstoxToken}` } }),
+        proxyFetch(`/api/upstox/market-quote?symbol=${encodeURIComponent(resolvedKey)}`, { headers: { 'Authorization': `Bearer ${upstoxToken}` } })
       ]);
 
       if (fundRes.ok) {

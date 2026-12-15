@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Holding, WatchlistItem } from '../types';
 import { fetchStockPrice, fetchMutualFundNav } from '../utils/financeHelpers';
-import { getBinanceTicker24hr } from '../services/binanceApi';
+import { getBinanceTicker24hr, getBinanceSymbol } from '../services/binanceApi';
 
 export interface LivePriceData {
   currentPrice: number;
@@ -74,7 +74,7 @@ export function useLivePrices(holdings: Holding[], watchlist: WatchlistItem[]) {
             return;
           }
           
-          const info = await getBinanceTicker24hr(`${asset}USDT`);
+          const info = await getBinanceTicker24hr(getBinanceSymbol(asset));
           if (info && info.lastPrice) {
             prices[`crypto_${asset}`] = {
               currentPrice: parseFloat(info.lastPrice) * 88, // Convert USDT price to approximate INR
@@ -100,10 +100,10 @@ export function useLivePrices(holdings: Holding[], watchlist: WatchlistItem[]) {
   useEffect(() => {
     refreshPrices();
     
-    // Optional: Auto-refresh every 10 minutes (600,000 ms) to keep it fresh
+    // Auto-refresh every 15 seconds to keep prices continuously live
     const interval = setInterval(() => {
       refreshPrices();
-    }, 10 * 60 * 1000);
+    }, 15 * 1000);
     
     return () => clearInterval(interval);
   }, [refreshPrices]);

@@ -18,6 +18,8 @@ export default defineConfig(() => {
           skipWaiting: true,
           clientsClaim: true,
           cleanupOutdatedCaches: true,
+          navigateFallbackDenylist: [/^\/mws-charts/, /^\/api/],
+          globIgnores: ['**/mws-charts/**'],
         },
         manifest: {
           name: "InvestMant App",

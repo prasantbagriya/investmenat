@@ -110,6 +110,11 @@ async function startServer() {
   app = express();
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
+  // Allow Private Network Access (HTTPS Firebase Hosting -> http://localhost:3000)
+  app.use((req, res, next) => {
+    res.setHeader("Access-Control-Allow-Private-Network", "true");
+    next();
+  });
   // Enable CORS so Firebase hosted frontend can call this backend
   app.use(cors({ origin: true }));
   // Body parser to accept Service Account configurations and Base64 images
@@ -755,13 +760,13 @@ If the input is for Trading (e.g., deposits to a Brokerage/Prop Firm), tag it as
       let cleanSymbol = symbol.trim().toUpperCase();
 
       // Ensure proper extension for Yahoo. Default to .NS for Indian market if no extension is specified and there's no period.
-      if (!cleanSymbol.endsWith('.NS') && !cleanSymbol.endsWith('.BO') && !cleanSymbol.includes('.')) {
+      if (!cleanSymbol.endsWith('.NS') && !cleanSymbol.endsWith('.BO') && !cleanSymbol.includes('.') && !cleanSymbol.startsWith('^')) {
         cleanSymbol += '.NS';
       }
 
-      // Check cache first (1-minute TTL for stock prices)
+      // Check cache first (2-second TTL for live stock prices)
       const cached = stockCache.get(cleanSymbol);
-      if (cached && Date.now() - cached.timestamp < 60 * 1000) {
+      if (cached && Date.now() - cached.timestamp < 2 * 1000) {
         return res.json(cached.data);
       }
 
@@ -771,7 +776,7 @@ If the input is for Trading (e.g., deposits to a Brokerage/Prop Firm), tag it as
       let apiResponse;
       let usedQuery = 'query2';
       try {
-        apiResponse = await fetch(`https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(cleanSymbol)}`, {
+        apiResponse = await fetch(`https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(cleanSymbol)}?interval=1m&range=1d`, {
           headers: {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
           }
@@ -782,7 +787,7 @@ If the input is for Trading (e.g., deposits to a Brokerage/Prop Firm), tag it as
       } catch (e) {
         console.warn(`[StockProxy] query2 failed for ${cleanSymbol}, trying query1:`, e);
         usedQuery = 'query1';
-        apiResponse = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(cleanSymbol)}`, {
+        apiResponse = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(cleanSymbol)}?interval=1m&range=1d`, {
           headers: {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
           }

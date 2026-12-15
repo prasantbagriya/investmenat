@@ -237,9 +237,21 @@ export default function App() {
   const activeTab = location.pathname.split('/')[1] || (currentWorkspace === 'ledger' ? 'dashboard' : currentWorkspace === 'research' ? 'market-data' : currentWorkspace === 'crypto' ? 'crypto-wallet' : currentWorkspace === 'quicko' ? 'quicko-kyc' : currentWorkspace === 'propfirm' ? 'propfirm-dashboard' : 'portfolio');
   const setActiveTab = (tab: string) => navigate(`/${tab}`);
 
-  // Scroll to top on route change
+  // Scroll to top on route change & keep currentWorkspace synced
   useEffect(() => {
     window.scrollTo(0, 0);
+    const p = location.pathname;
+    if (p.startsWith('/market') || p === '/terminal') {
+      setCurrentWorkspace('research');
+    } else if (p.startsWith('/portfolio') || p.startsWith('/watchlist') || p === '/sips' || p === '/fds' || p === '/brokers') {
+      setCurrentWorkspace('investmant');
+    } else if (p.startsWith('/crypto-')) {
+      setCurrentWorkspace('crypto');
+    } else if (p.startsWith('/quicko')) {
+      setCurrentWorkspace('quicko');
+    } else if (p.startsWith('/propfirm-')) {
+      setCurrentWorkspace('propfirm');
+    }
   }, [location.pathname]);
   const [selectedMonth, setSelectedMonth] = useState<string>(
     new Date().toISOString().substring(0, 7)
@@ -600,7 +612,11 @@ export default function App() {
           }
         }
       }
-      setUser(usr);
+      if (usr) {
+        setUser(usr);
+      } else if (localStorage.getItem('isOfflineMode') !== 'true') {
+        setUser(null);
+      }
       setAuthLoading(false);
 
       if (usr && !usr.uid.startsWith('guest_offline_')) {
@@ -1913,7 +1929,7 @@ export default function App() {
               handleApplyLoginManualToken={handleApplyLoginManualToken}
             />
           } />
-          <Route path="*" element={<Navigate to={isNative ? "/login" : "/"} replace />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
         <Toaster position="bottom-center" />
       </React.Suspense>
@@ -2038,7 +2054,7 @@ export default function App() {
       <main className={`w-full grow ${location.pathname === '/market' ? '' : 'md:pb-0 w-full mx-auto px-2 sm:px-3 lg:px-4 mt-3'}`}>
         <div className="transition-all duration-300 h-full">
           <ErrorBoundary>
-            <React.Suspense key={location.pathname} fallback={<div className="flex h-64 items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500"></div></div>}>
+            <React.Suspense fallback={<div className="flex h-64 items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500"></div></div>}>
               <Routes>
                 <Route path="/about" element={<AboutUs />} />
                 <Route path="/privacy" element={<PrivacyPolicy />} />

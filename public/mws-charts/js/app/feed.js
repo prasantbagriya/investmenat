@@ -140,7 +140,8 @@ export class Feed extends Emitter {
     if (!this.bars || t.ltp == null || !t.t) return;
     // Only build bars from ticks that are fresh (exchange time close to receive time) and inside the trading
     // session. A snapshot tick replayed after hours or on a holiday must never create or alter a candle.
-    if (t.rx && Math.abs(t.rx - t.t) > 180) return;
+    // MT5 broker server timestamps can differ from local UTC clock due to broker timezone/offset, so allow MT5 ticks through.
+    if (this.ins.exch !== 'MT5' && this.ins.exch !== 'FX' && t.rx && Math.abs(t.rx - t.t) > 180) return;
     if (!inSession(t.t, this.ins.exch)) return;
     const B = this.bars, n = B.time.length, tf = this.tf, u = tf.slice(-1);
     const bt = bucket(t.t, tf, this.ins.exch, this.tzoff);

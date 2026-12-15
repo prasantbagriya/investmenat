@@ -22,8 +22,8 @@ body {
 }
 
 @media (min-width: 1024px) {
-  body {
-    zoom: 0.9;
+  html {
+    font-size: 90%;
   }
 }
 

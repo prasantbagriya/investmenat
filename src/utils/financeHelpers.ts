@@ -2,6 +2,8 @@
  * Extended Internal Rate of Return (XIRR) and general financial utilities
  */
 import { proxyFetch } from './proxyFetch';
+import { fetchUpstoxQuoteData } from '../services/upstoxApi';
+import { getAngelQuote, resolveAngelInstrument } from '../services/angelApi';
 
 /**
  * Calculates Net Present Value (NPV) for a given rate, list of cashflows, and dates.
@@ -179,6 +181,44 @@ export async function fetchStockPrice(symbol: string): Promise<{
     'LIQUIDBEES.NS': { price: 1000.00, name: 'Nippon India Liquid ETF (Debt)' },
     'LIQUIDBEES': { price: 1000.00, name: 'Nippon India Liquid ETF (Debt)' }
   };
+
+  // --- CHAIN 0A: Fetch via Angel One SmartAPI when connected ---
+  const angelToken = typeof localStorage !== 'undefined' ? localStorage.getItem('angel_access_token') : null;
+  const angelApiKey = typeof localStorage !== 'undefined' ? localStorage.getItem('angel_api_key') : null;
+  if (angelToken && angelApiKey) {
+    try {
+      const resolved = await resolveAngelInstrument(cleanSymbol);
+      if (resolved) {
+        const aq = await getAngelQuote(resolved.exchange, resolved.tradingsymbol, resolved.token);
+        if (aq && aq.price > 0) {
+          return {
+            currentPrice: parseFloat(aq.price.toFixed(2)),
+            dayChangePercent: aq.changePercent || 0,
+            longName: cleanSymbol.replace(/\.(NS|BO)$/i, ''),
+          };
+        }
+      }
+    } catch (angelErr) {
+      console.warn('[financeHelpers] Angel One quote error:', angelErr);
+    }
+  }
+
+  // --- CHAIN 0B: Fetch via Upstox API for NSE/BSE when connected ---
+  const upstoxToken = typeof localStorage !== 'undefined' ? localStorage.getItem('upstox_access_token') : null;
+  if (upstoxToken) {
+    try {
+      const upxQuote = await fetchUpstoxQuoteData(cleanSymbol, upstoxToken);
+      if (upxQuote && upxQuote.currentPrice > 0) {
+        return {
+          currentPrice: upxQuote.currentPrice,
+          dayChangePercent: upxQuote.dayChangePercent,
+          longName: upxQuote.longName,
+        };
+      }
+    } catch (upxErr) {
+      console.warn('[financeHelpers] Upstox quote error:', upxErr);
+    }
+  }
 
   // --- CHAIN 1: Fetch via secure backend proxy route (No-CORS, highly reliable, uses server-auth) ---
   try {

@@ -233,6 +233,7 @@ export default function NavigationDrawer({
                       <NavButton active={activeTab === 'market'} onClick={handleTabClick} to="/market" icon={<Activity size={15} />} label="Research Terminal" />
                       <NavButton active={activeTab === 'market-data'} onClick={handleTabClick} to="/market-data" icon={<BarChart3 size={15} />} label="Live Market Data" />
                       <NavButton active={activeTab === 'terminal'} onClick={handleTabClick} to="/terminal" icon={<Activity size={15} />} label="Stock Terminal" />
+                      <NavButton active={activeTab === 'brokers'} onClick={handleTabClick} to="/brokers" icon={<ArrowLeftRight size={15} />} label="Broker Connect" />
                       <NavButton active={activeTab === 'forecaster'} onClick={handleTabClick} to="/forecaster" icon={<TrendingUp size={15} />} label="Wealth Forecaster" />
                       <NavButton active={activeTab === 'workspace'} onClick={handleTabClick} to="/workspace" icon={<Briefcase size={15} />} label="Workspace Suite" isSuite />
                       <NavButton active={activeTab === 'settings'} onClick={handleTabClick} to="/settings" icon={<Settings size={15} />} label="Settings & Links" />

@@ -58,11 +58,38 @@ export function setMetaApiCredentials(token: string, accountId: string) {
   metaApi = null;
 }
 
+const FX_CURRENCIES = new Set([
+  'USD', 'EUR', 'GBP', 'JPY', 'CHF', 'AUD', 'CAD', 'NZD',
+  'SGD', 'HKD', 'NOK', 'SEK', 'DKK', 'PLN', 'TRY', 'ZAR', 'MXN', 'CNH', 'INR',
+]);
+
 export function isForexSymbol(sym: string): boolean {
   const s = sym.trim().toUpperCase();
-  if (s.startsWith('MT5:') || s.startsWith('OANDA:') || s.startsWith('FX:')) return true;
-  const code = s.includes(':') ? s.split(':')[1] : s;
-  return /^(EURUSD|GBPUSD|USDJPY|USDCHF|AUDUSD|USDCAD|NZDUSD|EURGBP|EURJPY|GBPJPY|XAUUSD|XAGUSD)$/.test(code);
+  if (!s) return false;
+  if (
+    s.startsWith('MT5:') ||
+    s.startsWith('OANDA:') ||
+    s.startsWith('FX:') ||
+    s.startsWith('FOREX:') ||
+    s.startsWith('FOREXCOM:') ||
+    s.startsWith('FXCM:') ||
+    s.startsWith('PEPPERSTONE:') ||
+    s.startsWith('ICMARKETS:')
+  ) {
+    return true;
+  }
+  const code = (s.includes(':') ? s.split(':')[1] : s).replace(/[/\-_]/g, '');
+  if (/^(XAUUSD|XAGUSD|XPTUSD|XPDUSD|XAUEUR|XTIUSD|XBRUSD|USOIL|UKOIL)$/.test(code)) {
+    return true;
+  }
+  if (code.length === 6) {
+    const base = code.slice(0, 3);
+    const quote = code.slice(3, 6);
+    if (FX_CURRENCIES.has(base) && FX_CURRENCIES.has(quote) && base !== quote) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Global connection cache to avoid reconnecting on every fetch
@@ -101,8 +128,8 @@ async function initMetaApiConnection() {
 export async function fetchMT5Bars(symbol: string, timeframe: string, limit: number = 500): Promise<KLineData[]> {
   const { token, accountId } = getMetaApiCredentials();
   if (!token || !accountId) {
-    console.warn("MetaApi Token or Account ID not found. Falling back to mock data.");
-    return generateMockData(limit, undefined, symbol);
+    console.warn("MetaApi Token or Account ID not found.");
+    return [];
   }
 
   try {
@@ -143,8 +170,8 @@ export async function fetchMT5Bars(symbol: string, timeframe: string, limit: num
     }));
     
   } catch (error) {
-    console.error("Failed to fetch from MetaApi Cloud, falling back to mock:", error);
-    return generateMockData(limit, undefined, symbol);
+    console.error("Failed to fetch from MetaApi Cloud:", error);
+    return [];
   }
 }
 

@@ -51,6 +51,13 @@ const PRESET_SYMBOLS = [
   { symbol: 'BINANCE:BTCUSDT', name: 'Bitcoin / TetherUS', exchange: 'BINANCE' },
   { symbol: 'BINANCE:ETHUSDT', name: 'Ethereum / TetherUS', exchange: 'BINANCE' },
   { symbol: 'BINANCE:SOLUSDT', name: 'Solana / TetherUS', exchange: 'BINANCE' },
+  { symbol: 'MT5:EURUSD', name: 'Euro / US Dollar', exchange: 'MT5' },
+  { symbol: 'MT5:GBPUSD', name: 'British Pound / US Dollar', exchange: 'MT5' },
+  { symbol: 'MT5:USDJPY', name: 'US Dollar / Japanese Yen', exchange: 'MT5' },
+  { symbol: 'MT5:XAUUSD', name: 'Gold / US Dollar', exchange: 'MT5' },
+  { symbol: 'MT5:AUDUSD', name: 'Australian Dollar / US Dollar', exchange: 'MT5' },
+  { symbol: 'MT5:USDCAD', name: 'US Dollar / Canadian Dollar', exchange: 'MT5' },
+  { symbol: 'MT5:GBPJPY', name: 'British Pound / Japanese Yen', exchange: 'MT5' },
 ];
 
 export default function MwsChartTerminal({

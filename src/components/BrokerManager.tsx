@@ -408,7 +408,9 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
         })
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'Angel One login failed');
+      if (!res.ok || data.status === false || !data.data?.jwtToken) {
+        throw new Error(data.message || data.error || 'Angel One login failed');
+      }
       
       if (data.data?.jwtToken) {
         setAngelToken(data.data.jwtToken);
@@ -419,7 +421,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
         toast.success('Angel One connected!');
       }
     } catch (err: any) {
-      toast.success(err.message);
+      toast.error(err.message || 'Angel One login failed');
     } finally {
       setAngelLoading(false);
     }

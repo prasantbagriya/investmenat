@@ -209,12 +209,16 @@ export const getBinanceTradeHistory = async (symbol: string, apiKey: string, api
 };
 
 export const getBinanceSymbol = (symbol: string) => {
-  const s = symbol.toUpperCase();
-  // Already a Binance symbol ending in USDT or BTC etc — return as-is
-  if (s.endsWith('USDT') || s.endsWith('BTC') || s.endsWith('ETH') || s.endsWith('BNB')) return s;
+  let s = symbol.toUpperCase().trim();
+  if (s.includes(':')) s = s.split(':')[1];
+  s = s.replace(/[/\-\s]/g, '');
+  if (!s) return 'BTCUSDT';
+  // Already a valid Binance quote pair (e.g. BTCUSDT, ETHBTC, SOLUSDC, ETHFDUSD, BTCBUSD)
+  if (/(USDT|USDC|BUSD|FDUSD)$/.test(s)) return s;
+  if (s.length > 3 && (s.endsWith('BTC') || s.endsWith('ETH') || s.endsWith('BNB'))) return s;
   // Legacy mapping: BTCUSD → BTCUSDT
-  if (s.endsWith('USD')) return s.replace('USD', 'USDT');
-  return s;
+  if (s.endsWith('USD') && s.length > 3) return s.replace(/USD$/, 'USDT');
+  return `${s}USDT`;
 };
 
 export const mapPeriodToInterval = (span: number, type: string) => {
@@ -384,41 +388,59 @@ export function subscribeToBinanceTicks(symbol: string, span: number, type: stri
   const interval = mapPeriodToInterval(span, type);
   
   const wsUrl = `wss://stream.binance.com:9443/ws/${binanceSymbol}@kline_${interval}`;
-  console.log(`Connecting to Binance WS: ${wsUrl}`);
-  const ws = new WebSocket(wsUrl);
-  
-  ws.onopen = () => {
-    console.log(`Binance WS Connected: ${wsUrl}`);
+  let closed = false;
+  let ws: WebSocket | null = null;
+  let reconnTimer: any = null;
+
+  const connect = () => {
+    if (closed) return;
+    console.log(`Connecting to Binance WS: ${wsUrl}`);
+    ws = new WebSocket(wsUrl);
+
+    ws.onopen = () => {
+      console.log(`Binance WS Connected: ${wsUrl}`);
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const message = JSON.parse(event.data);
+        if (message.e === 'kline' && message.k) {
+          const k = message.k;
+          const candle = {
+            timestamp: k.t,
+            open: parseFloat(k.o),
+            high: parseFloat(k.h),
+            low: parseFloat(k.l),
+            close: parseFloat(k.c),
+            volume: parseFloat(k.v),
+            turnover: parseFloat(k.q)
+          };
+          onTick(candle);
+        }
+      } catch (error) {
+        console.error('Error parsing Binance WS message:', error);
+      }
+    };
+
+    ws.onerror = (error) => {
+      console.error('Binance WS Error:', error);
+      try { ws?.close(); } catch {}
+    };
+
+    ws.onclose = () => {
+      if (!closed) {
+        reconnTimer = setTimeout(connect, 2000);
+      }
+    };
   };
 
-  ws.onmessage = (event) => {
-    try {
-      const message = JSON.parse(event.data);
-      if (message.e === 'kline' && message.k) {
-        const k = message.k;
-        const candle = {
-          timestamp: k.t,
-          open: parseFloat(k.o),
-          high: parseFloat(k.h),
-          low: parseFloat(k.l),
-          close: parseFloat(k.c),
-          volume: parseFloat(k.v),
-          turnover: parseFloat(k.q)
-        };
-        onTick(candle);
-      }
-    } catch (error) {
-      console.error('Error parsing Binance WS message:', error);
-    }
-  };
-  
-  ws.onerror = (error) => {
-    console.error('Binance WS Error:', error);
-  };
-  
+  connect();
+
   return () => {
+    closed = true;
+    clearTimeout(reconnTimer);
     console.log(`Closing Binance WS: ${wsUrl}`);
-    if (ws.readyState === WebSocket.OPEN) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
       ws.close();
     }
   };

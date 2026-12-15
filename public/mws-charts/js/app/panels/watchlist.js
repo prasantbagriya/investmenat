@@ -12,8 +12,26 @@ const COLORS = ['', '#f0485b', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7'];
 const COLS = { ltp: 'Last', chg: 'Chg', chgp: 'Chg%', vol: 'Vol', oi: 'OI', high: 'High', low: 'Low' };
 const CW = { ltp: 70, chg: 60, chgp: 58, vol: 52, oi: 52, high: 70, low: 70 };            // fixed so every row's columns line up
 const gridCols = cols => `22px minmax(0, 1fr) ${cols.map(c => (CW[c] || 64) + 'px').join(' ')}`;
-// company logo (server-cached favicon), index / crypto / forex badge or letter circle, all from /api/logo
-const logo = (key, cls = '') => `<img class="wl-logo${cls}" src="/api/logo/${encodeURIComponent(key)}" alt="" loading="lazy" decoding="async" draggable="false">`;
+// inline badge icon (no missing /api/logo dependency)
+const LOGO_COLORS = ['#2962ff', '#089981', '#f23645', '#ff9800', '#9c27b0', '#00bcd4', '#6366f1', '#ec4899'];
+const logo = (key, cls = '', m = null) => {
+  const k = String(key || '').toUpperCase();
+  const disp = String(m?.display || m?.symbol || k.split(':').pop() || '?').toUpperCase();
+  const exch = String(m?.exch || k.split(':')[0] || '').toUpperCase();
+  let bg = LOGO_COLORS[(disp.charCodeAt(0) || 0) % LOGO_COLORS.length];
+  let txt = disp.slice(0, 2);
+  if (exch === 'BINANCE' || exch === 'CRYPTO' || k.includes('BTC') || k.includes('ETH')) {
+    bg = '#f59e0b';
+    txt = disp.startsWith('BTC') ? '₿' : disp.startsWith('ETH') ? 'Ξ' : disp.slice(0, 2);
+  } else if (exch === 'MT5' || exch === 'FX' || m?.type === 'FOREX') {
+    bg = '#089981';
+    txt = disp.startsWith('XAU') ? 'Au' : disp.startsWith('XAG') ? 'Ag' : disp.slice(0, 2);
+  } else if (m?.type === 'INDEX' || k.includes('999260') || k.includes('999190') || disp.includes('NIFTY') || disp.includes('SENSEX')) {
+    bg = '#6366f1';
+    txt = disp.includes('SENSEX') ? '30' : disp.includes('BANK') ? 'BN' : disp.includes('NIFTY') ? '50' : disp.slice(0, 2);
+  }
+  return `<span class="wl-logo badge${cls}" style="background:${bg}" aria-hidden="true">${esc(txt)}</span>`;
+};
 
 export default {
   id: 'watchlist', title: 'Watchlist', area: 'right', icon: ICON.watchlist,
@@ -65,8 +83,11 @@ export default {
     }
     function setTitle(t) { el.querySelector('#wl-sel').innerHTML = `${esc(t)} <span class="wl-tcaret">⌄</span>`; }
     async function listMenu(anchor) {
-      if (!catalog) catalog = await app.api.get('/api/watchlists/presets').catch(() => []);
-      const grp = g => catalog.filter(c => c.group === g).map(c => ({ label: c.label, on: preset === c.name, action: () => openPreset(c.name).catch(e => toast(e.message, 'error')) }));
+      if (!catalog) {
+        const res = await app.api.get('/api/watchlists/presets').catch(() => []);
+        catalog = Array.isArray(res) ? res : (res?.presets || []);
+      }
+      const grp = g => catalog.filter(c => c.group === g).map(c => ({ label: c.label || c.name, on: preset === (c.name || c.id), action: () => openPreset(c.name || c.id).catch(e => toast(e.message, 'error')) }));
       menu(anchor, [{ head: 'My lists' }, ...lists.map(l => ({ label: l.name, on: !preset && l.id === cur, action: () => open(l.id) })),
         { label: 'New list…', action: newList }, { sep: 1 },
         { head: 'Indices' }, ...grp('Indices'), { sep: 1 }, { head: 'Sectors' }, ...grp('Sectors')]);
@@ -103,7 +124,7 @@ export default {
     function row(it, depth) {
       const m = meta[it.key] || { display: it.key }, cols = doc.data.columns;
       return `<div class="wl-row${app.active()?.ins?.key === it.key ? ' sel' : ''}${selected.has(it.key) ? ' multi' : ''}" data-k="${esc(it.key)}" style="grid-template-columns:${gridCols(cols)};border-left-color:${it.color || 'transparent'};padding-left:${8 + depth * 12}px" title="${esc((m.name || '') + (it.note ? ' — ' + it.note : ''))}">
-        ${logo(it.key)}<div style="min-width:0" class="wl-symcell"><span class="s">${esc(m.display)}</span>${it.color ? `<span class="wl-flag" style="background:${it.color}"></span>` : ''}${it.note ? ' <span class="muted" title="' + esc(it.note) + '">•</span>' : ''}</div>
+        ${logo(it.key, '', m)}<div style="min-width:0" class="wl-symcell"><span class="s">${esc(m.display)}</span>${it.color ? `<span class="wl-flag" style="background:${it.color}"></span>` : ''}${it.note ? ' <span class="muted" title="' + esc(it.note) + '">•</span>' : ''}</div>
         ${cols.map(c => `<div class="v" data-c="${c}">${cellHtml(it.key, c)}</div>`).join('')}</div>`;
     }
     function sortItems(items) {
@@ -131,7 +152,7 @@ export default {
       const mk = app.cellMarket ? app.cellMarket(c) === 'open' : true;
       const rng = (lo, hi, v) => lo && hi && v != null ? `<div class="wl-rng"><span>${fmtPrice(lo, dec)}</span><div class="wl-rbar"><i style="left:${Math.max(0, Math.min(100, (v - lo) / (hi - lo || 1) * 100))}%"></i></div><span>${fmtPrice(hi, dec)}</span></div>` : '<div class="muted">—</div>';
       if (!quotes[k] && !det._req) { det._req = 1; app.api.get('/api/quote?mode=FULL&keys=' + encodeURIComponent(k)).then(q => { Object.assign(quotes, q); det._req = 0; details(); }).catch(() => { det._req = 0; }); }
-      det.innerHTML = `<div class="wl-d-h">${logo(k)}<b title="${esc(m.display)}">${esc(m.display)}</b></div>
+      det.innerHTML = `<div class="wl-d-h">${logo(k, '', m)}<b title="${esc(m.display)}">${esc(m.display)}</b></div>
         <div class="wl-d-n">${esc(m.name || '')} · ${esc(m.exch)}${m.type !== 'EQ' ? ' · ' + esc(m.type) : ''}</div>
         <div class="wl-d-p">${fmtPrice(t.ltp, dec)}<small> ${esc(['BINANCE', 'KRAKEN', 'MT5', 'FX'].includes(m.exch) ? (m.name.match(/\/\s*([A-Z]{3,5})/)?.[1] || m.display.slice(-3)) : 'INR')}</small> <span class="${ch >= 0 ? 'up' : 'down'}">${ch == null ? '' : `${ch >= 0 ? '+' : ''}${fmtPrice(ch, dec)} ${chp >= 0 ? '+' : ''}${chp.toFixed(2)}%`}</span></div>
         <div class="wl-d-s"><span class="dot ${mk ? 'ok' : 'bad'}"></span>${mk ? 'Market open' : 'Market closed'}</div>
@@ -163,9 +184,15 @@ export default {
     el.querySelector('#wl-sel').onclick = e => listMenu(e.currentTarget);
     el.querySelector('#wl-add').onclick = async () => {
       if (preset) return toast('Ready-made lists cannot be changed. Use "Copy to my lists" to make your own copy.', 'warn');
-      const i = await app.symbolPicker(); if (!i) return;
-      if (allKeys().includes(i.key)) return toast('Already in this watchlist');
-      meta[i.key] = i; doc.data.items.push({ key: i.key }); await save(); resub(); render(); snapshot();
+      try {
+        const i = await app.symbolPicker(); if (!i) return;
+        doc.data.items ||= [];
+        if (allKeys().includes(i.key)) return toast('Already in this watchlist');
+        meta[i.key] = i; doc.data.items.push({ key: i.key }); await save(); resub(); render(); snapshot();
+        toast(`Added ${i.display || i.symbol} to watchlist`, 'ok');
+      } catch (err) {
+        toast(err?.message || 'Failed to add symbol', 'error');
+      }
     };
     el.querySelector('#wl-hdr').onclick = e => { const s = e.target.closest('[data-sort]')?.dataset.sort; if (!s) return; if (s === 'sym') { sortBy = null; } else if (sortBy === s) sortDir *= -1; else { sortBy = s; sortDir = -1; } render(); };
     const columnsDlg = async () => { const v = await modal({ title: 'Columns', body: Object.entries(COLS).map(([k, l]) => `<label class="row"><input type="checkbox" value="${k}" ${doc.data.columns.includes(k) ? 'checked' : ''}> ${l}</label>`).join(''), buttons: [{ label: 'Cancel', value: null }, { label: 'Apply', primary: true, value: m => [...m.querySelectorAll('input:checked')].map(x => x.value) }] }); if (v) { doc.data.columns = v.slice(0, 4); await save(); render(); } };

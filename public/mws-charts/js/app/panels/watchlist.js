@@ -10,27 +10,65 @@ const DEFAULT_ITEMS = [
 ];
 const COLORS = ['', '#f0485b', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7'];
 const COLS = { ltp: 'Last', chg: 'Chg', chgp: 'Chg%', vol: 'Vol', oi: 'OI', high: 'High', low: 'Low' };
-const CW = { ltp: 70, chg: 60, chgp: 58, vol: 52, oi: 52, high: 70, low: 70 };            // fixed so every row's columns line up
-const gridCols = cols => `22px minmax(0, 1fr) ${cols.map(c => (CW[c] || 64) + 'px').join(' ')}`;
-// inline badge icon (no missing /api/logo dependency)
+const CW = { ltp: 74, chg: 60, chgp: 58, vol: 52, oi: 52, high: 70, low: 70 };            // fixed so every row's columns line up
+const gridCols = cols => `26px minmax(0, 1fr) ${cols.map(c => (CW[c] || 64) + 'px').join(' ')}`;
+// crisp inline SVG & badge icons (100% offline/APK safe, zero broken <img> requests)
 const LOGO_COLORS = ['#2962ff', '#089981', '#f23645', '#ff9800', '#9c27b0', '#00bcd4', '#6366f1', '#ec4899'];
+const STOCK_BRAND_COLORS = {
+  RELIANCE: '#0b4ea2',
+  HDFCBANK: '#004c8f',
+  ICICIBANK: '#b02a30',
+  TCS: '#5f259f',
+  INFY: '#007cc3',
+  SBIN: '#1b66c9',
+  ITC: '#163a5f',
+  BHARTIARTL: '#e40000',
+  LT: '#003a70',
+  BAJFINANCE: '#0072bc',
+  TATAMOTORS: '#1e4b8f',
+  ADANIENT: '#0a5ca8',
+};
 const logo = (key, cls = '', m = null) => {
   const k = String(key || '').toUpperCase();
   const disp = String(m?.display || m?.symbol || k.split(':').pop() || '?').toUpperCase();
   const exch = String(m?.exch || k.split(':')[0] || '').toUpperCase();
-  let bg = LOGO_COLORS[(disp.charCodeAt(0) || 0) % LOGO_COLORS.length];
-  let txt = disp.slice(0, 2);
-  if (exch === 'BINANCE' || exch === 'CRYPTO' || k.includes('BTC') || k.includes('ETH')) {
-    bg = '#f59e0b';
-    txt = disp.startsWith('BTC') ? '₿' : disp.startsWith('ETH') ? 'Ξ' : disp.slice(0, 2);
-  } else if (exch === 'MT5' || exch === 'FX' || m?.type === 'FOREX') {
-    bg = '#089981';
-    txt = disp.startsWith('XAU') ? 'Au' : disp.startsWith('XAG') ? 'Ag' : disp.slice(0, 2);
-  } else if (m?.type === 'INDEX' || k.includes('999260') || k.includes('999190') || disp.includes('NIFTY') || disp.includes('SENSEX')) {
-    bg = '#6366f1';
-    txt = disp.includes('SENSEX') ? '30' : disp.includes('BANK') ? 'BN' : disp.includes('NIFTY') ? '50' : disp.slice(0, 2);
+  const wrap = (svgOrTxt, bg = 'transparent') =>
+    `<span class="wl-logo badge${cls}" style="background:${bg}" aria-hidden="true">${svgOrTxt}</span>`;
+
+  // Crypto SVG icons
+  if (exch === 'BINANCE' || exch === 'CRYPTO' || k.includes('BTC') || k.includes('ETH') || k.includes('SOL') || k.includes('BNB')) {
+    if (disp.startsWith('BTC')) {
+      return wrap(`<svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="12" fill="#f7931a"/><path fill="#fff" d="M15.6 10.8c.2-1.4-.9-2.2-2.4-2.7l.5-2-1.2-.3-.5 1.9-.9-.2.5-1.9-1.2-.3-.5 2-2.4-.6-.3 1.3s.9.2.9.2c.5.1.6.4.6.7l-.6 2.4-.9 3.6c-.1.2-.3.4-.7.3l-.9-.2-.6 1.4 2.3.6-.5 2 1.2.3.5-2 .9.2-.5 2 1.2.3.5-2c2 .4 3.5.2 4.1-1.6.5-1.5 0-2.3-1-2.9.7-.2 1.3-.7 1.4-1.6zm-2.5 3.6c-.4 1.5-2.9.7-3.7.5l.7-2.6c.8.2 3.4.6 3 2.1zm.4-3.7c-.3 1.3-2.4.7-3.1.5l.6-2.4c.7.2 2.9.5 2.5 1.9z"/></svg>`);
+    }
+    if (disp.startsWith('ETH')) {
+      return wrap(`<svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="12" fill="#627eea"/><path fill="#fff" fill-opacity=".9" d="M12 4.5v5.6l4.7 2.1z"/><path fill="#fff" d="M12 4.5l-4.7 7.7 4.7-2.1z"/><path fill="#fff" fill-opacity=".9" d="M12 15.8v3.7l4.7-6.5z"/><path fill="#fff" d="M12 19.5v-3.7L7.3 13z"/><path fill="#fff" fill-opacity=".6" d="M12 14.8l4.7-2.6L12 10.1z"/><path fill="#fff" fill-opacity=".8" d="M7.3 12.2l4.7 2.6v-4.7z"/></svg>`);
+    }
+    return wrap(esc(disp.slice(0, 3)), '#f59e0b');
   }
-  return `<span class="wl-logo badge${cls}" style="background:${bg}" aria-hidden="true">${esc(txt)}</span>`;
+
+  // Forex & Gold SVG icons
+  if (exch === 'MT5' || exch === 'FX' || m?.type === 'FOREX' || disp.startsWith('XAU') || disp.startsWith('XAG') || disp.startsWith('EUR') || disp.startsWith('GBP')) {
+    if (disp.startsWith('XAU')) {
+      return wrap(`<svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="12" fill="#b7791f"/><path fill="#fbd38d" d="M6 15l2.5-6h7L18 15H6z"/><text x="12" y="13.8" text-anchor="middle" font-size="5.5" font-weight="800" fill="#744210">Au</text></svg>`);
+    }
+    if (disp.startsWith('EUR')) {
+      return wrap(`<svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="12" fill="#003399"/><text x="12" y="15" text-anchor="middle" font-size="10" font-weight="700" fill="#ffcc00">€</text></svg>`);
+    }
+    if (disp.startsWith('GBP')) {
+      return wrap(`<svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="12" fill="#012169"/><path stroke="#fff" stroke-width="3" d="M0 12h24M12 0v24"/><path stroke="#c8102e" stroke-width="1.6" d="M0 12h24M12 0v24"/></svg>`);
+    }
+    return wrap(esc(disp.slice(0, 2)), '#089981');
+  }
+
+  // Indian Indices SVG (tricolor ring + crisp label)
+  if (m?.type === 'INDEX' || k.includes('999260') || k.includes('999190') || disp.includes('NIFTY') || disp.includes('SENSEX')) {
+    const lbl = disp.includes('SENSEX') ? '30' : disp.includes('BANK') ? 'BN' : disp.includes('FIN') ? 'FN' : '50';
+    return wrap(`<svg viewBox="0 0 24 24" width="24" height="24"><clipPath id="in-${lbl}"><circle cx="12" cy="12" r="12"/></clipPath><g clip-path="url(#in-${lbl})"><rect width="24" height="8" y="0" fill="#ff9933"/><rect width="24" height="8" y="8" fill="#ffffff"/><rect width="24" height="8" y="16" fill="#138808"/></g><circle cx="12" cy="12" r="7.5" fill="#1e293b"/><text x="12" y="14.5" text-anchor="middle" font-size="7.5" font-weight="800" fill="#ffffff">${lbl}</text></svg>`);
+  }
+
+  const baseSym = disp.replace(/[^A-Z0-9]/g, '');
+  const bg = STOCK_BRAND_COLORS[baseSym] || LOGO_COLORS[(baseSym.charCodeAt(0) || 0) % LOGO_COLORS.length];
+  return wrap(esc(baseSym.slice(0, 2) || '?'), bg);
 };
 
 export default {

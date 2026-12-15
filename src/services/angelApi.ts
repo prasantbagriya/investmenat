@@ -99,22 +99,51 @@ export const getAngelQuote = async (exchange: string, symbol: string, token: str
       return null;
     }
 
-    const res = await proxyFetch('/api/angel/quote', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${jwt}`,
-        'X-PrivateKey': apiKey,
-        'Content-Type': 'application/json'
-      } as any,
-      body: JSON.stringify({
-        exchange: exchange || 'NSE',
-        tradingsymbol: symbol,
-        symboltoken: token
-      })
-    });
-    
-    if (!res.ok) throw new Error('Failed to fetch LTP from Angel proxy');
-    const data = await res.json();
+    let data: any = null;
+    try {
+      const res = await proxyFetch('/api/angel/quote', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${jwt}`,
+          'X-PrivateKey': apiKey,
+          'Content-Type': 'application/json'
+        } as any,
+        body: JSON.stringify({
+          exchange: exchange || 'NSE',
+          tradingsymbol: symbol,
+          symboltoken: token
+        })
+      });
+      if (res.ok) data = await res.json();
+    } catch {
+      // fall through to direct browser CORS call
+    }
+
+    if (!data?.status || !data?.data) {
+      const directRes = await fetch('https://apiconnect.angelbroking.com/rest/secure/angelbroking/market/v1/quote/', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${jwt}`,
+          'X-PrivateKey': apiKey,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-UserType': 'USER',
+          'X-SourceID': 'WEB',
+          'X-ClientLocalIP': '127.0.0.1',
+          'X-ClientPublicIP': '127.0.0.1',
+          'X-MACAddress': '00-00-00-00-00-00',
+        },
+        body: JSON.stringify({
+          mode: 'FULL',
+          exchangeTokens: { [exchange || 'NSE']: [token] }
+        })
+      });
+      if (directRes.ok) {
+        const directJson = await directRes.json();
+        const fetched = directJson?.data?.fetched?.[0];
+        if (fetched) data = { status: true, data: fetched };
+      }
+    }
     
     if (data.status && data.data) {
       const ltp = Number(data.data.ltp);
@@ -172,24 +201,52 @@ export const fetchAngelBars = async (exchange: string, symboltoken: string, time
       return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
     };
 
-    const res = await proxyFetch('/api/angel/historical', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${jwt}`,
-        'X-PrivateKey': apiKey,
-        'Content-Type': 'application/json'
-      } as any,
-      body: JSON.stringify({
-        exchange: exchange || 'NSE',
-        symboltoken,
-        interval,
-        fromdate: formatDate(fromDate),
-        todate: formatDate(toDate)
-      })
-    });
-    
-    if (!res.ok) throw new Error('Failed to fetch historical data from Angel proxy');
-    const data = await res.json();
+    let data: any = null;
+    try {
+      const res = await proxyFetch('/api/angel/historical', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${jwt}`,
+          'X-PrivateKey': apiKey,
+          'Content-Type': 'application/json'
+        } as any,
+        body: JSON.stringify({
+          exchange: exchange || 'NSE',
+          symboltoken,
+          interval,
+          fromdate: formatDate(fromDate),
+          todate: formatDate(toDate)
+        })
+      });
+      if (res.ok) data = await res.json();
+    } catch {
+      // fall through to direct browser CORS call
+    }
+
+    if (!data?.status || !Array.isArray(data?.data)) {
+      const directRes = await fetch('https://apiconnect.angelbroking.com/rest/secure/angelbroking/historical/v1/getCandleData', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${jwt}`,
+          'X-PrivateKey': apiKey,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-UserType': 'USER',
+          'X-SourceID': 'WEB',
+          'X-ClientLocalIP': '127.0.0.1',
+          'X-ClientPublicIP': '127.0.0.1',
+          'X-MACAddress': '00-00-00-00-00-00',
+        },
+        body: JSON.stringify({
+          exchange: exchange || 'NSE',
+          symboltoken,
+          interval,
+          fromdate: formatDate(fromDate),
+          todate: formatDate(toDate)
+        })
+      });
+      if (directRes.ok) data = await directRes.json();
+    }
     
     if (data.status && data.data && Array.isArray(data.data)) {
       return data.data.map((item: any) => ({

@@ -10,6 +10,7 @@ export default defineConfig(() => {
       react(), 
       tailwindcss(),
       VitePWA({
+        selfDestroying: true,
         registerType: 'autoUpdate',
         injectRegister: 'auto',
         includeAssets: ['pwa-192x192.png', 'pwa-512x512.png'],

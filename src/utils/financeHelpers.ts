@@ -237,29 +237,70 @@ export async function fetchStockPrice(symbol: string): Promise<{
     console.warn("[financeHelpers] Backend stock proxy error:", backendError);
   }
 
-  // --- CHAIN 2: Direct fetch as a last-resort (Bypasses AllOrigins to make it fast) ---
-  const targetUrl = `https://query2.finance.yahoo.com/v8/finance/chart/${checkSymbol}`;
+  // --- CHAIN 1B: Direct CORS-enabled TradingView India Scanner (works on Firebase Hosting without localhost:3000) ---
   try {
-    const response = await fetch(targetUrl);
-    if (response.ok) {
+    let tvTicker: string | null = null;
+    const upper = checkSymbol.toUpperCase();
+    if (upper === '^NSEI' || upper === 'NIFTY50' || upper === 'NIFTY') tvTicker = 'NSE:NIFTY';
+    else if (upper === '^NSEBANK' || upper === 'BANKNIFTY') tvTicker = 'NSE:BANKNIFTY';
+    else if (upper === '^BSESN' || upper === 'SENSEX') tvTicker = 'BSE:SENSEX';
+    else if (upper.endsWith('.NS')) tvTicker = `NSE:${upper.slice(0, -3)}`;
+    else if (upper.endsWith('.BO')) tvTicker = `BSE:${upper.slice(0, -3)}`;
+
+    if (tvTicker) {
+      const tvRes = await fetch('https://scanner.tradingview.com/india/scan', {
+        method: 'POST',
+        signal: AbortSignal.timeout(4500),
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({
+          symbols: { tickers: [tvTicker] },
+          columns: ['close', 'change'],
+        }),
+      });
+      if (tvRes.ok) {
+        const tvData = await tvRes.json();
+        const row = tvData?.data?.[0]?.d;
+        if (Array.isArray(row) && Number(row[0]) > 0) {
+          return {
+            currentPrice: parseFloat(Number(row[0]).toFixed(2)),
+            dayChangePercent: parseFloat(Number(row[1] || 0).toFixed(2)),
+            longName: tvTicker.split(':')[1] || checkSymbol.split('.')[0],
+          };
+        }
+      }
+    }
+  } catch (tvErr) {
+    console.warn(`[financeHelpers] TradingView India scan error for ${checkSymbol}:`, tvErr);
+  }
+
+  // --- CHAIN 2: Direct fetch + last-resort proxy fallback ---
+  const targetUrl = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(checkSymbol)}?interval=1m&range=1d`;
+  const yahooUrls = [
+    targetUrl,
+    `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
+  ];
+  for (const url of yahooUrls) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      if (!response.ok) continue;
       const data = await response.json();
       const result = data?.chart?.result?.[0];
       const meta = result?.meta;
       const currentPrice = meta?.regularMarketPrice || meta?.previousClose;
       const previousClose = meta?.chartPreviousClose || meta?.previousClose || currentPrice;
-      
+
       if (currentPrice) {
         const diff = currentPrice - previousClose;
         const dayChangePercent = previousClose ? (diff / previousClose) * 100 : 0;
         return {
           currentPrice: parseFloat(currentPrice.toFixed(2)),
           dayChangePercent: parseFloat(dayChangePercent.toFixed(2)),
-          longName: checkSymbol.split('.')[0]
+          longName: meta?.shortName || meta?.symbol || checkSymbol.split('.')[0]
         };
       }
+    } catch (directErr) {
+      console.warn(`Yahoo fallback fetch failed for ${checkSymbol} (${url}):`, directErr);
     }
-  } catch (directErr) {
-    console.warn(`Direct fetch failed for ${checkSymbol}:`, directErr);
   }
 
   // --- FALLBACK: Standard intelligent simulator ---

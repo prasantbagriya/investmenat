@@ -1,0 +1,171 @@
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': '*',
+  'Access-Control-Max-Age': '86400',
+};
+
+function jsonResponse(data, status = 200, cacheSeconds = 0) {
+  const headers = {
+    ...CORS_HEADERS,
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': cacheSeconds > 0 ? `public, max-age=${cacheSeconds}` : 'no-store',
+  };
+  return new Response(JSON.stringify(data), { status, headers });
+}
+
+async function fetchYahooChart(symbol, interval = '1m', range = '1d') {
+  const cleanSym = symbol.trim();
+  const urls = [
+    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(cleanSym)}?interval=${interval}&range=${range}`,
+    `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(cleanSym)}?interval=${interval}&range=${range}`,
+  ];
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+          Accept: 'application/json',
+        },
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch {
+      // try next mirror
+    }
+  }
+  return null;
+}
+
+export default {
+  async fetch(request) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    if (path === '/' || path === '/health') {
+      return jsonResponse({ status: 'ok', service: 'investmant-market-proxy' });
+    }
+
+    // 1. Live Stock / Index Quote
+    if (path === '/api/stock-price') {
+      const raw = url.searchParams.get('symbol') || '';
+      const sym = raw.trim().toUpperCase();
+      if (!sym) return jsonResponse({ error: 'symbol query param required' }, 400);
+
+      const candidates = sym.startsWith('^') || sym.includes('.') || sym.includes('=') || sym.includes('-')
+        ? [sym]
+        : [`${sym}.NS`, `${sym}.BO`, sym];
+
+      for (const candidate of candidates) {
+        const data = await fetchYahooChart(candidate, '1m', '1d');
+        const meta = data?.chart?.result?.[0]?.meta;
+        const currentPrice = Number(meta?.regularMarketPrice || meta?.previousClose || 0);
+        if (currentPrice > 0) {
+          const previousClose = Number(meta?.chartPreviousClose || meta?.previousClose || currentPrice);
+          const diff = currentPrice - previousClose;
+          const dayChangePercent = previousClose ? (diff / previousClose) * 100 : 0;
+          return jsonResponse({
+            currentPrice: parseFloat(currentPrice.toFixed(2)),
+            dayChangePercent: parseFloat(dayChangePercent.toFixed(2)),
+            longName: (meta?.longName || meta?.shortName || candidate.split('.')[0]).toUpperCase(),
+            symbol: candidate,
+          }, 200, 2);
+        }
+      }
+      return jsonResponse({ error: 'No quote data found' }, 404);
+    }
+
+    // 2. Historical & Intraday Candles
+    if (path === '/api/yahoo/history') {
+      const raw = url.searchParams.get('symbol') || '';
+      const tf = url.searchParams.get('tf') || '1D';
+      const sym = raw.trim().toUpperCase();
+      if (!sym) return jsonResponse({ error: 'symbol required' }, 400);
+
+      let interval = '1d';
+      let range = '10y';
+      if (tf === '1m') { interval = '1m'; range = '7d'; }
+      else if (tf === '3m' || tf === '5m') { interval = '5m'; range = '60d'; }
+      else if (tf === '15m') { interval = '15m'; range = '60d'; }
+      else if (tf === '30m') { interval = '30m'; range = '60d'; }
+      else if (tf === '1h' || tf === '1H') { interval = '1h'; range = '730d'; }
+      else if (tf === '1W' || tf === 'W') { interval = '1wk'; range = 'max'; }
+      else if (tf === '1M' || tf === 'M') { interval = '1mo'; range = 'max'; }
+
+      const data = await fetchYahooChart(sym, interval, range);
+      const res0 = data?.chart?.result?.[0];
+      const ts = res0?.timestamp || [];
+      const q = res0?.indicators?.quote?.[0] || {};
+      const bars = [];
+      for (let i = 0; i < ts.length; i++) {
+        if (q.open?.[i] != null && q.close?.[i] != null) {
+          bars.push({
+            timestamp: ts[i],
+            open: q.open[i],
+            high: q.high[i],
+            low: q.low[i],
+            close: q.close[i],
+            volume: q.volume?.[i] ?? 0,
+          });
+        }
+      }
+      if (bars.length > 0) {
+        return jsonResponse({ bars, symbol: sym, tf }, 200, 5);
+      }
+      return jsonResponse({ error: 'No historical bars found', bars: [] }, 404);
+    }
+
+    // 3. Stock Search
+    if (path === '/api/stock-search') {
+      const q = (url.searchParams.get('q') || '').trim();
+      if (q.length < 2) return jsonResponse([]);
+      try {
+        const res = await fetch(
+          `https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&newsCount=0`,
+          { headers: { 'User-Agent': 'Mozilla/5.0' } }
+        );
+        if (!res.ok) return jsonResponse([], res.status);
+        const data = await res.json();
+        const quotes = data?.quotes || [];
+        const suggestions = quotes
+          .filter((x) => x.symbol && (x.quoteType === 'EQUITY' || x.quoteType === 'ETF' || x.quoteType === 'INDEX'))
+          .slice(0, 10)
+          .map((x) => ({
+            symbol: x.symbol.split('.')[0],
+            rawSymbol: x.symbol,
+            name: x.longname || x.shortname || x.symbol,
+            exch: x.exchange || (x.symbol.endsWith('.NS') ? 'NSE' : x.symbol.endsWith('.BO') ? 'BSE' : 'MKT'),
+          }));
+        return jsonResponse(suggestions, 200, 60);
+      } catch (err) {
+        return jsonResponse({ error: err.message }, 500);
+      }
+    }
+
+    // 4. TradingView India Batch Scanner Proxy
+    if (path === '/api/tv-india' && request.method === 'POST') {
+      try {
+        const body = await request.text();
+        const res = await fetch('https://scanner.tradingview.com/india/scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0' },
+          body,
+        });
+        const text = await res.text();
+        return new Response(text, {
+          status: res.status,
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8' },
+        });
+      } catch (err) {
+        return jsonResponse({ error: err.message }, 500);
+      }
+    }
+
+    return jsonResponse({ error: 'Not found' }, 404);
+  },
+};

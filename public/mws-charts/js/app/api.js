@@ -223,12 +223,95 @@ function toYahooSym(key) {
   return `${ins.symbol}.NS`;
 }
 
+function toTradingViewIndiaSym(key) {
+  const ins = findInstrument(key);
+  const s = (ins?.symbol || ins?.display || String(key).split(':').pop() || '').toUpperCase().replace(/\.(NS|BO)$/, '');
+  const ex = (ins?.exch || (String(key).startsWith('BSE:') ? 'BSE' : 'NSE')).toUpperCase();
+  if (!s) return null;
+  if (s === 'NIFTY' || s === 'NIFTY50' || s === '^NSEI' || s === '99926000') return 'NSE:NIFTY';
+  if (s === 'BANKNIFTY' || s === 'NIFTYBANK' || s === '^NSEBANK' || s === '99926009') return 'NSE:BANKNIFTY';
+  if (s === 'FINNIFTY' || s === '^CNXFIN' || s === '99926037') return 'NSE:CNXFINANCE';
+  if (s === 'SENSEX' || s === '^BSESN' || s === '99919000') return 'BSE:SENSEX';
+  if (ex === 'BSE') return `BSE:${s}`;
+  return `NSE:${s}`;
+}
+
+const _tvCache = new Map();
+const _TV_CACHE_TTL_MS = 12000;
+
+async function fetchTradingViewIndiaQuotes(keys) {
+  const map = {};
+  const now = Date.now();
+  const pairs = [];
+  for (const k of keys) {
+    const tv = toTradingViewIndiaSym(k);
+    if (!tv) continue;
+    const hit = _tvCache.get(tv);
+    if (hit && now - hit.ts < _TV_CACHE_TTL_MS) {
+      map[k] = { ...hit.q };
+    } else {
+      pairs.push({ key: k, tv });
+    }
+  }
+  if (!pairs.length) return map;
+  try {
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), 4500);
+    const r = await fetch('https://scanner.tradingview.com/india/scan', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({
+        symbols: { tickers: [...new Set(pairs.map((p) => p.tv))] },
+        columns: ['close', 'change', 'change_abs', 'volume', 'open', 'high', 'low'],
+      }),
+    });
+    clearTimeout(tm);
+    if (!r.ok) return map;
+    const d = await r.json();
+    const rows = Array.isArray(d?.data) ? d.data : [];
+    const byTv = {};
+    for (const row of rows) {
+      if (row?.s && Array.isArray(row.d) && row.d[0] > 0) {
+        byTv[row.s] = row.d;
+      }
+    }
+    const nowSec = Math.floor(Date.now() / 1000);
+    for (const p of pairs) {
+      const vals = byTv[p.tv];
+      if (!vals) continue;
+      const ltp = Number(vals[0] || 0);
+      const chgp = Number(vals[1] || 0);
+      const chg = Number(vals[2] || 0);
+      const vol = Number(vals[3] || 0);
+      const open = Number(vals[4] || ltp);
+      const high = Number(vals[5] || ltp);
+      const low = Number(vals[6] || ltp);
+      const prev = ltp - chg;
+      const q = { ltp, open, high, low, close: prev, chg, chgp, vol, t: nowSec, rx: nowSec, src: 'tv' };
+      _tvCache.set(p.tv, { ts: now, q });
+      map[p.key] = q;
+    }
+  } catch {
+    // ignore
+  }
+  return map;
+}
+
+const CF_MARKET_PROXY = 'https://investmant-market-proxy.prashantbagriya7877.workers.dev';
+
+function getMarketQuoteBases() {
+  const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  const localBases = getMt5BridgeUrls();
+  return isLocal ? [...localBases, CF_MARKET_PROXY] : [CF_MARKET_PROXY, ...localBases];
+}
+
 async function fetchYahooQuote(key) {
   const ySym = toYahooSym(key);
-  for (const base of getMt5BridgeUrls()) {
+  for (const base of getMarketQuoteBases()) {
     try {
       const ctrl = new AbortController();
-      const tm = setTimeout(() => ctrl.abort(), 3500);
+      const tm = setTimeout(() => ctrl.abort(), base === CF_MARKET_PROXY ? 4500 : 2500);
       const r = await fetch(`${base}/api/stock-price?symbol=${encodeURIComponent(ySym)}`, { signal: ctrl.signal, mode: 'cors' });
       clearTimeout(tm);
       if (!r.ok) continue;
@@ -243,6 +326,35 @@ async function fetchYahooQuote(key) {
       }
     } catch {
       // try next
+    }
+  }
+  // Direct CORS-enabled TradingView India Scanner fallback (works on Firebase Hosting without localhost:3000)
+  const tvMap = await fetchTradingViewIndiaQuotes([key]);
+  if (tvMap[key]) return tvMap[key];
+
+  // Last-resort proxy fallback
+  const target = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ySym)}?interval=1m&range=1d`;
+  for (const pUrl of [
+    `https://api.allorigins.win/raw?url=${encodeURIComponent(target)}`,
+  ]) {
+    try {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 4000);
+      const r = await fetch(pUrl, { signal: ctrl.signal });
+      clearTimeout(tm);
+      if (!r.ok) continue;
+      const data = await r.json();
+      const meta = data?.chart?.result?.[0]?.meta;
+      const ltp = Number(meta?.regularMarketPrice || meta?.previousClose || 0);
+      if (ltp > 0) {
+        const prev = Number(meta?.chartPreviousClose || meta?.previousClose || ltp);
+        const chg = ltp - prev;
+        const chgp = prev ? (chg / prev) * 100 : 0;
+        const nowSec = Math.floor(Date.now() / 1000);
+        return { ltp, open: prev, high: ltp, low: ltp, close: prev, chg, chgp, vol: 0, t: nowSec, rx: nowSec, src: 'free' };
+      }
+    } catch {
+      // try next proxy
     }
   }
   return null;
@@ -665,14 +777,14 @@ async function fetchAngelBars(key, tf) {
   if (!aIns) return null;
 
   let interval = 'ONE_DAY';
-  let daysBack = 730;
-  if (tf === '1m') { interval = 'ONE_MINUTE'; daysBack = 5; }
-  else if (tf === '3m') { interval = 'THREE_MINUTE'; daysBack = 15; }
-  else if (tf === '5m') { interval = 'FIVE_MINUTE'; daysBack = 30; }
-  else if (tf === '10m') { interval = 'TEN_MINUTE'; daysBack = 30; }
-  else if (tf === '15m') { interval = 'FIFTEEN_MINUTE'; daysBack = 45; }
-  else if (tf === '30m') { interval = 'THIRTY_MINUTE'; daysBack = 60; }
-  else if (tf === '1H' || tf === '1h') { interval = 'ONE_HOUR'; daysBack = 180; }
+  let daysBack = 2000;
+  if (tf === '1m') { interval = 'ONE_MINUTE'; daysBack = 30; }
+  else if (tf === '3m') { interval = 'THREE_MINUTE'; daysBack = 60; }
+  else if (tf === '5m') { interval = 'FIVE_MINUTE'; daysBack = 100; }
+  else if (tf === '10m') { interval = 'TEN_MINUTE'; daysBack = 100; }
+  else if (tf === '15m') { interval = 'FIFTEEN_MINUTE'; daysBack = 180; }
+  else if (tf === '30m') { interval = 'THIRTY_MINUTE'; daysBack = 180; }
+  else if (tf === '1H' || tf === '1h') { interval = 'ONE_HOUR'; daysBack = 365; }
 
   const toDate = new Date();
   const fromDate = new Date(Date.now() - daysBack * 86400 * 1000);
@@ -710,6 +822,43 @@ async function fetchAngelBars(key, tf) {
     } catch {
       // try next
     }
+  }
+  // Direct browser CORS fallback to Angel SmartAPI (works on Firebase Hosting without localhost:3000)
+  try {
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), 6000);
+    const r = await fetch('https://apiconnect.angelbroking.com/rest/secure/angelbroking/historical/v1/getCandleData', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: {
+        Authorization: `Bearer ${jwt}`,
+        'X-PrivateKey': apiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-UserType': 'USER',
+        'X-SourceID': 'WEB',
+        'X-ClientLocalIP': '127.0.0.1',
+        'X-ClientPublicIP': '127.0.0.1',
+        'X-MACAddress': '00-00-00-00-00-00',
+      },
+      body: JSON.stringify({
+        exchange: aIns.exchange,
+        symboltoken: aIns.token,
+        interval,
+        fromdate: fmt(fromDate),
+        todate: fmt(toDate),
+      }),
+    });
+    clearTimeout(tm);
+    if (r.ok) {
+      const d = await r.json();
+      if (d?.status && Array.isArray(d.data) && d.data.length > 0) {
+        const bars = d.data.map((c) => [Math.floor(new Date(c[0]).getTime() / 1000), +c[1], +c[2], +c[3], +c[4], +(c[5] || 0)]);
+        return { bars, source: 'Angel One Live', src: 'angel', native: tf, aggregated: false };
+      }
+    }
+  } catch {
+    // ignore
   }
   return null;
 }
@@ -767,6 +916,57 @@ async function fetchAngelQuote(key) {
       // try next
     }
   }
+  // Direct browser CORS fallback to Angel SmartAPI (works on Firebase Hosting without localhost:3000)
+  try {
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), 3500);
+    const r = await fetch('https://apiconnect.angelbroking.com/rest/secure/angelbroking/market/v1/quote/', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: {
+        Authorization: `Bearer ${jwt}`,
+        'X-PrivateKey': apiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-UserType': 'USER',
+        'X-SourceID': 'WEB',
+        'X-ClientLocalIP': '127.0.0.1',
+        'X-ClientPublicIP': '127.0.0.1',
+        'X-MACAddress': '00-00-00-00-00-00',
+      },
+      body: JSON.stringify({
+        mode: 'FULL',
+        exchangeTokens: { [aIns.exchange]: [aIns.token] },
+      }),
+    });
+    clearTimeout(tm);
+    if (r.ok) {
+      const d = await r.json();
+      const q = d?.data?.fetched?.[0] || d?.data;
+      if (q && q.ltp != null) {
+        const ltp = Number(q.ltp);
+        const prev = Number(q.close || ltp);
+        const chg = prev ? ltp - prev : 0;
+        const chgp = prev ? (chg / prev) * 100 : 0;
+        const nowSec = Math.floor(Date.now() / 1000);
+        return {
+          ltp,
+          open: Number(q.open || ltp),
+          high: Number(q.high || ltp),
+          low: Number(q.low || ltp),
+          close: prev,
+          chg,
+          chgp,
+          vol: Number(q.tradeVolume || 0),
+          t: nowSec,
+          rx: nowSec,
+          src: 'angel',
+        };
+      }
+    }
+  } catch {
+    // ignore
+  }
   return null;
 }
 
@@ -811,11 +1011,11 @@ async function fetchLiveBars(key, tf) {
   }
 
   const ySym = toYahooSym(key);
-  // 1. Try local Express proxy (localhost or 127.0.0.1:3000)
-  for (const base of getMt5BridgeUrls()) {
+  // 1. Try Cloudflare Worker / local Express proxy
+  for (const base of getMarketQuoteBases()) {
     try {
       const ctrl = new AbortController();
-      const tm = setTimeout(() => ctrl.abort(), 1800);
+      const tm = setTimeout(() => ctrl.abort(), base === CF_MARKET_PROXY ? 5500 : 1800);
       const r = await fetch(`${base}/api/yahoo/history?symbol=${encodeURIComponent(ySym)}&tf=${encodeURIComponent(tf)}`, { signal: ctrl.signal });
       clearTimeout(tm);
       if (r.ok) {
@@ -837,22 +1037,24 @@ async function fetchLiveBars(key, tf) {
 
   // 2. CORS-safe Yahoo Finance fallback for static Firebase Hosting
   let interval = '1d';
-  let range = '5y';
+  let range = '10y';
   if (tf === '1m') { interval = '1m'; range = '7d'; }
-  else if (tf === '3m' || tf === '5m') { interval = '5m'; range = '1mo'; }
-  else if (tf === '15m') { interval = '15m'; range = '1mo'; }
-  else if (tf === '30m') { interval = '30m'; range = '1mo'; }
-  else if (tf === '1H' || tf === '1h') { interval = '1h'; range = '6mo'; }
-  else if (tf === '1W' || tf === 'W') { interval = '1wk'; range = '10y'; }
+  else if (tf === '3m' || tf === '5m') { interval = '5m'; range = '60d'; }
+  else if (tf === '15m') { interval = '15m'; range = '60d'; }
+  else if (tf === '30m') { interval = '30m'; range = '60d'; }
+  else if (tf === '1H' || tf === '1h') { interval = '1h'; range = '730d'; }
+  else if (tf === '1W' || tf === 'W') { interval = '1wk'; range = 'max'; }
   else if (tf === '1M' || tf === 'M') { interval = '1mo'; range = 'max'; }
 
   const target = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ySym)}?interval=${interval}&range=${range}`;
   for (const pUrl of [
-    `https://corsproxy.io/?${encodeURIComponent(target)}`,
     `https://api.allorigins.win/raw?url=${encodeURIComponent(target)}`,
   ]) {
     try {
-      const r = await fetch(pUrl);
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 4000);
+      const r = await fetch(pUrl, { signal: ctrl.signal });
+      clearTimeout(tm);
       if (!r.ok) continue;
       const d = await r.json();
       const res0 = d?.chart?.result?.[0];
@@ -872,12 +1074,37 @@ async function fetchLiveBars(key, tf) {
     }
   }
 
+  // Fallback for Firebase Hosting without localhost:3000: seed from TradingView India Scanner live quote
+  const tvMap = await fetchTradingViewIndiaQuotes([key]);
+  const tvq = tvMap[key];
+  if (tvq && tvq.ltp > 0) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const prevT = nowSec - 86400;
+    return {
+      bars: [
+        [prevT, tvq.close, tvq.close, tvq.close, tvq.close, 0],
+        [nowSec, tvq.open || tvq.ltp, tvq.high || tvq.ltp, tvq.low || tvq.ltp, tvq.ltp, tvq.vol || 0],
+      ],
+      source: 'TradingView India Live',
+      src: 'tv',
+      native: tf,
+      aggregated: false,
+    };
+  }
+
   return { bars: [], source: 'No data', src: 'free', native: tf, aggregated: false };
 }
 
 async function fetchLiveQuotes(keysCsv) {
   const keys = String(keysCsv || '').split(',').map((s) => s.trim()).filter(Boolean);
   const quotes = {};
+  const hasIndianBroker = !!(localStorage.getItem('angel_access_token') || localStorage.getItem('upstox_access_token'));
+  if (!hasIndianBroker) {
+    const indianKeys = keys.filter((k) => ['NSE', 'BSE', 'NFO', 'BFO', 'MCX', 'CDS'].includes(findInstrument(k).exch));
+    if (indianKeys.length > 0) {
+      await fetchTradingViewIndiaQuotes(indianKeys);
+    }
+  }
   await Promise.all(keys.map(async (k) => {
     const ins = findInstrument(k);
     if (ins.exch === 'BINANCE') {

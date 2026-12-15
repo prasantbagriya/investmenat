@@ -9,26 +9,21 @@ if (typeof window !== 'undefined' && !window.location.hash && window.location.pa
   window.history.replaceState(null, '', `/#${window.location.pathname}${window.location.search}`);
 }
 
-// Force cleanup Service Workers inside Android/Capacitor WebView 
-// to prevent aggressive caching from blocking APK updates.
+// Unregister Service Workers & clear old caches on web + native so stale cached builds never stick
 if (typeof window !== 'undefined') {
-  const isCapacitor = !!(window as any).Capacitor;
-  if (isCapacitor) {
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then((registrations) => {
-        for (const registration of registrations) {
-          registration.unregister();
-          console.log('Unregistered SW to prevent APK cache issues');
-        }
-      }).catch(console.error);
-    }
-    if ('caches' in window) {
-      caches.keys().then((names) => {
-        for (const name of names) {
-          caches.delete(name);
-        }
-      }).catch(console.error);
-    }
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then((registrations) => {
+      for (const registration of registrations) {
+        registration.unregister();
+      }
+    }).catch(console.error);
+  }
+  if ('caches' in window) {
+    caches.keys().then((names) => {
+      for (const name of names) {
+        caches.delete(name);
+      }
+    }).catch(console.error);
   }
 }
 

@@ -62,6 +62,12 @@ export async function proxyFetch(url: string | URL | Request, options: RequestIn
       backendUrl = '';
     }
     
+    const isCfMarketRoute =
+      urlStr.startsWith('/api/stock-price') ||
+      urlStr.startsWith('/api/yahoo/history') ||
+      urlStr.startsWith('/api/stock-search');
+    const CF_MARKET_PROXY = 'https://investmant-market-proxy.prashantbagriya7877.workers.dev';
+
     if (Capacitor.isNativePlatform() && !backendUrl) {
       // If it's an AI route in Native APK, handle directly on device using Gemini API
       if (isAiRoute) {
@@ -71,6 +77,9 @@ export async function proxyFetch(url: string | URL | Request, options: RequestIn
         } catch (e) {
           console.error('[proxyFetch] Client Gemini error:', e);
         }
+      }
+      if (isCfMarketRoute) {
+        return fetch(`${CF_MARKET_PROXY}${urlStr}`, options);
       }
 
       const isDev = import.meta.env.DEV;
@@ -85,6 +94,9 @@ export async function proxyFetch(url: string | URL | Request, options: RequestIn
     // On Web DEV, we MUST ignore VITE_BACKEND_URL so it hits the local Vite proxy/Express server.
     if (import.meta.env.DEV && !Capacitor.isNativePlatform()) {
       backendUrl = '';
+    }
+    if (!backendUrl && !import.meta.env.DEV && isCfMarketRoute) {
+      backendUrl = CF_MARKET_PROXY;
     }
 
     // On Web with no VITE_BACKEND_URL, it fetches '/api/...' directly, which Vite's proxy handles.

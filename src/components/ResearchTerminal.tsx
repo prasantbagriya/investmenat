@@ -765,7 +765,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             <div className="flex-1 flex w-full h-full relative">
                 <button 
                   onClick={() => setActiveTab('dashboard')} 
-                  className="absolute bottom-4 left-2 z-[110] p-2 bg-white hover:bg-slate-50 rounded-xl shadow-xs border border-slate-200 text-slate-900 transition-all flex items-center justify-center cursor-pointer"
+                  className="absolute bottom-[46px] right-12 sm:bottom-4 sm:right-auto sm:left-2 z-[110] p-2 bg-white/90 hover:bg-white rounded-xl shadow-xs border border-slate-200 text-slate-900 transition-all flex items-center justify-center cursor-pointer"
                   title="Back to Dashboard"
                 >
                   <ArrowLeft size={18} />

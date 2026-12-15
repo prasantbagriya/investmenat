@@ -397,19 +397,50 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     }
     setAngelLoading(true);
     try {
-      const res = await proxyFetch('/api/angel/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clientcode: angelClientCode,
-          password: angelPin,
-          totp: angelTotp,
-          api_key: angelApiKey
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || data.status === false || !data.data?.jwtToken) {
-        throw new Error(data.message || data.error || 'Angel One login failed');
+      let data: any = null;
+      let ok = false;
+      try {
+        const res = await proxyFetch('/api/angel/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            clientcode: angelClientCode,
+            password: angelPin,
+            totp: angelTotp,
+            api_key: angelApiKey
+          })
+        });
+        ok = res.ok;
+        data = await res.json();
+      } catch {
+        // fall back to direct browser CORS login on Firebase Hosting
+      }
+
+      if (!ok || !data?.data?.jwtToken) {
+        const directRes = await fetch('https://apiconnect.angelbroking.com/rest/auth/angelbroking/user/v1/loginByPassword', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-PrivateKey': angelApiKey,
+            'X-UserType': 'USER',
+            'X-SourceID': 'WEB',
+            'X-ClientLocalIP': '127.0.0.1',
+            'X-ClientPublicIP': '127.0.0.1',
+            'X-MACAddress': '00-00-00-00-00-00',
+          },
+          body: JSON.stringify({
+            clientcode: angelClientCode,
+            password: angelPin,
+            totp: angelTotp,
+          })
+        });
+        ok = directRes.ok;
+        data = await directRes.json();
+      }
+
+      if (!ok || data.status === false || !data.data?.jwtToken) {
+        throw new Error(data?.message || data?.error || 'Angel One login failed');
       }
       
       if (data.data?.jwtToken) {

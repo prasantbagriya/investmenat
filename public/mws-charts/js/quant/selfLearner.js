@@ -176,3 +176,49 @@ export function formatLearnedContext(summary) {
   const feats = summary.featureRows.map((f) => `${f.name}=${f.wrPct}% (n=${f.total})`).join(', ');
   return `SELF-LEARNED BACKTEST & LIVE ACCURACY (1:2 R:R baseline, NO lookahead): Overall=${summary.wrPct}% WR (${summary.wins}W/${summary.losses}L, Expectancy=${summary.expectancyR >= 0 ? '+' : ''}${summary.expectancyR}R)${feats ? ` | Feature Edges: ${feats}` : ''}. Weight your confidence higher when active signals match winning edges and lower when matching weak edges.`;
 }
+
+/**
+ * Closed-loop feedback from AI Demo ($100) paper trades into empirical feature win-rates.
+ */
+export function recordDemoTradeOutcome({ symbol, tf = '1H', group = '', features = [], won, mistakeTags = [] }) {
+  const prev = loadLearnedEdge() || {
+    updatedAt: '',
+    runs: 0,
+    totalWins: 0,
+    totalLosses: 0,
+    symbols: {},
+    features: {},
+    demoTrades: 0,
+  };
+  const buckets = { ...(prev.features || {}) };
+  const bump = (name) => {
+    if (!name) return;
+    const b = buckets[name] || { w: 0, l: 0 };
+    if (won) b.w++;
+    else b.l++;
+    buckets[name] = b;
+  };
+  for (const f of features) bump(f);
+  for (const t of mistakeTags) bump(`TAG_${t}`);
+  if (group) bump(`MKT_${group.toUpperCase()}`);
+  bump(`${tf}_Timeframe`);
+
+  const symKey = `${symbol}|${tf}`;
+  const symPrev = prev.symbols?.[symKey] || { w: 0, l: 0 };
+  const w = symPrev.w + (won ? 1 : 0);
+  const l = symPrev.l + (won ? 0 : 1);
+  const next = {
+    ...prev,
+    updatedAt: new Date().toISOString(),
+    totalWins: (prev.totalWins || 0) + (won ? 1 : 0),
+    totalLosses: (prev.totalLosses || 0) + (won ? 0 : 1),
+    demoTrades: (prev.demoTrades || 0) + 1,
+    symbols: {
+      ...(prev.symbols || {}),
+      [symKey]: { w, l, lastWrPct: Number(((w / Math.max(1, w + l)) * 100).toFixed(1)) },
+    },
+    features: buckets,
+  };
+  saveLearnedEdge(next);
+  return next;
+}

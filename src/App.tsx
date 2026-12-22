@@ -30,6 +30,7 @@ import { setDoc, updateDoc, deleteDoc } from './firebase-sync';
 import { restoreFromCloud, initCloudSyncInterceptor, resetCloudSyncInterceptor } from './utils/cloudSync';
 import { mergeWithFallback } from './utils/fallbackManager';
 import { useFallbackSync } from './hooks/useFallbackSync';
+import './services/demoCloudSync';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { motion, AnimatePresence } from 'motion/react';
 import {

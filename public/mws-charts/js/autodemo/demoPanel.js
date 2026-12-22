@@ -1,0 +1,856 @@
+// Dedicated AI Demo ($100) Autonomous Paper Trading & Visual Audit Panel.
+// Completely isolated inside /js/autodemo/ with its own IndexedDB ('investmant_autodemo_v1')
+// plus owner-private Firebase Firestore screenshot & ledger sync.
+
+import { h, put, QI } from '../quant/ui.js';
+import { getCombinedLearningSummary } from '../quant/selfLearner.js';
+import { ACTIVE_PAIRS } from './symbols.js';
+import {
+  getAccount,
+  saveAccount,
+  getRecommendations,
+  getTrades,
+  saveTrade,
+  getAiLogs,
+  getEventLogs,
+  getScreenshots,
+  markScreenshotSynced,
+  addAiLog,
+  resetDemoAccount,
+  exportDemoJson,
+} from './demoStore.js';
+import {
+  setDemoApiGet,
+  scanAllMarketsAndAct,
+  checkLivePriceUpdates,
+  computeLiveEquity,
+  computeDemoAnalytics,
+  positionUnrealizedUsd,
+  manualTakeRec,
+  manualArmRec,
+  manualCloseTrade,
+  priceFmt,
+  usdFmt,
+} from './demoEngine.js';
+import {
+  fmtIstFull,
+  syncShotToCloud,
+  loadCloudShotIndex,
+  fetchCloudShotImage,
+} from './chartShot.js';
+import {
+  buildEquityCurveSvg,
+  buildPillarBars,
+  buildWinProbBar,
+  buildCostBar,
+} from './demoCharts.js';
+import {
+  SERVER_DEMO_URL,
+  srvGetState,
+  srvScanNext,
+  srvTakeRec,
+  srvArmRec,
+  srvCloseTrade,
+  srvUpdateSettings,
+  srvReset,
+  srvShotUrl,
+  getNewAlertEvents,
+} from './serverClient.js';
+
+function askParentGemini(question, context) {
+  return new Promise((resolve, reject) => {
+    if (!window.parent || window.parent === window) {
+      return reject(new Error('Parent AI bridge unavailable in standalone tab.'));
+    }
+    const requestId = 'demoai_' + Math.random().toString(36).slice(2, 9);
+    const tm = setTimeout(() => {
+      window.removeEventListener('message', onMsg);
+      reject(new Error('AI timeout'));
+    }, 30000);
+    function onMsg(ev) {
+      const d = ev.data;
+      if (!d || d.type !== 'INVESTMANT_AI_CHART_REPLY' || d.requestId !== requestId) return;
+      clearTimeout(tm);
+      window.removeEventListener('message', onMsg);
+      if (d.error) reject(new Error(d.error));
+      else resolve(d.reply || '');
+    }
+    window.addEventListener('message', onMsg);
+    window.parent.postMessage({ type: 'INVESTMANT_AI_CHART_ASK', requestId, question, context }, '*');
+  });
+}
+
+async function fetchMacroForDemo() {
+  try {
+    const m = await import('../app/notifyEngine.js');
+    const events = await m.fetchLiveForexFactoryEvents().catch(() => []);
+    const news = await fetch('https://biquote.io/api/news/market?limit=12', { signal: AbortSignal.timeout(4500) })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((arr) => (Array.isArray(arr) ? arr.map((n) => ({ title: n.title || n.headline || '' })).filter((n) => n.title) : []))
+      .catch(() => []);
+    return { events, news };
+  } catch {
+    return { events: [], news: [] };
+  }
+}
+
+function fmtDuration(startIso) {
+  if (!startIso) return '0s';
+  const sec = Math.max(0, Math.floor((Date.now() - Date.parse(startIso)) / 1000));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return h > 0 ? `${h}h ${m}m ${s}s` : m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
+
+export default {
+  id: 'autodemo',
+  title: 'AI Demo ($100)',
+  area: 'bottom',
+  icon: QI.ai,
+  mount(el, app) {
+    el.classList.add('ad-root');
+    setDemoApiGet((path) => app.api.get(path));
+
+    let mode = 'server'; // Default: 24x7 Cloudflare Worker + D1 Cron Backend
+    let tab = 'recs';
+    let filter = 'all';
+    let busy = false;
+    let showCfg = false;
+    let progressText = '';
+    let nextScanAt = Date.now() + 20000;
+    let cloudShots = [];
+    let serverErr = '';
+    let state = {
+      account: null,
+      recs: [],
+      trades: [],
+      aiLogs: [],
+      evLogs: [],
+      shots: [],
+      learned: null,
+      liveMap: {},
+    };
+
+    const headEl = h('div', { class: 'ad-head' });
+    const kpiEl = h('div', { class: 'ad-kpis' });
+    const cfgEl = h('div', { class: 'ad-cfg' });
+    const tabsEl = h('div', { class: 'ad-tabs' });
+    const bodyEl = h('div', { class: 'ad-body' });
+    el.append(headEl, kpiEl, cfgEl, tabsEl, bodyEl);
+
+    function openShotModal(shot) {
+      const back = h('div', { class: 'ad-modal-back', onclick: (e) => { if (e.target === back) back.remove(); } });
+      const imgEl = h('img', { src: shot.dataUrl || '', alt: `${shot.display} ${shot.phase}` });
+      const modal = h('div', { class: 'ad-modal' },
+        h('div', { class: 'ad-row-top' },
+          h('b', { text: `${shot.phase} · ${shot.display} (${shot.tf}) · ${shot.side}` }),
+          h('button', { class: 'btn sm', text: 'Close', onclick: () => back.remove() }),
+        ),
+        imgEl,
+        h('div', { class: 'ad-note', text: `Captured: ${shot.capturedIst || fmtIstFull(shot.capturedAt)} · Entry: ${priceFmt(shot.entry)}${shot.exitPrice ? ` · Exit: ${priceFmt(shot.exitPrice)}` : ''} · SL: ${priceFmt(shot.sl)} · TP1: ${priceFmt(shot.tp1)} · Fees: $${Number(shot.costUsd || 0).toFixed(3)} · ${shot.synced ? `Synced to Server (${shot.cloudPath})` : 'Saved Locally (IndexedDB)'}` }),
+      );
+      back.append(modal);
+      document.body.append(back);
+      if (!shot.dataUrl && shot.shotId) {
+        fetchCloudShotImage(shot.shotId).then((res) => {
+          if (res?.ok && res.shot?.dataUrl) imgEl.src = res.shot.dataUrl;
+        });
+      }
+    }
+
+    function collectLiveTicks() {
+      const obj = {};
+      const map = app.live?.ticks;
+      if (map?.forEach) {
+        for (const p of ACTIVE_PAIRS) {
+          const tk = map.get(p.key);
+          const ltp = Number(tk?.ltp ?? tk?.price ?? 0);
+          if (Number.isFinite(ltp) && ltp > 0) obj[p.key] = ltp;
+        }
+      }
+      state.liveMap = obj;
+      return obj;
+    }
+
+    async function refresh() {
+      if (mode === 'server') {
+        try {
+          const [res, learned] = await Promise.all([
+            srvGetState(),
+            getCombinedLearningSummary().catch(() => null),
+          ]);
+          if (res?.ok) {
+            serverErr = '';
+            const shots = (res.shots || []).map((s) => ({
+              shotId: s.shot_id,
+              tradeId: s.trade_id,
+              symbol: s.symbol,
+              display: s.display,
+              tf: '1H',
+              side: '',
+              phase: s.phase,
+              capturedAt: s.captured_at,
+              capturedIst: s.captured_ist,
+              pnlUsd: s.pnl_usd,
+              costUsd: s.cost_usd,
+              score: s.score,
+              winProbPct: s.win_prob_pct,
+              dataUrl: srvShotUrl(s.shot_id),
+              synced: true,
+              cloudPath: `Cloudflare D1 (${SERVER_DEMO_URL})`,
+            }));
+            const evs = res.events || [];
+            const fresh = getNewAlertEvents(evs);
+            if (fresh.length) {
+              import('../app/notifyEngine.js').then((m) => {
+                for (const fe of fresh.slice(0, 3)) {
+                  m.fireNotification?.(`24×7 AI Demo (${fe.kind.toUpperCase()})`, fe.message, fe.kind === 'loss' ? 'sell' : 'buy');
+                }
+              }).catch(() => {});
+            }
+            const liveMap = {};
+            for (const r of res.recommendations || []) liveMap[r.symbol] = r.price;
+            state = {
+              account: res.account,
+              recs: res.recommendations || [],
+              trades: res.trades || [],
+              aiLogs: [],
+              evLogs: evs,
+              shots,
+              learned,
+              liveMap,
+            };
+          } else {
+            serverErr = res?.reason || 'Could not reach 24x7 server';
+          }
+        } catch (e) {
+          serverErr = e?.message || 'Server unreachable';
+        }
+        render();
+        return;
+      }
+      const [account, recs, trades, aiLogs, evLogs, shots, learned] = await Promise.all([
+        getAccount(),
+        getRecommendations(),
+        getTrades(),
+        getAiLogs(50),
+        getEventLogs(50),
+        getScreenshots(100),
+        getCombinedLearningSummary().catch(() => null),
+      ]);
+      collectLiveTicks();
+      state = { ...state, account, recs, trades, aiLogs, evLogs, shots, learned };
+      render();
+    }
+
+    async function syncPendingShots() {
+      const pending = state.shots.filter((s) => !s.synced && s.dataUrl);
+      if (!pending.length) {
+        app.toast?.('All screenshots already synced!', 'ok');
+        return;
+      }
+      let okCnt = 0;
+      let lastErr = '';
+      for (const s of pending) {
+        const res = await syncShotToCloud(s);
+        if (res?.ok) {
+          await markScreenshotSynced(s.shotId, res.path, res.syncedAt);
+          okCnt++;
+        } else {
+          lastErr = res?.reason || 'Sync failed';
+        }
+      }
+      app.toast?.(okCnt ? `Synced ${okCnt}/${pending.length} screenshot(s) to Firebase server!` : `Sync note: ${lastErr}`, okCnt ? 'ok' : 'warn');
+      await refresh();
+    }
+
+    async function runFullScan(notifyToast = false) {
+      if (busy) return;
+      busy = true;
+      nextScanAt = Date.now() + (mode === 'server' ? 20000 : 60000);
+      progressText = mode === 'server' ? 'batch' : `0/${ACTIVE_PAIRS.length}`;
+      renderHead();
+      try {
+        if (mode === 'server') {
+          const r = await srvScanNext();
+          if (notifyToast) app.toast?.(r.ok ? `Server scanned ${r.scanned} pairs: ${(r.batch || []).join(', ')}` : (r.reason || 'Server scan failed'), r.ok ? 'ok' : 'warn');
+        } else {
+          const macro = await fetchMacroForDemo();
+          const res = await scanAllMarketsAndAct({
+            apiGet: (path) => app.api.get(path),
+            events: macro.events,
+            news: macro.news,
+            onProgress: (d, tot) => {
+              progressText = `${d}/${tot}`;
+              renderHead();
+            },
+          });
+          if (notifyToast) {
+            const liveCnt = res.recommendations.filter((r) => r.statusLabel === 'LIVE READY').length;
+            const armCnt = res.recommendations.filter((r) => r.statusLabel === 'ARM PLAN').length;
+            app.toast?.(`Scanned ${res.recommendations.length} pairs · ${liveCnt} LIVE · ${armCnt} ARM`, 'ok');
+          }
+        }
+      } catch (e) {
+        app.toast?.(`AI Demo scan error: ${e?.message || e}`, 'warn');
+      } finally {
+        busy = false;
+        nextScanAt = Date.now() + (mode === 'server' ? 20000 : 60000);
+        progressText = '';
+        await refresh();
+      }
+    }
+
+    async function requestAiNote(trade, kind) {
+      try {
+        app.toast?.(`Asking Gemini AI (${kind}) for ${trade.display}…`, 'ok');
+        const q = kind === 'postmortem'
+          ? `Analyze this CLOSED $100 AI Demo paper trade in short Hinglish. Explain WHY it ${trade.postMortem?.outcome === 'WIN' ? 'won' : 'lost'}, check costs (spread/commission/slippage) & win probability vs result, and give 1 concrete rule tweak.`
+          : `Review this ${trade.status} ${trade.side} ${trade.display} AI Demo trade in short Hinglish: entry justification, win probability vs break-even, fees/spread drag, and risk trap.`;
+        const ctx = JSON.stringify({
+          symbol: trade.symbol, display: trade.display, tf: trade.tf, side: trade.side,
+          status: trade.status, entry: trade.entry, sl: trade.sl, tp1: trade.tp1, tp2: trade.tp2,
+          exitPrice: trade.exitPrice, exitReason: trade.exitReason,
+          grossPnlUsd: trade.grossPnlUsd, netPnlUsd: trade.totalPnlUsd, costs: trade.costs,
+          winProb: trade.winProb, meta: trade.entryMeta, autoPostMortem: trade.postMortem,
+        }, null, 2);
+        const reply = await askParentGemini(q, ctx);
+        if (kind === 'postmortem') trade.aiPostMortem = reply;
+        else trade.aiEntryNote = `${trade.aiEntryNote}\n\nGemini: ${reply}`;
+        await saveTrade(trade);
+        await addAiLog({ symbol: trade.symbol, tf: trade.tf, tradeId: trade.id, kind, prompt: q, reply });
+        app.toast?.('AI response saved!', 'ok');
+        await refresh();
+      } catch (e) {
+        app.toast?.(`AI failed: ${e?.message || e}`, 'warn');
+      }
+    }
+
+    function renderHead() {
+      const acc = state.account;
+      const autoOn = acc?.settings?.autoTrade !== false;
+      const secLeft = Math.max(0, Math.ceil((nextScanAt - Date.now()) / 1000));
+      const clockTxt = fmtIstFull(Date.now());
+      put(headEl,
+        h('div', { class: 'ad-title' },
+          h('span', { text: 'AI Demo ($100)' }),
+          h('button', {
+            class: `ad-pill ${mode === 'server' ? 'on' : 'warn'}`,
+            style: 'cursor:pointer',
+            title: 'Toggle between 24x7 Cloudflare Server Cron and Local Browser mode',
+            text: mode === 'server' ? `24×7 SERVER · Cron #${acc?.cronRuns ?? 0}` : 'LOCAL BROWSER',
+            onclick: () => { mode = mode === 'server' ? 'local' : 'server'; refresh(); },
+          }),
+          h('span', { class: `ad-pill ${autoOn ? 'on' : 'warn'}`, text: autoOn ? `AUTO ON · ${secLeft}s` : 'AUTO PAUSED' }),
+          h('span', { class: 'ad-pill', id: 'ad-live-clock', text: clockTxt }),
+          serverErr && mode === 'server' ? h('span', { class: 'ad-pill bad', text: `Sync err` }) : null,
+          busy ? h('span', { class: 'ad-pill warn', text: `Scanning ${progressText}…` }) : null,
+        ),
+        h('div', { class: 'ad-ctrls' }, [
+          h('button', {
+            class: `btn sm ${autoOn ? '' : 'primary'}`,
+            text: autoOn ? 'Pause Auto' : 'Resume Auto',
+            onclick: async () => {
+              if (mode === 'server') await srvUpdateSettings({ autoTrade: !autoOn });
+              else { acc.settings.autoTrade = !autoOn; await saveAccount(acc); }
+              await refresh();
+            },
+          }),
+          h('button', {
+            class: 'btn sm primary',
+            disabled: busy,
+            text: busy ? 'Scanning…' : (mode === 'server' ? 'Scan Next 6' : 'Scan All 30'),
+            onclick: () => runFullScan(true),
+          }),
+          h('button', {
+            class: `btn sm ${showCfg ? 'primary' : ''}`,
+            text: showCfg ? 'Hide Settings' : 'Settings',
+            onclick: () => { showCfg = !showCfg; renderHead(); renderCfg(); },
+          }),
+          h('button', {
+            class: 'btn sm',
+            text: 'Export JSON',
+            onclick: async () => {
+              if (mode === 'server') {
+                const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), server: SERVER_DEMO_URL, ...state }, null, 2)], { type: 'application/json' });
+                const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `investmant-24x7-server-demo-${new Date().toISOString().slice(0, 10)}.json`;
+                document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+              } else {
+                await exportDemoJson();
+              }
+              app.toast?.('Exported AI Demo audit JSON!', 'ok');
+            },
+          }),
+          h('button', {
+            class: 'btn sm',
+            text: 'Reset $100',
+            onclick: async () => {
+              if (!window.confirm(`Reset ${mode === 'server' ? '24×7 SERVER' : 'LOCAL'} AI Demo back to $100.00?`)) return;
+              if (mode === 'server') await srvReset(100);
+              else await resetDemoAccount(100);
+              app.toast?.('AI Demo reset to $100.00', 'ok');
+              await refresh();
+            },
+          }),
+        ]),
+      );
+    }
+
+    function renderKpis() {
+      const acc = state.account;
+      if (!acc) return;
+      const pm = new Map(Object.entries(state.liveMap));
+      for (const t of state.trades) if (!pm.has(t.symbol) && t.lastPrice) pm.set(t.symbol, t.lastPrice);
+      const live = computeLiveEquity(acc, state.trades, pm);
+      const ana = computeDemoAnalytics(acc, state.trades);
+      const retPct = ((live.equityUsd - acc.startingBalance) / acc.startingBalance) * 100;
+      const wlDecided = ana.wins + ana.losses;
+      const totalDrag = (acc.totalFeesUsd || 0) + (acc.totalSpreadUsd || 0) + (acc.totalSlippageUsd || 0);
+
+      const card = (lbl, val, cls = '') => h('div', { class: 'ad-kpi' }, h('small', { text: lbl }), h('b', { class: cls, text: val }));
+      put(kpiEl,
+        card('Equity', `$${live.equityUsd.toFixed(2)}`, retPct >= 0 ? 'up' : 'down'),
+        card('Free Cash', `$${live.freeMarginUsd.toFixed(2)}`),
+        card('Margin Used', `$${(acc.lockedMarginUsd || 0).toFixed(2)}`),
+        card('Net Realized', usdFmt(acc.realizedPnlUsd || 0), (acc.realizedPnlUsd || 0) >= 0 ? 'up' : 'down'),
+        card('Fees+Spread', `-$${totalDrag.toFixed(2)}`, totalDrag > 0 ? 'down' : ''),
+        card('Open / Armed', `${live.openCount} / ${live.armedCount}`),
+        card('Win Rate', wlDecided ? `${ana.wrPct}% (${ana.wins}W/${ana.losses}L)` : (ana.breakevens ? `— (${ana.breakevens} BE)` : '—'), wlDecided ? (ana.wrPct >= 40 ? 'up' : 'down') : ''),
+        card('Exp / MaxDD', `${ana.expectancyR >= 0 ? '+' : ''}${ana.expectancyR}R · ${acc.maxDrawdownPct || 0}%`, ana.expectancyR >= 0 ? 'up' : 'down'),
+      );
+    }
+
+    function renderCfg() {
+      const acc = state.account;
+      cfgEl.hidden = !showCfg;
+      if (!acc || !showCfg) return;
+      const s = acc.settings;
+      const update = async (k, v) => {
+        s[k] = v;
+        if (mode === 'server') await srvUpdateSettings({ [k]: v });
+        else await saveAccount(acc);
+        await refresh();
+      };
+      put(cfgEl,
+        h('label', {}, 'TF', h('select', { class: 'select', onchange: (e) => update('tf', e.target.value) },
+          ['15m', '1H', '1D'].map((t) => h('option', { value: t, selected: s.tf === t, text: t })))),
+        h('label', {}, 'Risk %', h('input', { class: 'input', type: 'number', step: '0.5', min: '0.5', max: '10', value: String(s.riskPct), onchange: (e) => update('riskPct', Number(e.target.value) || 2) })),
+        h('label', {}, 'Daily Cap%', h('input', { class: 'input', type: 'number', step: '1', min: '1', max: '25', value: String(s.dailyLossCapPct ?? 6), onchange: (e) => update('dailyLossCapPct', Number(e.target.value) || 6) })),
+        h('label', {}, 'Max Open', h('input', { class: 'input', type: 'number', min: '1', max: '10', value: String(s.maxOpen), onchange: (e) => update('maxOpen', Number(e.target.value) || 5) })),
+        h('label', {}, 'Max Lev', h('input', { class: 'input', type: 'number', min: '1', max: '50', value: String(s.maxLev), onchange: (e) => update('maxLev', Number(e.target.value) || 20) })),
+        h('label', {}, 'FX Fee', h('select', { class: 'select', style: 'width:88px', onchange: (e) => update('fxCommissionMode', e.target.value) }, [
+          h('option', { value: 'standard', selected: s.fxCommissionMode !== 'ecn', text: 'Std ($0)' }),
+          h('option', { value: 'ecn', selected: s.fxCommissionMode === 'ecn', text: 'ECN ($7)' }),
+        ])),
+        h('label', { style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: !!s.allowConditionalArm, onchange: (e) => update('allowConditionalArm', e.target.checked) }), 'Auto-Arm'),
+      );
+    }
+
+    function renderTabs() {
+      const openCnt = state.trades.filter((t) => t.status === 'OPEN' || t.status === 'PARTIAL' || t.status === 'ARMED').length;
+      const closedCnt = state.trades.filter((t) => t.status === 'CLOSED').length;
+      const defs = [
+        ['recs', `Recommendations (${state.recs.length})`],
+        ['active', `Open & Armed (${openCnt})`],
+        ['history', `History (${closedCnt})`],
+        ['shots', `Screenshots (${state.shots.length})`],
+        ['learn', 'Audit & Training'],
+      ];
+      put(tabsEl, defs.map(([id, lbl]) => h('button', { class: `ad-tab ${tab === id ? 'on' : ''}`, text: lbl, onclick: () => { tab = id; render(); } })));
+    }
+
+    function renderRecs() {
+      const filters = [['all', 'All'], ['ready', 'LIVE / ARM'], ['india', 'IN'], ['forex', 'FX'], ['futures', 'FUT'], ['crypto', 'CR']];
+      const fBar = h('div', { class: 'ad-scroll-x' }, filters.map(([id, lbl]) => h('button', {
+        class: `ad-tab ${filter === id ? 'on' : ''}`,
+        style: 'padding:3px 9px;font-size:10.5px',
+        text: lbl,
+        onclick: () => { filter = id; renderBody(); },
+      })));
+
+      const list = state.recs.filter((r) => {
+        if (filter === 'ready') return r.statusLabel === 'LIVE READY' || r.statusLabel === 'ARM PLAN';
+        if (filter !== 'all') return r.group === filter;
+        return true;
+      });
+
+      const cards = list.length ? list.map((r) => {
+        const cls = r.statusLabel === 'LIVE READY' ? (r.side === 'LONG' ? 'buy' : 'sell') : r.statusLabel === 'ARM PLAN' ? 'arm' : '';
+        const badgeCls = r.statusLabel === 'LIVE READY' ? 'on' : r.statusLabel === 'ARM PLAN' ? 'warn' : r.statusLabel === 'NEWS BLOCK' ? 'bad' : '';
+        return h('div', { class: `ad-card ${cls}` },
+          h('div', { class: 'ad-row-top' },
+            h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' },
+              h('b', { text: r.display }),
+              h('span', { class: 'ad-pill', text: `${r.tag} · ${r.tf}` }),
+              h('span', { class: `ad-pill ${badgeCls}`, text: r.statusLabel }),
+              h('span', { class: r.side === 'LONG' ? 'up' : 'down', style: 'font-weight:700;font-size:11.5px', text: `${r.side} · ${r.score}/100` }),
+            ),
+            h('span', { class: 'muted', style: 'font-size:10.5px', text: `SMC ${r.checklistPassed}/${r.checklistTotal} · HTF ${r.htfBias} · News ${r.newsRisk}` }),
+          ),
+          // Why planned
+          h('div', { style: 'font-size:11.5px;line-height:1.4' }, h('b', { text: 'Kyu Plan Kiya: ' }), r.planReason || r.tradeType),
+          // Visual Win Probability vs Break-Even bar
+          r.winProb ? buildWinProbBar(r.winProb) : null,
+          // Exact Net Projections
+          r.projection ? h('div', { class: 'ad-proj' },
+            h('div', { class: 'ad-proj-box' }, h('small', { text: 'Worst SL Net' }), h('b', { class: 'down', text: usdFmt(r.projection.worstSlNetUsd) })),
+            h('div', { class: 'ad-proj-box' }, h('small', { text: 'TP1 Net' }), h('b', { class: 'up', text: usdFmt(r.projection.tp1NetUsd) })),
+            h('div', { class: 'ad-proj-box' }, h('small', { text: 'TP2 Net' }), h('b', { class: 'up', text: usdFmt(r.projection.tp2NetUsd) })),
+            h('div', { class: 'ad-proj-box' }, h('small', { text: 'Expected EV' }), h('b', { class: r.projection.evUsd >= 0 ? 'up' : 'down', text: usdFmt(r.projection.evUsd) })),
+          ) : null,
+          // Exact Price Grid
+          h('div', { class: 'ad-grid' },
+            h('span', {}, 'LTP: ', h('b', { text: priceFmt(r.price) })),
+            h('span', {}, 'Entry: ', h('b', { text: priceFmt(r.entry) })),
+            h('span', { class: 'down' }, 'SL: ', h('b', { text: priceFmt(r.sl) })),
+            h('span', { class: 'up' }, 'TP1: ', h('b', { text: priceFmt(r.tp1) })),
+            h('span', { class: 'up' }, 'TP2: ', h('b', { text: priceFmt(r.tp2) })),
+            h('span', {}, 'Margin: ', h('b', { text: r.estMarginUsd != null ? `$${r.estMarginUsd.toFixed(1)}` : '—' })),
+          ),
+          // Real Fees, Spread & Slippage Bar
+          r.costEst ? buildCostBar(r.costEst) : null,
+          // Collapsible 6-Pillar Graphic Analysis
+          (r.pillars?.length || r.winProb?.factors?.length) ? h('details', { class: 'ad-det' },
+            h('summary', { text: '6-Pillar Analysis Graphic & Win% Factors' }),
+            h('div', { class: 'ad-det-b' },
+              r.pillars?.length ? buildPillarBars(r.pillars) : null,
+              r.winProb?.factors?.length ? h('div', { class: 'muted', style: 'font-size:10.5px;margin-top:6px', text: `${r.winProb.sourceLabel}: ${r.winProb.factors.join(' · ')}` }) : null,
+            ),
+          ) : null,
+          h('div', { class: 'ad-actions' }, [
+            h('button', {
+              class: 'btn sm primary',
+              text: 'Take Demo Now',
+              onclick: async () => {
+                const res = mode === 'server' ? await srvTakeRec(r.recId) : await manualTakeRec(r.recId);
+                app.toast?.(res.ok ? `Opened ${res.trade.side} ${r.display} + OPEN screenshot saved!` : res.reason, res.ok ? 'ok' : 'warn');
+                await refresh();
+              },
+            }),
+            h('button', {
+              class: 'btn sm',
+              text: 'Arm Entry Trigger',
+              onclick: async () => {
+                const res = mode === 'server' ? await srvArmRec(r.recId) : await manualArmRec(r.recId);
+                app.toast?.(res.ok ? `Armed ${r.side} ${r.display} @ ${priceFmt(r.entry)}` : res.reason, res.ok ? 'ok' : 'warn');
+                await refresh();
+              },
+            }),
+            h('button', { class: 'btn sm', text: 'Open Chart', onclick: () => app.openSymbol?.(r.symbol, r.tf) }),
+          ]),
+        );
+      }) : [h('div', { class: 'ad-note', text: 'Abhi koi scan data nahi hai — Scan All 30 dabao ya auto-monitor start hone do.' })];
+
+      put(bodyEl,
+        h('div', { class: 'ad-note', text: mode === 'server'
+          ? `24×7 SERVER LIVE (${SERVER_DEMO_URL}): App/phone band hone par bhi Cloudflare Cron har 1 min mein 6 pairs (5 min mein saare 30 pairs) scan karta hai, $100 trades execute/SL/TP1/TP2 manage karta hai, aur Cloudflare D1 mein real SVG candlestick screenshots save karta hai.`
+          : 'Local Browser Mode: Har trade mein real Commission + Spread + Slippage charge hota hai. Signed-in hone par JPEG screenshots Firebase Firestore mein sync hote hain.' }),
+        fBar,
+        ...cards,
+      );
+    }
+
+    function renderActive() {
+      const open = state.trades.filter((t) => t.status === 'OPEN' || t.status === 'PARTIAL');
+      const armed = state.trades.filter((t) => t.status === 'ARMED');
+      if (!open.length && !armed.length) {
+        put(bodyEl, h('div', { class: 'ad-note', text: 'Koi open ya armed demo trade nahi hai.' }));
+        return;
+      }
+
+      const openCards = open.map((t) => {
+        const px = state.liveMap[t.symbol] ?? t.lastPrice ?? t.entry;
+        const un = positionUnrealizedUsd(t, px);
+        const totNet = (t.realizedPnlUsd || 0) + un;
+        const rNow = t.riskUsd > 0 ? totNet / t.riskUsd : 0;
+        const shot = t.openShotId ? state.shots.find((s) => s.shotId === t.openShotId) : null;
+        return h('div', { class: `ad-card ${t.side === 'LONG' ? 'buy' : 'sell'}` },
+          h('div', { class: 'ad-row-top' },
+            h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' },
+              h('b', { text: `${t.display} (${t.tf})` }),
+              h('span', { class: `ad-pill ${t.side === 'LONG' ? 'on' : 'bad'}`, text: t.status === 'PARTIAL' ? `${t.side} · TP1 (SL=BE)` : `${t.side} OPEN` }),
+              h('span', { class: 'ad-pill', 'data-live-dur': t.openedAt || '', text: `Live ${fmtDuration(t.openedAt)}` }),
+            ),
+            h('b', { class: totNet >= 0 ? 'up' : 'down', text: `NET ${usdFmt(totNet)} (${rNow >= 0 ? '+' : ''}${rNow.toFixed(2)}R)` }),
+          ),
+          h('div', { class: 'muted', style: 'font-size:10.5px', text: `Opened: ${t.openedAtIst || fmtIstFull(t.openedAt)} · ${t.triggerNote || ''}` }),
+          h('div', { class: 'ad-grid' },
+            h('span', {}, 'Entry: ', h('b', { text: priceFmt(t.entry) })),
+            h('span', {}, 'LTP: ', h('b', { text: priceFmt(px) })),
+            h('span', { class: 'down' }, t.tp1Hit ? 'SL (BE): ' : 'SL: ', h('b', { text: priceFmt(t.currentSl) })),
+            h('span', { class: 'up' }, 'TP1: ', h('b', { text: priceFmt(t.tp1) })),
+            h('span', { class: 'up' }, 'TP2: ', h('b', { text: priceFmt(t.tp2) })),
+            h('span', {}, 'Risk $: ', h('b', { text: `$${(t.riskUsd || 0).toFixed(2)}` })),
+          ),
+          t.winProb ? buildWinProbBar(t.winProb) : null,
+          t.costs ? buildCostBar(t.costs) : null,
+          h('div', { class: 'ad-actions' }, [
+            h('button', { class: 'btn sm', text: 'Close Now (+Shot)', onclick: async () => {
+              if (mode === 'server') await srvCloseTrade(t.id);
+              else await manualCloseTrade(t.id, px);
+              await refresh();
+            } }),
+            shot ? h('button', { class: 'btn sm', text: shot.synced ? 'OPEN Shot (Synced ✓)' : 'OPEN Shot (Local)', onclick: () => openShotModal(shot) }) : null,
+            h('button', { class: 'btn sm primary', text: 'Ask AI Why', onclick: () => requestAiNote(t, 'entry') }),
+            h('button', { class: 'btn sm', text: 'Chart', onclick: () => app.openSymbol?.(t.symbol, t.tf) }),
+          ]),
+        );
+      });
+
+      const armedCards = armed.map((t) => h('div', { class: 'ad-card arm' },
+        h('div', { class: 'ad-row-top' },
+          h('b', { text: `${t.display} (${t.tf}) · ARMED ${t.side}` }),
+          h('span', { class: 'muted', style: 'font-size:10.5px', text: `Score ${t.entryMeta?.score ?? '—'}/100 · SMC ${t.entryMeta?.checklistPassed ?? '—'}/9` }),
+        ),
+        h('div', { class: 'ad-grid' },
+          h('span', {}, 'Trigger Entry: ', h('b', { text: priceFmt(t.entry) })),
+          h('span', { class: 'down' }, 'SL: ', h('b', { text: priceFmt(t.sl) })),
+          h('span', { class: 'up' }, 'TP1: ', h('b', { text: priceFmt(t.tp1) })),
+          h('span', { class: 'up' }, 'TP2: ', h('b', { text: priceFmt(t.tp2) })),
+        ),
+        h('div', { class: 'ad-actions' }, [
+          h('button', { class: 'btn sm', text: 'Cancel Arm', onclick: async () => {
+            if (mode === 'server') await srvCloseTrade(t.id);
+            else await manualCloseTrade(t.id);
+            await refresh();
+          } }),
+          h('button', { class: 'btn sm', text: 'Chart', onclick: () => app.openSymbol?.(t.symbol, t.tf) }),
+        ]),
+      ));
+
+      put(bodyEl, ...openCards, ...armedCards);
+    }
+
+    function renderHistory() {
+      const closed = state.trades.filter((t) => t.status === 'CLOSED');
+      if (!closed.length) {
+        put(bodyEl, h('div', { class: 'ad-note', text: 'Abhi koi closed trade nahi hai. Har close par Gross vs Fees vs Net PnL, Post-Mortem aur CLOSE screenshot yahan save hoga.' }));
+        return;
+      }
+      put(bodyEl, closed.map((t) => {
+        const pm = t.postMortem || {};
+        const won = pm.outcome === 'WIN';
+        const lost = pm.outcome === 'LOSS';
+        const openShot = t.openShotId ? state.shots.find((s) => s.shotId === t.openShotId) : null;
+        const closeShot = t.closeShotId ? state.shots.find((s) => s.shotId === t.closeShotId) : null;
+        const costTot = (t.costs?.commEntryChargedUsd != null)
+          ? (t.costs.commEntryChargedUsd || 0) + (t.costs.commExitChargedUsd || 0) + (t.costs.spreadChargedUsd || 0) + (t.costs.slippageChargedUsd || 0)
+          : Number(t.costs?.totalCostUsd || 0);
+        return h('div', { class: `ad-card ${won ? 'buy' : lost ? 'sell' : ''}` },
+          h('div', { class: 'ad-row-top' },
+            h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' },
+              h('b', { text: `${t.display} (${t.tf}) · ${t.side}` }),
+              h('span', { class: `ad-pill ${won ? 'on' : lost ? 'bad' : ''}`, text: `${pm.outcome || 'CLOSED'} · ${t.exitReason}` }),
+              h('span', { class: 'muted', style: 'font-size:10px', text: `${t.closedAtIst || ''}` }),
+            ),
+            h('b', { class: won ? 'up' : lost ? 'down' : 'muted', text: `NET ${usdFmt(t.totalPnlUsd)} (${pm.rMultiple >= 0 ? '+' : ''}${pm.rMultiple || 0}R)` }),
+          ),
+          h('div', { class: 'ad-costbar', text: `Gross ${usdFmt(t.grossPnlUsd || 0)} − Total Fees/Spread/Slip $${costTot.toFixed(3)} = NET ${usdFmt(t.totalPnlUsd)} · WinProb was ${t.winProb?.winProbPct ?? '—'}%` }),
+          h('div', { class: 'ad-grid' },
+            h('span', {}, 'Entry: ', h('b', { text: priceFmt(t.entry) })),
+            h('span', {}, 'Exit: ', h('b', { text: priceFmt(t.exitPrice) })),
+            h('span', {}, 'SL: ', h('b', { text: priceFmt(t.sl) })),
+            h('span', {}, 'Risk $: ', h('b', { text: `$${(t.riskUsd || 0).toFixed(2)}` })),
+            h('span', {}, 'Score: ', h('b', { text: `${t.entryMeta?.score ?? t.score ?? '—'}/100` })),
+            h('span', {}, 'SMC: ', h('b', { text: `${t.entryMeta?.checklistPassed ?? t.checklistPassed ?? '—'}/9` })),
+          ),
+          h('div', { class: `ad-pm ${won ? 'win' : lost ? 'loss' : ''}` },
+            h('div', { text: pm.summary || '' }),
+            pm.lessonsLearned ? h('div', { class: 'muted', style: 'margin-top:3px', text: pm.lessonsLearned }) : null,
+          ),
+          t.aiPostMortem ? h('div', { class: 'ad-pm', style: 'white-space:pre-wrap' }, h('b', { text: 'Gemini Post-Mortem: ' }), t.aiPostMortem) : null,
+          h('div', { class: 'ad-actions' }, [
+            openShot ? h('button', { class: 'btn sm', text: openShot.synced ? 'OPEN Shot ✓' : 'OPEN Shot (Local)', onclick: () => openShotModal(openShot) }) : null,
+            closeShot ? h('button', { class: 'btn sm', text: closeShot.synced ? 'CLOSE Shot ✓' : 'CLOSE Shot (Local)', onclick: () => openShotModal(closeShot) }) : null,
+            h('button', { class: 'btn sm primary', text: t.aiPostMortem ? 'Re-Run Gemini Audit' : 'AI Post-Mortem', onclick: () => requestAiNote(t, 'postmortem') }),
+            h('button', { class: 'btn sm', text: 'Chart', onclick: () => app.openSymbol?.(t.symbol, t.tf) }),
+          ]),
+        );
+      }));
+    }
+
+    function renderShots() {
+      const syncedCnt = state.shots.filter((s) => s.synced).length;
+      const bar = mode === 'server'
+        ? h('div', { class: 'ad-row-top' },
+          h('span', { class: 'muted', style: 'font-size:11px', text: `24×7 Cloudflare D1 Server: ${state.shots.length} SVG candlestick screenshot(s) saved permanently.` }),
+          h('div', { class: 'ad-actions' }, [
+            h('button', { class: 'btn sm primary', text: 'Refresh Server Shots', onclick: () => refresh() }),
+          ]),
+        )
+        : h('div', { class: 'ad-row-top' },
+          h('span', { class: 'muted', style: 'font-size:11px', text: `Local: ${state.shots.length} shots (${syncedCnt} synced to Firebase server) · Cloud index: ${cloudShots.length}` }),
+          h('div', { class: 'ad-actions' }, [
+            h('button', { class: 'btn sm primary', text: 'Sync Pending to Server', onclick: () => syncPendingShots() }),
+            h('button', {
+              class: 'btn sm',
+              text: 'Load Server List',
+              onclick: async () => {
+                const res = await loadCloudShotIndex();
+                if (res?.ok) {
+                  cloudShots = res.items || [];
+                  app.toast?.(`Loaded ${cloudShots.length} screenshot(s) from Firebase server!`, 'ok');
+                } else {
+                  app.toast?.(res?.reason || 'Sign in to load server screenshots.', 'warn');
+                }
+                renderBody();
+              },
+            }),
+          ]),
+        );
+
+      // Merge local shots + any remote-only shots from server index
+      const byId = new Map(state.shots.map((s) => [s.shotId, s]));
+      for (const cs of cloudShots) {
+        if (!byId.has(cs.shotId)) byId.set(cs.shotId, { ...cs, synced: true, dataUrl: '' });
+      }
+      const all = [...byId.values()].sort((a, b) => String(b.capturedAt || '').localeCompare(String(a.capturedAt || '')));
+
+      const grid = all.length ? h('div', { class: 'ad-shots-grid' }, all.map((sh) => h('div', { class: 'ad-shot-card', onclick: () => openShotModal(sh) },
+        sh.dataUrl ? h('img', { class: 'ad-shot-img', src: sh.dataUrl, alt: `${sh.display} ${sh.phase}` }) : h('div', { class: 'ad-shot-img', style: 'display:grid;place-items:center;color:#94a3b8;font-size:11px', text: 'Click to load from server' }),
+        h('div', { class: 'ad-shot-meta' },
+          h('div', { class: 'ad-row-top' },
+            h('b', { text: `${sh.phase} · ${sh.display} (${sh.tf})` }),
+            h('span', { class: `ad-pill ${sh.synced ? 'on' : 'warn'}`, text: sh.synced ? 'Server ✓' : 'Local' }),
+          ),
+          h('div', { class: 'muted', text: sh.capturedIst || fmtIstFull(sh.capturedAt) }),
+          h('div', { text: `Side ${sh.side} · Fees $${Number(sh.costUsd || 0).toFixed(2)}${sh.pnlUsd != null ? ` · NET ${usdFmt(sh.pnlUsd)}` : ''}` }),
+        ),
+      ))) : h('div', { class: 'ad-note', text: 'Abhi koi trade screenshot nahi hai. Jab koi Demo trade OPEN, TP1 ya CLOSE hoga, annotated chart screenshot automatically yahan aur Firebase server (users/{uid}/cloudSync) mein save ho jayega!' });
+
+      put(bodyEl, bar, grid);
+    }
+
+    function renderLearn() {
+      const acc = state.account || {};
+      const closed = state.trades.filter((t) => t.status === 'CLOSED');
+      const live = computeLiveEquity(acc, state.trades, new Map(Object.entries(state.liveMap)));
+      const ana = computeDemoAnalytics(acc, state.trades);
+      const ls = state.learned;
+
+      const eqCard = h('div', { class: 'ad-card' },
+        h('div', { class: 'ad-row-top' },
+          h('b', { text: '$100 Equity Curve & Cost Impact' }),
+          h('span', { class: 'muted', style: 'font-size:10.5px', text: `Gross ${usdFmt(acc.grossRealizedPnlUsd || 0)} − Comm $${Number(acc.totalFeesUsd || 0).toFixed(2)} − Spread $${Number(acc.totalSpreadUsd || 0).toFixed(2)} − Slip $${Number(acc.totalSlippageUsd || 0).toFixed(2)} = NET ${usdFmt(acc.realizedPnlUsd || 0)}` }),
+        ),
+        buildEquityCurveSvg(acc.startingBalance || 100, closed, live.equityUsd),
+      );
+
+      const flowCard = h('div', { class: 'ad-card' },
+        h('b', { text: 'Agent Kaise Kaam Karta Hai & $100 Fund Kaise Save Karta Hai' }),
+        h('div', { class: 'ad-flow' },
+          ...['1. Scan 30 Pairs (60s)', '→', '2. 6-Layer Score + SMC + SMT', '→', '3. High-News & Daily Loss Cap Block', '→', '4. Risk % Size + Comm/Spread Calc', '→', '5. Win% vs BE + EV Projection', '→', '6. Auto OPEN / ARM + Screenshot', '→', '7. TP1 (50% Book + SL→BE)', '→', '8. CLOSE + Shot + Self-Learn'].map((txt) =>
+            txt === '→' ? h('span', { class: 'ad-arrow', text: '→' }) : h('span', { class: 'ad-step', text: txt })),
+        ),
+      );
+
+      const mTbl = h('div', { class: 'ad-table-wrap' },
+        h('table', { class: 'ad-tbl' },
+          h('thead', {}, h('tr', {}, ['Mistake Tag', 'Count', 'Total Loss $'].map((x) => h('th', { text: x })))),
+          h('tbody', {}, ana.mistakes.length
+            ? ana.mistakes.map((m) => h('tr', {}, h('td', { text: m.tag }), h('td', { text: String(m.count) }), h('td', { class: 'down', text: usdFmt(m.lossUsd) })))
+            : [h('tr', {}, h('td', { colspan: 3, class: 'muted', text: 'No mistakes logged yet.' }))]),
+        ),
+      );
+
+      const mktTbl = h('div', { class: 'ad-table-wrap' },
+        h('table', { class: 'ad-tbl' },
+          h('thead', {}, h('tr', {}, ['Market', 'W / L', 'Net PnL $'].map((x) => h('th', { text: x })))),
+          h('tbody', {}, ana.markets.length
+            ? ana.markets.map((m) => h('tr', {}, h('td', { text: m.mkt }), h('td', { text: `${m.w}/${m.l}` }), h('td', { class: m.pnl >= 0 ? 'up' : 'down', text: usdFmt(m.pnl) })))
+            : [h('tr', {}, h('td', { colspan: 3, class: 'muted', text: 'No closed trades by market yet.' }))]),
+        ),
+      );
+
+      const featTbl = h('div', { class: 'ad-table-wrap' },
+        h('table', { class: 'ad-tbl' },
+          h('thead', {}, h('tr', {}, ['Feature (Self-Learner)', 'W / L', 'WR %'].map((x) => h('th', { text: x })))),
+          h('tbody', {}, ls?.featureRows?.length
+            ? ls.featureRows.map((f) => h('tr', {}, h('td', { text: f.name }), h('td', { text: `${f.wins}/${f.losses}` }), h('td', { class: f.wrPct >= 40 ? 'up' : 'down', text: `${f.wrPct}%` })))
+            : [h('tr', {}, h('td', { colspan: 3, class: 'muted', text: 'Run Train On History or finish demo trades to populate.' }))]),
+        ),
+      );
+
+      const logCard = h('div', { class: 'ad-card' },
+        h('b', { text: `Saved AI Logs & Server Events (${state.aiLogs.length} AI · ${state.evLogs.length} events)` }),
+        ...state.aiLogs.slice(0, 6).map((l) => h('div', { class: 'ad-pm', style: 'font-size:11px' },
+          h('b', { text: `[${l.kind.toUpperCase()}] ${l.symbol} · ${fmtIstFull(l.at)} ` }),
+          h('div', { text: l.reply.slice(0, 260) + (l.reply.length > 260 ? '…' : '') }),
+        )),
+        ...state.evLogs.slice(0, 10).map((e) => h('div', { class: 'muted', style: 'font-size:10.5px', text: `${fmtIstFull(e.at)} · ${e.message}` })),
+      );
+
+      put(bodyEl, eqCard, flowCard, mTbl, mktTbl, featTbl, logCard);
+    }
+
+    function renderBody() {
+      if (tab === 'recs') renderRecs();
+      else if (tab === 'active') renderActive();
+      else if (tab === 'history') renderHistory();
+      else if (tab === 'shots') renderShots();
+      else renderLearn();
+    }
+
+    function render() {
+      renderHead();
+      renderKpis();
+      renderCfg();
+      renderTabs();
+      renderBody();
+    }
+
+    // 1-second live clock & open trade duration updater (non-destructive)
+    const clockTimer = setInterval(() => {
+      const elClock = headEl.querySelector('#ad-live-clock');
+      if (elClock) elClock.textContent = fmtIstFull(Date.now());
+      const autoPill = headEl.querySelectorAll('.ad-pill')[mode === 'server' ? 1 : 0];
+      if (autoPill && state.account?.settings?.autoTrade !== false && !busy) {
+        autoPill.textContent = `AUTO ON · ${Math.max(0, Math.ceil((nextScanAt - Date.now()) / 1000))}s`;
+      }
+      if (tab === 'active') {
+        bodyEl.querySelectorAll('[data-live-dur]').forEach((node) => {
+          const started = node.getAttribute('data-live-dur');
+          if (started) node.textContent = `Live ${fmtDuration(started)}`;
+        });
+      }
+    }, 1000);
+
+    // Server mode: poll 24x7 Cloudflare D1 every 20s | Local mode: tick monitor 8s + full scan 60s
+    const tickTimer = setInterval(async () => {
+      if (busy) return;
+      if (mode === 'server') {
+        nextScanAt = Date.now() + 20000;
+        await refresh();
+        return;
+      }
+      const prices = collectLiveTicks();
+      if (!Object.keys(prices).length) return;
+      const res = await checkLivePriceUpdates(prices).catch(() => null);
+      if (res) {
+        state.account = res.account;
+        state.trades = res.trades;
+        renderKpis();
+        if (res.changed) await refresh();
+      }
+    }, 20000);
+
+    const scanTimer = setInterval(() => {
+      if (mode !== 'server' && state.account?.settings?.autoTrade !== false) runFullScan(false);
+    }, 60000);
+
+    refresh().then(() => {
+      if (mode !== 'server' && !state.recs.length) runFullScan(false);
+    });
+
+    return {
+      show() { refresh(); },
+      hide() {},
+      destroy() {
+        clearInterval(clockTimer);
+        clearInterval(tickTimer);
+        clearInterval(scanTimer);
+      },
+    };
+  },
+};

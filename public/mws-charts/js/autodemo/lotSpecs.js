@@ -260,7 +260,18 @@ export function resolveAssetLeverage(spec, settings = {}) {
  * STRICT Real-Lot Position Sizer for ANY asset class.
  * Never fakes impossible fractional lots — returns { ok: false, blocked, reason } if min lot fails risk/margin/notional gates.
  */
-export function sizePositionForAsset({ pair, entry, sl, quoteToUsd = 1, equityUsd = 100, freeMarginUsd = 100, settings = {} }) {
+export function sizePositionForAsset({
+  pair,
+  entry,
+  sl,
+  quoteToUsd = 1,
+  equityUsd = 100,
+  freeMarginUsd = 100,
+  targetRiskUsdOverride = 0,
+  maxFlexRiskUsd = 0,
+  convictionGrade = '',
+  settings = {},
+}) {
   const spec = getLotSpec(pair);
   const px = Number(entry);
   const stop = Number(sl);
@@ -274,8 +285,12 @@ export function sizePositionForAsset({ pair, entry, sl, quoteToUsd = 1, equityUs
 
   const lev = resolveAssetLeverage(spec, settings);
   const riskPct = Math.max(0.25, Math.min(10, Number(settings.riskPct) || 2.0));
+  const hardMaxRisk = Math.max(1, Math.min(10, Number(settings.maxRiskUsd) || 10.0));
   const baseEquity = Math.max(1, Number(equityUsd) || 100);
-  const targetRiskUsd = Math.max(0.25, baseEquity * (riskPct / 100));
+  const targetRiskUsd = targetRiskUsdOverride > 0
+    ? Math.min(hardMaxRisk, Number(targetRiskUsdOverride))
+    : Math.max(0.25, Math.min(hardMaxRisk, baseEquity * (riskPct / 100)));
+  const flexCapUsd = maxFlexRiskUsd > 0 ? Math.min(hardMaxRisk, Number(maxFlexRiskUsd)) : targetRiskUsd;
 
   // For USD-base FX pairs (e.g. USDJPY), 1 unit = $1 notional regardless of JPY quote price!
   const notionalPerUnitUsd = spec.usdBase ? 1 : (px * qUsd);
@@ -295,26 +310,33 @@ export function sizePositionForAsset({ pair, entry, sl, quoteToUsd = 1, equityUs
     capped = true;
   }
 
-  // STRICT floor snap down to broker's real step size — NEVER round up over risk budget!
-  const units = snapDown(rawUnits, spec.unitStep);
+  // Floor snap down to broker's real step size; only flex to EXACT minUnits if conviction flexCapUsd covers it!
+  let units = snapDown(rawUnits, spec.unitStep);
+  let flexed = false;
+  let flexNote = '';
+  if (units < spec.minUnits && minLotRiskUsd <= flexCapUsd && minLotMarginUsd <= usableMarginUsd && freeMarginUsd >= 3) {
+    units = spec.minUnits;
+    flexed = true;
+    flexNote = `Adjusted $${targetRiskUsd.toFixed(2)}→$${minLotRiskUsd.toFixed(2)} (min ${minLotLabel}${convictionGrade ? `, ${convictionGrade}-grade` : ''})`;
+  }
   const lots = snapDown(units / spec.contractSize, spec.lotStep);
 
   // Gate 1: Minimum lot/step affordability check
   if (units < spec.minUnits) {
-    if (minLotRiskUsd > targetRiskUsd && minLotMarginUsd > usableMarginUsd) {
+    if (minLotRiskUsd > flexCapUsd && minLotMarginUsd > usableMarginUsd) {
       return {
         ok: false, blocked: 'LOT_TOO_BIG', spec, leverageUsed: lev,
         minSpecLabel: formatMinSpec(spec), minLotRiskUsd: Number(minLotRiskUsd.toFixed(2)),
         minLotMarginUsd: Number(minLotMarginUsd.toFixed(2)), minLotNotionalUsd: Number(minLotNotionalUsd.toFixed(2)),
-        reason: `SKIP: Min ${minLotLabel} needs $${minLotMarginUsd.toFixed(2)} margin (free $${freeMarginUsd.toFixed(2)}) & SL risk $${minLotRiskUsd.toFixed(2)} > $${targetRiskUsd.toFixed(2)} budget`,
+        reason: `SKIP: Min ${minLotLabel} needs $${minLotMarginUsd.toFixed(2)} margin (free $${freeMarginUsd.toFixed(2)}) & SL risk $${minLotRiskUsd.toFixed(2)} > $${flexCapUsd.toFixed(2)} max cap`,
       };
     }
-    if (minLotRiskUsd > targetRiskUsd) {
+    if (minLotRiskUsd > flexCapUsd) {
       return {
         ok: false, blocked: 'LOT_TOO_BIG', spec, leverageUsed: lev,
         minSpecLabel: formatMinSpec(spec), minLotRiskUsd: Number(minLotRiskUsd.toFixed(2)),
         minLotMarginUsd: Number(minLotMarginUsd.toFixed(2)), minLotNotionalUsd: Number(minLotNotionalUsd.toFixed(2)),
-        reason: `SKIP: Min ${minLotLabel} SL risk $${minLotRiskUsd.toFixed(2)} > $${targetRiskUsd.toFixed(2)} (${riskPct}% budget)`,
+        reason: `SKIP: Min ${minLotLabel} SL risk $${minLotRiskUsd.toFixed(2)} > $${flexCapUsd.toFixed(2)} cap${convictionGrade ? ` (${convictionGrade})` : ''}`,
       };
     }
     return {
@@ -379,5 +401,7 @@ export function sizePositionForAsset({ pair, entry, sl, quoteToUsd = 1, equityUs
     canPartialClose,
     tp1CloseUnits: canPartialClose ? tp1CloseUnits : 0,
     capped,
+    flexed,
+    flexNote,
   };
 }

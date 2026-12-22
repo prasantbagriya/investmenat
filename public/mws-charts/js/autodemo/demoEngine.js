@@ -11,6 +11,7 @@ import { recordDemoTradeOutcome, getCombinedLearningSummary } from '../quant/sel
 import { ACTIVE_PAIRS, PAIR_BY_KEY } from './symbols.js';
 import { getMarketStatus } from './marketHours.js';
 import { sizePositionForAsset, getLotSpec, formatMinSpec } from './lotSpecs.js';
+import { evaluateConviction } from './convictionEngine.js';
 import { estimateMarketCosts, computeWinProbability } from './demoCosts.js';
 import { renderTradeScreenshot, fmtIstFull, syncShotToCloud, syncLedgerToCloud } from './chartShot.js';
 import {
@@ -116,9 +117,9 @@ export function usdFmt(v) {
 
 /**
  * STRICT Real-Lot position sizing for a $100 account across ANY market (IN / FX / Metal / FUT / CR).
- * Delegates directly to lotSpecs.js — never fakes impossible fractional lots!
+ * Supports conviction-based targetRiskUsd ($1-$10) and safe min-lot flex within maxFlexRiskUsd.
  */
-export function computeDemoSize({ account, pair, entry, sl, freeMarginUsd, equityUsd }) {
+export function computeDemoSize({ account, pair, entry, sl, freeMarginUsd, equityUsd, targetRiskUsdOverride = 0, maxFlexRiskUsd = 0, convictionGrade = '' }) {
   const s = account.settings || {};
   const qUsd = quoteToUsdRate(pair, entry, s);
   return sizePositionForAsset({
@@ -128,8 +129,23 @@ export function computeDemoSize({ account, pair, entry, sl, freeMarginUsd, equit
     quoteToUsd: qUsd,
     equityUsd: equityUsd || (account.cashUsd + account.lockedMarginUsd),
     freeMarginUsd,
+    targetRiskUsdOverride,
+    maxFlexRiskUsd,
+    convictionGrade,
     settings: s,
   });
+}
+
+function getRecentLossStreak(trades = []) {
+  const closed = trades
+    .filter((t) => t.status === 'CLOSED' && (t.postMortem?.outcome === 'WIN' || t.postMortem?.outcome === 'LOSS'))
+    .sort((a, b) => String(b.closedAt || '').localeCompare(String(a.closedAt || '')));
+  let streak = 0;
+  for (const t of closed) {
+    if (t.postMortem.outcome === 'LOSS') streak++;
+    else break;
+  }
+  return streak;
 }
 
 export function extractFeatureTags(snap) {
@@ -153,32 +169,63 @@ export function extractFeatureTags(snap) {
   return tags;
 }
 
-export function positionUnrealizedUsd(trade, livePrice) {
-  if (!trade || (trade.status !== 'OPEN' && trade.status !== 'PARTIAL')) return 0;
+export function computeOpenUnrealized(trade, livePrice) {
+  if (!trade || (trade.status !== 'OPEN' && trade.status !== 'PARTIAL')) {
+    return { grossUsd: 0, estExitCostUsd: 0, netUnrealizedUsd: 0, alreadyBookedNet: 0, totalNetIfClosedNow: 0 };
+  }
   const px = Number(livePrice);
-  if (!Number.isFinite(px) || px <= 0) return 0;
-  const dir = trade.side === 'LONG' ? 1 : -1;
   const rem = Number(trade.remainingUnits) || 0;
-  return (px - trade.entry) * dir * rem * (trade.quoteToUsd || 1);
+  const init = Number(trade.initialUnits) || rem || 1;
+  const grossUsd = (Number.isFinite(px) && px > 0)
+    ? (px - trade.entry) * (trade.side === 'LONG' ? 1 : -1) * rem * (trade.quoteToUsd || 1)
+    : 0;
+  const remFrac = init > 0 ? Math.min(1, Math.max(0, rem / init)) : 1;
+  const c = trade.costs || {};
+  const estExitCostUsd = ((Number(c.commExitUsd) || 0) + (Number(c.spreadUsd) || 0) + (Number(c.slippageUsd) || 0)) * remFrac;
+  const netUnrealizedUsd = grossUsd - estExitCostUsd;
+  const alreadyBookedNet = trade.realizedPnlUsd != null ? Number(trade.realizedPnlUsd) : Number(trade.totalPnlUsd || 0);
+  return {
+    grossUsd: Number(grossUsd.toFixed(4)),
+    estExitCostUsd: Number(estExitCostUsd.toFixed(4)),
+    netUnrealizedUsd: Number(netUnrealizedUsd.toFixed(4)),
+    alreadyBookedNet: Number(alreadyBookedNet.toFixed(4)),
+    totalNetIfClosedNow: Number((alreadyBookedNet + netUnrealizedUsd).toFixed(4)),
+  };
+}
+
+export function positionUnrealizedUsd(trade, livePrice) {
+  return computeOpenUnrealized(trade, livePrice).netUnrealizedUsd;
 }
 
 export function computeLiveEquity(account, trades, priceMap = _lastPrices) {
-  let unrealized = 0;
+  let unrealizedGross = 0;
+  let unrealizedNet = 0;
+  let estExitCosts = 0;
+  let openRiskUsd = 0;
   let openCount = 0;
   let armedCount = 0;
   for (const t of trades) {
     if (t.status === 'ARMED') armedCount++;
     if (t.status === 'OPEN' || t.status === 'PARTIAL') {
       openCount++;
+      if (!t.tp1Hit) openRiskUsd += Number(t.riskUsd || 0);
       const px = priceMap.get(t.symbol) ?? t.lastPrice ?? t.entry;
-      unrealized += positionUnrealizedUsd(t, px);
+      const u = computeOpenUnrealized(t, px);
+      unrealizedGross += u.grossUsd;
+      unrealizedNet += u.netUnrealizedUsd;
+      estExitCosts += u.estExitCostUsd;
     }
   }
-  const equityUsd = account.cashUsd + account.lockedMarginUsd + unrealized;
+  const grossEquityUsd = account.cashUsd + account.lockedMarginUsd + unrealizedGross;
+  const equityUsd = account.cashUsd + account.lockedMarginUsd + unrealizedNet;
   const freeMarginUsd = Math.max(0, account.cashUsd);
   return {
     equityUsd: Number(equityUsd.toFixed(2)),
-    unrealizedUsd: Number(unrealized.toFixed(2)),
+    grossEquityUsd: Number(grossEquityUsd.toFixed(2)),
+    unrealizedUsd: Number(unrealizedNet.toFixed(2)),
+    unrealizedGrossUsd: Number(unrealizedGross.toFixed(2)),
+    estExitCostsUsd: Number(estExitCosts.toFixed(2)),
+    openRiskUsd: Number(openRiskUsd.toFixed(2)),
     freeMarginUsd: Number(freeMarginUsd.toFixed(2)),
     openCount,
     armedCount,
@@ -327,6 +374,9 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
     sl,
     freeMarginUsd: liveStats.freeMarginUsd,
     equityUsd: liveStats.equityUsd,
+    targetRiskUsdOverride: Number(rec.targetRiskUsd) || 0,
+    maxFlexRiskUsd: Number(rec.maxFlexRiskUsd) || 0,
+    convictionGrade: rec.convictionGrade || '',
   });
   if (!sz.ok) return sz;
 
@@ -403,6 +453,12 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
     lockedMarginUsd: sz.marginUsd,
     notionalUsd: sz.notionalUsd,
     riskUsd: sz.riskUsd,
+    targetRiskUsd: sz.targetRiskUsd,
+    flexNote: sz.flexNote || '',
+    planLocked: true,
+    convictionGrade: rec.convictionGrade || '',
+    convictionPts: rec.convictionPts ?? null,
+    convictionSummary: rec.convictionSummary || '',
     effLev: sz.effLev,
     costs: {
       ...costEst,
@@ -486,7 +542,17 @@ export async function armPendingPlan(rec, { account, trades }) {
   const mkt = getMarketStatus(pair);
   if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Cannot arm in closed market` };
   const liveEq = computeLiveEquity(account, trades);
-  const szCheck = computeDemoSize({ account, pair, entry: rec.entry, sl: rec.sl, freeMarginUsd: Math.max(liveEq.freeMarginUsd, 0), equityUsd: liveEq.equityUsd });
+  const szCheck = computeDemoSize({
+    account,
+    pair,
+    entry: rec.entry,
+    sl: rec.sl,
+    freeMarginUsd: Math.max(liveEq.freeMarginUsd, 0),
+    equityUsd: liveEq.equityUsd,
+    targetRiskUsdOverride: Number(rec.targetRiskUsd) || 0,
+    maxFlexRiskUsd: Number(rec.maxFlexRiskUsd) || 0,
+    convictionGrade: rec.convictionGrade || '',
+  });
   if (!szCheck.ok) return { ok: false, blocked: szCheck.blocked, reason: szCheck.reason };
   const existing = trades.find((t) => t.symbol === rec.symbol && (t.status === 'OPEN' || t.status === 'PARTIAL' || t.status === 'ARMED'));
   if (existing) return { ok: false, reason: `Already ${existing.status}` };
@@ -511,6 +577,13 @@ export async function armPendingPlan(rec, { account, trades }) {
     lastPrice: rec.price,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 12 * 3600 * 1000).toISOString(),
+    planLocked: true,
+    convictionGrade: rec.convictionGrade || '',
+    convictionPts: rec.convictionPts ?? null,
+    targetRiskUsd: szCheck.targetRiskUsd,
+    riskUsd: szCheck.riskUsd,
+    lotLabel: szCheck.lotLabel,
     triggerText: rec.trigger || `Wait price reaches ${priceFmt(rec.entry)}`,
     entryMeta: {
       score: rec.score,
@@ -659,11 +732,23 @@ export async function checkLivePriceUpdates(priceObj = {}) {
     _lastPrices.set(sym, num);
     const mkt = getMarketStatus(sym);
 
-    // 1. Check ARMED pending trigger orders (cancel if closed / pre-close)
+    // 1. Check ARMED pending trigger orders (cancel ONLY on market close, TTL, or SL invalidation — never score noise!)
     const armed = trades.find((t) => t.symbol === sym && t.status === 'ARMED');
     if (armed && !mkt.canEnter) {
       armed.status = 'CANCELLED';
       armed.exitReason = mkt.open ? 'PRE_CLOSE_CANCEL' : 'MKT_CLOSED_CANCEL';
+      armed.updatedAt = new Date().toISOString();
+      await saveTrade(armed);
+      changed = true;
+    } else if (armed && armed.expiresAt && Date.now() > Date.parse(armed.expiresAt)) {
+      armed.status = 'CANCELLED';
+      armed.exitReason = 'EXPIRED_12H';
+      armed.updatedAt = new Date().toISOString();
+      await saveTrade(armed);
+      changed = true;
+    } else if (armed && (armed.side === 'LONG' ? num <= armed.sl : num >= armed.sl)) {
+      armed.status = 'CANCELLED';
+      armed.exitReason = 'INVALIDATED_BY_SL';
       armed.updatedAt = new Date().toISOString();
       await saveTrade(armed);
       changed = true;
@@ -819,26 +904,56 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
         const plan = snap.enrichedPlan;
         const liveEq = computeLiveEquity(account, trades);
         const spec = getLotSpec(pair);
-        const previewSz = plan
-          ? computeDemoSize({ account, pair, entry: plan.entry, sl: plan.sl, freeMarginUsd: liveEq.freeMarginUsd, equityUsd: liveEq.equityUsd })
-          : { ok: false, blocked: 'NO_PLAN', reason: 'No valid entry/SL plan', minSpecLabel: formatMinSpec(spec), spec };
         const featTags = extractFeatureTags(snap);
+        const sidePlan = plan?.side || (record.score >= 50 ? 'LONG' : 'SHORT');
+        const qUsdPrev = quoteToUsdRate(pair, plan?.entry ?? price, s);
+        const minCostEst = plan ? estimateMarketCosts(pair, { entry: plan.entry, sl: plan.sl, units: spec.minUnits, quoteToUsd: qUsdPrev, settings: s }) : null;
+        const minRew1 = plan ? Math.abs(plan.tp1 - plan.entry) * spec.minUnits * qUsdPrev : 4;
+        const minRisk1 = plan ? Math.abs(plan.entry - plan.sl) * spec.minUnits * qUsdPrev : 2;
+        const winProbInit = computeWinProbability({
+          score: record.score, checklistPassed: record.checklistPassed, checklistTotal: record.checklistTotal,
+          htfBias: record.htfBias, side: sidePlan, adx: snap.tr?.adx ?? null, newsRisk: record.newsRisk,
+          learnedSummary: learned, features: featTags, riskUsd: Math.max(0.5, minRisk1), rewardUsd: Math.max(1, minRew1), costUsd: minCostEst?.totalCostUsd || 0,
+        });
+        const capPct = Number(s.dailyLossCapPct) || 15.0;
+        const dailyCapUsd = (account.startingBalance || 100) * (capPct / 100);
+        const today = new Date().toISOString().slice(0, 10);
+        const conv = evaluateConviction({
+          score: record.score, side: sidePlan, checklistPassed: record.checklistPassed, checklistTotal: record.checklistTotal,
+          htfBias: record.htfBias, adx: snap.tr?.adx ?? null, winProbPct: winProbInit.winProbPct, beWrPct: winProbInit.beWrPct,
+          evUsd: winProbInit.evUsd, newsRisk: record.newsRisk, costPctOfRisk: minCostEst?.costPctOfRisk || 0,
+          bbSqueeze: !!snap.indSig?.bb?.squeeze, hasSweep: (snap.liq?.sweeps?.length || 0) > 0, hasFvg: (snap.fvg?.active?.length || 0) > 0,
+          emaAligned: snap.tr?.alignment === 'bull' || snap.tr?.alignment === 'bear',
+          macdAligned: (sidePlan === 'LONG' && snap.indSig?.macd?.histMomentum === 'expanding_bull') || (sidePlan === 'SHORT' && snap.indSig?.macd?.histMomentum === 'expanding_bear'),
+          recentLossStreak: getRecentLossStreak(trades),
+          equityUsd: liveEq.equityUsd, dailyCapUsd, dailyLossUsd: account.dailyLossDate === today ? (account.dailyLossUsd || 0) : 0,
+          openRiskUsd: liveEq.openRiskUsd, settings: s,
+        });
+        const previewSz = plan
+          ? computeDemoSize({
+            account, pair, entry: plan.entry, sl: plan.sl,
+            freeMarginUsd: liveEq.freeMarginUsd, equityUsd: liveEq.equityUsd,
+            targetRiskUsdOverride: conv.targetRiskUsd || 0,
+            maxFlexRiskUsd: conv.maxFlexRiskUsd || 0,
+            convictionGrade: conv.grade,
+          })
+          : { ok: false, blocked: 'NO_PLAN', reason: 'No valid entry/SL plan', minSpecLabel: formatMinSpec(spec), spec };
         const previewCosts = previewSz.ok
           ? estimateMarketCosts(pair, { entry: plan.entry, sl: plan.sl, units: previewSz.units, quoteToUsd: previewSz.quoteToUsd, settings: s })
-          : null;
-        const previewRew1 = previewSz.ok && plan ? Math.abs(plan.tp1 - plan.entry) * previewSz.units * previewSz.quoteToUsd : 4;
-        const previewRew2 = previewSz.ok && plan ? Math.abs((plan.tp2 || plan.tp1) - plan.entry) * previewSz.units * previewSz.quoteToUsd : 6;
+          : minCostEst;
+        const previewRew1 = previewSz.ok && plan ? Math.abs(plan.tp1 - plan.entry) * previewSz.units * previewSz.quoteToUsd : minRew1;
+        const previewRew2 = previewSz.ok && plan ? Math.abs((plan.tp2 || plan.tp1) - plan.entry) * previewSz.units * previewSz.quoteToUsd : minRew1 * 1.5;
         const winProb = computeWinProbability({
           score: record.score,
           checklistPassed: record.checklistPassed,
           checklistTotal: record.checklistTotal,
           htfBias: record.htfBias,
-          side: plan?.side || (record.score >= 50 ? 'LONG' : 'SHORT'),
+          side: sidePlan,
           adx: snap.tr?.adx ?? null,
           newsRisk: record.newsRisk,
           learnedSummary: learned,
           features: featTags,
-          riskUsd: previewSz.ok ? previewSz.riskUsd : 2,
+          riskUsd: previewSz.ok ? previewSz.riskUsd : Math.max(0.5, minRisk1),
           rewardUsd: previewRew1,
           costUsd: previewCosts?.totalCostUsd || 0,
         });
@@ -856,24 +971,22 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           : null;
 
         const mkt = getMarketStatus(pair);
-        const strongBuy = record.score >= (s.minScoreBuy || 62) && record.checklistPassed >= (s.minChecklist || 4);
-        const strongSell = record.score <= (s.maxScoreSell || 38) && record.checklistPassed >= (s.minChecklist || 4);
-        const isLiveVerdict = record.action === 'BUY' || record.action === 'SELL';
+        const isLiveVerdict = record.action === 'BUY' || record.action === 'SELL' || conv.autoMode === 'LIVE';
         const statusLabel = !mkt.canEnter
           ? 'MKT CLOSED'
           : record.newsRisk === 'HIGH'
             ? 'NEWS BLOCK'
             : !previewSz.ok
               ? 'SIZE BLOCK'
-              : isLiveVerdict
+              : (isLiveVerdict && conv.grade !== 'NONE')
                 ? 'LIVE READY'
-                : (strongBuy || strongSell) && plan
+                : conv.autoMode === 'ARM' && plan
                   ? 'ARM PLAN'
                   : 'HOLD';
 
         const priority =
           (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'MKT CLOSED' ? 10 : statusLabel === 'SIZE BLOCK' ? 80 : statusLabel === 'NEWS BLOCK' ? 100 : 200) +
-          Math.abs(record.score - 50) * 3 +
+          (conv.convictionPts || 0) * 2 +
           record.checklistPassed * 8;
 
         const rec = {
@@ -919,6 +1032,12 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           projection,
           estRiskUsd: previewSz.ok ? previewSz.riskUsd : null,
           estMarginUsd: previewSz.ok ? previewSz.marginUsd : null,
+          targetRiskUsd: conv.targetRiskUsd || 0,
+          maxFlexRiskUsd: conv.maxFlexRiskUsd || 0,
+          convictionGrade: conv.grade,
+          convictionPts: conv.convictionPts,
+          convictionSummary: conv.summary,
+          flexNote: previewSz.flexNote || '',
           sizeOk: !!previewSz.ok,
           sizeBlockReason: previewSz.ok ? '' : (previewSz.reason || ''),
           lots: previewSz.ok ? previewSz.lots : 0,

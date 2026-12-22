@@ -24,6 +24,7 @@ import {
   scanAllMarketsAndAct,
   checkLivePriceUpdates,
   computeLiveEquity,
+  computeOpenUnrealized,
   computeDemoAnalytics,
   positionUnrealizedUsd,
   manualTakeRec,
@@ -409,15 +410,17 @@ export default {
       const totalDrag = (acc.totalFeesUsd || 0) + (acc.totalSpreadUsd || 0) + (acc.totalSlippageUsd || 0);
 
       const card = (lbl, val, cls = '') => h('div', { class: 'ad-kpi' }, h('small', { text: lbl }), h('b', { class: cls, text: val }));
+      const dailyCapUsd = ((acc.startingBalance || 100) * ((Number(acc.settings?.dailyLossCapPct) || 15) / 100));
       put(kpiEl,
-        card('Equity', `$${live.equityUsd.toFixed(2)}`, retPct >= 0 ? 'up' : 'down'),
+        card('Equity (Net)', `$${live.equityUsd.toFixed(2)}`, retPct >= 0 ? 'up' : 'down'),
+        card('Unrealized Net', `${usdFmt(live.unrealizedUsd)} (Gr ${usdFmt(live.unrealizedGrossUsd)})`, live.unrealizedUsd >= 0 ? 'up' : 'down'),
         card('Free Cash', `$${live.freeMarginUsd.toFixed(2)}`),
         card('Margin Used', `$${(acc.lockedMarginUsd || 0).toFixed(2)}`),
         card('Net Realized', usdFmt(acc.realizedPnlUsd || 0), (acc.realizedPnlUsd || 0) >= 0 ? 'up' : 'down'),
         card('Fees+Spread', `-$${totalDrag.toFixed(2)}`, totalDrag > 0 ? 'down' : ''),
+        card('Open Risk/Cap', `$${(live.openRiskUsd || 0).toFixed(2)} / $${dailyCapUsd.toFixed(0)}`),
         card('Open / Armed', `${live.openCount} / ${live.armedCount}`),
         card('Win Rate', wlDecided ? `${ana.wrPct}% (${ana.wins}W/${ana.losses}L)` : (ana.breakevens ? `— (${ana.breakevens} BE)` : '—'), wlDecided ? (ana.wrPct >= 40 ? 'up' : 'down') : ''),
-        card('Exp / MaxDD', `${ana.expectancyR >= 0 ? '+' : ''}${ana.expectancyR}R · ${acc.maxDrawdownPct || 0}%`, ana.expectancyR >= 0 ? 'up' : 'down'),
       );
     }
 
@@ -435,8 +438,10 @@ export default {
       put(cfgEl,
         h('label', {}, 'TF', h('select', { class: 'select', onchange: (e) => update('tf', e.target.value) },
           ['15m', '1H', '1D'].map((t) => h('option', { value: t, selected: s.tf === t, text: t })))),
-        h('label', {}, 'Risk %', h('input', { class: 'input', type: 'number', step: '0.5', min: '0.5', max: '10', value: String(s.riskPct), onchange: (e) => update('riskPct', Number(e.target.value) || 2) })),
-        h('label', {}, 'Daily Cap%', h('input', { class: 'input', type: 'number', step: '1', min: '1', max: '25', value: String(s.dailyLossCapPct ?? 6), onchange: (e) => update('dailyLossCapPct', Number(e.target.value) || 6) })),
+        h('label', { style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: s.dynamicRisk !== false, onchange: (e) => update('dynamicRisk', e.target.checked) }), 'Dyn $1–$10'),
+        h('label', {}, 'Min $', h('input', { class: 'input', type: 'number', step: '0.5', min: '0.5', max: '5', value: String(s.minRiskUsd ?? 1), onchange: (e) => update('minRiskUsd', Number(e.target.value) || 1) })),
+        h('label', {}, 'Max $', h('input', { class: 'input', type: 'number', step: '1', min: '1', max: '10', value: String(s.maxRiskUsd ?? 10), onchange: (e) => update('maxRiskUsd', Math.min(10, Math.max(1, Number(e.target.value) || 10))) })),
+        h('label', {}, 'Daily Cap%', h('input', { class: 'input', type: 'number', step: '1', min: '1', max: '30', value: String(s.dailyLossCapPct ?? 15), onchange: (e) => update('dailyLossCapPct', Number(e.target.value) || 15) })),
         h('label', {}, 'Max Open', h('input', { class: 'input', type: 'number', min: '1', max: '10', value: String(s.maxOpen), onchange: (e) => update('maxOpen', Number(e.target.value) || 5) })),
         h('label', {}, 'Perp Lev', h('input', { class: 'input', type: 'number', min: '1', max: '25', value: String(s.maxLev), onchange: (e) => update('maxLev', Number(e.target.value) || 20) })),
         h('label', {}, 'FX Lev', h('select', { class: 'select', style: 'width:76px', onchange: (e) => update('fxMaxLev', Number(e.target.value) || 100) }, [
@@ -494,8 +499,9 @@ export default {
             ),
             h('span', { class: 'muted', style: 'font-size:10.5px', text: `SMC ${r.checklistPassed}/${r.checklistTotal} · HTF ${r.htfBias} · News ${r.newsRisk}` }),
           ),
-          // Real broker lot / contract spec banner
-          r.minSpecLabel ? h('div', { class: 'muted', style: 'font-size:10.5px', text: `Spec: ${r.minSpecLabel}${r.lotLabel ? ` · Order Size: ${r.lotLabel}` : ''}` }) : null,
+          // Real broker lot / contract spec banner + Conviction Grade ($1-$10)
+          r.minSpecLabel ? h('div', { class: 'muted', style: 'font-size:10.5px', text: `Spec: ${r.minSpecLabel}${r.lotLabel ? ` · Order: ${r.lotLabel}` : ''}${r.convictionGrade && r.convictionGrade !== 'NONE' ? ` · Grade ${r.convictionGrade} (${r.convictionPts}/100) · Risk $${Number(r.estRiskUsd ?? r.targetRiskUsd ?? 0).toFixed(2)}` : (r.convictionSummary ? ` · ${r.convictionSummary}` : '')}` }) : null,
+          r.flexNote ? h('div', { class: 'muted', style: 'font-size:10px;color:#fbbf24', text: `Flex: ${r.flexNote}` }) : null,
           isSizeBlocked && r.sizeBlockReason ? h('div', { class: 'ad-pm loss', style: 'font-size:11px;margin:2px 0', text: r.sizeBlockReason }) : null,
           // Why planned
           h('div', { style: 'font-size:11.5px;line-height:1.4' }, h('b', { text: 'Kyu Plan Kiya: ' }), r.planReason || r.tradeType),
@@ -575,8 +581,8 @@ export default {
 
       const openCards = open.map((t) => {
         const px = state.liveMap[t.symbol] ?? t.lastPrice ?? t.entry;
-        const un = positionUnrealizedUsd(t, px);
-        const totNet = (t.realizedPnlUsd || 0) + un;
+        const u = computeOpenUnrealized(t, px);
+        const totNet = u.totalNetIfClosedNow;
         const rNow = t.riskUsd > 0 ? totNet / t.riskUsd : 0;
         const shot = t.openShotId ? state.shots.find((s) => s.shotId === t.openShotId) : null;
         return h('div', { class: `ad-card ${t.side === 'LONG' ? 'buy' : 'sell'}` },
@@ -584,10 +590,12 @@ export default {
             h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' },
               h('b', { text: `${t.display} (${t.tf})` }),
               h('span', { class: `ad-pill ${t.side === 'LONG' ? 'on' : 'bad'}`, text: t.status === 'PARTIAL' ? `${t.side} · TP1 (SL=BE)` : `${t.side} OPEN` }),
+              h('span', { class: 'ad-pill on', title: 'Locked plan: chart score noise will NOT close this trade early — only SL/TP/Pre-Close/Manual', text: `PLAN LOCKED${t.convictionGrade ? ` · ${t.convictionGrade}` : ''}` }),
               h('span', { class: 'ad-pill', 'data-live-dur': t.openedAt || '', text: `Live ${fmtDuration(t.openedAt)}` }),
             ),
             h('b', { class: totNet >= 0 ? 'up' : 'down', text: `NET ${usdFmt(totNet)} (${rNow >= 0 ? '+' : ''}${rNow.toFixed(2)}R)` }),
           ),
+          h('div', { class: 'ad-costbar', text: `Unrealized Gross ${usdFmt(u.grossUsd)} − Est. Exit Cost $${u.estExitCostUsd.toFixed(3)} = NET ${usdFmt(u.netUnrealizedUsd)}${t.tp1Hit ? ` · Booked $${u.alreadyBookedNet.toFixed(2)}` : ''}${t.flexNote ? ` · ${t.flexNote}` : ''}` }),
           h('div', { class: 'muted', style: 'font-size:10.5px', text: `Opened: ${t.openedAtIst || fmtIstFull(t.openedAt)} · ${t.venue || ''}${t.leverageUsed ? ` ${t.leverageUsed}x` : ''}${t.canPartialClose === false ? ' · min lot (TP1→BE)' : ''} · ${t.triggerNote || ''}` }),
           h('div', { class: 'ad-grid' },
             h('span', {}, 'Entry: ', h('b', { text: priceFmt(t.entry) })),
@@ -615,8 +623,11 @@ export default {
 
       const armedCards = armed.map((t) => h('div', { class: 'ad-card arm' },
         h('div', { class: 'ad-row-top' },
-          h('b', { text: `${t.display} (${t.tf}) · ARMED ${t.side}` }),
-          h('span', { class: 'muted', style: 'font-size:10.5px', text: `Score ${t.entryMeta?.score ?? '—'}/100 · SMC ${t.entryMeta?.checklistPassed ?? '—'}/9` }),
+          h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' },
+            h('b', { text: `${t.display} (${t.tf}) · ARMED ${t.side}` }),
+            h('span', { class: 'ad-pill warn', text: `PLAN LOCKED${t.convictionGrade ? ` · ${t.convictionGrade}` : ''}` }),
+          ),
+          h('span', { class: 'muted', style: 'font-size:10.5px', text: `Score ${t.entryMeta?.score ?? t.score ?? '—'}/100 · SMC ${t.entryMeta?.checklistPassed ?? t.checklistPassed ?? '—'}/9${t.riskUsd ? ` · Risk $${Number(t.riskUsd).toFixed(2)}` : ''}` }),
         ),
         h('div', { class: 'ad-grid' },
           h('span', {}, 'Trigger Entry: ', h('b', { text: priceFmt(t.entry) })),

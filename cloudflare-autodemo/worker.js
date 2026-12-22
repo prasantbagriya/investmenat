@@ -54,8 +54,11 @@ const FUT_SPREAD_PCT = { BTCUSDT: 0.0001, ETHUSDT: 0.00015, SOLUSDT: 0.0003, XAU
 const DEFAULT_SETTINGS = {
   autoTrade: true,
   allowConditionalArm: true,
+  dynamicRisk: true,
+  minRiskUsd: 1.0,
+  maxRiskUsd: 10.0,
   riskPct: 2.0,
-  dailyLossCapPct: 6.0,
+  dailyLossCapPct: 15.0,
   maxOpen: 5,
   maxLev: 20,
   fxMaxLev: 100,
@@ -135,7 +138,7 @@ function resolveAssetLeverage(spec, settings = {}) {
   const u = Number(settings.maxLev);
   return Math.max(1, Math.min(spec.maxLev, Number.isFinite(u) && u >= 1 ? u : spec.defaultLev));
 }
-function sizePositionForAsset({ pair, entry, sl, quoteToUsd: qUsdIn = 1, equityUsd = 100, freeMarginUsd = 100, settings = {} }) {
+function sizePositionForAsset({ pair, entry, sl, quoteToUsd: qUsdIn = 1, equityUsd = 100, freeMarginUsd = 100, targetRiskUsdOverride = 0, maxFlexRiskUsd = 0, convictionGrade = '', settings = {} }) {
   const spec = getLotSpec(pair);
   const px = Number(entry), stop = Number(sl), qUsd = Math.max(0, Number(qUsdIn) || 1);
   const stopDistUsd = Math.abs(px - stop) * qUsd;
@@ -144,8 +147,12 @@ function sizePositionForAsset({ pair, entry, sl, quoteToUsd: qUsdIn = 1, equityU
   }
   const lev = resolveAssetLeverage(spec, settings);
   const riskPct = Math.max(0.25, Math.min(10, Number(settings.riskPct) || 2.0));
+  const hardMaxRisk = Math.max(1, Math.min(10, Number(settings.maxRiskUsd) || 10.0));
   const baseEquity = Math.max(1, Number(equityUsd) || 100);
-  const targetRiskUsd = Math.max(0.25, baseEquity * (riskPct / 100));
+  const targetRiskUsd = targetRiskUsdOverride > 0
+    ? Math.min(hardMaxRisk, Number(targetRiskUsdOverride))
+    : Math.max(0.25, Math.min(hardMaxRisk, baseEquity * (riskPct / 100)));
+  const flexCapUsd = maxFlexRiskUsd > 0 ? Math.min(hardMaxRisk, Number(maxFlexRiskUsd)) : targetRiskUsd;
   const notionalPerUnitUsd = spec.usdBase ? 1 : (px * qUsd);
   const marginPerUnitUsd = notionalPerUnitUsd / lev;
   const minLotNotionalUsd = spec.minUnits * notionalPerUnitUsd;
@@ -157,16 +164,22 @@ function sizePositionForAsset({ pair, entry, sl, quoteToUsd: qUsdIn = 1, equityU
   const usableMarginUsd = Math.max(0, freeMarginUsd) * 0.85;
   let capped = false;
   if (rawUnits * marginPerUnitUsd > usableMarginUsd) { rawUnits = usableMarginUsd / marginPerUnitUsd; capped = true; }
-  const units = snapDown(rawUnits, spec.unitStep);
+  let units = snapDown(rawUnits, spec.unitStep);
+  let flexed = false, flexNote = '';
+  if (units < spec.minUnits && minLotRiskUsd <= flexCapUsd && minLotMarginUsd <= usableMarginUsd && freeMarginUsd >= 3) {
+    units = spec.minUnits;
+    flexed = true;
+    flexNote = `Adjusted $${targetRiskUsd.toFixed(2)}→$${minLotRiskUsd.toFixed(2)} (min ${minLotLabel}${convictionGrade ? `, ${convictionGrade}` : ''})`;
+  }
   const lots = snapDown(units / spec.contractSize, spec.lotStep);
   if (units < spec.minUnits) {
-    const reason = (minLotRiskUsd > targetRiskUsd && minLotMarginUsd > usableMarginUsd)
-      ? `SKIP: Min ${minLotLabel} needs $${minLotMarginUsd.toFixed(2)} margin (free $${freeMarginUsd.toFixed(2)}) & SL risk $${minLotRiskUsd.toFixed(2)} > $${targetRiskUsd.toFixed(2)} budget`
-      : minLotRiskUsd > targetRiskUsd
-        ? `SKIP: Min ${minLotLabel} SL risk $${minLotRiskUsd.toFixed(2)} > $${targetRiskUsd.toFixed(2)} (${riskPct}% budget)`
+    const reason = (minLotRiskUsd > flexCapUsd && minLotMarginUsd > usableMarginUsd)
+      ? `SKIP: Min ${minLotLabel} needs $${minLotMarginUsd.toFixed(2)} margin (free $${freeMarginUsd.toFixed(2)}) & SL risk $${minLotRiskUsd.toFixed(2)} > $${flexCapUsd.toFixed(2)} cap`
+      : minLotRiskUsd > flexCapUsd
+        ? `SKIP: Min ${minLotLabel} SL risk $${minLotRiskUsd.toFixed(2)} > $${flexCapUsd.toFixed(2)} cap${convictionGrade ? ` (${convictionGrade})` : ''}`
         : `SKIP: Min ${minLotLabel} needs $${minLotMarginUsd.toFixed(2)} margin at ${lev}x (usable $${usableMarginUsd.toFixed(2)})`;
     return {
-      ok: false, blocked: minLotRiskUsd > targetRiskUsd ? 'LOT_TOO_BIG' : 'LOW_MARGIN', spec, leverageUsed: lev,
+      ok: false, blocked: minLotRiskUsd > flexCapUsd ? 'LOT_TOO_BIG' : 'LOW_MARGIN', spec, leverageUsed: lev,
       minSpecLabel: formatMinSpec(spec), minLotRiskUsd: Number(minLotRiskUsd.toFixed(2)),
       minLotMarginUsd: Number(minLotMarginUsd.toFixed(2)), minLotNotionalUsd: Number(minLotNotionalUsd.toFixed(2)), reason,
     };
@@ -200,8 +213,71 @@ function sizePositionForAsset({ pair, entry, sl, quoteToUsd: qUsdIn = 1, equityU
     riskUsd: Number(actualRiskUsd.toFixed(2)), targetRiskUsd: Number(targetRiskUsd.toFixed(2)),
     minLotRiskUsd: Number(minLotRiskUsd.toFixed(2)), minLotMarginUsd: Number(minLotMarginUsd.toFixed(2)),
     effLev: Number((notionalUsd / baseEquity).toFixed(2)), canPartialClose,
-    tp1CloseUnits: canPartialClose ? tp1CloseUnits : 0, capped,
+    tp1CloseUnits: canPartialClose ? tp1CloseUnits : 0, capped, flexed, flexNote,
   };
+}
+
+function getRecentLossStreak(trades = []) {
+  const closed = trades
+    .filter((t) => t.status === 'CLOSED' && (t.postMortem?.outcome === 'WIN' || t.postMortem?.outcome === 'LOSS'))
+    .sort((a, b) => String(b.closedAt || '').localeCompare(String(a.closedAt || '')));
+  let s = 0;
+  for (const t of closed) { if (t.postMortem.outcome === 'LOSS') s++; else break; }
+  return s;
+}
+
+function evaluateConviction({
+  score = 50, side = 'LONG', checklistPassed = 0, checklistTotal = 9, htfBias = '', adx = null,
+  winProbPct = 40, beWrPct = 36, evUsd = 0, newsRisk = 'LOW', costPctOfRisk = 0,
+  bbSqueeze = false, hasSweep = false, hasFvg = false, emaAligned = false, macdAligned = false,
+  recentLossStreak = 0, equityUsd = 100, dailyCapUsd = 15, dailyLossUsd = 0, settings = {},
+}) {
+  const dynamicOn = settings.dynamicRisk !== false;
+  const minRiskUsd = Math.max(0.5, Math.min(5, Number(settings.minRiskUsd) || 1.0));
+  const maxRiskUsd = Math.max(minRiskUsd, Math.min(10, Number(settings.maxRiskUsd) || 10.0));
+  const flatRiskPct = Math.max(0.25, Math.min(10, Number(settings.riskPct) || 2.0));
+  const baseEquity = Math.max(1, Number(equityUsd) || 100);
+  const edgeVsBe = Number(winProbPct) - Number(beWrPct);
+  const dist = Math.abs((Number(score) || 50) - 50);
+  const htf = String(htfBias || '').toUpperCase();
+  const htfAligned = (side === 'LONG' && htf.includes('BULL')) || (side === 'SHORT' && htf.includes('BEAR'));
+  const htfConflict = (side === 'LONG' && htf.includes('BEAR')) || (side === 'SHORT' && htf.includes('BULL'));
+  const remDaily = Math.max(0, Number(dailyCapUsd) - Number(dailyLossUsd));
+  const eqHardCap = Math.min(maxRiskUsd, baseEquity * 0.10);
+  const base = { grade: 'NONE', tier: 'SKIP', autoMode: 'HOLD', targetRiskUsd: 0, maxFlexRiskUsd: 0, edgeVsBePct: Number(edgeVsBe.toFixed(1)), htfAligned, convictionPts: 0, summary: '' };
+  if (!dynamicOn) {
+    const flat = Number(Math.min(maxRiskUsd, Math.max(0.25, baseEquity * (flatRiskPct / 100))).toFixed(2));
+    const ok = newsRisk !== 'HIGH' && evUsd > 0 && checklistPassed >= 5 && dist >= 10;
+    return { ...base, grade: ok ? 'FLAT' : 'NONE', tier: ok ? 'STANDARD' : 'SKIP', autoMode: ok && dist >= 18 && checklistPassed >= 6 ? 'LIVE' : ok ? 'ARM' : 'HOLD', targetRiskUsd: flat, maxFlexRiskUsd: Math.min(eqHardCap, Math.max(flat, minRiskUsd)), summary: ok ? `Flat ${flatRiskPct}% ($${flat.toFixed(2)})` : 'Flat mode wait' };
+  }
+  if (newsRisk === 'HIGH') return { ...base, summary: 'Blocked: High-impact news' };
+  if (costPctOfRisk >= 35) return { ...base, summary: `Blocked: Cost ${costPctOfRisk}% of SL (>35%)` };
+  if (remDaily < minRiskUsd) return { ...base, summary: `Daily guard: $${remDaily.toFixed(2)} left` };
+  if (checklistPassed < 5) return { ...base, summary: `Wait: SMC ${checklistPassed}/${checklistTotal} (<5/9)` };
+  if (evUsd <= 0 || edgeVsBe < 3.0) return { ...base, summary: `Wait: Weak edge (+${edgeVsBe.toFixed(1)}% vs BE)` };
+  if (htfConflict && dist < 24) return { ...base, summary: `Wait: Counter-HTF (${htfBias})` };
+  let pts = Math.min(28, dist * 1.1) + Math.min(24, Math.max(0, checklistPassed - 3) * 4.0) + (htfAligned ? 14 : 0) + Math.min(14, Math.max(0, edgeVsBe) * 0.9);
+  if (Number.isFinite(adx)) pts += adx >= 25 ? 8 : adx >= 20 ? 5 : 0; else pts += emaAligned ? 5 : 0;
+  pts += (hasSweep ? 5 : 0) + (hasFvg ? 3 : 0) + (bbSqueeze ? 3 : 0) + (macdAligned ? 3 : 0) - (newsRisk === 'MEDIUM' ? 6 : 0) - (recentLossStreak >= 2 ? 8 : 0);
+  pts = Math.round(Math.max(0, Math.min(100, pts)));
+  let grade = 'NONE', tier = 'SKIP', autoMode = 'HOLD', rawRisk = 0, flexCap = 0;
+  if (pts >= 74 && checklistPassed >= 8 && htfAligned && newsRisk === 'LOW' && edgeVsBe >= 12 && recentLossStreak < 2) {
+    grade = 'A+'; tier = 'MAX CONVICTION'; autoMode = 'LIVE'; rawRisk = Math.min(maxRiskUsd, 8.0 + (pts - 74) * 0.25); flexCap = maxRiskUsd;
+  } else if (pts >= 60 && checklistPassed >= 7 && htfAligned && newsRisk === 'LOW' && edgeVsBe >= 9) {
+    grade = 'A'; tier = 'HIGH CONVICTION'; autoMode = 'LIVE'; rawRisk = 5.0 + ((pts - 60) / 14) * 2.5; flexCap = Math.min(maxRiskUsd, 8.0);
+  } else if (pts >= 42 && checklistPassed >= 6 && (htfAligned || dist >= 16) && edgeVsBe >= 5.5) {
+    grade = 'B'; tier = 'STRONG SETUP'; autoMode = (dist >= 16 && checklistPassed >= 7 && htfAligned) ? 'LIVE' : 'ARM'; rawRisk = 2.5 + ((pts - 42) / 18) * 2.0; flexCap = Math.min(maxRiskUsd, 5.0);
+  } else if (pts >= 30 && checklistPassed >= 5 && dist >= 7 && htfAligned && edgeVsBe >= 4.0 && (emaAligned || hasSweep || hasFvg)) {
+    grade = 'C'; tier = 'STANDARD SETUP'; autoMode = 'ARM'; rawRisk = 1.0 + ((pts - 30) / 12) * 1.0; flexCap = Math.min(maxRiskUsd, 2.75);
+  } else {
+    return { ...base, convictionPts: pts, summary: `Wait: Conviction ${pts}/100` };
+  }
+  if (recentLossStreak >= 2) { rawRisk *= 0.65; flexCap = Math.min(flexCap, 4.0); }
+  const capNow = Math.max(0, Math.min(eqHardCap, remDaily));
+  const targetRiskUsd = Number(Math.max(Math.min(minRiskUsd, capNow), Math.min(rawRisk, capNow)).toFixed(2));
+  const maxFlexRiskUsd = Number(Math.min(flexCap, capNow).toFixed(2));
+  if (targetRiskUsd < 0.5) return { ...base, convictionPts: pts, summary: `Daily guard: $${capNow.toFixed(2)} left` };
+  return { grade, tier, autoMode, targetRiskUsd, maxFlexRiskUsd, convictionPts: pts, edgeVsBePct: Number(edgeVsBe.toFixed(1)), htfAligned, summary: `${grade} (${pts}/100) · Risk $${targetRiskUsd.toFixed(2)} (flex ≤$${maxFlexRiskUsd.toFixed(2)}) · ${autoMode}` };
 }
 
 function getMarketStatus(pairOrKey, nowMs = Date.now()) {
@@ -507,6 +583,33 @@ function bbState(closes) {
   const pctB = std > 0 ? ((last - (mean - 2 * std)) / (4 * std)) * 100 : 50;
   return { squeeze: bw < 1.2, bw, pctB };
 }
+function adxLast(bars, len = 14) {
+  if (!bars || bars.length < len * 2 + 2) return null;
+  let trs = [], pms = [], mms = [];
+  for (let i = 1; i < bars.length; i++) {
+    const c = bars[i], p = bars[i - 1];
+    trs.push(Math.max(c.h - c.l, Math.abs(c.h - p.c), Math.abs(c.l - p.c)));
+    const up = c.h - p.h, dn = p.l - c.l;
+    pms.push(up > dn && up > 0 ? up : 0);
+    mms.push(dn > up && dn > 0 ? dn : 0);
+  }
+  let sTr = trs.slice(0, len).reduce((a, b) => a + b, 0);
+  let sPm = pms.slice(0, len).reduce((a, b) => a + b, 0);
+  let sMm = mms.slice(0, len).reduce((a, b) => a + b, 0);
+  let dx = [];
+  for (let i = len; i < trs.length; i++) {
+    sTr = sTr - sTr / len + trs[i];
+    sPm = sPm - sPm / len + pms[i];
+    sMm = sMm - sMm / len + mms[i];
+    const pdi = sTr > 0 ? (sPm / sTr) * 100 : 0;
+    const mdi = sTr > 0 ? (sMm / sTr) * 100 : 0;
+    dx.push((pdi + mdi) > 0 ? (Math.abs(pdi - mdi) / (pdi + mdi)) * 100 : 0);
+  }
+  if (dx.length < len) return dx.length ? dx[dx.length - 1] : null;
+  let adx = dx.slice(0, len).reduce((a, b) => a + b, 0) / len;
+  for (let i = len; i < dx.length; i++) adx = (adx * (len - 1) + dx[i]) / len;
+  return Number(adx.toFixed(1));
+}
 
 function quoteToUsd(pair, price, settings) {
   if (pair.group === 'india') return 1 / (Number(settings.usdInr) || 85);
@@ -547,7 +650,7 @@ function estimateCosts(pair, entry, sl, units, qUsd, settings) {
   };
 }
 
-function analyzePair(pair, tf, bars, ffEvents, account, equityUsd, freeMarginUsd) {
+function analyzePair(pair, tf, bars, ffEvents, account, equityUsd, freeMarginUsd, lossStreak = 0, dailyLossUsd = 0) {
   const closes = bars.map((b) => b.c);
   const last = bars[bars.length - 1];
   const price = last.c;
@@ -557,6 +660,7 @@ function analyzePair(pair, tf, bars, ffEvents, account, equityUsd, freeMarginUsd
   const emaBear = price < e20[n] && e20[n] <= e50[n];
   const rsi = rsiLast(closes, 14);
   const atr = atrLast(bars, 14);
+  const adx = adxLast(bars, 14);
   const macd = macdState(closes);
   const bb = bbState(closes);
 
@@ -617,18 +721,41 @@ function analyzePair(pair, tf, bars, ffEvents, account, equityUsd, freeMarginUsd
   const tp1 = side === 'LONG' ? Number((entry + riskDist * 2.0).toFixed(price < 10 ? 5 : 2)) : Number((entry - riskDist * 2.0).toFixed(price < 10 ? 5 : 2));
   const tp2 = side === 'LONG' ? Number((entry + riskDist * 3.0).toFixed(price < 10 ? 5 : 2)) : Number((entry - riskDist * 3.0).toFixed(price < 10 ? 5 : 2));
 
-  // STRICT real-lot Sizing + Cost + Win Probability
+  // Multi-Parameter Win Probability + Conviction Engine ($1-$10) + STRICT real-lot Sizing
   const qUsd = quoteToUsd(pair, entry, s);
   const spec = getLotSpec(pair);
-  const sz = sizePositionForAsset({ pair, entry, sl, quoteToUsd: qUsd, equityUsd, freeMarginUsd, settings: s });
+  const minUnits = spec.minUnits;
+  const minCostEst = estimateCosts(pair, entry, sl, minUnits, qUsd, s);
+  const minRiskUsd = Math.max(0.25, minUnits * riskDist * qUsd);
+  const minRew1Usd = minRiskUsd * 2.0;
+
+  let winProbPct = 35 + Math.min(14, Math.abs(score - 50) * 0.45) + (checklistPassed - 4) * 2.8 + (adx != null ? (adx >= 25 ? 4 : adx < 18 ? -4 : 0) : 0) - (newsRisk === 'HIGH' ? 12 : newsRisk === 'MEDIUM' ? 4 : 0);
+  winProbPct = Number(Math.max(18, Math.min(72, winProbPct)).toFixed(1));
+  const beWrInit = Number(Math.min(95, ((minRiskUsd + minCostEst.totalCostUsd) / (minRiskUsd + minRew1Usd)) * 100).toFixed(1));
+  const evInit = Number(((winProbPct / 100) * (minRew1Usd - minCostEst.totalCostUsd) - (1 - winProbPct / 100) * (minRiskUsd + minCostEst.totalCostUsd)).toFixed(2));
+  const htfBias = pStruct >= 60 ? 'BULL' : 'BEAR';
+  const emaAligned = (side === 'LONG' && emaBull) || (side === 'SHORT' && emaBear);
+  const macdAligned = (side === 'LONG' && macd.mom.includes('bull')) || (side === 'SHORT' && macd.mom.includes('bear'));
+  const dailyCapUsd = (account.startingBalance || 100) * ((Number(s.dailyLossCapPct) || 15) / 100);
+  const conv = evaluateConviction({
+    score, side, checklistPassed, checklistTotal: 9, htfBias, adx,
+    winProbPct, beWrPct: beWrInit, evUsd: evInit, newsRisk, costPctOfRisk: minCostEst.costPctOfRisk,
+    bbSqueeze: bb.squeeze, hasSweep: bullSweep || bearSweep, hasFvg: bullFvg || bearFvg,
+    emaAligned, macdAligned, recentLossStreak: lossStreak, equityUsd, dailyCapUsd, dailyLossUsd, settings: s,
+  });
+
+  const sz = sizePositionForAsset({
+    pair, entry, sl, quoteToUsd: qUsd, equityUsd, freeMarginUsd,
+    targetRiskUsdOverride: conv.targetRiskUsd || 0,
+    maxFlexRiskUsd: conv.maxFlexRiskUsd || 0,
+    convictionGrade: conv.grade,
+    settings: s,
+  });
   const previewUnits = sz.ok ? sz.units : spec.minUnits;
   const actualRiskUsd = sz.ok ? sz.riskUsd : (sz.minLotRiskUsd || previewUnits * riskDist * qUsd);
   const marginUsd = sz.ok ? sz.marginUsd : (sz.minLotMarginUsd || 0);
   const costEst = estimateCosts(pair, entry, sl, previewUnits, qUsd, s);
   const rew1Usd = actualRiskUsd * 2.0;
-
-  let winProbPct = 35 + Math.min(14, Math.abs(score - 50) * 0.45) + (checklistPassed - 4) * 2.8 - (newsRisk === 'HIGH' ? 12 : newsRisk === 'MEDIUM' ? 4 : 0);
-  winProbPct = Number(Math.max(18, Math.min(72, winProbPct)).toFixed(1));
   const beWrPct = Number(Math.min(95, ((actualRiskUsd + costEst.totalCostUsd) / (actualRiskUsd + rew1Usd)) * 100).toFixed(1));
   const evUsd = Number(((winProbPct / 100) * (rew1Usd - costEst.totalCostUsd) - (1 - winProbPct / 100) * (actualRiskUsd + costEst.totalCostUsd)).toFixed(2));
 
@@ -639,17 +766,12 @@ function analyzePair(pair, tf, bars, ffEvents, account, equityUsd, freeMarginUsd
   if (bearSweep) reasons.push('BSL Liquidity Sweep');
   if (bullFvg || bearFvg) reasons.push(`${bullFvg ? 'Bull' : 'Bear'} FVG active`);
   if (bb.squeeze) reasons.push('BB Squeeze breakout coiling');
-  reasons.push(`RSI ${rsi.toFixed(0)} · Zone ${rangePct.toFixed(0)}%`);
-
-  const liveBuy = score >= 68 && checklistPassed >= 6 && newsRisk !== 'HIGH';
-  const liveSell = score <= 32 && checklistPassed >= 6 && newsRisk !== 'HIGH';
-  const armBuy = score >= (s.minScoreBuy || 62) && checklistPassed >= (s.minChecklist || 4) && newsRisk !== 'HIGH';
-  const armSell = score <= (s.maxScoreSell || 38) && checklistPassed >= (s.minChecklist || 4) && newsRisk !== 'HIGH';
+  reasons.push(`RSI ${rsi.toFixed(0)}${adx != null ? ` · ADX ${adx.toFixed(0)}` : ''} · Zone ${rangePct.toFixed(0)}%`);
 
   const mkt = getMarketStatus(pair);
-  const statusLabel = !mkt.canEnter ? 'MKT CLOSED' : newsRisk === 'HIGH' ? 'NEWS BLOCK' : !sz.ok ? 'SIZE BLOCK' : (liveBuy || liveSell) ? 'LIVE READY' : (armBuy || armSell) ? 'ARM PLAN' : 'HOLD';
-  const action = (!mkt.canEnter || !sz.ok) ? 'WAIT' : (liveBuy) ? 'BUY' : (liveSell) ? 'SELL' : 'WAIT';
-  const priority = (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'MKT CLOSED' ? 10 : statusLabel === 'SIZE BLOCK' ? 80 : statusLabel === 'NEWS BLOCK' ? 100 : 200) + Math.abs(score - 50) * 3 + checklistPassed * 8;
+  const statusLabel = !mkt.canEnter ? 'MKT CLOSED' : newsRisk === 'HIGH' ? 'NEWS BLOCK' : !sz.ok ? 'SIZE BLOCK' : conv.autoMode === 'LIVE' ? 'LIVE READY' : conv.autoMode === 'ARM' ? 'ARM PLAN' : 'HOLD';
+  const action = (!mkt.canEnter || !sz.ok || conv.grade === 'NONE') ? 'WAIT' : conv.autoMode === 'LIVE' ? (side === 'LONG' ? 'BUY' : 'SELL') : 'WAIT';
+  const priority = (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'MKT CLOSED' ? 10 : statusLabel === 'SIZE BLOCK' ? 80 : statusLabel === 'NEWS BLOCK' ? 100 : 200) + conv.convictionPts * 2 + checklistPassed * 8;
 
   return {
     recId: `${pair.key}|${tf}`,
@@ -707,6 +829,13 @@ function analyzePair(pair, tf, bars, ffEvents, account, equityUsd, freeMarginUsd
     } : null,
     estRiskUsd: sz.ok ? Number(actualRiskUsd.toFixed(2)) : null,
     estMarginUsd: sz.ok ? Number(marginUsd.toFixed(2)) : null,
+    targetRiskUsd: conv.targetRiskUsd || 0,
+    maxFlexRiskUsd: conv.maxFlexRiskUsd || 0,
+    convictionGrade: conv.grade,
+    convictionPts: conv.convictionPts,
+    convictionSummary: conv.summary,
+    flexNote: sz.flexNote || '',
+    adx,
     sizeOk: !!sz.ok,
     sizeBlockReason: sz.ok ? '' : (sz.reason || ''),
     lots: sz.ok ? sz.lots : 0,
@@ -824,18 +953,31 @@ function buildPostMortem(t) {
 }
 
 function liveEquityOf(account, trades) {
-  let unrealized = 0, openCount = 0, armedCount = 0;
+  let unrealizedGross = 0, unrealizedNet = 0, estExitCosts = 0, openRiskUsd = 0, openCount = 0, armedCount = 0;
   for (const t of trades) {
     if (t.status === 'ARMED') armedCount++;
     if (t.status === 'OPEN' || t.status === 'PARTIAL') {
       openCount++;
+      if (!t.tp1Hit) openRiskUsd += Number(t.riskUsd || 0);
       const dir = t.side === 'LONG' ? 1 : -1;
-      unrealized += ((t.lastPrice ?? t.entry) - t.entry) * dir * (t.remainingUnits || 0) * (t.quoteToUsd || 1);
+      const rem = Number(t.remainingUnits) || 0;
+      const init = Number(t.initialUnits) || rem || 1;
+      const gross = ((t.lastPrice ?? t.entry) - t.entry) * dir * rem * (t.quoteToUsd || 1);
+      const remFrac = init > 0 ? Math.min(1, Math.max(0, rem / init)) : 1;
+      const c = t.costs || {};
+      const exitCost = ((Number(c.commExitUsd) || 0) + (Number(c.spreadUsd) || 0) + (Number(c.slippageUsd) || 0)) * remFrac;
+      unrealizedGross += gross;
+      unrealizedNet += (gross - exitCost);
+      estExitCosts += exitCost;
     }
   }
   return {
-    equityUsd: Number((account.cashUsd + account.lockedMarginUsd + unrealized).toFixed(2)),
-    unrealizedUsd: Number(unrealized.toFixed(2)),
+    equityUsd: Number((account.cashUsd + account.lockedMarginUsd + unrealizedNet).toFixed(2)),
+    grossEquityUsd: Number((account.cashUsd + account.lockedMarginUsd + unrealizedGross).toFixed(2)),
+    unrealizedUsd: Number(unrealizedNet.toFixed(2)),
+    unrealizedGrossUsd: Number(unrealizedGross.toFixed(2)),
+    estExitCostsUsd: Number(estExitCosts.toFixed(2)),
+    openRiskUsd: Number(openRiskUsd.toFixed(2)),
     freeMarginUsd: Math.max(0, Number(account.cashUsd.toFixed(2))),
     openCount,
     armedCount,
@@ -863,7 +1005,13 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
     return { ok: false, reason: 'Invalid SL vs live entry' };
   }
   const qUsd = quoteToUsd(pair, entry, account.settings);
-  const sz = sizePositionForAsset({ pair, entry, sl, quoteToUsd: qUsd, equityUsd: eq.equityUsd, freeMarginUsd: eq.freeMarginUsd, settings: account.settings });
+  const sz = sizePositionForAsset({
+    pair, entry, sl, quoteToUsd: qUsd, equityUsd: eq.equityUsd, freeMarginUsd: eq.freeMarginUsd,
+    targetRiskUsdOverride: Number(rec.targetRiskUsd) || 0,
+    maxFlexRiskUsd: Number(rec.maxFlexRiskUsd) || 0,
+    convictionGrade: rec.convictionGrade || '',
+    settings: account.settings,
+  });
   if (!sz.ok) return { ok: false, blocked: sz.blocked, reason: sz.reason };
   const units = sz.units;
   const marginUsd = sz.marginUsd;
@@ -889,7 +1037,8 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
     venue: sz.venue, minSpecLabel: sz.minSpecLabel, leverageUsed: sz.leverageUsed, effLev: sz.effLev,
     notionalUsd: sz.notionalUsd, initialMarginUsd: sz.marginUsd,
     canPartialClose: sz.canPartialClose, tp1CloseUnits: sz.tp1CloseUnits,
-    quoteToUsd: qUsd, lockedMarginUsd: marginUsd, riskUsd,
+    quoteToUsd: qUsd, lockedMarginUsd: marginUsd, riskUsd, targetRiskUsd: sz.targetRiskUsd, flexNote: sz.flexNote || '',
+    planLocked: true, convictionGrade: rec.convictionGrade || '', convictionPts: rec.convictionPts ?? null, convictionSummary: rec.convictionSummary || '',
     score: rec.score, checklistPassed: rec.checklistPassed, htfBias: rec.htfBias, newsRisk: rec.newsRisk,
     tradeType: rec.tradeType, planReason: rec.planReason, winProb: rec.winProb, costs,
     grossPnlUsd: 0, totalPnlUsd: Number((-costs.commEntryUsd).toFixed(4)),
@@ -905,7 +1054,7 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
   trade.openShotId = await saveSvgShot(env, 'OPEN', trade, bars);
   await upsertTrade(env, trade);
   trades.unshift(trade);
-  await addEvent(env, 'open', trade.symbol, `OPEN ${trade.side} ${trade.display} ${sz.lotLabel} @ ${fmtPx(entry)} (${sz.venue} ${sz.leverageUsed}x) | SL ${fmtPx(sl)} | TP1 ${fmtPx(tp1)} | Fee $${costs.commEntryUsd.toFixed(3)}`);
+  await addEvent(env, 'open', trade.symbol, `OPEN [${trade.convictionGrade || 'STD'}] ${trade.side} ${trade.display} ${sz.lotLabel} @ ${fmtPx(entry)} (${sz.venue} ${sz.leverageUsed}x · Risk $${riskUsd.toFixed(2)}) | SL ${fmtPx(sl)} | TP1 ${fmtPx(tp1)}`);
   return { ok: true, trade };
 }
 
@@ -916,13 +1065,21 @@ async function armPlan(env, account, trades, rec) {
   if (trades.some((t) => t.symbol === rec.symbol && ['OPEN', 'PARTIAL', 'ARMED'].includes(t.status))) return { ok: false, reason: 'Already active/armed' };
   const eq = liveEquityOf(account, trades);
   const qUsd = quoteToUsd(typeof pair === 'object' ? pair : { group: rec.group, label: rec.display }, rec.entry, account.settings);
-  const sz = sizePositionForAsset({ pair, entry: rec.entry, sl: rec.sl, quoteToUsd: qUsd, equityUsd: eq.equityUsd, freeMarginUsd: eq.freeMarginUsd, settings: account.settings });
+  const sz = sizePositionForAsset({
+    pair, entry: rec.entry, sl: rec.sl, quoteToUsd: qUsd, equityUsd: eq.equityUsd, freeMarginUsd: eq.freeMarginUsd,
+    targetRiskUsdOverride: Number(rec.targetRiskUsd) || 0,
+    maxFlexRiskUsd: Number(rec.maxFlexRiskUsd) || 0,
+    convictionGrade: rec.convictionGrade || '',
+    settings: account.settings,
+  });
   if (!sz.ok) return { ok: false, blocked: sz.blocked, reason: sz.reason };
   const now = new Date().toISOString();
   const trade = {
     id: uid('sarm'),
     symbol: rec.symbol, display: rec.display, group: rec.group, tag: rec.tag, tf: rec.tf, side: rec.side,
     status: 'ARMED', entry: rec.entry, sl: rec.sl, currentSl: rec.sl, tp1: rec.tp1, tp2: rec.tp2, atr: rec.atr || 0,
+    planLocked: true, expiresAt: new Date(Date.now() + 12 * 3600 * 1000).toISOString(),
+    convictionGrade: rec.convictionGrade || '', convictionPts: rec.convictionPts ?? null, targetRiskUsd: sz.targetRiskUsd, riskUsd: sz.riskUsd, lotLabel: sz.lotLabel,
     score: rec.score, checklistPassed: rec.checklistPassed, htfBias: rec.htfBias, newsRisk: rec.newsRisk,
     tradeType: rec.tradeType, planReason: rec.planReason, winProb: rec.winProb, costs: rec.costEst,
     lastPrice: rec.price, recSnapshot: rec, openedAt: now, updatedAt: now,
@@ -979,8 +1136,36 @@ async function closeSlice(env, account, t, exitPrice, fraction, reason, bars) {
   await upsertTrade(env, t);
 }
 
+// ------------------------------------------------------------ Atomic D1 Lease Lock
+async function acquireCycleLock(env, ttlMs = 50000) {
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS cycle_lock (name TEXT PRIMARY KEY, owner TEXT, expires_at INTEGER)`
+  ).run();
+  const owner = uid('lock');
+  const now = Date.now();
+  await env.DB.prepare(
+    `INSERT INTO cycle_lock (name, owner, expires_at) VALUES ('main', ?, ?)
+     ON CONFLICT(name) DO UPDATE SET owner = excluded.owner, expires_at = excluded.expires_at
+     WHERE cycle_lock.expires_at < ?`
+  ).bind(owner, now + ttlMs, now).run();
+  const row = await env.DB.prepare(`SELECT owner FROM cycle_lock WHERE name = 'main'`).first();
+  return row?.owner === owner ? owner : null;
+}
+async function releaseCycleLock(env, owner) {
+  if (!owner) return;
+  try {
+    await env.DB.prepare(`DELETE FROM cycle_lock WHERE name = 'main' AND owner = ?`).bind(owner).run();
+  } catch {}
+}
+
 // ------------------------------------------------------------ Single Cron / Batch Cycle (<= ~14 subrequests)
 async function runBatchCycle(env, source = 'cron', batchSize = 6) {
+  const lockOwner = await acquireCycleLock(env, 50000);
+  if (!lockOwner) {
+    console.log(JSON.stringify({ event: 'autodemo_cycle_skipped', source, reason: 'lock_busy' }));
+    return { skipped: true, reason: 'Another scan/trade cycle is currently running' };
+  }
+  try {
   const account = await getAccount(env);
   const trades = await getAllTrades(env);
   const ffEvents = await fetchFfEventsCached();
@@ -1023,7 +1208,21 @@ async function runBatchCycle(env, source = 'cron', batchSize = 6) {
         await addEvent(env, 'info', t.symbol, `CANCELLED ARMED ${t.display} — ${mkt.label}`);
         continue;
       }
+      if (t.expiresAt && Date.now() > Date.parse(t.expiresAt)) {
+        t.status = 'CANCELLED';
+        t.exitReason = 'EXPIRED_12H';
+        await upsertTrade(env, t);
+        await addEvent(env, 'info', t.symbol, `CANCELLED ARMED ${t.display} — 12h TTL expired`);
+        continue;
+      }
       if (!bars?.length) continue;
+      if (t.side === 'LONG' ? px <= t.sl : px >= t.sl) {
+        t.status = 'CANCELLED';
+        t.exitReason = 'INVALIDATED_BY_SL';
+        await upsertTrade(env, t);
+        await addEvent(env, 'info', t.symbol, `CANCELLED ARMED ${t.display} — price hit invalidation SL before entry`);
+        continue;
+      }
       if (account.settings.autoTrade) {
         const tol = Math.max((t.atr || 0) * 0.25, t.entry * 0.0015);
         if (Math.abs(px - t.entry) <= tol) {
@@ -1063,13 +1262,16 @@ async function runBatchCycle(env, source = 'cron', batchSize = 6) {
   }
 
   // 2. Analyze batch pairs & upsert recommendations + auto-trade
+  const lossStreak = getRecentLossStreak(trades);
+  const today = new Date().toISOString().slice(0, 10);
+  const dailyLossUsd = account.dailyLossDate === today ? (account.dailyLossUsd || 0) : 0;
   let scanned = 0;
   for (const pair of batchPairs) {
     const bars = barsByKey[pair.key];
     if (!bars) continue;
     scanned++;
     const eq = liveEquityOf(account, trades);
-    const rec = analyzePair(pair, tf, bars, ffEvents, account, eq.equityUsd, eq.freeMarginUsd);
+    const rec = analyzePair(pair, tf, bars, ffEvents, account, eq.equityUsd, eq.freeMarginUsd, lossStreak, dailyLossUsd);
     if (pair.key === 'MT5:USDJPY' && rec.price > 50) account.settings.usdJpy = Number(rec.price.toFixed(2));
     await upsertRec(env, rec);
 
@@ -1095,6 +1297,9 @@ async function runBatchCycle(env, source = 'cron', batchSize = 6) {
 
   console.log(JSON.stringify({ event: 'autodemo_cycle', source, scanned, batch: batchPairs.map((p) => p.label), equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount }));
   return { scanned, batch: batchPairs.map((p) => p.label), equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount };
+  } finally {
+    await releaseCycleLock(env, lockOwner);
+  }
 }
 
 export default {
@@ -1139,70 +1344,100 @@ export default {
     }
 
     if (path === '/api/take' && request.method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      const [account, trades, recs] = await Promise.all([getAccount(env), getAllTrades(env), getAllRecs(env)]);
-      const rec = recs.find((r) => r.recId === body.recId);
-      if (!rec) return jsonRes({ ok: false, reason: 'Recommendation not found' }, 404);
-      const bars = PAIR_MAP[rec.symbol] ? await fetchBarsForPair(PAIR_MAP[rec.symbol], rec.tf) : null;
-      const px = bars?.[bars.length - 1]?.c || rec.price;
-      const res = await openTrade(env, account, trades, rec, px, bars, 'MANUAL SERVER DEMO');
-      if (res.ok) await saveAccount(env, account);
-      return jsonRes(res, res.ok ? 200 : 400);
+      const lockOwner = await acquireCycleLock(env, 20000);
+      if (!lockOwner) return jsonRes({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409);
+      try {
+        const body = await request.json().catch(() => ({}));
+        const [account, trades, recs] = await Promise.all([getAccount(env), getAllTrades(env), getAllRecs(env)]);
+        const rec = recs.find((r) => r.recId === body.recId);
+        if (!rec) return jsonRes({ ok: false, reason: 'Recommendation not found' }, 404);
+        const bars = PAIR_MAP[rec.symbol] ? await fetchBarsForPair(PAIR_MAP[rec.symbol], rec.tf) : null;
+        const px = bars?.[bars.length - 1]?.c || rec.price;
+        const res = await openTrade(env, account, trades, rec, px, bars, 'MANUAL SERVER DEMO');
+        if (res.ok) await saveAccount(env, account);
+        return jsonRes(res, res.ok ? 200 : 400);
+      } finally {
+        await releaseCycleLock(env, lockOwner);
+      }
     }
 
     if (path === '/api/arm' && request.method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      const [account, trades, recs] = await Promise.all([getAccount(env), getAllTrades(env), getAllRecs(env)]);
-      const rec = recs.find((r) => r.recId === body.recId);
-      if (!rec) return jsonRes({ ok: false, reason: 'Recommendation not found' }, 404);
-      const res = await armPlan(env, account, trades, rec);
-      return jsonRes(res, res.ok ? 200 : 400);
+      const lockOwner = await acquireCycleLock(env, 20000);
+      if (!lockOwner) return jsonRes({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409);
+      try {
+        const body = await request.json().catch(() => ({}));
+        const [account, trades, recs] = await Promise.all([getAccount(env), getAllTrades(env), getAllRecs(env)]);
+        const rec = recs.find((r) => r.recId === body.recId);
+        if (!rec) return jsonRes({ ok: false, reason: 'Recommendation not found' }, 404);
+        const res = await armPlan(env, account, trades, rec);
+        return jsonRes(res, res.ok ? 200 : 400);
+      } finally {
+        await releaseCycleLock(env, lockOwner);
+      }
     }
 
     if (path === '/api/close' && request.method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      const [account, trades] = await Promise.all([getAccount(env), getAllTrades(env)]);
-      const t = trades.find((x) => x.id === body.tradeId);
-      if (!t) return jsonRes({ ok: false, reason: 'Trade not found' }, 404);
-      if (t.status === 'ARMED') {
-        t.status = 'CANCELLED'; t.exitReason = 'MANUAL_CANCEL'; await upsertTrade(env, t);
+      const lockOwner = await acquireCycleLock(env, 20000);
+      if (!lockOwner) return jsonRes({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409);
+      try {
+        const body = await request.json().catch(() => ({}));
+        const [account, trades] = await Promise.all([getAccount(env), getAllTrades(env)]);
+        const t = trades.find((x) => x.id === body.tradeId);
+        if (!t) return jsonRes({ ok: false, reason: 'Trade not found' }, 404);
+        if (t.status === 'ARMED') {
+          t.status = 'CANCELLED'; t.exitReason = 'MANUAL_CANCEL'; await upsertTrade(env, t);
+          return jsonRes({ ok: true, trade: t });
+        }
+        const bars = PAIR_MAP[t.symbol] ? await fetchBarsForPair(PAIR_MAP[t.symbol], t.tf) : null;
+        const px = bars?.[bars.length - 1]?.c || t.lastPrice || t.entry;
+        await closeSlice(env, account, t, px, 1.0, 'MANUAL', bars);
+        await saveAccount(env, account);
         return jsonRes({ ok: true, trade: t });
+      } finally {
+        await releaseCycleLock(env, lockOwner);
       }
-      const bars = PAIR_MAP[t.symbol] ? await fetchBarsForPair(PAIR_MAP[t.symbol], t.tf) : null;
-      const px = bars?.[bars.length - 1]?.c || t.lastPrice || t.entry;
-      await closeSlice(env, account, t, px, 1.0, 'MANUAL', bars);
-      await saveAccount(env, account);
-      return jsonRes({ ok: true, trade: t });
     }
 
     if (path === '/api/settings' && request.method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      const account = await getAccount(env);
-      const allowed = ['autoTrade', 'allowConditionalArm', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'fxMaxLev', 'usdInr', 'tf', 'fxCommissionMode'];
-      for (const k of allowed) if (k in body) account.settings[k] = body[k];
-      await saveAccount(env, account);
-      return jsonRes({ ok: true, settings: account.settings });
+      const lockOwner = await acquireCycleLock(env, 15000);
+      if (!lockOwner) return jsonRes({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409);
+      try {
+        const body = await request.json().catch(() => ({}));
+        const account = await getAccount(env);
+        const allowed = ['autoTrade', 'allowConditionalArm', 'dynamicRisk', 'minRiskUsd', 'maxRiskUsd', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'fxMaxLev', 'usdInr', 'tf', 'fxCommissionMode'];
+        for (const k of allowed) if (k in body) account.settings[k] = body[k];
+        await saveAccount(env, account);
+        return jsonRes({ ok: true, settings: account.settings });
+      } finally {
+        await releaseCycleLock(env, lockOwner);
+      }
     }
 
     if (path === '/api/reset' && request.method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      const bal = Number(body.balance) || 100;
-      const now = new Date().toISOString();
-      await Promise.all([
-        env.DB.prepare('DELETE FROM recommendations').run(),
-        env.DB.prepare('DELETE FROM trades').run(),
-        env.DB.prepare('DELETE FROM events_log').run(),
-        env.DB.prepare('DELETE FROM screenshots').run(),
-      ]);
-      const acc = await getAccount(env);
-      acc.startingBalance = bal; acc.cashUsd = bal; acc.lockedMarginUsd = 0;
-      acc.grossRealizedPnlUsd = 0; acc.realizedPnlUsd = 0;
-      acc.totalFeesUsd = 0; acc.totalSpreadUsd = 0; acc.totalSlippageUsd = 0;
-      acc.peakEquityUsd = bal; acc.maxDrawdownPct = 0;
-      acc.dailyLossDate = now.slice(0, 10); acc.dailyLossUsd = 0; acc.cursorIdx = 0;
-      await saveAccount(env, acc);
-      await addEvent(env, 'reset', '', `Reset 24x7 server demo account to $${bal.toFixed(2)}`);
-      return jsonRes({ ok: true, account: acc });
+      const lockOwner = await acquireCycleLock(env, 20000);
+      if (!lockOwner) return jsonRes({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409);
+      try {
+        const body = await request.json().catch(() => ({}));
+        const bal = Number(body.balance) || 100;
+        const now = new Date().toISOString();
+        await Promise.all([
+          env.DB.prepare('DELETE FROM recommendations').run(),
+          env.DB.prepare('DELETE FROM trades').run(),
+          env.DB.prepare('DELETE FROM events_log').run(),
+          env.DB.prepare('DELETE FROM screenshots').run(),
+        ]);
+        const acc = await getAccount(env);
+        acc.startingBalance = bal; acc.cashUsd = bal; acc.lockedMarginUsd = 0;
+        acc.grossRealizedPnlUsd = 0; acc.realizedPnlUsd = 0;
+        acc.totalFeesUsd = 0; acc.totalSpreadUsd = 0; acc.totalSlippageUsd = 0;
+        acc.peakEquityUsd = bal; acc.maxDrawdownPct = 0;
+        acc.dailyLossDate = now.slice(0, 10); acc.dailyLossUsd = 0; acc.cursorIdx = 0;
+        await saveAccount(env, acc);
+        await addEvent(env, 'reset', '', `Reset 24x7 server demo account to $${bal.toFixed(2)}`);
+        return jsonRes({ ok: true, account: acc });
+      } finally {
+        await releaseCycleLock(env, lockOwner);
+      }
     }
 
     return jsonRes({ error: 'Not found' }, 404);

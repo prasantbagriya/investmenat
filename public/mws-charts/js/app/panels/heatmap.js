@@ -7,6 +7,8 @@ import { panelHead, iconBtn, textBtn, menu, TI } from '../../quant/ui.js';
 import { rowsToBars } from '../../quant/mtf.js';
 import { analyzeSingleTf } from '../../quant/mtfBrain.js';
 import { indicatorSignals } from '../../quant/smc.js';
+import { saveBars, evaluateOutcomes } from '../../quant/trainerStore.js';
+import { notifyConfluenceSetup } from '../notifyEngine.js';
 
 const ICON = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="2" width="6" height="6"/><rect x="10" y="2" width="6" height="6"/><rect x="2" y="10" width="6" height="6"/><rect x="10" y="10" width="6" height="6"/></svg>';
 
@@ -21,7 +23,7 @@ const MARKET_UNIVERSE = [
   { key: 'NSE:INFY', label: 'INFY', group: 'india', tag: 'IN' },
   { key: 'NSE:TCS', label: 'TCS', group: 'india', tag: 'IN' },
   { key: 'NSE:SBIN', label: 'SBIN', group: 'india', tag: 'IN' },
-  { key: 'NSE:TATAMOTORS', label: 'TATAMOTORS', group: 'india', tag: 'IN' },
+  { key: 'NSE:BHARTIARTL', label: 'BHARTIARTL', group: 'india', tag: 'IN' },
   { key: 'NSE:LT', label: 'LT', group: 'india', tag: 'IN' },
   // Forex & Metals (MT5 / BiQuote)
   { key: 'MT5:XAUUSD', label: 'XAUUSD', group: 'forex', tag: 'FX' },
@@ -234,7 +236,18 @@ export default {
         const res = await Promise.allSettled(batch.map(async (item) => {
           const r = await app.api.get(`/api/history?key=${encodeURIComponent(item.key)}&tf=${encodeURIComponent(st.tf)}`);
           const bars = r?.bars?.length ? rowsToBars(r.bars) : null;
-          return analyzeRow(item, st.tf, bars);
+          if (bars) {
+            // Auto-save Gold, Silver, Forex, Crypto & Indian bars + evaluate past WIN/LOSS outcomes
+            Promise.allSettled([
+              saveBars(item.key, st.tf, bars, 300),
+              evaluateOutcomes(item.key, st.tf, bars),
+            ]).catch(() => {});
+          }
+          const row = analyzeRow(item, st.tf, bars);
+          if (row.ok && (row.action === 'BUY' || row.action === 'SELL')) {
+            notifyConfluenceSetup({ symbol: item.key, label: item.label, tf: st.tf, action: row.action, score: row.score, why: row.why });
+          }
+          return row;
         }));
         if (myRun !== st.runId) return;
         for (let k = 0; k < res.length; k++) {

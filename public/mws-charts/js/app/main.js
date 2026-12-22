@@ -22,6 +22,7 @@ import { Replay } from './replay.js';
 import { renderLeftBar, renderFavBarEl, setHidden } from './lefttoolbar.js';
 import { toolIcon } from '../drawings/icons.js';
 import { scrollArrows } from './scroll-arrows.js';
+import { startRedFolderWatcher } from './notifyEngine.js';
 const FS_EXIT = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
 const BRAND = { name: 'InvestMant', handle: 'Real-Time Charts' };
 const brandIcon = () => `<img class="brand-ic th-light" src="/mws-charts/img/logo-icon-light.png" alt="${BRAND.name}" width="35" height="29"><img class="brand-ic th-dark" src="/mws-charts/img/logo-icon-dark.png" alt="${BRAND.name}" width="35" height="29">`;
@@ -130,6 +131,7 @@ class App extends Emitter {
   // ---------------------------------------------------------------- shell
   buildShell() {
     this.renderTop(); this.renderLeft(); this.renderStrip(); this.renderRange(); this.renderStatus();
+    startRedFolderWatcher();
     this.bindResizers(); this.bindKeys();
   }
 
@@ -161,11 +163,112 @@ class App extends Emitter {
       <button class="tb-btn" data-a="theme" title="Dark / light theme">${ICON.theme}</button>
       <button class="tb-btn outline" data-a="trade" title="Paper trading order ticket">Trade</button></div>`;
     tb.onclick = e => {
+      if (tb._tfWheelFired) { tb._tfWheelFired = false; return; }
       const b = e.target.closest('button,[data-a]'); if (!b || b.disabled || !b.dataset) return;
       if (b.dataset.tf) return this.setTf(this.activeCell, b.dataset.tf);
       if (b.dataset.a) this.topAction(b.dataset.a, b);
     };
+    this.bindTfWheel(tb);
     const sc = tb.querySelector('.tb-scroll'); sc.scrollLeft = scrollX; scrollArrows(sc);
+  }
+
+  bindTfWheel(tb) {
+    if (tb._tfWheelBound) return;
+    tb._tfWheelBound = true;
+    const TFS = ['1m', '5m', '15m', '30m', '1H', '4H', '1D', '1W', '1M'];
+    let timer = null;
+    let overlay = null;
+    let activeTf = null;
+    let cx = 0, cy = 0;
+
+    const cleanup = (commit = false) => {
+      clearTimeout(timer); timer = null;
+      if (overlay) { overlay.remove(); overlay = null; }
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      if (commit && activeTf && this.activeCell) {
+        tb._tfWheelFired = true;
+        this.setTf(this.activeCell, activeTf);
+      }
+      activeTf = null;
+    };
+
+    const pickAt = (px, py) => {
+      if (!overlay) return;
+      const dx = px - cx, dy = py - cy;
+      const dist = Math.hypot(dx, dy);
+      const center = overlay.querySelector('.tf-w-center');
+      if (dist < 22) {
+        activeTf = this.activeCell?.tf || null;
+        if (center) center.textContent = activeTf ? tfShort(activeTf) : 'TF';
+        overlay.querySelectorAll('.tf-w-item').forEach((n) => n.classList.remove('on'));
+        return;
+      }
+      let ang = Math.atan2(dy, dx) + Math.PI / 2;
+      if (ang < 0) ang += Math.PI * 2;
+      const idx = Math.round((ang / (Math.PI * 2)) * TFS.length) % TFS.length;
+      activeTf = TFS[idx];
+      if (center) center.textContent = tfShort(activeTf);
+      overlay.querySelectorAll('.tf-w-item').forEach((n, i) => n.classList.toggle('on', i === idx));
+    };
+
+    const openWheel = () => {
+      overlay = document.createElement('div');
+      overlay.className = 'tf-wheel-back';
+      cx = window.innerWidth / 2;
+      cy = Math.min(window.innerHeight * 0.42, window.innerHeight - 180);
+      const R = 92;
+      const cur = this.activeCell?.tf || '1D';
+      activeTf = cur;
+      const wheel = document.createElement('div');
+      wheel.className = 'tf-wheel';
+      wheel.style.left = `${cx}px`;
+      wheel.style.top = `${cy}px`;
+      TFS.forEach((tf, i) => {
+        const a = (i / TFS.length) * Math.PI * 2 - Math.PI / 2;
+        const it = document.createElement('div');
+        it.className = `tf-w-item${tf === cur ? ' on' : ''}`;
+        it.textContent = tfShort(tf);
+        it.style.left = `${Math.cos(a) * R}px`;
+        it.style.top = `${Math.sin(a) * R}px`;
+        it.dataset.tf = tf;
+        wheel.append(it);
+      });
+      const ctr = document.createElement('div');
+      ctr.className = 'tf-w-center';
+      ctr.textContent = tfShort(cur);
+      wheel.append(ctr);
+      const hint = document.createElement('div');
+      hint.className = 'tf-w-hint';
+      hint.textContent = 'Drag to timeframe · release to switch';
+      overlay.append(wheel, hint);
+      document.body.append(overlay);
+      navigator.vibrate?.(12);
+    };
+
+    const onMove = (ev) => {
+      if (!overlay) return;
+      ev.preventDefault();
+      pickAt(ev.clientX, ev.clientY);
+    };
+    const onUp = () => cleanup(true);
+    const onCancel = () => cleanup(false);
+
+    tb.addEventListener('pointerdown', (ev) => {
+      const btn = ev.target.closest('button[data-tf], button[data-a="interval"]');
+      if (!btn) return;
+      cleanup(false);
+      timer = setTimeout(() => {
+        openWheel();
+        window.addEventListener('pointermove', onMove, { passive: false });
+        window.addEventListener('pointerup', onUp, { once: true });
+        window.addEventListener('pointercancel', onCancel, { once: true });
+      }, 240);
+      const cancelEarly = () => { if (!overlay) cleanup(false); };
+      window.addEventListener('pointerup', cancelEarly, { once: true });
+      window.addEventListener('pointercancel', cancelEarly, { once: true });
+    });
   }
 
   topAction(a, anchor) {
@@ -236,16 +339,17 @@ class App extends Emitter {
     const isChart = !this.rightOpen && botCollapsed;
     const isWatch = this.rightOpen === 'watchlist';
     const isAi = this.rightOpen === 'ai';
-    const isDraw = this.isLeftOpen?.() && innerWidth <= 760;
-    const isMore = !isChart && !isWatch && !isAi && !isDraw;
+    const isHeatmap = this.bottomOpen === 'heatmap' && !botCollapsed;
+    const isMore = !isChart && !isWatch && !isAi && !isHeatmap;
     const aiIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7z"/><path d="M19 3v4M17 5h4"/></svg>';
     const watchIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>';
+    const hmIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>';
     const moreIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>';
     mn.innerHTML = [
       `<button class="mn-btn${isChart ? ' on' : ''}" data-m="chart">${ICON.candles}<span>Chart</span></button>`,
       `<button class="mn-btn${isWatch ? ' on' : ''}" data-m="watch">${watchIcon}<span>Watch</span></button>`,
       `<button class="mn-btn${isAi ? ' on' : ''}" data-m="ai">${aiIcon}<span>AI</span></button>`,
-      `<button class="mn-btn${isDraw ? ' on' : ''}" data-m="draw">${ICON.Lines}<span>Draw</span></button>`,
+      `<button class="mn-btn${isHeatmap ? ' on' : ''}" data-m="heatmap">${hmIcon}<span>Heatmap</span></button>`,
       `<button class="mn-btn${isMore ? ' on' : ''}" data-m="more">${moreIcon}<span>More</span></button>`,
     ].join('');
     mn.onclick = (e) => {
@@ -255,10 +359,10 @@ class App extends Emitter {
       if (act === 'chart') { this.openRight(null); this.openBottom(null); return; }
       if (act === 'watch') { if (innerWidth <= 760) this.toggleLeft(false); this.openBottom(null); this.openRight(this.rightOpen === 'watchlist' ? null : 'watchlist'); return; }
       if (act === 'ai') { if (innerWidth <= 760) this.toggleLeft(false); this.openBottom(null); this.openRight(this.rightOpen === 'ai' ? null : 'ai'); return; }
-      if (act === 'draw') {
+      if (act === 'heatmap') {
+        if (innerWidth <= 760) this.toggleLeft(false);
         this.openRight(null);
-        this.openBottom(null);
-        this.toggleLeft();
+        this.openBottom(isHeatmap ? null : 'heatmap');
         return;
       }
       if (act === 'more') {

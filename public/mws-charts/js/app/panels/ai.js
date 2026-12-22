@@ -8,6 +8,7 @@ import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPa
 import { retrievePlaybook, formatPlaybookContext } from '../../quant/knowledge.js';
 import { saveBars, saveVerdict, evaluateOutcomes, saveAiQa, getTrainingStats, exportTrainingJsonl } from '../../quant/trainerStore.js';
 import { runMtfBrain } from '../../quant/mtfBrain.js';
+import { fetchLiveForexFactoryEvents } from '../notifyEngine.js';
 import { toF64Bars } from '../../quant/rules.js';
 import { rowsToBars } from '../../quant/mtf.js';
 
@@ -47,24 +48,12 @@ async function fetchMacroIntel(force = false) {
   let news = [];
 
   await Promise.all([
-    // 1. Live BiQuote economic calendar (Forex Factory equivalent, open CORS)
-    fetch('https://biquote.io/api/calendar/upcoming?limit=40', { signal: AbortSignal.timeout(4500) })
-      .then((r) => (r.ok ? r.json() : []))
+    // 1. Live Forex Factory Red-Folder JSON (via Cloudflare Worker) + BiQuote Calendar
+    fetchLiveForexFactoryEvents()
       .then((arr) => {
-        if (Array.isArray(arr)) {
-          for (const e of arr) {
-            const timeMs = Date.parse(e.time || e.date || '');
-            events.push({
-              title: e.name || e.title || 'Economic Event',
-              country: String(e.currency || e.countryCode || '').toUpperCase(),
-              impact: String(e.importance || e.impact || 'low'),
-              timeMs: Number.isFinite(timeMs) ? timeMs : Date.now(),
-              forecast: e.forecast ?? e.consensus ?? '',
-              previous: e.previous ?? '',
-              actual: e.actual ?? '',
-              source: 'BiQuote Calendar',
-            });
-          }
+        for (const e of arr) {
+          if (events.some((x) => x.title.toLowerCase() === e.title.toLowerCase() && Math.abs(x.timeMs - e.timeMs) < 3600000)) continue;
+          events.push(e);
         }
       })
       .catch(() => {}),
@@ -650,6 +639,11 @@ export default {
           h('span', { class: `ai-verdict-pill ${vCls}`, text: verdict.headline }),
           h('span', { class: 'ai-score-mini', text: `${conf.score}/100` }),
         ),
+        // Visual 0-100 Gauge Graphic (Bear <- Neutral -> Bull)
+        h('div', { class: 'ai-gauge' },
+          h('div', { class: 'ai-gauge-track' }, h('div', { class: 'ai-gauge-pin', style: `left:${Math.max(4, Math.min(96, conf.score))}%` })),
+          h('div', { class: 'ai-gauge-lbls' }, h('span', { text: '0 Bear' }), h('span', { text: '50 Wait' }), h('span', { text: '100 Bull' })),
+        ),
         h('div', { class: 'muted', style: 'font-size:11.5px;margin-bottom:6px', text: `${snap.ins?.display || snap.ins?.symbol} · ${snap.tf} — ${verdict.sub}` }),
 
         // 1. KYU? (Top 3 crisp reasons why)
@@ -658,14 +652,27 @@ export default {
 
         // 2. Plan OR Wait trigger (ONE clear action — never ambiguous)
         verdict.plan
-          ? h('div', { class: 'ai-setup' }, [
-            h('span', { class: 'muted', text: `${verdict.plan.side} Entry` }),
-            h('b', { text: fmt.px(verdict.plan.entry) }),
-            h('span', { class: 'down', text: `SL: ${fmt.px(verdict.plan.sl)}` }),
-            h('span', { class: 'up', text: `TP1: ${fmt.px(verdict.plan.tp1)}` }),
-            h('span', { text: `R:R 1:${verdict.plan.rr.toFixed(2)} (BE ${verdict.plan.beWr}%)` }),
-            verdict.plan.qty1Pct ? h('span', { class: 'muted', text: `1%/100k ≈ ${verdict.plan.qty1Pct} qty` }) : null,
-          ])
+          ? [
+            h('div', { class: 'ai-setup' }, [
+              h('span', { class: 'muted', text: `${verdict.plan.side} Entry` }),
+              h('b', { text: fmt.px(verdict.plan.entry) }),
+              h('span', { class: 'down', text: `SL: ${fmt.px(verdict.plan.sl)}` }),
+              h('span', { class: 'up', text: `TP1: ${fmt.px(verdict.plan.tp1)}` }),
+              h('span', { text: `R:R 1:${verdict.plan.rr.toFixed(2)} (BE ${verdict.plan.beWr}%)` }),
+              verdict.plan.qty1Pct ? h('span', { class: 'muted', text: `1%/100k ≈ ${verdict.plan.qty1Pct} qty` }) : null,
+            ]),
+            h('div', { class: 'ai-rrbar' },
+              h('div', { class: 'ai-rrbar-track' },
+                h('div', { class: 'ai-rrbar-risk', style: `width:${Math.round(100 / (1 + verdict.plan.rr))}%` }),
+                h('div', { class: 'ai-rrbar-rew', style: `width:${Math.round((verdict.plan.rr * 100) / (1 + verdict.plan.rr))}%` }),
+              ),
+              h('div', { class: 'ai-rrbar-lbls' },
+                h('span', { class: 'down', text: `Risk 1` }),
+                h('span', { text: `BE ${verdict.plan.beWr}%` }),
+                h('span', { class: 'up', text: `Reward ${verdict.plan.rr.toFixed(2)}` }),
+              ),
+            ),
+          ]
           : h('div', { class: 'ai-waitbox' },
             h('b', { text: 'Kya Wait Karein? ' }),
             verdict.waitFor,
@@ -761,12 +768,26 @@ export default {
       );
 
       const step3 = h('div', { class: 'mb-step' },
-        h('div', { class: 'mb-sh', text: '3 · Parallel Brain Branches (Before Combine)' }),
+        h('div', { class: 'mb-sh', text: '3 · Parallel Brain Branches (Visual Chart)' }),
         h('div', { class: 'mb-grid' }, brList.map((br) => h('div', { class: `mb-br ${br.bias}` },
           h('b', { text: br.name }),
           h('span', { class: 'mb-br-v', text: `${br.label} · ${br.score}` }),
           h('small', { class: 'muted', text: br.note }),
         ))),
+        h('div', { class: 'mb-hbars' }, brList.filter((b) => b.name !== 'Macro / Finance').map((br) => {
+          const d = Math.max(-50, Math.min(50, br.score - 50));
+          const left = d >= 0 ? 50 : 50 + d;
+          const width = Math.max(2, Math.abs(d));
+          const cls = d > 6 ? 'bull' : d < -6 ? 'bear' : 'neutral';
+          return h('div', { class: 'mb-hbar' },
+            h('span', { class: 'muted', text: br.name.replace(' Divergence', '').replace(' (MTF)', '') }),
+            h('div', { class: 'mb-hbar-track' },
+              h('div', { class: 'mb-hbar-mid' }),
+              h('div', { class: `mb-hbar-fill ${cls}`, style: `left:${left}%;width:${width}%` }),
+            ),
+            h('b', { style: 'text-align:right;font-variant-numeric:tabular-nums', text: `${br.score}` }),
+          );
+        })),
         h('div', { class: 'muted mb-note', style: 'margin-top:4px', text: `Sentiment breakdown: ${brain.sentiment.tfBreadth} · Watchlist: ${brain.sentiment.wlBreadth} · News: ${brain.sentiment.newsTone}` }),
       );
 

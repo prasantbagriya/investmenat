@@ -28,7 +28,23 @@ export async function fetchForexFactoryCalendar(): Promise<ForexFactoryEvent[]> 
     // ignore local cache error
   }
 
-  // 2. Try proxyFetch from backend server
+  // 2. Try live Cloudflare Worker Forex Factory proxy (official Red Folder feed, works everywhere!)
+  try {
+    const cfRes = await fetch('https://investmant-market-proxy.prashantbagriya7877.workers.dev/api/forexfactory', {
+      signal: AbortSignal.timeout(7000),
+    });
+    if (cfRes.ok) {
+      const data = await cfRes.json();
+      if (Array.isArray(data) && data.length > 0) {
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ data, timestamp: Date.now() }));
+        return data;
+      }
+    }
+  } catch (e) {
+    // fallback to backend/static
+  }
+
+  // 3. Try proxyFetch from backend server
   try {
     const res = await proxyFetch('/api/forexfactory/calendar');
     if (res.ok) {

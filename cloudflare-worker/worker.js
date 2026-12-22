@@ -166,6 +166,20 @@ export default {
       }
     }
 
+    // 5. Official Forex Factory Weekly Calendar Proxy (Red Folder High-Impact events, open CORS)
+    if (path === '/api/forexfactory') {
+      try {
+        const res = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', {
+          headers: { 'User-Agent': 'InvestMantCalendarProxy/1.0', Accept: 'application/json' },
+        });
+        if (!res.ok) return jsonResponse({ error: `FF HTTP ${res.status}`, events: [] }, res.status);
+        const data = await res.json();
+        return jsonResponse(Array.isArray(data) ? data : [], 200, 300);
+      } catch (err) {
+        return jsonResponse({ error: err.message, events: [] }, 502);
+      }
+    }
+
     return jsonResponse({ error: 'Not found' }, 404);
   },
 };

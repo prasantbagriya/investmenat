@@ -1,6 +1,7 @@
-// Economic calendar panel. No licensed economic-calendar source is configured, so this shows a clear
-// "not connected" state and the provider contract. The NSE holiday list is shown only if the operator has
-// placed the official file at /static/data/holidays-2026.json (never created or guessed here).
+// Live Forex Factory Red-Folder & Economic Calendar Panel.
+// Pulls official Forex Factory JSON via Cloudflare Worker proxy (/api/forexfactory) + BiQuote fallback.
+
+import { fetchLiveForexFactoryEvents, requestAlertPermission, checkRedFolderAlerts } from '../notifyEngine.js';
 
 const ICON = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="13" height="12" rx="1"/><path d="M2.5 7h13M6 2v3M12 2v3"/></svg>';
 const HOLIDAYS = '/mws-charts/data/holidays-2026.json';
@@ -11,18 +12,19 @@ function h(tag, props, ...kids) {
     if (v == null || v === false) continue;
     if (k === 'class') e.className = v;
     else if (k === 'text') e.textContent = v;
-    else e.setAttribute(k, v);
+    else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
   }
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : String(c));
   return e;
 }
 
-/** Accepts [{date, description|name|holiday, day?}] or {holidays:[...]} or {"YYYY-MM-DD": "name"}. */
-function normalise(j) {
-  let arr = Array.isArray(j) ? j : Array.isArray(j?.holidays) ? j.holidays : Array.isArray(j?.CM) ? j.CM : null;
-  if (!arr && j && typeof j === 'object') arr = Object.entries(j).filter(([k]) => /^\d{4}-\d{2}-\d{2}$/.test(k)).map(([date, name]) => ({ date, name }));
-  return (arr || []).map(x => (typeof x === 'string' ? { date: x, name: '' } : { date: x.date || x.tradingDate || '', name: x.description || x.name || x.holiday || '' }))
-    .filter(x => x.date).sort((a, b) => (a.date < b.date ? -1 : 1));
+function fmtIst(ms) {
+  try {
+    return new Date(ms).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) + ' IST';
+  } catch {
+    return '';
+  }
 }
 
 export default {
@@ -31,40 +33,80 @@ export default {
   area: 'right',
   icon: ICON,
   mount(el) {
-    el.classList.add('calendar');
+    el.classList.add('calendar', 'live-cal-root');
+    let redOnly = false;
+    let events = [];
+    let loading = false;
+
+    const redBtn = h('button', { class: 'btn sm', text: 'Red Folder Only', onclick: () => { redOnly = !redOnly; redBtn.classList.toggle('primary', redOnly); renderList(); } });
+    const alertBtn = h('button', { class: 'btn sm', text: 'Enable Alerts', onclick: async () => { await requestAlertPermission(); await checkRedFolderAlerts(); } });
+    const refreshBtn = h('button', { class: 'btn sm', text: 'Refresh', onclick: () => load() });
+    const head = h('div', { class: 'ln-head' }, redBtn, alertBtn, refreshBtn);
+    const meta = h('div', { class: 'muted', style: 'font-size:11px;padding:0 10px 6px', text: 'Loading live Forex Factory calendar…' });
+    const list = h('div', { class: 'ln-list' });
     const hol = h('div', { class: 'calendar-sec' });
-    el.append(
-      h('div', { class: 'card col calendar-state' },
-        h('b', { text: 'Economic calendar: not connected' }),
-        h('div', { class: 'muted', text: 'No licensed economic-calendar source is configured on this server, so no events are shown. Events are never invented.' })),
-      h('div', { class: 'calendar-sec' }, h('b', { text: 'A licensed provider must supply, per event' }),
-        h('ul', { class: 'calendar-list' },
-          h('li', null, h('b', { text: 'Event' }), ' name and scheduled date / time (with time zone; shown in IST)'),
-          h('li', null, h('b', { text: 'Country' }), ' / currency'),
-          h('li', null, h('b', { text: 'Actual, forecast, previous' }), ' values with units (actual filled after release)'),
-          h('li', null, h('b', { text: 'Impact' }), ' (low / medium / high) as rated by the provider'),
-          h('li', null, 'A stable event id and the source of the release'))),
-      h('div', { class: 'calendar-sec muted' }, h('b', { text: 'Provider adapter' }),
-        h('div', { text: 'A server-side adapter would fetch from the licensed API with the operator\'s key and expose GET /api/calendar?from=&to= returning [{id, event, country, time (unix s), actual, forecast, previous, unit, impact}]. This panel will render that list once the endpoint exists.' })),
-      hol);
-    let loaded = false;
+    el.append(head, meta, list, hol);
+
+    function renderList() {
+      if (loading && !events.length) {
+        list.replaceChildren(h('div', { class: 'empty', text: 'Fetching Forex Factory Red-Folder events…' }));
+        return;
+      }
+      const shown = redOnly ? events.filter((e) => /high/i.test(e.impact)) : events;
+      const highCount = events.filter((e) => /high/i.test(e.impact)).length;
+      meta.textContent = `${events.length} events · ${highCount} Red Folder (HIGH) · live IST`;
+      if (!shown.length) {
+        list.replaceChildren(h('div', { class: 'empty', text: redOnly ? 'No High-Impact Red Folder events right now.' : 'No events returned.' }));
+        return;
+      }
+      const now = Date.now();
+      list.replaceChildren(...shown.slice(0, 40).map((e) => {
+        const isHigh = /high/i.test(e.impact);
+        const isMed = /med/i.test(e.impact);
+        const cls = isHigh ? 'high' : isMed ? 'med' : 'low';
+        const past = e.timeMs < now - 15 * 60 * 1000;
+        return h('div', { class: `cal-row ${cls}${past ? ' past' : ''}` },
+          h('div', { class: 'cal-top' },
+            h('span', { class: `cal-folder ${cls}`, text: isHigh ? 'RED' : isMed ? 'MED' : 'LOW' }),
+            h('b', { text: `[${e.country || 'GLB'}] ${e.title}` }),
+          ),
+          h('div', { class: 'cal-meta muted', text: `${fmtIst(e.timeMs)} · ${e.source}${e.forecast ? ` · Fcst ${e.forecast}` : ''}${e.previous ? ` · Prev ${e.previous}` : ''}${e.actual ? ` · Act ${e.actual}` : ''}` }),
+        );
+      }));
+    }
+
+    async function load() {
+      loading = true;
+      refreshBtn.disabled = true;
+      renderList();
+      try {
+        events = await fetchLiveForexFactoryEvents();
+      } catch {
+        // ignore
+      } finally {
+        loading = false;
+        refreshBtn.disabled = false;
+        renderList();
+      }
+    }
+
     async function loadHolidays() {
       try {
         const r = await fetch(HOLIDAYS, { credentials: 'same-origin' });
-        if (!r.ok) { hol.replaceChildren(); return; }               // file absent: omit the section
-        const list = normalise(await r.json());
-        if (!list.length) { hol.replaceChildren(); return; }
-        const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
-        hol.replaceChildren(h('b', { text: 'NSE trading holidays 2026' }),
-          h('table', { class: 'tbl calendar-tbl' }, h('tbody', null, list.map(x => {
-            const d = new Date(x.date + 'T00:00:00Z');
-            const wd = isNaN(d) ? '' : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()];
-            return h('tr', { class: x.date < today ? 'muted' : '' }, h('td', { text: x.date }), h('td', { text: wd }), h('td', { text: x.name }));
-          }))),
-          h('div', { class: 'muted', text: 'From the holiday file published with this server (exchange circular). Past dates are dimmed.' }));
-        loaded = true;
-      } catch (_) { hol.replaceChildren(); }
+        if (!r.ok) return;
+        const j = await r.json();
+        const arr = Array.isArray(j) ? j : Array.isArray(j?.holidays) ? j.holidays : [];
+        if (!arr.length) return;
+        hol.replaceChildren(h('div', { class: 'muted', style: 'font-size:11px;padding:6px 10px', text: `NSE Holidays loaded: ${arr.length}` }));
+      } catch {
+        // ignore
+      }
     }
-    return { show() { if (!loaded) loadHolidays(); }, hide() {}, destroy() { el.replaceChildren(); } };
+
+    return {
+      show() { if (!events.length) { load(); loadHolidays(); } },
+      hide() {},
+      destroy() { el.replaceChildren(); },
+    };
   },
 };

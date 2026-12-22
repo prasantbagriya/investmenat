@@ -177,7 +177,24 @@
 .ai-md h4 { margin: 6px 0 2px; font-size: 12.5px; font-weight: 700; color: var(--text); }
 .ai-md p { margin: 0; }
 .ai-md ul { margin: 2px 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; }
-.ai-md code { font-family: ui-monospace, Menlo, monospace; font-size: 11px; padding: 1px 4px; border-radius: 4px; background: var(--bg3); }
+.ai-md code { font-family: inherit; font-size: inherit; font-weight: 600; padding: 0 4px; border-radius: 4px; background: var(--bg3); }
+.ai-gauge { margin: 6px 0 8px; }
+.ai-gauge-track { position: relative; height: 7px; border-radius: 999px; background: linear-gradient(90deg, var(--down) 0%, #52525b 50%, var(--up) 100%); }
+.ai-gauge-pin { position: absolute; top: -3px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50%; background: #fff; border: 2px solid var(--bg); box-shadow: 0 0 6px rgba(0,0,0,.55); }
+.ai-gauge-lbls { display: flex; justify-content: space-between; font-size: 9.5px; color: var(--muted); margin-top: 3px; }
+.ai-rrbar { margin-top: 6px; }
+.ai-rrbar-track { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--bg3); }
+.ai-rrbar-risk { background: var(--down); }
+.ai-rrbar-rew { background: var(--up); }
+.ai-rrbar-lbls { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.mb-hbars { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+.mb-hbar { display: grid; grid-template-columns: 78px 1fr 28px; align-items: center; gap: 6px; font-size: 10px; }
+.mb-hbar-track { position: relative; height: 6px; border-radius: 999px; background: var(--bg3); overflow: hidden; }
+.mb-hbar-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); opacity: .5; }
+.mb-hbar-fill { position: absolute; top: 0; bottom: 0; border-radius: 999px; }
+.mb-hbar-fill.bull { background: var(--up); }
+.mb-hbar-fill.bear { background: var(--down); }
+.mb-hbar-fill.neutral { background: var(--muted); }
 .ai-kz { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent2); margin-bottom: 6px; }
 .ai-kz.off { background: var(--bg3); color: var(--muted); }
 .ai-chk { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }

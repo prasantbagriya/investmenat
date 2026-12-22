@@ -332,3 +332,42 @@
 .heatmap-lab-head a { font-size: 12px; color: var(--accent); text-decoration: none; }
 .heatmap-lab iframe { display: block; width: 100%; border: 0; background: #fff; }
 .heatmap-lab-note { font-size: 11px; padding: 4px 12px 8px; }
+/* Multi-Parameter Cross-Market Opportunity Heatmap */
+.hm-picks { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; flex-shrink: 0; }
+.hm-picks::-webkit-scrollbar { display: none; }
+.hm-pk-lbl { font-size: 11px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
+.hm-pick { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg2); color: var(--text); font-size: 11px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+.hm-pick:hover { border-color: var(--accent); }
+.hm-pick.buy { border-color: color-mix(in srgb, var(--up) 55%, var(--border)); }
+.hm-pick.sell { border-color: color-mix(in srgb, var(--down) 55%, var(--border)); }
+.hm-pick.sqz { border-color: color-mix(in srgb, var(--warn) 60%, var(--border)); }
+.hm-pick .n { color: var(--muted); font-size: 10px; }
+.hm-pick .sc { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--muted); }
+.hm-badge { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; letter-spacing: .02em; background: var(--bg3); color: var(--muted); }
+.hm-badge.buy { background: color-mix(in srgb, var(--up) 20%, transparent); color: var(--up); }
+.hm-badge.sell { background: color-mix(in srgb, var(--down) 20%, transparent); color: var(--down); }
+.hm-badge.sqz { background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn); }
+.hm-badge.watch { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent2); }
+.hm-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.hm-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.hm-tbl { width: 100%; border-collapse: collapse; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.hm-tbl th { position: sticky; top: 0; z-index: 2; background: var(--bg2); color: var(--muted); font-weight: 600; font-size: 10.5px; text-transform: uppercase; letter-spacing: .03em; padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: center; white-space: nowrap; }
+.hm-tbl th:first-child { text-align: left; position: sticky; left: 0; z-index: 3; }
+.hm-tbl td { padding: 5px 7px; border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); text-align: center; white-space: nowrap; }
+.hm-tbl td:first-child { text-align: left; position: sticky; left: 0; background: var(--bg); z-index: 1; border-right: 1px solid var(--border); }
+.hm-row { cursor: pointer; }
+.hm-row:hover td { filter: brightness(1.08); }
+.hm-row:hover td:first-child { background: var(--bg3); }
+.hm-sym { display: flex; align-items: center; gap: 5px; }
+.hm-tag { font-size: 9px; font-weight: 700; padding: 1px 4px; border-radius: 3px; background: var(--bg3); color: var(--muted); }
+.hm-sqz { color: var(--warn); font-weight: 700; background: color-mix(in srgb, var(--warn) 18%, transparent); }
+.hm-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px; padding: 6px; }
+.hm-tile { border: 1px solid var(--border); border-radius: 6px; padding: 8px; text-align: left; color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; }
+.hm-tile:hover { border-color: var(--text); }
+.hm-t-top { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; }
+.hm-t-top small { font-size: 9px; opacity: .75; }
+.hm-t-sc { font-size: 20px; font-weight: 800; line-height: 1.1; }
+.hm-t-sub { font-size: 10.5px; font-weight: 600; opacity: .9; }
+.hm-t-sqz { font-size: 10px; font-weight: 700; color: var(--warn); }
+.hm-t-meta { font-size: 10px; opacity: .7; }
+.hm-foot { padding: 4px 10px; font-size: 10.5px; border-top: 1px solid var(--border); flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

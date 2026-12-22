@@ -35,7 +35,7 @@ export function renderLeftBar(app) {
   applyDrawModes(app);
   const cell = app.activeCell, dm = cell?.drawings, ch = cell?.chart;
   const cur = dm?.tool || 'cursor', last = app.prefs.lastTool || {}, m = drawModes(app), hs = hideState(app);
-  let html = '';
+  let html = `<button class="lt lt-hidebar" data-x="hidebar" title="Hide drawing tools" aria-label="Hide drawing tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button><div class="lt-sep"></div>`;
   for (const g of TOOL_GROUPS) {
     if (g.id === 'cursor') {
       const ci = CURSORS.includes(cur) ? cur : (last.cursor || 'cross');
@@ -104,6 +104,7 @@ export function renderLeftBar(app) {
     if (b.dataset.tool) return app.setTool(b.dataset.tool);
     if (!dm) return;
     const x = b.dataset.x;
+    if (x === 'hidebar') return app.toggleLeft?.(false);
     if (x === 'zoomin') return app.setTool(cur === 'zoomin' ? 'cursor' : 'zoomin');
     if (x === 'zoomout') { dm.zoomOut(); return renderLeftBar(app); }
     if (x === 'magnet') { m.magnet = !m.magnet; return save(); }

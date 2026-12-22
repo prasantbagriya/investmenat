@@ -1,12 +1,60 @@
-// Market heatmap: squarified treemap of an index universe from /api/market/heatmap (real Angel One FULL quotes).
-// Size = turnover (or volume), colour = % change (clamped +-3 %). Refreshes on show and on demand only.
+// Institutional Multi-Parameter Cross-Market Opportunity Heatmap.
+// Scans Indian (NSE/BSE), Forex/Metals (MT5/BiQuote), and Crypto (Binance) live via /api/history
+// across 8 quant parameters (Chg%, PA/SMC, EMA Trend, RSI 14, MACD Mom, BB Squeeze, Range Zone, ATR%)
+// and highlights Top Opportunities ("Abhi Kis Me Kaam Karein?"). Works everywhere (Web, Amplify, APK).
 
-import { panelHead, menu, iconBtn, textBtn, TI } from '../../quant/ui.js';
+import { panelHead, iconBtn, textBtn, menu, TI } from '../../quant/ui.js';
+import { rowsToBars } from '../../quant/mtf.js';
+import { analyzeSingleTf } from '../../quant/mtfBrain.js';
+import { indicatorSignals } from '../../quant/smc.js';
 
-const UNIVERSES = ['NIFTY50', 'NIFTYNEXT50', 'NIFTY100', 'NIFTY500', 'NIFTYBANK', 'FNO'];
-const UNI_LABEL = { NIFTY50: 'NIFTY 50', NIFTYNEXT50: 'NIFTY NEXT 50', NIFTY100: 'NIFTY 100', NIFTY500: 'NIFTY 500', NIFTYBANK: 'NIFTY BANK', FNO: 'F&O stocks' };
-const MODES = [['stocks', 'Stocks', 'Size by turnover'], ['volume', 'Stocks', 'Size by volume'], ['sectors', 'Sectors', 'Turnover-weighted change']];
-const ICON = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="2" width="8" height="8"/><rect x="10" y="2" width="6" height="5"/><rect x="10" y="7" width="6" height="9"/><rect x="2" y="10" width="8" height="6"/></svg>';
+const ICON = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="2" width="6" height="6"/><rect x="10" y="2" width="6" height="6"/><rect x="2" y="10" width="6" height="6"/><rect x="10" y="10" width="6" height="6"/></svg>';
+
+const MARKET_UNIVERSE = [
+  // India (NSE / BSE)
+  { key: 'NSE:99926000', label: 'NIFTY', group: 'india', tag: 'IN' },
+  { key: 'NSE:99926009', label: 'BANKNIFTY', group: 'india', tag: 'IN' },
+  { key: 'BSE:99919000', label: 'SENSEX', group: 'india', tag: 'IN' },
+  { key: 'NSE:RELIANCE', label: 'RELIANCE', group: 'india', tag: 'IN' },
+  { key: 'NSE:HDFCBANK', label: 'HDFCBANK', group: 'india', tag: 'IN' },
+  { key: 'NSE:ICICIBANK', label: 'ICICIBANK', group: 'india', tag: 'IN' },
+  { key: 'NSE:INFY', label: 'INFY', group: 'india', tag: 'IN' },
+  { key: 'NSE:TCS', label: 'TCS', group: 'india', tag: 'IN' },
+  { key: 'NSE:SBIN', label: 'SBIN', group: 'india', tag: 'IN' },
+  { key: 'NSE:TATAMOTORS', label: 'TATAMOTORS', group: 'india', tag: 'IN' },
+  { key: 'NSE:LT', label: 'LT', group: 'india', tag: 'IN' },
+  // Forex & Metals (MT5 / BiQuote)
+  { key: 'MT5:XAUUSD', label: 'XAUUSD', group: 'forex', tag: 'FX' },
+  { key: 'MT5:XAGUSD', label: 'XAGUSD', group: 'forex', tag: 'FX' },
+  { key: 'MT5:EURUSD', label: 'EURUSD', group: 'forex', tag: 'FX' },
+  { key: 'MT5:GBPUSD', label: 'GBPUSD', group: 'forex', tag: 'FX' },
+  { key: 'MT5:USDJPY', label: 'USDJPY', group: 'forex', tag: 'FX' },
+  { key: 'MT5:GBPJPY', label: 'GBPJPY', group: 'forex', tag: 'FX' },
+  { key: 'MT5:AUDUSD', label: 'AUDUSD', group: 'forex', tag: 'FX' },
+  // Crypto (Binance)
+  { key: 'BINANCE:BTCUSDT', label: 'BTCUSDT', group: 'crypto', tag: 'CR' },
+  { key: 'BINANCE:ETHUSDT', label: 'ETHUSDT', group: 'crypto', tag: 'CR' },
+  { key: 'BINANCE:SOLUSDT', label: 'SOLUSDT', group: 'crypto', tag: 'CR' },
+  { key: 'BINANCE:BNBUSDT', label: 'BNBUSDT', group: 'crypto', tag: 'CR' },
+  { key: 'BINANCE:XRPUSDT', label: 'XRPUSDT', group: 'crypto', tag: 'CR' },
+];
+
+const GROUPS = [
+  ['all', 'All Markets'],
+  ['india', 'India (NSE)'],
+  ['forex', 'Forex / Gold'],
+  ['crypto', 'Crypto'],
+];
+const TFS = ['1D', '1H', '15m', '1W'];
+const SORTS = [
+  ['conviction', 'Best Opportunity'],
+  ['score_hi', 'Most Bullish'],
+  ['score_lo', 'Most Bearish'],
+  ['squeeze', 'BB Squeeze'],
+  ['chg', 'Biggest Move %'],
+  ['atr', 'Highest Volatility'],
+  ['rsi', 'RSI Extreme'],
+];
 
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -22,41 +70,91 @@ function h(tag, props, ...kids) {
   return e;
 }
 
-/** Squarified treemap (Bruls et al.). items: [{w, ...}] with w > 0. Returns [{item, x, y, w, h}]. */
-export function squarify(items, x, y, W, H) {
-  const out = [];
-  const total = items.reduce((s, i) => s + i.w, 0);
-  if (!(total > 0) || W <= 0 || H <= 0) return out;
-  const scale = (W * H) / total;
-  const rest = items.map(i => ({ item: i, a: i.w * scale })).sort((a, b) => b.a - a.a);
-  let rx = x, ry = y, rw = W, rh = H;
-  const worst = (row, side) => {
-    const s = row.reduce((t, r) => t + r.a, 0);
-    let mx = 0, mn = Infinity;
-    for (const r of row) { mx = Math.max(mx, r.a); mn = Math.min(mn, r.a); }
-    return Math.max((side * side * mx) / (s * s), (s * s) / (side * side * mn));
+const pctTxt = (v) => (v == null || !Number.isFinite(v) ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(2)}%`);
+const fin = (x) => Number.isFinite(x);
+
+function heatBg(val, maxAbs = 3) {
+  if (!fin(val) || Math.abs(val) < 0.01) return 'transparent';
+  const ratio = Math.min(1, Math.abs(val) / maxAbs);
+  const pct = Math.round(12 + ratio * 38);
+  return `color-mix(in srgb, var(${val > 0 ? '--up' : '--down'}) ${pct}%, transparent)`;
+}
+
+function scoreBg(score) {
+  if (!fin(score)) return 'transparent';
+  const diff = score - 50;
+  if (Math.abs(diff) < 8) return 'var(--bg3)';
+  const pct = Math.round(15 + Math.min(1, Math.abs(diff) / 40) * 40);
+  return `color-mix(in srgb, var(${diff > 0 ? '--up' : '--down'}) ${pct}%, transparent)`;
+}
+
+function analyzeRow(item, tf, bars) {
+  const n = bars?.close?.length || 0;
+  if (n < 25) return { ...item, ok: false, error: `Low bars (${n})` };
+  const close = bars.close[n - 1];
+  const prev = bars.close[n - 2] || close;
+  const chgp = prev > 0 ? ((close - prev) / prev) * 100 : 0;
+  const r = analyzeSingleTf(tf, bars);
+  if (!r.available) return { ...item, ok: false, error: r.reason };
+  const ind = indicatorSignals(bars);
+  const bb = ind.available ? ind.bb : null;
+  const macd = ind.available ? ind.macd : null;
+  const atrPct = ind.available ? ind.atrPlan.atrPct : 0;
+
+  // Composite Multi-Parameter Opportunity Score (0..100, 0=Max Bear, 50=Neutral, 100=Max Bull)
+  const macdAdj = macd ? (macd.histMomentum === 'expanding_bull' ? 8 : macd.histMomentum === 'expanding_bear' ? -8 : 0) : 0;
+  const chgAdj = Math.max(-8, Math.min(8, chgp * 2));
+  const score = Math.max(0, Math.min(100, Math.round(r.pa.score * 0.45 + r.emaRsi.score * 0.45 + 50 * 0.1 + macdAdj + chgAdj * 0.5)));
+
+  // Conviction measures HOW tradable it is ("kis me kaam karein"): alignment + distance from 50 + volatility + squeeze readiness
+  const dist = Math.abs(score - 50);
+  const aligned = r.matchStatus === 'MATCH';
+  const sqz = !!bb?.squeeze;
+  const volBonus = atrPct >= 0.4 && atrPct <= 6 ? 12 : atrPct > 6 ? 6 : 0;
+  const conviction = Math.round(dist * 1.4 + (aligned ? 18 : 0) + volBonus + (sqz ? 10 : 0));
+
+  let action = 'WAIT';
+  let actCls = 'wait';
+  if (score >= 66 && aligned) { action = 'BUY'; actCls = 'buy'; }
+  else if (score <= 34 && aligned) { action = 'SELL'; actCls = 'sell'; }
+  else if (sqz) { action = 'SQUEEZE'; actCls = 'sqz'; }
+  else if (score >= 62 || score <= 38) { action = 'WATCH'; actCls = 'watch'; }
+
+  const why = action === 'BUY'
+    ? `PA+EMA Bull · RSI ${fin(r.emaRsi.rsi) ? r.emaRsi.rsi.toFixed(0) : '-'} · ${r.pa.why}`
+    : action === 'SELL'
+      ? `PA+EMA Bear · RSI ${fin(r.emaRsi.rsi) ? r.emaRsi.rsi.toFixed(0) : '-'} · ${r.pa.why}`
+      : sqz
+        ? `BB Squeeze (${bb.bwPercentile}p) — breakout loading`
+        : `${r.matchStatus === 'CONFLICT' ? 'PA vs EMA Split' : 'Mixed'} · ${r.pa.why}`;
+
+  return {
+    ...item,
+    ok: true,
+    price: close,
+    chgp,
+    paLabel: r.pa.label,
+    paBias: r.pa.bias,
+    paScore: r.pa.score,
+    emaLabel: r.emaRsi.emaBias === 'bull' ? 'BULL' : r.emaRsi.emaBias === 'bear' ? 'BEAR' : 'MIX',
+    emaBias: r.emaRsi.emaBias,
+    rsi: r.emaRsi.rsi,
+    rsiZone: r.emaRsi.rsiZone,
+    macdMom: macd ? (macd.histMomentum === 'expanding_bull' ? 'EXP↑' : macd.histMomentum === 'fading_bull' ? 'FAD↑' : macd.histMomentum === 'expanding_bear' ? 'EXP↓' : 'FAD↓') : '—',
+    macdBias: macd ? (macd.histMomentum.includes('bull') ? 'bull' : 'bear') : 'neutral',
+    bbSqz: sqz,
+    bbBwPct: bb?.bwPercentile ?? null,
+    bbPctB: bb?.pctB ?? null,
+    zone: r.pa.zone,
+    zoneBias: r.pa.zone.startsWith('Discount') ? 'bull' : r.pa.zone.startsWith('Premium') ? 'bear' : 'neutral',
+    atrPct,
+    score,
+    conviction,
+    aligned,
+    action,
+    actCls,
+    why,
   };
-  const layoutRow = (row) => {
-    const s = row.reduce((t, r) => t + r.a, 0);
-    if (rw >= rh) { // vertical strip on the left
-      const cw = s / rh; let cy = ry;
-      for (const r of row) { const ch = r.a / cw; out.push({ item: r.item, x: rx, y: cy, w: cw, h: ch }); cy += ch; }
-      rx += cw; rw -= cw;
-    } else {
-      const ch = s / rw; let cx = rx;
-      for (const r of row) { const cw = r.a / ch; out.push({ item: r.item, x: cx, y: ry, w: cw, h: ch }); cx += cw; }
-      ry += ch; rh -= ch;
-    }
-  };
-  let row = [];
-  while (rest.length) {
-    const side = Math.min(rw, rh);
-    const next = rest[0];
-    if (!row.length || worst([...row, next], side) <= worst(row, side)) { row.push(next); rest.shift(); }
-    else { layoutRow(row); row = []; }
-  }
-  if (row.length) layoutRow(row);
-  return out;
 }
 
 export default {
@@ -65,174 +163,181 @@ export default {
   area: 'bottom',
   icon: ICON,
   mount(el, app) {
-    const U = app.util;
-    const st = { universe: 'NIFTY50', mode: 'stocks', data: null, loading: false, visible: false };
     el.classList.add('heatmap', 'tvp');
-    const modeLabel = () => { const m = MODES.find(x => x[0] === st.mode); return st.mode === 'sectors' ? 'Sectors' : m[2]; };
-    const uniBtn = textBtn(UNI_LABEL[st.universe], () => menu(uniBtn, UNIVERSES.map(u => ({ label: UNI_LABEL[u] || u, checked: u === st.universe, onclick: () => { st.universe = u; uniBtn.setLabel(UNI_LABEL[u] || u); load(); } }))), { caret: true, title: 'Index universe' });
-    const modeBtn = textBtn(modeLabel(), () => menu(modeBtn, [
-      { section: 'Stocks grouped by industry' },
-      { label: 'Size by turnover', checked: st.mode === 'stocks', onclick: () => setMode('stocks') },
-      { label: 'Size by volume', checked: st.mode === 'volume', onclick: () => setMode('volume') },
-      { section: 'Sectors' },
-      { label: 'Sectors (turnover-weighted change)', checked: st.mode === 'sectors', onclick: () => setMode('sectors') },
-    ]), { caret: true, title: 'Size and grouping' });
-    function setMode(m) { st.mode = m; modeBtn.setLabel(modeLabel()); head.setTitle(m === 'sectors' ? 'Sector heatmap' : 'Stock heatmap'); render(); }
-    const refresh = iconBtn(TI.refresh, 'Refresh quotes', () => load());
+    const st = { group: 'all', tf: '1D', view: 'matrix', sort: 'conviction', rows: [], loading: false, visible: false, runId: 0 };
+
+    const grpBtn = textBtn('All Markets', () => menu(grpBtn, GROUPS.map(([id, lbl]) => ({
+      label: lbl, checked: st.group === id,
+      onclick: () => { st.group = id; grpBtn.setLabel(lbl); load(); },
+    }))), { caret: true, title: 'Filter market universe' });
+
+    const tfBtn = textBtn(st.tf, () => menu(tfBtn, TFS.map((t) => ({
+      label: t, checked: st.tf === t,
+      onclick: () => { st.tf = t; tfBtn.setLabel(t); load(); },
+    }))), { caret: true, title: 'Timeframe' });
+
+    const sortBtn = textBtn('Best Opportunity', () => menu(sortBtn, SORTS.map(([id, lbl]) => ({
+      label: lbl, checked: st.sort === id,
+      onclick: () => { st.sort = id; sortBtn.setLabel(lbl); render(); },
+    }))), { caret: true, title: 'Sort assets' });
+
+    const viewBtn = textBtn('Matrix', () => menu(viewBtn, [
+      { label: 'Matrix Heatmap (8 params)', checked: st.view === 'matrix', onclick: () => { st.view = 'matrix'; viewBtn.setLabel('Matrix'); render(); } },
+      { label: 'Tile Map (Quick Visual)', checked: st.view === 'tiles', onclick: () => { st.view = 'tiles'; viewBtn.setLabel('Tiles'); render(); } },
+    ]), { caret: true, title: 'Switch view' });
+
+    const refresh = iconBtn(TI.refresh, 'Refresh multi-market scan', () => load(true));
     const stats = h('div', { class: 'row heatmap-stats' });
-    const legend = h('div', { class: 'heatmap-legend muted' });
-    const scale = h('div', { class: 'tvp-legend heatmap-scale' });
-    const canvas = h('div', { class: 'heatmap-map grow' });
     const head = panelHead({
-      title: 'Stock heatmap',
-      menu: () => [
-        { label: 'Stock heatmap (size by turnover)', checked: st.mode === 'stocks', onclick: () => setMode('stocks') },
-        { label: 'Stock heatmap (size by volume)', checked: st.mode === 'volume', onclick: () => setMode('volume') },
-        { label: 'Sector heatmap', checked: st.mode === 'sectors', onclick: () => setMode('sectors') },
-      ],
-      left: [h('span', { class: 'tvp-vsep' }), uniBtn, modeBtn, refresh],
+      title: 'Multi-Param Heatmap',
+      left: [h('span', { class: 'tvp-vsep' }), grpBtn, tfBtn, sortBtn, viewBtn, refresh],
       right: [stats],
     });
-    // Below the heatmap (scroll down): Smart Money and Sector Map from Market Lab, served by this same server at /lab,
-    // embedded live. They load only when scrolled into view.
-    const LAB = '/lab';
-    const labPart = (title, path, height) => h('section', { class: 'heatmap-lab' },
-      h('div', { class: 'heatmap-lab-head' }, h('b', { text: title }), h('span', { class: 'muted', text: ' · Market Lab' }), h('span', { class: 'grow' }),
-        h('a', { href: LAB + path, target: '_blank', rel: 'noopener', text: 'Open full page ↗' })),
-      h('iframe', { src: LAB + path + '?v=' + Date.now(), loading: 'lazy', title, style: `height:${height}px`, referrerpolicy: 'no-referrer' }),
-      h('div', { class: 'muted heatmap-lab-note', text: 'Market Lab runs inside this server (/lab) and starts its feeds when this section is open.' }));
-    const scroller = h('div', { class: 'heatmap-scroll' }, canvas, h('div', { class: 'heatmap-foot' }, scale, legend),
-      labPart('Smart Money', '/smart.html', 900), labPart('Sector Map', '/sector.html', 860));
-    el.append(head, scroller);
-    scale.append(...[-3, -2, -1, 0, 1, 2, 3].map(v => h('span', { style: `background:${color(v)}`, text: (v > 0 ? '+' : '') + v + '%' })));
 
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { if (st.visible) render(); }) : null;
-    ro?.observe(canvas);
+    const picksBar = h('div', { class: 'hm-picks' });
+    const body = h('div', { class: 'hm-body' });
+    const foot = h('div', { class: 'hm-foot muted', text: 'Click any symbol to open chart. Scores combine PA/SMC + EMA/RSI + MACD + Volatility (0=Strong Bear, 50=Neutral, 100=Strong Bull).' });
+    el.append(head, picksBar, body, foot);
 
-    function color(chg) {
-      if (chg == null || !isFinite(chg)) return 'var(--bg3)';
-      const c = Math.max(-3, Math.min(3, chg));
-      if (Math.abs(c) < 0.005) return 'var(--bg3)';
-      const p = Math.round(15 + Math.abs(c) / 3 * 80);
-      return `color-mix(in srgb, var(${c > 0 ? '--up' : '--down'}) ${p}%, var(--bg3))`;
+    function targetList() {
+      return st.group === 'all' ? MARKET_UNIVERSE : MARKET_UNIVERSE.filter((x) => x.group === st.group);
     }
-    const pctTxt = (v) => v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(2) + '%';
+
+    function sortedRows() {
+      const ok = st.rows.filter((r) => r.ok);
+      const bad = st.rows.filter((r) => !r.ok);
+      const fn = st.sort === 'conviction' ? (a, b) => b.conviction - a.conviction
+        : st.sort === 'score_hi' ? (a, b) => b.score - a.score
+          : st.sort === 'score_lo' ? (a, b) => a.score - b.score
+            : st.sort === 'squeeze' ? (a, b) => (Number(b.bbSqz) - Number(a.bbSqz)) || ((a.bbBwPct ?? 99) - (b.bbBwPct ?? 99))
+              : st.sort === 'chg' ? (a, b) => Math.abs(b.chgp) - Math.abs(a.chgp)
+                : st.sort === 'atr' ? (a, b) => b.atrPct - a.atrPct
+                  : (a, b) => Math.abs((b.rsi ?? 50) - 50) - Math.abs((a.rsi ?? 50) - 50);
+      return [...ok.sort(fn), ...bad];
+    }
 
     async function load() {
-      if (st.loading) return;
-      st.loading = true; refresh.disabled = true;
-      stats.replaceChildren(h('span', { class: 'muted', text: `Loading ${st.universe}...` }));
-      try {
-        st.data = await app.api.get(`/api/market/heatmap?universe_name=${encodeURIComponent(st.universe)}`);
-      } catch (e) {
-        st.data = null;
-        canvas.replaceChildren(h('div', { class: 'empty', text: `Heatmap unavailable: ${e.message}` }));
-        stats.replaceChildren();
+      const myRun = ++st.runId;
+      st.loading = true;
+      refresh.disabled = true;
+      st.rows = [];
+      const list = targetList();
+      stats.replaceChildren(h('span', { class: 'muted', text: `Scanning 0/${list.length} (${st.tf})…` }));
+      picksBar.replaceChildren(h('span', { class: 'muted', style: 'font-size:11px', text: 'Scanning live markets across 8 quant parameters…' }));
+      body.replaceChildren(h('div', { class: 'empty', text: `Loading ${list.length} assets on ${st.tf}…` }));
+
+      const batchSize = 4;
+      let done = 0;
+      for (let i = 0; i < list.length; i += batchSize) {
+        if (myRun !== st.runId) return;
+        const batch = list.slice(i, i + batchSize);
+        const res = await Promise.allSettled(batch.map(async (item) => {
+          const r = await app.api.get(`/api/history?key=${encodeURIComponent(item.key)}&tf=${encodeURIComponent(st.tf)}`);
+          const bars = r?.bars?.length ? rowsToBars(r.bars) : null;
+          return analyzeRow(item, st.tf, bars);
+        }));
+        if (myRun !== st.runId) return;
+        for (let k = 0; k < res.length; k++) {
+          if (res[k].status === 'fulfilled') st.rows.push(res[k].value);
+          else st.rows.push({ ...batch[k], ok: false, error: res[k].reason?.message || 'feed unavailable' });
+        }
+        done += batch.length;
+        stats.replaceChildren(h('span', { class: 'muted', text: `${done}/${list.length} · ${st.tf}` }));
+        render();
+      }
+      st.loading = false;
+      refresh.disabled = false;
+      const ok = st.rows.filter((x) => x.ok);
+      const buyN = ok.filter((x) => x.action === 'BUY').length;
+      const sellN = ok.filter((x) => x.action === 'SELL').length;
+      const sqzN = ok.filter((x) => x.bbSqz).length;
+      stats.replaceChildren(
+        h('span', { class: 'up', text: `${buyN} BUY` }),
+        h('span', { class: 'down', text: `${sellN} SELL` }),
+        h('span', { class: 'warn', text: `${sqzN} SQZ` }),
+        h('span', { class: 'muted', text: `${ok.length}/${list.length} live` }),
+      );
+    }
+
+    function openSym(key) {
+      app.openSymbol?.(key);
+      if (window.innerWidth <= 760) app.openBottom?.(null);
+    }
+
+    function renderPicks(rows) {
+      const top = rows.filter((r) => r.ok && (r.action === 'BUY' || r.action === 'SELL' || r.action === 'SQUEEZE')).sort((a, b) => b.conviction - a.conviction).slice(0, 3);
+      if (!top.length) {
+        picksBar.replaceChildren(
+          h('b', { class: 'hm-pk-lbl', text: 'Best Picks:' }),
+          h('span', { class: 'muted', style: 'font-size:11px', text: 'No strong outlier yet — wait for clearer alignment.' }),
+        );
         return;
-      } finally { st.loading = false; refresh.disabled = false; }
-      resub();
-      render();
-    }
-
-    // ---- live: Angel One ticks update price, % and colour in place (4x a second); layout refreshes every 15 s ----
-    let subKeys = [], offTicks = null, dirty = false, lastLayout = 0;
-    function resub() {
-      const keys = (st.data?.rows || []).map(r => r.key);
-      app.live.unsub(subKeys); subKeys = keys; app.live.sub(keys);
-      if (!offTicks) offTicks = app.live.on('ticks', onTicks);
-    }
-    function onTicks(batch) {
-      if (!st.data || !st.visible) return;
-      for (const r of st.data.rows) {
-        const t = batch[r.key]; if (!t || t.ltp == null) continue;
-        r.ltp = t.ltp;
-        if (t.close) r.chgp = (t.ltp / t.close - 1) * 100;
-        if (t.vol) { r.vol = t.vol; r.turnover = t.vol * (t.atp || t.ltp) / 1e7; }
-        dirty = true;
       }
-    }
-    const liveTimer = setInterval(() => {
-      if (!dirty || !st.visible || !st.data) return;
-      dirty = false;
-      const d = st.data;
-      d.advances = d.rows.filter(r => (r.chgp || 0) > 0).length; d.declines = d.rows.filter(r => (r.chgp || 0) < 0).length;
-      d.unchanged = d.rows.length - d.advances - d.declines; d.ad_ratio = d.declines ? +(d.advances / d.declines).toFixed(2) : null; d.asof = Date.now() / 1000;
-      if (Date.now() - lastLayout > 15000 || st.mode === 'sectors') { render(); return; }
-      for (const r of d.rows) {                                    // patch tiles without moving them
-        const el2 = canvas.querySelector(`[data-k="${CSS.escape(r.key)}"]`); if (!el2) continue;
-        el2.style.background = color(r.chgp);
-        const sp = el2.querySelector('span'); if (sp) sp.textContent = sub(r);
-        el2.title = `${r.symbol} (${r.industry})\nLTP ${U.fmtPrice(r.ltp)}  ${pctTxt(r.chgp)}\nVolume ${U.fmtVol(r.vol)}  Turnover ${U.fmtPrice(r.turnover)} Cr`;
-      }
-      const sc = stats.children;
-      if (sc.length >= 5) { sc[0].textContent = `Advances ${d.advances}`; sc[1].textContent = `Declines ${d.declines}`; sc[2].textContent = `Unchanged ${d.unchanged}`; sc[3].textContent = `A/D ${d.ad_ratio ?? '—'}`; sc[4].textContent = 'Live · ' + U.fmtDateTime(d.asof); }
-    }, 250);
-    const sub = r => pctTxt(r.chgp);              // tiles show % change only (price is in the tooltip)
-
-    function groups(rows, sizeKey) {
-      const g = new Map();
-      for (const r of rows) {
-        const k = r.industry || 'Other';
-        if (!g.has(k)) g.set(k, { name: k, rows: [], w: 0, tw: 0, tsum: 0 });
-        const x = g.get(k);
-        const w = Math.max(0, Number(r[sizeKey]) || 0);
-        x.rows.push({ ...r, w });
-        x.w += w;
-        if (r.chgp != null) { x.tsum += (r.turnover || 0) * r.chgp; x.tw += r.turnover || 0; }
-      }
-      for (const x of g.values()) x.chg = x.tw > 0 ? x.tsum / x.tw : null;
-      return [...g.values()];
+      picksBar.replaceChildren(
+        h('b', { class: 'hm-pk-lbl', text: 'Abhi Kis Me Kaam Karein?' }),
+        ...top.map((r, i) => h('button', { class: `hm-pick ${r.actCls}`, onclick: () => openSym(r.key), title: r.why },
+          h('span', { class: 'n', text: `#${i + 1}` }),
+          h('b', { text: r.label }),
+          h('span', { class: `hm-badge ${r.actCls}`, text: r.action }),
+          h('span', { class: 'sc', text: `${r.score}` }),
+        )),
+      );
     }
 
     function render() {
-      const d = st.data;
-      if (!d) return;
-      stats.replaceChildren(
-        h('span', { class: 'up', text: `Advances ${d.advances}` }), h('span', { class: 'down', text: `Declines ${d.declines}` }),
-        h('span', { class: 'muted', text: `Unchanged ${d.unchanged}` }), h('span', { class: 'muted', text: `A/D ${d.ad_ratio ?? '—'}` }),
-        h('span', { class: 'muted', text: U.fmtDateTime(d.asof) }));
-      const W = canvas.clientWidth, H = canvas.clientHeight;
-      if (!d.rows.length) { canvas.replaceChildren(h('div', { class: 'empty', text: 'No quotes returned for this universe.' })); return; }
-      if (W < 20 || H < 20) return;
-      const sizeKey = st.mode === 'volume' ? 'vol' : 'turnover';
-      const gs = groups(d.rows, sizeKey).filter(g => g.w > 0);
-      const zero = d.rows.filter(r => !(Number(r[sizeKey]) > 0)).length;
-      const nodes = [];
-      if (st.mode === 'sectors') {
-        for (const t of squarify(gs, 0, 0, W, H)) {
-          const g = t.item;
-          nodes.push(tile(t, g.chg, `${g.name}`, pctTxt(g.chg), `${g.name}\n${g.rows.length} stocks, turnover ${U.fmtPrice(g.w)} Cr\nTurnover-weighted change ${pctTxt(g.chg)}`, null, 'heatmap-sector'));
-        }
-      } else {
-        for (const gt of squarify(gs, 0, 0, W, H)) {
-          const g = gt.item, head = gt.h > 40 && gt.w > 60 ? 14 : 0;
-          nodes.push(h('div', { class: 'heatmap-group', style: `left:${gt.x}px;top:${gt.y}px;width:${gt.w}px;height:${gt.h}px` }, head ? h('div', { class: 'heatmap-ghead', text: `${g.name} ${pctTxt(g.chg)}` }) : null));
-          for (const t of squarify(g.rows.filter(r => r.w > 0), gt.x + 1, gt.y + head + 1, gt.w - 2, gt.h - head - 2)) {
-            const r = t.item;
-            nodes.push(tile(t, r.chgp, r.symbol, sub(r),
-              `${r.symbol} (${r.industry})\nLTP ${U.fmtPrice(r.ltp)}  ${pctTxt(r.chgp)}\nVolume ${U.fmtVol(r.vol)}  Turnover ${U.fmtPrice(r.turnover)} Cr`, r.key));
-          }
-        }
-      }
-      canvas.replaceChildren(...nodes);
-      lastLayout = Date.now();
-      legend.textContent = `Size: ${st.mode === 'volume' ? 'traded volume (shares)' : 'turnover (volume x average price)'}${st.mode === 'sectors' ? '; sector colour = turnover-weighted average change (market-cap weighting is not available from this data source)' : ''}. Colour: change vs previous close, clamped at ±3 %.${zero ? ` ${zero} symbol(s) with zero ${sizeKey} are not drawn.` : ''} Click a stock to open its chart.`;
-      legend.title = legend.textContent;
-    }
+      const rows = sortedRows();
+      renderPicks(rows);
+      if (!rows.length) return;
 
-    function tile(t, chg, label, sub, title, key, extra = '') {
-      const small = t.w < 46 || t.h < 26;
-      return h('div', {
-        class: `heatmap-tile ${extra}${key ? ' heatmap-click' : ''}`, title, 'data-k': key || null,
-        style: `left:${t.x}px;top:${t.y}px;width:${Math.max(0, t.w)}px;height:${Math.max(0, t.h)}px;background:${color(chg)}`,
-        onclick: key ? () => app.openSymbol(key) : null,
-      }, small ? null : h('b', { text: label }), small || t.h < 40 ? null : h('span', { text: sub }));
+      if (st.view === 'tiles') {
+        const tiles = rows.filter((r) => r.ok).map((r) => h('button', {
+          class: `hm-tile ${r.actCls}`,
+          style: `background:${scoreBg(r.score)}`,
+          title: `${r.label} (${r.tag}) · ${r.action} · Score ${r.score}/100\n${r.why}\nRSI ${fin(r.rsi) ? r.rsi.toFixed(1) : '-'} · ATR ${r.atrPct.toFixed(2)}%${r.bbSqz ? ` · BB SQZ ${r.bbBwPct}p` : ''}`,
+          onclick: () => openSym(r.key),
+        },
+          h('div', { class: 'hm-t-top' }, h('b', { text: r.label }), h('small', { text: r.tag })),
+          h('div', { class: 'hm-t-sc', text: `${r.score}` }),
+          h('div', { class: 'hm-t-sub', text: `${r.action} · ${pctTxt(r.chgp)}` }),
+          r.bbSqz ? h('span', { class: 'hm-t-sqz', text: `SQZ ${r.bbBwPct}p` }) : h('span', { class: 'hm-t-meta', text: `RSI ${fin(r.rsi) ? r.rsi.toFixed(0) : '-'} · ATR ${r.atrPct.toFixed(1)}%` }),
+        ));
+        body.replaceChildren(h('div', { class: 'hm-tiles' }, tiles));
+        return;
+      }
+
+      const tbl = h('table', { class: 'hm-tbl' },
+        h('thead', {}, h('tr', {},
+          ['Symbol', 'Chg %', 'PA/SMC', 'EMA', 'RSI', 'MACD', 'BB', 'Zone', 'ATR%', 'Score', 'Action'].map((c) => h('th', { text: c })),
+        )),
+        h('tbody', {}, rows.map((r) => {
+          if (!r.ok) {
+            return h('tr', { class: 'hm-na' },
+              h('td', {}, h('b', { text: r.label })),
+              h('td', { colspan: 10, class: 'muted', text: r.error || 'Unavailable' }),
+            );
+          }
+          return h('tr', { class: 'hm-row', onclick: () => openSym(r.key), title: `${r.label} (${st.tf}): ${r.why}` },
+            h('td', { class: 'hm-sym' }, h('b', { text: r.label }), h('small', { class: 'hm-tag', text: r.tag })),
+            h('td', { style: `background:${heatBg(r.chgp, 3)}`, class: r.chgp >= 0 ? 'up' : 'down', text: pctTxt(r.chgp) }),
+            h('td', { style: `background:${scoreBg(r.paScore)}`, class: r.paBias === 'bull' ? 'up' : r.paBias === 'bear' ? 'down' : 'muted', text: r.paLabel }),
+            h('td', { style: `background:${heatBg(r.emaBias === 'bull' ? 2 : r.emaBias === 'bear' ? -2 : 0, 2.5)}`, class: r.emaBias === 'bull' ? 'up' : r.emaBias === 'bear' ? 'down' : 'muted', text: r.emaLabel }),
+            h('td', { style: `background:${heatBg(fin(r.rsi) ? (r.rsi - 50) / 10 : 0, 2.5)}`, text: fin(r.rsi) ? r.rsi.toFixed(0) : '—' }),
+            h('td', { style: `background:${heatBg(r.macdBias === 'bull' ? 1.5 : r.macdBias === 'bear' ? -1.5 : 0, 2.5)}`, class: r.macdBias === 'bull' ? 'up' : r.macdBias === 'bear' ? 'down' : 'muted', text: r.macdMom }),
+            h('td', { class: r.bbSqz ? 'hm-sqz' : 'muted', text: r.bbSqz ? `SQZ ${r.bbBwPct}p` : (fin(r.bbPctB) ? `${r.bbPctB.toFixed(0)}%B` : '—') }),
+            h('td', { class: r.zoneBias === 'bull' ? 'up' : r.zoneBias === 'bear' ? 'down' : 'muted', text: r.zone.startsWith('Discount') ? 'DISC' : r.zone.startsWith('Premium') ? 'PREM' : 'EQ' }),
+            h('td', { class: 'muted', text: `${r.atrPct.toFixed(2)}%` }),
+            h('td', { style: `background:${scoreBg(r.score)};font-weight:700`, text: `${r.score}` }),
+            h('td', {}, h('span', { class: `hm-badge ${r.actCls}`, text: r.action })),
+          );
+        })),
+      );
+      body.replaceChildren(h('div', { class: 'hm-scroll' }, tbl));
     }
 
     return {
-      show() { st.visible = true; load(); },
-      hide() { st.visible = false; app.live.unsub(subKeys); subKeys = []; },
-      destroy() { st.visible = false; clearInterval(liveTimer); offTicks?.(); app.live.unsub(subKeys); ro?.disconnect(); el.replaceChildren(); },
+      show() { st.visible = true; if (!st.rows.length) load(); },
+      hide() { st.visible = false; },
+      destroy() { st.visible = false; st.runId++; el.replaceChildren(); },
     };
   },
 };

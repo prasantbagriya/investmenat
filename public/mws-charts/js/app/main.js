@@ -183,7 +183,32 @@ class App extends Emitter {
     })[a]?.();
   }
 
-  renderLeft() { renderLeftBar(this); }   // left drawing toolbar: app/lefttoolbar.js
+  renderLeft() {
+    renderLeftBar(this);
+    const open = this.isLeftOpen();
+    document.getElementById('app')?.classList.toggle('left-hidden', !open);
+    const tg = document.getElementById('left-toggle');
+    if (tg) {
+      tg.innerHTML = open
+        ? '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg>'
+        : '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg>';
+      tg.title = open ? 'Hide drawing tools' : 'Show drawing tools';
+      tg.classList.toggle('is-open', open);
+      tg.onclick = () => this.toggleLeft(!this.isLeftOpen());
+    }
+    this.renderMobNav?.();
+  }
+  isLeftOpen() {
+    if (typeof this.prefs.leftOpen === 'boolean') return this.prefs.leftOpen;
+    return innerWidth > 760;
+  }
+  toggleLeft(force) {
+    const next = typeof force === 'boolean' ? force : !this.isLeftOpen();
+    this.prefs.leftOpen = next;
+    this.savePrefs();
+    this.renderLeft();
+    for (const c of this.cells) c.chart.resize();
+  }
   /** floating "Favorites" drawing toolbar (TradingView): app/lefttoolbar.js */
   renderFavBar() { renderFavBarEl(this); }
   setTool(t) { for (const c of this.cells) c.drawings.setTool(c === this.activeCell ? t : 'cursor'); this.renderLeft(); }
@@ -211,7 +236,8 @@ class App extends Emitter {
     const isChart = !this.rightOpen && botCollapsed;
     const isWatch = this.rightOpen === 'watchlist';
     const isAi = this.rightOpen === 'ai';
-    const isMore = !isChart && !isWatch && !isAi;
+    const isDraw = this.isLeftOpen?.() && innerWidth <= 760;
+    const isMore = !isChart && !isWatch && !isAi && !isDraw;
     const aiIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7z"/><path d="M19 3v4M17 5h4"/></svg>';
     const watchIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>';
     const moreIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>';
@@ -219,7 +245,7 @@ class App extends Emitter {
       `<button class="mn-btn${isChart ? ' on' : ''}" data-m="chart">${ICON.candles}<span>Chart</span></button>`,
       `<button class="mn-btn${isWatch ? ' on' : ''}" data-m="watch">${watchIcon}<span>Watch</span></button>`,
       `<button class="mn-btn${isAi ? ' on' : ''}" data-m="ai">${aiIcon}<span>AI</span></button>`,
-      `<button class="mn-btn" data-m="draw">${ICON.Lines}<span>Draw</span></button>`,
+      `<button class="mn-btn${isDraw ? ' on' : ''}" data-m="draw">${ICON.Lines}<span>Draw</span></button>`,
       `<button class="mn-btn${isMore ? ' on' : ''}" data-m="more">${moreIcon}<span>More</span></button>`,
     ].join('');
     mn.onclick = (e) => {
@@ -227,23 +253,13 @@ class App extends Emitter {
       if (!btn) return;
       const act = btn.dataset.m;
       if (act === 'chart') { this.openRight(null); this.openBottom(null); return; }
-      if (act === 'watch') { this.openBottom(null); this.openRight(this.rightOpen === 'watchlist' ? null : 'watchlist'); return; }
-      if (act === 'ai') { this.openBottom(null); this.openRight(this.rightOpen === 'ai' ? null : 'ai'); return; }
+      if (act === 'watch') { if (innerWidth <= 760) this.toggleLeft(false); this.openBottom(null); this.openRight(this.rightOpen === 'watchlist' ? null : 'watchlist'); return; }
+      if (act === 'ai') { if (innerWidth <= 760) this.toggleLeft(false); this.openBottom(null); this.openRight(this.rightOpen === 'ai' ? null : 'ai'); return; }
       if (act === 'draw') {
-        const items = [
-          { label: 'Cursor / Pointer', action: () => this.setTool('cursor') },
-          { label: 'Trend line', action: () => { this.openRight(null); this.setTool('trend'); } },
-          { label: 'Horizontal line', action: () => { this.openRight(null); this.setTool('hline'); } },
-          { label: 'Rectangle / Zone', action: () => { this.openRight(null); this.setTool('rect'); } },
-          { label: 'Fib retracement', action: () => { this.openRight(null); this.setTool('fibret'); } },
-          { label: 'Long position', action: () => { this.openRight(null); this.setTool('long'); } },
-          { label: 'Short position', action: () => { this.openRight(null); this.setTool('short'); } },
-          { label: 'Text note', action: () => { this.openRight(null); this.setTool('text'); } },
-          { sep: true },
-          { label: 'Object tree (Manage)', action: () => this.openRight('objects') },
-          { label: 'Clear all drawings', action: () => { const c = this.active(); if (!c) return; for (const d of [...c.drawings.store.list].filter(x => x.symbol === c.ins.key)) c.drawings.store.remove(d.id); c.drawings.emit('commit'); c.chart.invalidate(); toast('Drawings cleared', 'ok'); } },
-        ];
-        return menu(btn, items, { right: true });
+        this.openRight(null);
+        this.openBottom(null);
+        this.toggleLeft();
+        return;
       }
       if (act === 'more') {
         const rightItems = PANELS.filter(p => p.area === 'right' && !p.admin && p.id !== 'watchlist' && p.id !== 'ai').map(p => ({

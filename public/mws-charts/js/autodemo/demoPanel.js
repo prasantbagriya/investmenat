@@ -116,6 +116,7 @@ export default {
     let mode = 'server'; // Default: 24x7 Cloudflare Worker + D1 Cron Backend
     let tab = 'recs';
     let filter = 'all';
+    let tfFilter = 'all';
     let busy = false;
     let showCfg = false;
     let progressText = '';
@@ -470,7 +471,10 @@ export default {
         h('label', {}, 'Min $', h('input', { class: 'input', type: 'number', step: '0.5', min: '0.5', max: '5', value: String(s.minRiskUsd ?? 1), onchange: (e) => update('minRiskUsd', Number(e.target.value) || 1) })),
         h('label', {}, 'Max $', h('input', { class: 'input', type: 'number', step: '1', min: '1', max: '10', value: String(s.maxRiskUsd ?? 10), onchange: (e) => update('maxRiskUsd', Math.min(10, Math.max(1, Number(e.target.value) || 10))) })),
         h('label', {}, 'Daily Cap%', h('input', { class: 'input', type: 'number', step: '1', min: '1', max: '30', value: String(s.dailyLossCapPct ?? 15), onchange: (e) => update('dailyLossCapPct', Number(e.target.value) || 15) })),
-        h('label', {}, 'Max Open', h('input', { class: 'input', type: 'number', min: '1', max: '10', value: String(s.maxOpen), onchange: (e) => update('maxOpen', Number(e.target.value) || 5) })),
+        h('label', {}, 'Max Open', h('input', { class: 'input', type: 'number', min: '1', max: '12', value: String(s.maxOpen), onchange: (e) => update('maxOpen', Number(e.target.value) || 8) })),
+        h('label', {}, 'Max/Sym', h('input', { class: 'input', type: 'number', min: '1', max: '3', value: String(s.maxPerSymbol ?? 2), onchange: (e) => update('maxPerSymbol', Math.max(1, Math.min(3, Number(e.target.value) || 2))) })),
+        h('label', {}, 'Spot Cap $', h('input', { class: 'input', type: 'number', step: '5', min: '5', max: '100', value: String(s.spotMaxMarginUsd ?? 25), onchange: (e) => update('spotMaxMarginUsd', Math.max(5, Math.min(100, Number(e.target.value) || 25))) })),
+        h('label', { style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: s.multiTf !== false, onchange: (e) => update('multiTf', e.target.checked) }), 'Multi-TF (5m/15m/1H)'),
         h('label', {}, 'Perp Lev', h('input', { class: 'input', type: 'number', min: '1', max: '25', value: String(s.maxLev), onchange: (e) => update('maxLev', Number(e.target.value) || 20) })),
         h('label', {}, 'FX Lev', h('select', { class: 'select', style: 'width:76px', onchange: (e) => update('fxMaxLev', Number(e.target.value) || 100) }, [
           [20, '20x'], [50, '50x'], [100, '100x'], [200, '200x'],
@@ -498,16 +502,26 @@ export default {
 
     function renderRecs() {
       const filters = [['all', 'All'], ['ready', 'LIVE / ARM'], ['india', 'IN'], ['forex', 'FX'], ['futures', 'FUT'], ['crypto', 'CR']];
-      const fBar = h('div', { class: 'ad-scroll-x' }, filters.map(([id, lbl]) => h('button', {
-        class: `ad-tab ${filter === id ? 'on' : ''}`,
-        style: 'padding:3px 9px;font-size:10.5px',
-        text: lbl,
-        onclick: () => { filter = id; renderBody(); },
-      })));
+      const tfFilters = [['all', 'All TFs'], ['5m', '5m'], ['15m', '15m'], ['1H', '1H']];
+      const fBar = h('div', { class: 'ad-scroll-x' }, [
+        ...filters.map(([id, lbl]) => h('button', {
+          class: `ad-tab ${filter === id ? 'on' : ''}`,
+          style: 'padding:3px 9px;font-size:10.5px',
+          text: lbl,
+          onclick: () => { filter = id; renderBody(); },
+        })),
+        ...tfFilters.map(([id, lbl]) => h('button', {
+          class: `ad-tab ${tfFilter === id ? 'on' : ''}`,
+          style: 'padding:3px 8px;font-size:10px;opacity:.9',
+          text: lbl,
+          onclick: () => { tfFilter = id; renderBody(); },
+        })),
+      ]);
 
       const list = state.recs.filter((r) => {
-        if (filter === 'ready') return r.statusLabel === 'LIVE READY' || r.statusLabel === 'ARM PLAN';
-        if (filter !== 'all') return r.group === filter;
+        if (filter === 'ready' && !(r.statusLabel === 'LIVE READY' || r.statusLabel === 'ARM PLAN')) return false;
+        if (filter !== 'all' && filter !== 'ready' && r.group !== filter) return false;
+        if (tfFilter !== 'all' && r.tf !== tfFilter) return false;
         return true;
       });
 

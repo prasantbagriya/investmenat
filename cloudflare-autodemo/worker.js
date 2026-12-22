@@ -54,12 +54,15 @@ const FUT_SPREAD_PCT = { BTCUSDT: 0.0001, ETHUSDT: 0.00015, SOLUSDT: 0.0003, XAU
 const DEFAULT_SETTINGS = {
   autoTrade: true,
   allowConditionalArm: true,
+  multiTf: true,
+  maxPerSymbol: 2,
+  spotMaxMarginUsd: 25.0,
   dynamicRisk: true,
   minRiskUsd: 1.0,
   maxRiskUsd: 10.0,
   riskPct: 2.0,
   dailyLossCapPct: 15.0,
-  maxOpen: 5,
+  maxOpen: 8,
   maxLev: 20,
   fxMaxLev: 100,
   usdInr: 85.0,
@@ -70,6 +73,42 @@ const DEFAULT_SETTINGS = {
   minChecklist: 4,
   fxCommissionMode: 'standard',
 };
+
+const FAST_5M_KEYS = ['MT5:XAUUSD', 'MUDREX:XAUUSDT', 'MUDREX:ETHUSDT', 'MUDREX:SOLUSDT'];
+const MID_15M_KEYS = [
+  'MT5:XAUUSD', 'MUDREX:XAUUSDT', 'MT5:XAGUSD', 'MUDREX:XAGUSDT',
+  'MUDREX:BTCUSDT', 'MUDREX:ETHUSDT', 'MUDREX:SOLUSDT',
+  'BINANCE:BTCUSDT', 'BINANCE:ETHUSDT', 'BINANCE:SOLUSDT', 'BINANCE:XRPUSDT',
+  'MT5:EURUSD', 'MT5:GBPUSD', 'MT5:USDJPY', 'MT5:GBPJPY', 'MT5:AUDUSD',
+];
+
+function buildActiveScans(baseTf = '1H', multiTf = true) {
+  const seen = new Set();
+  const baseQ = [];
+  const fastQ = [];
+  const pushUnique = (q, pair, tf) => {
+    if (!pair) return;
+    const id = `${pair.key}|${tf}`;
+    if (seen.has(id)) return;
+    seen.add(id);
+    q.push({ pair, tf, scanId: id });
+  };
+  for (const p of ACTIVE_PAIRS) pushUnique(baseQ, p, baseTf);
+  if (multiTf !== false) {
+    for (let i = 0; i < Math.max(FAST_5M_KEYS.length, MID_15M_KEYS.length); i++) {
+      if (i < FAST_5M_KEYS.length) pushUnique(fastQ, PAIR_MAP[FAST_5M_KEYS[i]], '5m');
+      if (i < MID_15M_KEYS.length) pushUnique(fastQ, PAIR_MAP[MID_15M_KEYS[i]], '15m');
+    }
+  }
+  // Interleave fast (5m/15m Gold & Crypto/FX) across every batch so short-TF signals are checked every 1-2 min!
+  const out = [];
+  let bi = 0, fi = 0;
+  while (bi < baseQ.length || fi < fastQ.length) {
+    for (let k = 0; k < 2 && bi < baseQ.length; k++) out.push(baseQ[bi++]);
+    if (fi < fastQ.length) out.push(fastQ[fi++]);
+  }
+  return out;
+}
 
 // Verified live against Binance Spot (/api/v3/exchangeInfo), Binance USD-M Futures (/fapi/v1/exchangeInfo),
 // Exness/MT5 Standard specs, and 2026 SEBI NSE/BSE F&O lot sizes.
@@ -161,7 +200,9 @@ function sizePositionForAsset({ pair, entry, sl, quoteToUsd: qUsdIn = 1, equityU
   const minLotLabel = formatLotLabel(spec, spec.minLot, spec.minUnits);
 
   let rawUnits = targetRiskUsd / stopDistUsd;
-  const usableMarginUsd = Math.max(0, freeMarginUsd) * 0.85;
+  const spotCapUsd = Math.max(5, Math.min(100, Number(settings.spotMaxMarginUsd) || 25));
+  let usableMarginUsd = Math.max(0, freeMarginUsd) * 0.85;
+  if (spec.market === 'crypto') usableMarginUsd = Math.min(usableMarginUsd, spotCapUsd);
   let capped = false;
   if (rawUnits * marginPerUnitUsd > usableMarginUsd) { rawUnits = usableMarginUsd / marginPerUnitUsd; capped = true; }
   let units = snapDown(rawUnits, spec.unitStep);
@@ -195,12 +236,15 @@ function sizePositionForAsset({ pair, entry, sl, quoteToUsd: qUsdIn = 1, equityU
       reason: `SKIP: Notional $${notionalUsd.toFixed(2)} < min $${spec.minNotionalUsd} (${spec.venue})`,
     };
   }
-  if (freeMarginUsd < 3 || marginUsd > freeMarginUsd * 0.92) {
+  const maxSafeMarginUsd = freeMarginUsd * 0.92;
+  if (freeMarginUsd < 3 || marginUsd > maxSafeMarginUsd) {
     return {
       ok: false, blocked: 'LOW_MARGIN', spec, leverageUsed: lev, minSpecLabel: formatMinSpec(spec),
       minLotRiskUsd: Number(minLotRiskUsd.toFixed(2)), minLotMarginUsd: Number(minLotMarginUsd.toFixed(2)),
       minLotNotionalUsd: Number(minLotNotionalUsd.toFixed(2)),
-      reason: `SKIP: Margin $${marginUsd.toFixed(2)} > free $${freeMarginUsd.toFixed(2)}`,
+      reason: freeMarginUsd < 3
+        ? `SKIP: Free margin $${freeMarginUsd.toFixed(2)} < $3.00 min reserve`
+        : `SKIP: Margin $${marginUsd.toFixed(2)} > usable $${maxSafeMarginUsd.toFixed(2)} (free $${freeMarginUsd.toFixed(2)})`,
     };
   }
   const tp1CloseUnits = snapDown(units * 0.5, spec.unitStep);
@@ -425,7 +469,7 @@ async function upsertTrade(env, t) {
   ).bind(t.id, t.symbol, t.status, t.side, t.openedAt || '', t.closedAt || '', t.updatedAt, JSON.stringify(t)).run();
 }
 async function getAllRecs(env) {
-  const { results } = await env.DB.prepare('SELECT payload_json FROM recommendations ORDER BY priority DESC LIMIT 40').all();
+  const { results } = await env.DB.prepare('SELECT payload_json FROM recommendations ORDER BY priority DESC LIMIT 80').all();
   return (results || []).map((r) => JSON.parse(r.payload_json));
 }
 async function upsertRec(env, r) {
@@ -440,9 +484,9 @@ async function upsertRec(env, r) {
 async function fetchBarsForPair(pair, tf = '1H') {
   if (pair.mudrex) {
     try {
-      const agg = tf === '15m' ? '15t' : tf === '1D' ? '1d' : '1h';
+      const agg = tf === '5m' ? '5t' : tf === '15m' ? '15t' : tf === '1D' ? '1d' : '1h';
       const endSec = Math.floor(Date.now() / 1000);
-      const startSec = endSec - (tf === '1D' ? 300 * 86400 : tf === '15m' ? 5 * 86400 : 12 * 86400);
+      const startSec = endSec - (tf === '1D' ? 300 * 86400 : tf === '5m' ? 2 * 86400 : tf === '15m' ? 5 * 86400 : 12 * 86400);
       const url = `https://trade.mudrex.com/fapi/v1/price/kline?assets=${encodeURIComponent(pair.mudrex)}&aggregation=${agg}&start_time=${startSec}&end_time=${endSec}`;
       const r = await fetch(url, { signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0' } });
       if (r.ok) {
@@ -461,7 +505,7 @@ async function fetchBarsForPair(pair, tf = '1H') {
     } catch {}
   }
   if (pair.binance) {
-    const iv = tf === '15m' ? '15m' : tf === '1D' ? '1d' : '1h';
+    const iv = tf === '5m' ? '5m' : tf === '15m' ? '15m' : tf === '1D' ? '1d' : '1h';
     for (const host of ['https://data-api.binance.vision', 'https://api.binance.com']) {
       try {
         const url = `${host}/api/v3/klines?symbol=${pair.binance}&interval=${iv}&limit=160`;
@@ -477,8 +521,8 @@ async function fetchBarsForPair(pair, tf = '1H') {
   }
   if (pair.yahoo) {
     try {
-      const iv = tf === '15m' ? '15m' : tf === '1D' ? '1d' : '1h';
-      const rng = tf === '15m' ? '10d' : tf === '1D' ? '1y' : '30d';
+      const iv = tf === '5m' ? '5m' : tf === '15m' ? '15m' : tf === '1D' ? '1d' : '1h';
+      const rng = tf === '5m' ? '5d' : tf === '15m' ? '10d' : tf === '1D' ? '1y' : '30d';
       const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(pair.yahoo)}?interval=${iv}&range=${rng}`;
       const r = await fetch(url, {
         signal: AbortSignal.timeout(5500),
@@ -989,7 +1033,13 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
   if (!pair) return { ok: false, reason: 'Unknown symbol' };
   const mkt = getMarketStatus(pair);
   if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Market closed / near close` };
-  if (trades.some((t) => t.symbol === rec.symbol && (t.status === 'OPEN' || t.status === 'PARTIAL'))) return { ok: false, reason: 'Already open' };
+  const recTf = rec.tf || '1H';
+  const multiTf = account.settings.multiTf !== false;
+  const maxPerSym = Math.max(1, Math.min(3, Number(account.settings.maxPerSymbol) || 2));
+  const openOnSym = trades.filter((t) => t.symbol === rec.symbol && (t.status === 'OPEN' || t.status === 'PARTIAL'));
+  if (!multiTf && openOnSym.length > 0) return { ok: false, reason: 'Already open' };
+  if (openOnSym.some((t) => (t.tf || '1H') === recTf)) return { ok: false, reason: `Already open on ${recTf}` };
+  if (openOnSym.length >= maxPerSym) return { ok: false, reason: `Max ${maxPerSym} plans already open on ${rec.display}` };
   const eq = liveEquityOf(account, trades);
   if (eq.openCount >= (account.settings.maxOpen || 5)) return { ok: false, reason: 'Max open reached' };
   const today = new Date().toISOString().slice(0, 10);
@@ -1018,9 +1068,9 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
   const riskUsd = sz.riskUsd;
   const costs = estimateCosts(pair, entry, sl, units, qUsd, account.settings);
 
-  // Cancel existing armed order on same symbol
+  // Cancel existing armed order on same (symbol, tf)
   for (const a of trades) {
-    if (a.symbol === rec.symbol && a.status === 'ARMED') {
+    if (a.symbol === rec.symbol && (a.tf || '1H') === recTf && a.status === 'ARMED') {
       a.status = 'CANCELLED'; a.exitReason = 'REPLACED'; await upsertTrade(env, a);
     }
   }
@@ -1062,7 +1112,13 @@ async function armPlan(env, account, trades, rec) {
   const pair = PAIR_MAP[rec.symbol] || rec.symbol;
   const mkt = getMarketStatus(pair);
   if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Cannot arm in closed market` };
-  if (trades.some((t) => t.symbol === rec.symbol && ['OPEN', 'PARTIAL', 'ARMED'].includes(t.status))) return { ok: false, reason: 'Already active/armed' };
+  const recTf = rec.tf || '1H';
+  const multiTf = account.settings.multiTf !== false;
+  const maxPerSym = Math.max(1, Math.min(3, Number(account.settings.maxPerSymbol) || 2));
+  const activeOnSym = trades.filter((t) => t.symbol === rec.symbol && ['OPEN', 'PARTIAL', 'ARMED'].includes(t.status));
+  if (!multiTf && activeOnSym.length > 0) return { ok: false, reason: 'Already active/armed' };
+  if (activeOnSym.some((t) => (t.tf || '1H') === recTf)) return { ok: false, reason: `Already active/armed on ${recTf}` };
+  if (activeOnSym.length >= maxPerSym) return { ok: false, reason: `Max ${maxPerSym} active/armed plans on ${rec.display}` };
   const eq = liveEquityOf(account, trades);
   const qUsd = quoteToUsd(typeof pair === 'object' ? pair : { group: rec.group, label: rec.display }, rec.entry, account.settings);
   const sz = sizePositionForAsset({
@@ -1074,11 +1130,12 @@ async function armPlan(env, account, trades, rec) {
   });
   if (!sz.ok) return { ok: false, blocked: sz.blocked, reason: sz.reason };
   const now = new Date().toISOString();
+  const ttlHours = recTf === '5m' ? 1.5 : recTf === '15m' ? 4 : 12;
   const trade = {
     id: uid('sarm'),
-    symbol: rec.symbol, display: rec.display, group: rec.group, tag: rec.tag, tf: rec.tf, side: rec.side,
+    symbol: rec.symbol, display: rec.display, group: rec.group, tag: rec.tag, tf: recTf, side: rec.side,
     status: 'ARMED', entry: rec.entry, sl: rec.sl, currentSl: rec.sl, tp1: rec.tp1, tp2: rec.tp2, atr: rec.atr || 0,
-    planLocked: true, expiresAt: new Date(Date.now() + 12 * 3600 * 1000).toISOString(),
+    planLocked: true, expiresAt: new Date(Date.now() + ttlHours * 3600 * 1000).toISOString(),
     convictionGrade: rec.convictionGrade || '', convictionPts: rec.convictionPts ?? null, targetRiskUsd: sz.targetRiskUsd, riskUsd: sz.riskUsd, lotLabel: sz.lotLabel,
     score: rec.score, checklistPassed: rec.checklistPassed, htfBias: rec.htfBias, newsRisk: rec.newsRisk,
     tradeType: rec.tradeType, planReason: rec.planReason, winProb: rec.winProb, costs: rec.costEst,
@@ -1169,35 +1226,43 @@ async function runBatchCycle(env, source = 'cron', batchSize = 6) {
   const account = await getAccount(env);
   const trades = await getAllTrades(env);
   const ffEvents = await fetchFfEventsCached();
-  const tf = account.settings.tf || '1H';
+  const baseTf = account.settings.tf || '1H';
+  const scans = buildActiveScans(baseTf, account.settings.multiTf !== false);
 
-  const startIdx = account.cursorIdx % ACTIVE_PAIRS.length;
-  const batchPairs = [];
-  for (let i = 0; i < batchSize; i++) batchPairs.push(ACTIVE_PAIRS[(startIdx + i) % ACTIVE_PAIRS.length]);
-  account.cursorIdx = (startIdx + batchSize) % ACTIVE_PAIRS.length;
+  const startIdx = account.cursorIdx % scans.length;
+  const batchScans = [];
+  for (let i = 0; i < Math.min(batchSize, scans.length); i++) batchScans.push(scans[(startIdx + i) % scans.length]);
+  account.cursorIdx = (startIdx + batchSize) % scans.length;
 
-  // Also refresh any OPEN/PARTIAL/ARMED symbols not already in batchPairs (cap at +6 to respect 50 subrequest limit)
-  const batchKeys = new Set(batchPairs.map((p) => p.key));
+  // Also refresh active OPEN/PARTIAL trades FIRST (then ARMED) on their exact TF (cap at +6 for 50-subrequest limit)
+  const fetchIds = new Set(batchScans.map((sc) => sc.scanId));
   const activeExtra = [];
-  for (const t of trades) {
-    if (['OPEN', 'PARTIAL', 'ARMED'].includes(t.status) && !batchKeys.has(t.symbol) && PAIR_MAP[t.symbol] && activeExtra.length < 6) {
-      batchKeys.add(t.symbol);
-      activeExtra.push(PAIR_MAP[t.symbol]);
+  const activeOrdered = [
+    ...trades.filter((t) => t.status === 'OPEN' || t.status === 'PARTIAL'),
+    ...trades.filter((t) => t.status === 'ARMED'),
+  ];
+  for (const t of activeOrdered) {
+    const tTf = t.tf || baseTf;
+    const scanId = `${t.symbol}|${tTf}`;
+    if (!fetchIds.has(scanId) && PAIR_MAP[t.symbol] && activeExtra.length < 6) {
+      fetchIds.add(scanId);
+      activeExtra.push({ pair: PAIR_MAP[t.symbol], tf: tTf, scanId });
     }
   }
 
-  const allFetch = [...batchPairs, ...activeExtra];
-  const barsByKey = {};
-  await Promise.allSettled(allFetch.map(async (pair) => {
-    const bars = await fetchBarsForPair(pair, tf);
-    if (bars) barsByKey[pair.key] = bars;
+  const allFetch = [...batchScans, ...activeExtra];
+  const barsByScanId = {};
+  await Promise.allSettled(allFetch.map(async (sc) => {
+    const bars = await fetchBarsForPair(sc.pair, sc.tf);
+    if (bars) barsByScanId[sc.scanId] = bars;
   }));
 
   // 1. Update open/partial/armed positions FIRST (+ strict pre-close / closed-market auto square-off!)
   for (const t of [...trades]) {
     const pairObj = PAIR_MAP[t.symbol] || t.symbol;
     const mkt = getMarketStatus(pairObj);
-    const bars = barsByKey[t.symbol] || null;
+    const tTf = t.tf || baseTf;
+    const bars = barsByScanId[`${t.symbol}|${tTf}`] || null;
     const px = bars?.length ? bars[bars.length - 1].c : (t.lastPrice || t.entry);
 
     if (t.status === 'ARMED') {
@@ -1261,23 +1326,23 @@ async function runBatchCycle(env, source = 'cron', batchSize = 6) {
     }
   }
 
-  // 2. Analyze batch pairs & upsert recommendations + auto-trade
+  // 2. Analyze batch (pair, tf) scans & upsert recommendations + auto-trade
   const lossStreak = getRecentLossStreak(trades);
   const today = new Date().toISOString().slice(0, 10);
   const dailyLossUsd = account.dailyLossDate === today ? (account.dailyLossUsd || 0) : 0;
   let scanned = 0;
-  for (const pair of batchPairs) {
-    const bars = barsByKey[pair.key];
+  for (const sc of batchScans) {
+    const bars = barsByScanId[sc.scanId];
     if (!bars) continue;
     scanned++;
     const eq = liveEquityOf(account, trades);
-    const rec = analyzePair(pair, tf, bars, ffEvents, account, eq.equityUsd, eq.freeMarginUsd, lossStreak, dailyLossUsd);
-    if (pair.key === 'MT5:USDJPY' && rec.price > 50) account.settings.usdJpy = Number(rec.price.toFixed(2));
+    const rec = analyzePair(sc.pair, sc.tf, bars, ffEvents, account, eq.equityUsd, eq.freeMarginUsd, lossStreak, dailyLossUsd);
+    if (sc.pair.key === 'MT5:USDJPY' && rec.price > 50) account.settings.usdJpy = Number(rec.price.toFixed(2));
     await upsertRec(env, rec);
 
     if (account.settings.autoTrade) {
       if (rec.statusLabel === 'LIVE READY') {
-        await openTrade(env, account, trades, rec, rec.price, bars, '24x7 CRON AUTO');
+        await openTrade(env, account, trades, rec, rec.price, bars, `24x7 CRON ${sc.tf}`);
       } else if (rec.statusLabel === 'ARM PLAN' && account.settings.allowConditionalArm) {
         await armPlan(env, account, trades, rec);
       }
@@ -1295,8 +1360,9 @@ async function runBatchCycle(env, source = 'cron', batchSize = 6) {
   if (source === 'cron') { account.lastCronAt = now; account.cronRuns = (account.cronRuns || 0) + 1; }
   await saveAccount(env, account);
 
-  console.log(JSON.stringify({ event: 'autodemo_cycle', source, scanned, batch: batchPairs.map((p) => p.label), equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount }));
-  return { scanned, batch: batchPairs.map((p) => p.label), equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount };
+  const batchLabels = batchScans.map((sc) => `${sc.pair.label}:${sc.tf}`);
+  console.log(JSON.stringify({ event: 'autodemo_cycle', source, scanned, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount }));
+  return { scanned, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount };
   } finally {
     await releaseCycleLock(env, lockOwner);
   }
@@ -1404,7 +1470,7 @@ export default {
       try {
         const body = await request.json().catch(() => ({}));
         const account = await getAccount(env);
-        const allowed = ['autoTrade', 'allowConditionalArm', 'dynamicRisk', 'minRiskUsd', 'maxRiskUsd', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'fxMaxLev', 'usdInr', 'tf', 'fxCommissionMode'];
+        const allowed = ['autoTrade', 'allowConditionalArm', 'multiTf', 'maxPerSymbol', 'spotMaxMarginUsd', 'dynamicRisk', 'minRiskUsd', 'maxRiskUsd', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'fxMaxLev', 'usdInr', 'tf', 'fxCommissionMode'];
         for (const k of allowed) if (k in body) account.settings[k] = body[k];
         await saveAccount(env, account);
         return jsonRes({ ok: true, settings: account.settings });

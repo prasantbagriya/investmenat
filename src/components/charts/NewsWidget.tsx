@@ -125,58 +125,71 @@ const NewsWidget = ({ compact = false }: NewsWidgetProps) => {
   }
 
   return (
-    <div className={`w-full h-full flex flex-col bg-white ${compact ? 'p-2' : 'p-3 sm:p-4'}`}>
-      <div className="pb-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Newspaper size={18} className="text-slate-900" />
-          <h3 className="text-sm font-semibold text-slate-900">Live Market News</h3>
-          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
-            {filtered.length} stories
-          </span>
+    <div className={`w-full flex flex-col bg-white rounded-xl ${compact ? 'p-2' : 'p-2.5 sm:p-4'}`}>
+      <div className="pb-2.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Newspaper size={17} className="text-slate-900 shrink-0" />
+            <h3 className="text-sm font-semibold text-slate-900 truncate">Live Market News</h3>
+            <span className="shrink-0 text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+              {filtered.length}
+            </span>
+          </div>
+          <button
+            onClick={loadNews}
+            disabled={isLoading}
+            className="sm:hidden p-1.5 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-900 cursor-pointer shrink-0"
+            title="Refresh News"
+          >
+            <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+          </button>
         </div>
-        <div className="flex items-center gap-2">
-          {!compact && (
-            <div className="relative">
+        {!compact && (
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:w-52">
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search headlines..."
-                className="pl-8 pr-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none w-36 sm:w-48"
+                className="w-full pl-8 pr-2.5 py-2 sm:py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none"
               />
             </div>
-          )}
-          <button
-            onClick={loadNews}
-            disabled={isLoading}
-            className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-900 cursor-pointer"
-            title="Refresh News"
-          >
-            <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
-          </button>
-        </div>
+            <button
+              onClick={loadNews}
+              disabled={isLoading}
+              className="hidden sm:inline-flex p-1.5 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-900 cursor-pointer shrink-0"
+              title="Refresh News"
+            >
+              <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+            </button>
+          </div>
+        )}
       </div>
 
-      <div className="flex gap-1.5 overflow-x-auto py-2.5 border-b border-slate-100 scrollbar-hide">
-        {CATS.map((c) => (
-          <button
-            key={c.id}
-            onClick={() => setCategory(c.id)}
-            className={`shrink-0 px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-              category === c.id
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-            }`}
-          >
-            {c.label}
-          </button>
-        ))}
+      <div className="flex gap-1.5 overflow-x-auto py-2 border-b border-slate-100 scrollbar-hide -mx-0.5 px-0.5">
+        {CATS.map((c) => {
+          const cnt = c.id === 'all' ? articles.length : articles.filter((a) => CAT_RX[c.id]?.test(`${a.title} ${a.description} ${a.source}`)).length;
+          return (
+            <button
+              key={c.id}
+              onClick={() => setCategory(c.id)}
+              className={`shrink-0 whitespace-nowrap px-3 py-1.5 sm:py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                category === c.id
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              {c.label} ({cnt})
+            </button>
+          );
+        })}
       </div>
 
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-100 mt-1 max-h-[66vh]">
+      <div className="flex-1 divide-y divide-slate-100 mt-1 sm:overflow-y-auto sm:max-h-[68vh]">
         {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-10 text-center text-slate-600">
+          <div className="flex flex-col items-center justify-center p-8 text-center text-slate-600">
             <Newspaper size={28} className="mb-2 text-slate-400" />
             <p className="text-xs font-medium">No recent headlines matched this filter right now.</p>
           </div>
@@ -187,18 +200,18 @@ const NewsWidget = ({ compact = false }: NewsWidgetProps) => {
               href={item.url || '#'}
               target={item.url ? '_blank' : undefined}
               rel="noopener noreferrer"
-              className="block py-3 px-2 hover:bg-slate-50 rounded-lg transition-colors group"
+              className="block py-3 px-1 sm:px-2 hover:bg-slate-50 rounded-lg transition-colors group"
             >
               <div className="flex items-start justify-between gap-2">
-                <h4 className="text-xs sm:text-sm font-semibold text-slate-950 group-hover:text-blue-700 leading-snug">
+                <h4 className="text-[13px] sm:text-sm font-semibold text-slate-950 group-hover:text-blue-700 leading-snug break-words">
                   {item.title}
                 </h4>
-                {item.url && <ExternalLink size={12} className="shrink-0 mt-1 text-slate-400 group-hover:text-blue-600" />}
+                {item.url && <ExternalLink size={13} className="shrink-0 mt-1 text-slate-400 group-hover:text-blue-600" />}
               </div>
               {item.description && !compact && (
-                <p className="text-xs text-slate-600 mt-1 line-clamp-2 leading-relaxed">{item.description}</p>
+                <p className="text-xs text-slate-600 mt-1 line-clamp-2 leading-relaxed break-words">{item.description}</p>
               )}
-              <div className="flex items-center gap-2 mt-1.5 text-[11px] text-slate-500">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1.5 text-[11px] text-slate-500">
                 <span className="font-semibold text-slate-700">{item.source}</span>
                 {item.publishedAt && <span>· {fmtIst(item.publishedAt)}</span>}
               </div>

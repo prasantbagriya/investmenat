@@ -115,6 +115,30 @@ export const PLAYBOOK_MODULES = [
       'Liquidation Safety: Exchanges liquidate on Mark Price (not Last Price); verify ATR stop sits well BEFORE liquidation price to prevent ADL/forced closure.',
     ],
   },
+  {
+    id: 'fundamentals_equity',
+    title: 'Fundamental Analysis: Tickertape 7-Step Equity Framework',
+    tags: ['fundamental', 'fundamentals', 'tickertape', 'valuation', 'intrinsic', 'pe', 'p/e', 'pb', 'p/b', 'roe', 'roce', 'debt', 'cash flow', 'ocf', 'fcf', 'balance sheet', 'income statement', 'profit', 'promoter', 'pledging', 'moat', 'swot', 'porter', 'pest', 'annual report', 'governance', 'red flag', 'stock', 'equity', 'long term', 'invest'],
+    rules: [
+      'Step 1 — Macro/Economy: Assess GDP growth, inflation, RBI/Fed interest rates, INR/USD currency, and policy cycle before picking stocks.',
+      'Step 2 — Industry Structure: Apply Porter Five Forces (rivalry, new entrants, supplier/buyer power, substitutes) + PEST (Political, Economic, Social, Tech) + lifecycle (emerging vs mature vs declining).',
+      'Step 3 — Qualitative Company Quality: Evaluate business model scalability, competitive moat (brand, patents, switching costs, network effects), management integrity, governance, Annual Report & Investor Presentations.',
+      'Step 4 — Financial Statements (3-5Y Growth): Check P&L revenue/margin trend, Balance Sheet solvency, and ALWAYS verify Operating Cash Flow (OCF) tracks or exceeds Net Profit (paper profits without cash = warning).',
+      'Step 5 — Core Ratios: ROE (watch out for debt-inflated ROE!), ROCE (capital efficiency incl. debt), Debt-to-Equity (low leverage safety), P/E vs historical/peers, P/B (crucial for banks & asset-heavy firms).',
+      'Step 6 — Red Flags & SWOT: Check Promoter Pledging (high/rising pledge risks forced liquidation dumps!), falling promoter/FII/DII stakes, rising receivables vs sales, contingent liabilities, and auditor qualifications.',
+      'Step 7 — Valuation & Timing: Compare Intrinsic Value vs Market Price for margin of safety, THEN combine with chart structure/SMC/EMA200 before timing entry.',
+    ],
+  },
+  {
+    id: 'fundamentals_fx_crypto',
+    title: 'Macro & Fundamental Framework: Forex, Gold & Crypto',
+    tags: ['forex', 'gold', 'xau', 'silver', 'xag', 'dxy', 'yield', 'real yield', 'central bank', 'rbi', 'fed', 'boj', 'ecb', 'boe', 'tokenomics', 'fdv', 'tvl', 'unlock', 'halving', 'onchain', 'on-chain', 'etf', 'stablecoin'],
+    rules: [
+      'Forex Fundamentals: Compare central-bank rate differentials (Fed vs ECB/BoE/BoJ/RBI), CPI/PCE/NFP/GDP surprise trends, current account/trade balance, and risk-on vs risk-off capital flows.',
+      'Gold / Silver Macro: Real US yields (TIPs), DXY direction, central-bank bullion buying, inflation expectations, and geopolitical safe-haven demand drive primary swings.',
+      'Crypto Fundamentals & Tokenomics: Compare Market Cap vs FDV (unlock dilution risk!), circulating supply schedule, TVL/active addresses/protocol revenue, stablecoin & spot ETF inflows, and smart-contract/centralization audits.',
+    ],
+  },
 ];
 
 /**
@@ -136,7 +160,9 @@ export function retrievePlaybook(query = '', snap = null, maxModules = 4) {
     if (mod.id === 'indicators_vol_atr' && snap?.indSig?.bb?.squeeze) sc += 4;
     if (mod.id === 'indicators_trend_mom' && (snap?.div?.length || snap?.indSig?.macd?.cross)) sc += 2.5;
     if (mod.id === 'macro_news' && snap?.conf?.newsRisk === 'HIGH') sc += 5;
-    if (mod.id === 'crypto_micro' && /binance|btc|eth|sol|usdt|crypto/.test(sym)) sc += 4;
+    if (mod.id === 'crypto_micro' && /binance|mudrex|btc|eth|sol|usdt|crypto/.test(sym)) sc += 4;
+    if (mod.id === 'fundamentals_equity' && (/nse|bse/.test(sym) || /fundamental|valuation|pe\b|pb\b|roe|roce|debt|promoter|pledg|cash flow|moat|swot|invest|long.?term/.test(q))) sc += 4.5;
+    if (mod.id === 'fundamentals_fx_crypto' && (/mt5|fx|oanda|xau|xag|gold|silver|eur|gbp|jpy|binance|mudrex|btc|eth|sol|crypto/.test(sym) || /tokenomics|fdv|tvl|yield|dxy|macro|fundamental/.test(q))) sc += 4;
     if (mod.id === 'candlesticks' && snap?.candle?.bias && snap.candle.bias !== 'neutral') sc += 2;
     scores.set(mod.id, sc);
   }
@@ -155,7 +181,7 @@ export function retrievePlaybook(query = '', snap = null, maxModules = 4) {
 export function formatPlaybookContext(modules) {
   if (!modules || !modules.length) return '';
   return [
-    'RETRIEVED DIPPROFIT PLAYBOOK MODULES (apply strictly):',
+    'RETRIEVED PLAYBOOK MODULES (Dipprofit + Tickertape Fundamental Framework — apply strictly):',
     ...modules.map((m) => `[${m.title}]\n${m.rules.map((r) => `- ${r}`).join('\n')}`),
   ].join('\n\n');
 }

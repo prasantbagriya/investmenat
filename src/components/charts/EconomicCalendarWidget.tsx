@@ -140,34 +140,53 @@ const EconomicCalendarWidget = ({ theme = 'light' }: { theme?: 'light' | 'dark' 
   }
 
   return (
-    <div className="w-full h-full flex flex-col bg-white p-3 sm:p-4">
-      <div className="pb-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 flex-wrap">
-          <Calendar size={18} className="text-slate-900" />
-          <h3 className="text-sm font-semibold text-slate-900">Forex Factory Economic Calendar</h3>
-          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-900 font-medium">
-            {filteredEvents.length} events
-          </span>
-          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
-            {highCount} Red Folder
-          </span>
+    <div className="w-full flex flex-col bg-white rounded-xl p-2.5 sm:p-4">
+      <div className="pb-3 border-b border-slate-100 flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <Calendar size={17} className="text-slate-900 shrink-0" />
+            <h3 className="text-sm font-semibold text-slate-900">Economic Calendar</h3>
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-900 font-medium">
+              {filteredEvents.length}
+            </span>
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
+              {highCount} High
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              onClick={enableAlerts}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-rose-600 text-white rounded-lg text-xs font-medium hover:bg-rose-700 cursor-pointer"
+              title="Enable alerts for High-Impact events"
+            >
+              <Bell size={12} /> Alerts
+            </button>
+            <button
+              onClick={loadData}
+              disabled={isLoading}
+              className="p-1.5 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-900 cursor-pointer"
+              title="Refresh"
+            >
+              <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="relative">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+          <div className="relative col-span-2 sm:w-48">
             <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search event/currency..."
-              className="pl-8 pr-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none w-36 sm:w-44"
+              className="w-full pl-8 pr-2.5 py-2 sm:py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none"
             />
           </div>
           <select
             value={selectedImpact}
             onChange={(e) => setSelectedImpact(e.target.value)}
-            className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-slate-50 text-slate-900 font-medium"
+            className="w-full sm:w-auto text-xs border border-slate-200 rounded-lg px-2 py-2 sm:py-1.5 bg-slate-50 text-slate-900 font-medium"
           >
             <option value="all">All Impact</option>
             <option value="high">Red Folder (High)</option>
@@ -177,7 +196,7 @@ const EconomicCalendarWidget = ({ theme = 'light' }: { theme?: 'light' | 'dark' 
           <select
             value={timeFilter}
             onChange={(e) => setTimeFilter(e.target.value as any)}
-            className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-slate-50 text-slate-900 font-medium"
+            className="w-full sm:w-auto text-xs border border-slate-200 rounded-lg px-2 py-2 sm:py-1.5 bg-slate-50 text-slate-900 font-medium"
           >
             <option value="all">This Week</option>
             <option value="today">Today</option>
@@ -187,7 +206,7 @@ const EconomicCalendarWidget = ({ theme = 'light' }: { theme?: 'light' | 'dark' 
             <select
               value={selectedCurrency}
               onChange={(e) => setSelectedCurrency(e.target.value)}
-              className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-slate-50 text-slate-900 font-medium"
+              className="col-span-2 sm:col-span-1 w-full sm:w-auto text-xs border border-slate-200 rounded-lg px-2 py-2 sm:py-1.5 bg-slate-50 text-slate-900 font-medium"
             >
               <option value="all">All Currencies</option>
               {currencies.map((c) => (
@@ -197,27 +216,12 @@ const EconomicCalendarWidget = ({ theme = 'light' }: { theme?: 'light' | 'dark' 
               ))}
             </select>
           )}
-          <button
-            onClick={enableAlerts}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-rose-600 text-white rounded-lg text-xs font-medium hover:bg-rose-700 cursor-pointer"
-            title="Enable browser alerts for High-Impact events"
-          >
-            <Bell size={12} /> Alerts
-          </button>
-          <button
-            onClick={loadData}
-            disabled={isLoading}
-            className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-900 cursor-pointer"
-            title="Refresh"
-          >
-            <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
-          </button>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-100 mt-2 max-h-[68vh]">
+      <div className="flex-1 divide-y divide-slate-100 mt-1 sm:overflow-y-auto sm:max-h-[68vh]">
         {filteredEvents.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-10 text-center text-slate-600">
+          <div className="flex flex-col items-center justify-center p-8 text-center text-slate-600">
             <Calendar size={28} className="mb-2 text-slate-400" />
             <p className="text-xs font-medium">No matching events found for the active filters.</p>
           </div>
@@ -229,27 +233,33 @@ const EconomicCalendarWidget = ({ theme = 'light' }: { theme?: 'light' | 'dark' 
             return (
               <div
                 key={`${event.country}-${event.title}-${idx}`}
-                className={`py-2.5 px-2 hover:bg-slate-50 rounded-lg transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${isPast ? 'opacity-65' : ''}`}
+                className={`py-3 px-1 sm:px-2 hover:bg-slate-50 rounded-lg transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 text-xs ${isPast ? 'opacity-65' : ''}`}
               >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <span className="text-base shrink-0">{flag}</span>
-                  <span className="font-mono font-semibold text-slate-900 shrink-0 w-9">{event.country}</span>
+                <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
+                  <div className="flex items-center gap-1 shrink-0 pt-0.5 sm:pt-0">
+                    <span className="text-sm">{flag}</span>
+                    <span className="font-mono font-bold text-slate-900 w-8">{event.country}</span>
+                  </div>
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-slate-950 truncate">{event.title}</p>
+                    <p className="font-semibold text-slate-950 leading-snug break-words">{event.title}</p>
                     <span className={`text-[11px] ${isToday ? 'text-emerald-600 font-semibold' : 'text-slate-600'}`}>
                       {dateLabel} · {timeLabel}
                     </span>
                   </div>
+                  <span className={`sm:hidden shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold border flex items-center gap-1 ${impact.badgeClass}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${impact.dotClass}`} />
+                    {impact.label}
+                  </span>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0 pl-11 sm:pl-0">
+                <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap shrink-0">
                   {(event.actual || event.forecast || event.previous) && (
-                    <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-700">
-                      {event.actual && <span className="font-bold text-slate-900">Act: {event.actual}</span>}
-                      {event.forecast && <span>Fcst: {event.forecast}</span>}
-                      {event.previous && <span>Prev: {event.previous}</span>}
+                    <div className="flex items-center gap-1.5 flex-wrap text-[10.5px] font-mono tabular-nums text-slate-700">
+                      {event.actual && <span className="px-1.5 py-0.5 rounded bg-slate-100 font-bold text-slate-900">Act: {event.actual}</span>}
+                      {event.forecast && <span className="px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200">Fcst: {event.forecast}</span>}
+                      {event.previous && <span className="px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200">Prev: {event.previous}</span>}
                     </div>
                   )}
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border flex items-center gap-1 ${impact.badgeClass}`}>
+                  <span className={`hidden sm:inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border items-center gap-1 ${impact.badgeClass}`}>
                     <span className={`w-1.5 h-1.5 rounded-full ${impact.dotClass}`} />
                     {impact.label}
                   </span>

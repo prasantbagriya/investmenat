@@ -34,7 +34,37 @@ export function canBrowserNotify() {
   return typeof Notification !== 'undefined';
 }
 
+const inIframe = () => {
+  try { return typeof window !== 'undefined' && window.parent && window.parent !== window; } catch { return false; }
+};
+
 export async function requestAlertPermission() {
+  // Always delegate to parent React/Capacitor shell when embedded (handles Android LocalNotifications + FCM SW token!)
+  if (inIframe()) {
+    try {
+      const granted = await new Promise((resolve) => {
+        const tm = setTimeout(() => { window.removeEventListener('message', onRes); resolve(null); }, 8000);
+        function onRes(ev) {
+          if (ev.data?.type === 'INVESTMANT_NOTIFY_PERM_RES') {
+            clearTimeout(tm);
+            window.removeEventListener('message', onRes);
+            resolve(!!ev.data.granted);
+          }
+        }
+        window.addEventListener('message', onRes);
+        window.parent.postMessage({ type: 'INVESTMANT_NOTIFY_PERM_REQ' }, '*');
+      });
+      if (granted === true) {
+        toast('Mobile/Desktop home-screen alerts enabled!', 'ok');
+        return 'granted';
+      }
+      if (granted === false) {
+        toast('Notification permission blocked — in-app toasts stay active.', 'warn');
+        return 'denied';
+      }
+    } catch {}
+  }
+
   if (!canBrowserNotify()) {
     toast('In-app alerts active (browser notifications unavailable here)', 'ok');
     return 'unsupported';
@@ -50,10 +80,31 @@ export async function requestAlertPermission() {
 }
 
 export function fireNotification(title, body, kind = 'info') {
-  toast(`${title} — ${body}`, kind === 'high' || kind === 'sell' ? 'warn' : 'ok');
+  toast(`${title} — ${body}`, kind === 'high' || kind === 'sell' || kind === 'invalidated' ? 'warn' : 'ok');
+  // 1. Forward to parent React/Capacitor shell -> Android Native LocalNotifications OR Service Worker showNotification!
+  if (inIframe()) {
+    try {
+      window.parent.postMessage({
+        type: 'INVESTMANT_NOTIFY',
+        title,
+        body,
+        kind,
+        tag: `${kind}|${title.slice(0, 32)}`,
+      }, '*');
+      return;
+    } catch {}
+  }
+  // 2. Standalone fallback: prefer Service Worker showNotification (required on Android Chrome)
   try {
+    if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
+      navigator.serviceWorker.getRegistration('/firebase-messaging-sw.js').then((reg) => {
+        if (reg?.showNotification && Notification.permission === 'granted') {
+          reg.showNotification(title, { body, tag: title + body.slice(0, 24), icon: '/pwa-192x192.png', badge: '/pwa-192x192.png' });
+        }
+      }).catch(() => {});
+    }
     if (canBrowserNotify() && Notification.permission === 'granted') {
-      new Notification(title, { body, tag: title + body.slice(0, 24), icon: '/mws-charts/img/favicon-dark.png' });
+      new Notification(title, { body, tag: title + body.slice(0, 24), icon: '/mws-charts/img/investmant-mark.png' });
     }
   } catch {
     // ignore OS notification error inside sandboxed webview
@@ -61,14 +112,15 @@ export function fireNotification(title, body, kind = 'info') {
 }
 
 /**
- * Notify once per day/symbol/tf when multi-parameter confluence strongly confirms BUY or SELL.
+ * Notify once per day/symbol/tf/tag when multi-parameter confluence strongly confirms BUY/SELL, upgrades, or invalidates.
  */
-export function notifyConfluenceSetup({ symbol, label, tf, action, score, why }) {
-  if (action !== 'BUY' && action !== 'SELL') return false;
+export function notifyConfluenceSetup({ symbol, label, tf, action, score, why, dedupeTag = '' }) {
+  if (!['BUY', 'SELL', 'UPGRADED', 'INVALIDATED'].includes(action)) return false;
   const day = new Date().toISOString().slice(0, 10);
-  const k = `conf|${symbol}|${tf}|${action}|${day}`;
+  const k = `conf|${symbol}|${tf}|${action}|${dedupeTag}|${day}`;
   if (!markSeen(k)) return false;
-  fireNotification(`${action} Setup Confirmed: ${label} (${tf})`, `Score ${score}/100 · ${why}`, action === 'SELL' ? 'sell' : 'buy');
+  const prefix = action === 'UPGRADED' ? 'UPGRADED Setup' : action === 'INVALIDATED' ? 'Setup INVALIDATED' : `${action} Setup Confirmed`;
+  fireNotification(`${prefix}: ${label} (${tf})`, `Score ${score}/100 · ${why}`, action === 'SELL' ? 'sell' : action === 'INVALIDATED' ? 'invalidated' : 'buy');
   return true;
 }
 

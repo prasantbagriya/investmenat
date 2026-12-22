@@ -117,25 +117,41 @@ interface PriceAlert {
 
 const CF_PROXY = 'https://investmant-market-proxy.prashantbagriya7877.workers.dev';
 
-const HEATMAP_SYMBOLS = [
-  { label: 'NIFTY 50', yahoo: '^NSEI' },
-  { label: 'BANKNIFTY', yahoo: '^NSEBANK' },
-  { label: 'SENSEX', yahoo: '^BSESN' },
-  { label: 'Reliance', yahoo: 'RELIANCE.NS' },
-  { label: 'HDFC Bank', yahoo: 'HDFCBANK.NS' },
-  { label: 'ICICI Bank', yahoo: 'ICICIBANK.NS' },
-  { label: 'Infosys', yahoo: 'INFY.NS' },
-  { label: 'TCS', yahoo: 'TCS.NS' },
-  { label: 'SBI', yahoo: 'SBIN.NS' },
-  { label: 'Bharti Airtel', yahoo: 'BHARTIARTL.NS' },
-  { label: 'L&T', yahoo: 'LT.NS' },
-  { label: 'ITC', yahoo: 'ITC.NS' },
-  { label: 'Wipro', yahoo: 'WIPRO.NS' },
-  { label: 'Bajaj Finance', yahoo: 'BAJFINANCE.NS' },
-  { label: 'Maruti', yahoo: 'MARUTI.NS' },
-  { label: 'Sun Pharma', yahoo: 'SUNPHARMA.NS' },
-  { label: 'Gold (XAU)', yahoo: 'GC=F' },
-  { label: 'BTC/USD', yahoo: 'BTC-USD' },
+const HEATMAP_SYMBOLS: Array<{ label: string; group: 'india' | 'forex' | 'futures' | 'crypto'; tag: string; yahoo?: string; mudrex?: string; binance?: string }> = [
+  // India (NSE / BSE)
+  { label: 'NIFTY 50', group: 'india', tag: 'IN', yahoo: '^NSEI' },
+  { label: 'BANKNIFTY', group: 'india', tag: 'IN', yahoo: '^NSEBANK' },
+  { label: 'SENSEX', group: 'india', tag: 'IN', yahoo: '^BSESN' },
+  { label: 'Reliance', group: 'india', tag: 'IN', yahoo: 'RELIANCE.NS' },
+  { label: 'HDFC Bank', group: 'india', tag: 'IN', yahoo: 'HDFCBANK.NS' },
+  { label: 'ICICI Bank', group: 'india', tag: 'IN', yahoo: 'ICICIBANK.NS' },
+  { label: 'Infosys', group: 'india', tag: 'IN', yahoo: 'INFY.NS' },
+  { label: 'TCS', group: 'india', tag: 'IN', yahoo: 'TCS.NS' },
+  { label: 'SBI', group: 'india', tag: 'IN', yahoo: 'SBIN.NS' },
+  { label: 'Bharti Airtel', group: 'india', tag: 'IN', yahoo: 'BHARTIARTL.NS' },
+  { label: 'L&T', group: 'india', tag: 'IN', yahoo: 'LT.NS' },
+  // Forex & Gold (Global FX)
+  { label: 'XAUUSD', group: 'forex', tag: 'FX', yahoo: 'GC=F' },
+  { label: 'XAGUSD', group: 'forex', tag: 'FX', yahoo: 'SI=F' },
+  { label: 'EURUSD', group: 'forex', tag: 'FX', yahoo: 'EURUSD=X' },
+  { label: 'GBPUSD', group: 'forex', tag: 'FX', yahoo: 'GBPUSD=X' },
+  { label: 'USDJPY', group: 'forex', tag: 'FX', yahoo: 'USDJPY=X' },
+  { label: 'AUDUSD', group: 'forex', tag: 'FX', yahoo: 'AUDUSD=X' },
+  { label: 'GBPJPY', group: 'forex', tag: 'FX', yahoo: 'GBPJPY=X' },
+  // Mudrex Perpetual Futures (Live 24/7 direct CORS)
+  { label: 'BTCUSDT.P', group: 'futures', tag: 'FUT', mudrex: 'BTC/USDT' },
+  { label: 'ETHUSDT.P', group: 'futures', tag: 'FUT', mudrex: 'ETH/USDT' },
+  { label: 'SOLUSDT.P', group: 'futures', tag: 'FUT', mudrex: 'SOL/USDT' },
+  { label: 'XAUUSDT.P', group: 'futures', tag: 'FUT', mudrex: 'XAU/USDT' },
+  { label: 'XAGUSDT.P', group: 'futures', tag: 'FUT', mudrex: 'XAG/USDT' },
+  { label: 'NVDA.P', group: 'futures', tag: 'FUT', mudrex: 'NVDA/USDT' },
+  { label: 'TSLA.P', group: 'futures', tag: 'FUT', mudrex: 'TSLA/USDT' },
+  // Crypto Spot (Binance direct CORS)
+  { label: 'BTCUSDT', group: 'crypto', tag: 'CR', binance: 'BTCUSDT' },
+  { label: 'ETHUSDT', group: 'crypto', tag: 'CR', binance: 'ETHUSDT' },
+  { label: 'SOLUSDT', group: 'crypto', tag: 'CR', binance: 'SOLUSDT' },
+  { label: 'BNBUSDT', group: 'crypto', tag: 'CR', binance: 'BNBUSDT' },
+  { label: 'XRPUSDT', group: 'crypto', tag: 'CR', binance: 'XRPUSDT' },
 ];
 
 function getNextThursday(): string {
@@ -498,49 +514,97 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
       }
 
       else if (activeTab === 'heatmap') {
-        if (isConnected) {
-          try {
-            const keys = POPULAR_STOCKS.map((s) => s.key).join(',');
-            const res = await upstoxApi.getMarketQuote(keys, token);
-            const data = res?.data;
-            if (data && Object.keys(data).length > 0) {
-              const combined = Object.keys(data).map((key) => {
-                const quote = data[key];
-                const ltp = Number(quote.last_price || 0);
-                const prev = ltp - Number(quote.net_change || 0);
-                const chgp = prev > 0 ? (Number(quote.net_change || 0) / prev) * 100 : 0;
-                return {
-                  name: POPULAR_STOCKS.find((s) => s.key === key)?.label || key.split('|')[1],
-                  change: Number(chgp.toFixed(2)),
-                  value: Math.max(20, Math.abs(chgp) * 20 + 25),
-                };
-              });
-              setHeatmapData(combined);
-              setDataBadge('Live · Upstox');
-              setIsMock(false);
-              return;
-            }
-          } catch {}
-        }
-        // Always load REAL LIVE market quotes from our Cloudflare Proxy (zero API key needed!)
+        // Always load ALL 30 live assets across India (NSE), Forex/Gold, Mudrex Futures & Crypto Spot!
         try {
-          const settled = await Promise.allSettled(
-            HEATMAP_SYMBOLS.map(async (item) => {
-              const r = await fetch(`${CF_PROXY}/api/stock-price?symbol=${encodeURIComponent(item.yahoo)}`, { signal: AbortSignal.timeout(7000) });
-              if (!r.ok) return null;
+          const liveRows: any[] = [];
+          const yahooItems = HEATMAP_SYMBOLS.filter((x) => x.yahoo);
+          const mudrexItems = HEATMAP_SYMBOLS.filter((x) => x.mudrex);
+          const binanceItems = HEATMAP_SYMBOLS.filter((x) => x.binance);
+
+          await Promise.allSettled([
+            // 1. India NSE + Forex/Gold via Cloudflare Worker
+            Promise.allSettled(
+              yahooItems.map(async (item) => {
+                const r = await fetch(`${CF_PROXY}/api/stock-price?symbol=${encodeURIComponent(item.yahoo!)}`, { signal: AbortSignal.timeout(7000) });
+                if (!r.ok) return null;
+                const j = await r.json();
+                const chg = Number(j?.dayChangePercent ?? 0);
+                return {
+                  name: item.label,
+                  symbol: item.yahoo,
+                  group: item.group,
+                  tag: item.tag,
+                  price: Number(j?.currentPrice ?? 0),
+                  high: Number(j?.dayHigh ?? j?.high ?? 0),
+                  low: Number(j?.dayLow ?? j?.low ?? 0),
+                  change: Number.isFinite(chg) ? chg : 0,
+                  value: Math.max(25, Math.abs(chg) * 22 + 30),
+                };
+              })
+            ).then((res) => {
+              for (const x of res) if (x.status === 'fulfilled' && x.value) liveRows.push(x.value);
+            }),
+            // 2. Mudrex Perpetual Futures (single direct CORS batch call!)
+            (async () => {
+              const end = Math.floor(Date.now() / 1000);
+              const start = end - 4 * 86400;
+              const qs = new URLSearchParams({
+                assets: mudrexItems.map((m) => m.mudrex!).join(','),
+                aggregation: '1d',
+                start_time: String(start),
+                end_time: String(end),
+              });
+              const r = await fetch(`https://trade.mudrex.com/fapi/v1/price/kline?${qs.toString()}`, { signal: AbortSignal.timeout(7000) });
+              if (!r.ok) return;
               const j = await r.json();
-              const chg = Number(j?.dayChangePercent ?? 0);
-              return {
-                name: item.label,
-                symbol: item.yahoo,
-                change: Number.isFinite(chg) ? chg : 0,
-                value: Math.max(25, Math.abs(chg) * 22 + 30),
-              };
-            })
-          );
-          const liveRows = settled
-            .map((x) => (x.status === 'fulfilled' ? x.value : null))
-            .filter(Boolean) as any[];
+              const ticks = j?.data?.asset_ticks || {};
+              for (const item of mudrexItems) {
+                const rows = ticks[item.mudrex!.toLowerCase()];
+                if (!Array.isArray(rows) || !rows.length) continue;
+                const last = rows[rows.length - 1];
+                const prev = rows.length > 1 ? rows[rows.length - 2] : last;
+                const ltp = Number(last[4] || 0);
+                const prevClose = Number(prev[4] || ltp);
+                const chg = prevClose > 0 ? ((ltp - prevClose) / prevClose) * 100 : 0;
+                liveRows.push({
+                  name: item.label,
+                  symbol: item.mudrex,
+                  group: item.group,
+                  tag: item.tag,
+                  price: ltp,
+                  high: Number(last[2] || ltp),
+                  low: Number(last[3] || ltp),
+                  change: Number(chg.toFixed(2)),
+                  value: Math.max(25, Math.abs(chg) * 22 + 30),
+                });
+              }
+            })(),
+            // 3. Binance Crypto Spot (single batch call!)
+            (async () => {
+              const syms = JSON.stringify(binanceItems.map((b) => b.binance!));
+              const r = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbols=${encodeURIComponent(syms)}`, { signal: AbortSignal.timeout(7000) });
+              if (!r.ok) return;
+              const arr = await r.json();
+              if (!Array.isArray(arr)) return;
+              for (const t of arr) {
+                const item = binanceItems.find((b) => b.binance === t.symbol);
+                if (!item) continue;
+                const chg = Number(t.priceChangePercent || 0);
+                liveRows.push({
+                  name: item.label,
+                  symbol: item.binance,
+                  group: item.group,
+                  tag: item.tag,
+                  price: Number(t.lastPrice || 0),
+                  high: Number(t.highPrice || 0),
+                  low: Number(t.lowPrice || 0),
+                  change: Number(chg.toFixed(2)),
+                  value: Math.max(25, Math.abs(chg) * 22 + 30),
+                });
+              }
+            })(),
+          ]);
+
           setHeatmapData(liveRows);
           setDataBadge(`Live · ${liveRows.length}/${HEATMAP_SYMBOLS.length} Markets`);
           setIsMock(false);
@@ -893,7 +957,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 {/* Exact MWS Charts App */}
                 <div className="flex-1 flex flex-col h-full bg-[#0f0f0f] overflow-hidden relative">
                   <iframe
-                    src="/mws-charts/index.html?v=12"
+                    src="/mws-charts/index.html?v=16"
                     title="MWS Charts"
                     className="w-full h-full border-0 block"
                     allow="fullscreen"
@@ -942,10 +1006,17 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             isLoading && heatmapData.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-64 gap-2 text-slate-700 text-xs">
                 <RefreshCw size={22} className="animate-spin" />
-                Loading live market quotes for 18 global & Indian assets...
+                Loading live market quotes across 30 assets (India · Forex · Mudrex Futures · Crypto)...
               </div>
             ) : (
-              <MarketHeatmap stocks={heatmapData} title="Live Global & NSE Market Heatmap" theme="light" />
+              <MarketHeatmap
+                stocks={heatmapData}
+                title="Global & Indian Multi-Market Heatmap"
+                theme="light"
+                onOpenChartHeatmap={() => setActiveTab('candlestick')}
+                onRefresh={fetchData}
+                isLoading={isLoading}
+              />
             )
           )}
           {activeTab === 'pnl' && (
@@ -953,12 +1024,12 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
           )}
 
           {activeTab === 'calendar' && (
-             <div className="h-[700px] w-full relative">
+             <div className="flex-1 w-full relative min-h-[calc(100dvh-190px)]">
                 <EconomicCalendarWidget theme="light" />
              </div>
           )}
           {activeTab === 'news' && (
-             <div className="flex-1 w-full relative min-h-[calc(100vh-200px)]">
+             <div className="flex-1 w-full relative min-h-[calc(100dvh-190px)]">
                 <NewsWidget theme="light" instrumentKey={instrumentKey} />
              </div>
           )}

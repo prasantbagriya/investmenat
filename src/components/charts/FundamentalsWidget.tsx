@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useState } from 'react';
-import { RefreshCw, TrendingUp, TrendingDown } from 'lucide-react';
+import { RefreshCw, TrendingUp, TrendingDown, Sparkles, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { getBinanceTicker24hr, getBinanceOpenInterest, getBinanceFundingRate } from '../../services/binanceApi';
+import { clientChat } from '../../services/clientGemini';
 
 const CF_PROXY = 'https://investmant-market-proxy.prashantbagriya7877.workers.dev';
 
@@ -67,6 +68,9 @@ function calcRsi(closes: number[], period = 14): number | null {
 const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
   const [cryptoData, setCryptoData] = useState<any>(null);
   const [metrics, setMetrics] = useState<any>(null);
+  const [aiFaLoading, setAiFaLoading] = useState(false);
+  const [aiFaReport, setAiFaReport] = useState('');
+  const [aiFaErr, setAiFaErr] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -304,8 +308,106 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
         </div>
       </div>
 
+      {/* Step-by-Step Fundamental Framework (Tickertape + Asset-Specific) */}
+      {(() => {
+        const symUp = `${metrics.exch} ${metrics.symbol}`.toUpperCase();
+        const isCryptoAsset = /BINANCE|BTC|ETH|SOL|USDT|XRP|DOGE|BNB/.test(symUp);
+        const isFxAsset = /XAU|XAG|GC=F|SI=F|EURUSD|GBPUSD|USDJPY|AUDUSD|GBPJPY|=X/.test(symUp);
+        const steps = isCryptoAsset
+          ? [
+            { t: '1. Tokenomics & Dilution', d: 'Check Market Cap vs FDV, circulating supply %, and upcoming token unlock schedule.' },
+            { t: '2. Network & Revenue', d: 'Verify active addresses, TVL growth, real protocol fees vs token emissions.' },
+            { t: '3. Derivatives Structure', d: 'Cross-check Open Interest + Price matrix, Funding crowding & liquidation heat.' },
+            { t: '4. Macro & Flows', d: 'Track DXY, US rate policy, stablecoin net mints & spot ETF inflows/outflows.' },
+          ]
+          : isFxAsset
+            ? [
+              { t: '1. Central Bank Divergence', d: 'Compare policy rate paths (Fed / RBI / ECB / BoE / BoJ) driving primary trend.' },
+              { t: '2. Macro Print Surprise', d: 'Watch CPI, PCE, NFP & GDP vs consensus on the Economic Calendar (Red Folder).' },
+              { t: '3. Real Yields & DXY', d: 'Track US real yields & DXY direction (especially critical for Gold/XAU & Silver).' },
+              { t: '4. Risk Sentiment & Carry', d: 'Assess geopolitical safe-haven bids, trade balance & swap/rollover cost.' },
+            ]
+            : [
+              { t: '1. Macro / Economy', d: 'Check GDP, inflation, RBI/Fed interest rates, INR/USD & sector policy tailwinds.' },
+              { t: '2. Industry (Porter 5 + PEST)', d: 'Assess rivalry, entry barriers, buyer/supplier power, substitutes & lifecycle.' },
+              { t: '3. Qualitative & Moat', d: 'Business model scalability, brand/cost moat, governance, Annual Report & Investor Deck.' },
+              { t: '4. 3 Financial Statements', d: '3–5Y P&L growth, Balance Sheet solvency & verify Operating Cash Flow (OCF) >= Net Profit.' },
+              { t: '5. Key Ratios', d: 'ROE (check not debt-inflated!), ROCE, D/E ratio, P/E vs peers & P/B (banks/asset-heavy).' },
+              { t: '6. Red Flags & SWOT', d: 'Check Promoter Pledging, falling promoter/FII/DII stake, receivables spike & auditor notes.' },
+              { t: '7. Intrinsic Value + Timing', d: 'Demand margin of safety vs fair value, then time entry using SMA200/SMC structure.' },
+            ];
+
+        const runAiFa = async () => {
+          setAiFaLoading(true);
+          setAiFaErr('');
+          try {
+            const ctx = `ASSET: ${metrics.name} (${metrics.symbol}, ${metrics.exch})\nLIVE PRICE: ${fmtP(metrics.price)} (${fmtRet(metrics.chgp)})\n52W RANGE: ${fmtP(metrics.lo52)} - ${fmtP(metrics.hi52)} (${metrics.pos52.toFixed(0)}% position)\nTREND REGIME: ${trendLabel} | SMA20=${fmtP(metrics.sma20)}, SMA50=${fmtP(metrics.sma50)}, SMA200=${fmtP(metrics.sma200)}, RSI14=${metrics.rsi14?.toFixed(1) ?? 'N/A'}\nANN VOL: ${metrics.annVol.toFixed(1)}% | Vol=${metrics.volume} vs 20D Avg=${Math.round(metrics.avgVol20)}\nRETURNS: 1M=${fmtRet(metrics.ret1m)}, 3M=${fmtRet(metrics.ret3m)}, 6M=${fmtRet(metrics.ret6m)}, 1Y=${fmtRet(metrics.ret1y)}\nFRAMEWORK:\n${steps.map((s) => `- ${s.t}: ${s.d}`).join('\n')}`;
+            const res = await clientChat(
+              `Prepare a concise, honest Hinglish deep fundamental analysis brief for ${metrics.name} following the exact framework steps above. NEVER invent fake P/E, ROE, ROCE, or Promoter Pledging numbers — explicitly mark which filing metrics the user should verify on Tickertape/Screener, give clear Strengths/Risks/Red Flags to check, and finish with how the live price regime/52W/RSI supports or warns against entry.`,
+              ctx
+            );
+            setAiFaReport(res.reply || '');
+          } catch (e: any) {
+            setAiFaErr(e?.message || 'AI fundamental report failed.');
+          } finally {
+            setAiFaLoading(false);
+          }
+        };
+
+        return (
+          <div className="border border-slate-200 rounded-xl bg-slate-50/70 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                <ShieldCheck size={15} className="text-emerald-600" />
+                {isCryptoAsset ? 'Crypto Fundamental & Tokenomics Checklist' : isFxAsset ? 'Macro & Central-Bank Fundamental Checklist' : 'Tickertape 7-Step Fundamental Checklist'}
+              </div>
+              <button
+                type="button"
+                onClick={runAiFa}
+                disabled={aiFaLoading}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+              >
+                <Sparkles size={12} /> {aiFaLoading ? 'Generating…' : 'AI Deep FA Report'}
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {steps.map((s) => (
+                <div key={s.t} className="bg-white border border-slate-200 rounded-lg p-2.5">
+                  <div className="text-[11px] font-bold text-slate-900">{s.t}</div>
+                  <div className="text-[11px] text-slate-600 mt-0.5 leading-snug">{s.d}</div>
+                </div>
+              ))}
+            </div>
+            {!isCryptoAsset && !isFxAsset && (
+              <div className="flex items-start gap-1.5 text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+                <AlertTriangle size={14} className="shrink-0 mt-0.5 text-amber-600" />
+                <span><b>Honesty Note:</b> Price/52W/SMA/RSI/Vol/Returns above are LIVE. Audited filing ratios (P/E, P/B, ROE, ROCE, D/E, OCF, Promoter Pledging) require Screener/Tickertape filings or a paid fundamentals API — never rely on guessed numbers.</span>
+              </div>
+            )}
+            {aiFaErr && <div className="text-xs text-rose-600 font-medium">{aiFaErr}</div>}
+            {aiFaReport && (
+              <div className="bg-white border border-slate-200 rounded-lg p-3 text-xs text-slate-800 leading-relaxed max-h-80 overflow-y-auto space-y-1">
+                {aiFaReport.split(/\r?\n/).map((raw, i) => {
+                  const line = raw.trim();
+                  if (!line || /^[-*_]{3,}$/.test(line)) return null;
+                  const hMatch = line.match(/^#{1,6}\s+(.*)$/);
+                  const text = hMatch ? hMatch[1].replace(/\*\*/g, '') : line;
+                  const parts = text.split(/(\*\*[^*]+\*\*)/g).map((p, j) =>
+                    p.startsWith('**') && p.endsWith('**') ? <strong key={j} className="text-slate-950 font-semibold">{p.slice(2, -2)}</strong> : p
+                  );
+                  if (hMatch) return <h4 key={i} className="font-bold text-slate-950 pt-1">{parts}</h4>;
+                  const bMatch = line.match(/^[-*•]\s+(.*)$/) || line.match(/^\d+\.\s+(.*)$/);
+                  if (bMatch) return <div key={i} className="pl-3 relative before:content-['•'] before:absolute before:left-0.5 before:text-slate-400">{parts}</div>;
+                  return <p key={i}>{parts}</p>;
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       <p className="text-[11px] text-slate-500">
-        Powered by live Cloudflare Market Proxy (Yahoo Finance daily history). P/E & Balance Sheet filings require a paid exchange fundamentals API key.
+        Powered by live Cloudflare Market Proxy (Yahoo Finance daily history) + Binance Futures stats for crypto.
       </p>
     </div>
   );

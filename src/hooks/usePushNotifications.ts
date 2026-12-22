@@ -1,26 +1,100 @@
-import { useState, useEffect, useCallback } from 'react';
-import { getMessaging, onMessage } from 'firebase/messaging';
-import { app } from '../firebase';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { getMessaging, getToken, onMessage } from 'firebase/messaging';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { app, db, auth } from '../firebase';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 
+const VAPID_KEY =
+  'BBID7d5bsQ8KqrEfVPUwdVogI8u7Un9mZP1WTEA6R8BfTxL_8m9Dx2Q1IO4dYVFr70b56hSjCCqinHM3Y-_J6gU';
+const ALERT_CHANNEL_ID = 'investmant_alerts';
+
+async function ensureFcmServiceWorker(): Promise<ServiceWorkerRegistration | undefined> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return undefined;
+  try {
+    const existing = await navigator.serviceWorker.getRegistration('/firebase-messaging-sw.js');
+    if (existing) return existing;
+    return await navigator.serviceWorker.register('/firebase-messaging-sw.js', { scope: '/' });
+  } catch (e) {
+    console.warn('[push] Could not register firebase-messaging-sw.js:', e);
+    return undefined;
+  }
+}
+
+async function syncFcmToken(swReg?: ServiceWorkerRegistration): Promise<string | null> {
+  if (Capacitor.isNativePlatform()) return null;
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return null;
+  try {
+    const reg = swReg || (await ensureFcmServiceWorker());
+    const messaging = getMessaging(app);
+    const token = await getToken(messaging, {
+      vapidKey: VAPID_KEY,
+      ...(reg ? { serviceWorkerRegistration: reg } : {}),
+    });
+    if (token) {
+      await setDoc(
+        doc(db, 'fcmTokens', token),
+        {
+          token,
+          userId: auth.currentUser?.uid || 'shared_user_session',
+          deviceType: /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)
+            ? 'Mobile Web / PWA'
+            : 'Desktop Web',
+          registeredAt: serverTimestamp(),
+          lastActive: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+    return token || null;
+  } catch (e) {
+    console.warn('[push] FCM token sync failed:', e);
+    return null;
+  }
+}
+
+async function ensureNativeChannel() {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await LocalNotifications.createChannel({
+      id: ALERT_CHANNEL_ID,
+      name: 'InvestMant Trade & News Alerts',
+      description: 'High-priority BUY/SELL setup & Forex Factory Red-Folder alerts',
+      importance: 5,
+      visibility: 1,
+      vibration: true,
+      lights: true,
+    });
+  } catch (e) {
+    console.warn('[push] createChannel failed:', e);
+  }
+}
+
 export function usePushNotifications() {
   const [permission, setPermission] = useState<NotificationPermission>('default');
+  const swRegRef = useRef<ServiceWorkerRegistration | undefined>(undefined);
 
   const sendNotification = useCallback(async (title: string, options?: NotificationOptions) => {
     if (Capacitor.isNativePlatform()) {
       try {
+        await ensureNativeChannel();
+        const st = await LocalNotifications.checkPermissions();
+        if (st.display !== 'granted') {
+          const req = await LocalNotifications.requestPermissions();
+          if (req.display !== 'granted') return;
+        }
         await LocalNotifications.schedule({
           notifications: [
             {
-              id: Math.floor(Math.random() * 100000),
-              title: title,
+              id: Math.floor(Math.random() * 200000) + 1,
+              title,
               body: options?.body || '',
-              schedule: { at: new Date(Date.now() + 100) },
+              channelId: ALERT_CHANNEL_ID,
+              schedule: { at: new Date(Date.now() + 250) },
               smallIcon: 'ic_launcher',
-              iconColor: '#4f46e5',
-            }
-          ]
+              iconColor: '#10b981',
+            },
+          ],
         });
       } catch (e) {
         console.error('Failed to send native local notification', e);
@@ -28,102 +102,147 @@ export function usePushNotifications() {
       return;
     }
 
-    if (!('Notification' in window)) return;
-    
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+
     if (Notification.permission === 'granted') {
       try {
-        const registration = await navigator.serviceWorker?.getRegistration();
-        if (registration && registration.showNotification) {
-          await registration.showNotification(title, {
+        const reg =
+          swRegRef.current ||
+          (await ensureFcmServiceWorker()) ||
+          (await navigator.serviceWorker?.getRegistration());
+        if (reg && typeof reg.showNotification === 'function') {
+          await reg.showNotification(title, {
             icon: '/pwa-192x192.png',
             badge: '/pwa-192x192.png',
-            ...options
-          });
-        } else {
-          const notification = new Notification(title, {
-            icon: '/pwa-192x192.png',
-            badge: '/pwa-192x192.png',
-            ...options
-          });
-          notification.onclick = function() {
-            window.focus();
-            this.close();
-          };
+            vibrate: [200, 100, 200] as any,
+            renotify: true,
+            requireInteraction: false,
+            ...options,
+          } as NotificationOptions);
+          return;
         }
+      } catch (e) {
+        console.warn('[push] SW showNotification failed, falling back:', e);
+      }
+      try {
+        const notification = new Notification(title, {
+          icon: '/pwa-192x192.png',
+          badge: '/pwa-192x192.png',
+          ...options,
+        });
+        notification.onclick = function () {
+          window.focus();
+          this.close();
+        };
       } catch (e) {
         console.error('Failed to send web notification', e);
       }
     }
   }, []);
 
-  useEffect(() => {
-    const initPermissions = async () => {
-      if (Capacitor.isNativePlatform()) {
-        try {
-          const status = await LocalNotifications.checkPermissions();
-          if (status.display === 'granted') {
-            setPermission('granted');
-          } else if (status.display === 'denied') {
-            setPermission('denied');
-          }
-        } catch (e) {
-          console.error(e);
-        }
-      } else {
-        if ('Notification' in window) {
-          setPermission(Notification.permission);
-        }
-      }
-    };
-    initPermissions();
-
-    try {
-      const messaging = getMessaging(app);
-      const unsubscribe = onMessage(messaging, (payload) => {
-        console.log('[usePushNotifications] Foreground message received:', payload);
-        const notificationTitle = payload.notification?.title || 'New Notification';
-        const notificationOptions = {
-          body: payload.notification?.body,
-          icon: payload.notification?.image || '/pwa-192x192.png',
-        };
-        
-        // Show native browser notification even if app is in foreground
-        sendNotification(notificationTitle, notificationOptions);
-      });
-
-      return () => {
-        unsubscribe();
-      };
-    } catch (err) {
-      console.warn('Firebase messaging not fully supported or configured in this environment:', err);
-    }
-  }, [sendNotification]);
-
   const requestPermission = useCallback(async () => {
     if (Capacitor.isNativePlatform()) {
       try {
+        await ensureNativeChannel();
         const status = await LocalNotifications.requestPermissions();
         if (status.display === 'granted') {
           setPermission('granted');
+          await sendNotification('InvestMant Mobile Alerts Active', {
+            body: 'Trade setups & Forex Factory Red-Folder alerts will appear here.',
+          });
           return true;
-        } else {
-          setPermission('denied');
-          return false;
         }
+        setPermission('denied');
+        return false;
       } catch (e) {
         console.error('Error requesting native notification permission', e);
         return false;
       }
     }
 
-    if (!('Notification' in window)) {
-      alert('This browser does not support desktop notification');
-      return false;
-    }
+    if (typeof window === 'undefined' || !('Notification' in window)) return false;
     const result = await Notification.requestPermission();
     setPermission(result);
-    return result === 'granted';
-  }, []);
+    if (result === 'granted') {
+      const reg = await ensureFcmServiceWorker();
+      swRegRef.current = reg;
+      await syncFcmToken(reg);
+      await sendNotification('InvestMant Alerts Active', {
+        body: 'Trade setups & Forex Factory Red-Folder alerts enabled on this device.',
+      });
+      return true;
+    }
+    return false;
+  }, [sendNotification]);
+
+  useEffect(() => {
+    const init = async () => {
+      if (Capacitor.isNativePlatform()) {
+        await ensureNativeChannel();
+        try {
+          const status = await LocalNotifications.checkPermissions();
+          if (status.display === 'granted') setPermission('granted');
+          else if (status.display === 'denied') setPermission('denied');
+        } catch (e) {
+          console.error(e);
+        }
+      } else {
+        const reg = await ensureFcmServiceWorker();
+        swRegRef.current = reg;
+        if ('Notification' in window) {
+          setPermission(Notification.permission);
+          if (Notification.permission === 'granted') {
+            syncFcmToken(reg).catch(() => {});
+          }
+        }
+      }
+    };
+    init();
+
+    // Bridge alerts & permission requests from embedded MWS Charts iframe
+    const onIframeMsg = (ev: MessageEvent) => {
+      const d = ev?.data;
+      if (!d || typeof d !== 'object') return;
+      if (d.type === 'INVESTMANT_NOTIFY' && d.title) {
+        sendNotification(String(d.title), {
+          body: String(d.body || ''),
+          tag: d.tag ? String(d.tag) : `${d.kind || 'alert'}_${String(d.title).slice(0, 24)}`,
+        });
+      } else if (d.type === 'INVESTMANT_NOTIFY_PERM_REQ') {
+        requestPermission().then((ok) => {
+          try {
+            (ev.source as Window | null)?.postMessage(
+              { type: 'INVESTMANT_NOTIFY_PERM_RES', granted: ok },
+              '*'
+            );
+          } catch {}
+        });
+      }
+    };
+    window.addEventListener('message', onIframeMsg);
+
+    let unsubscribe: (() => void) | undefined;
+    if (!Capacitor.isNativePlatform()) {
+      try {
+        const messaging = getMessaging(app);
+        unsubscribe = onMessage(messaging, (payload) => {
+          console.log('[usePushNotifications] Foreground message received:', payload);
+          const notificationTitle = payload.notification?.title || 'InvestMant Alert';
+          sendNotification(notificationTitle, {
+            body: payload.notification?.body,
+            icon: payload.notification?.image || '/pwa-192x192.png',
+          });
+        });
+      } catch (err) {
+        console.warn('Firebase messaging not fully supported in this environment:', err);
+      }
+    }
+
+    return () => {
+      window.removeEventListener('message', onIframeMsg);
+      unsubscribe?.();
+    };
+  }, [sendNotification, requestPermission]);
 
   return { permission, requestPermission, sendNotification };
 }

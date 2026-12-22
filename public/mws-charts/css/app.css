@@ -137,8 +137,8 @@ kbd { font: 11px ui-monospace, Menlo, monospace; background: var(--bg3); border:
 .field { display: grid; grid-template-columns: 150px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
 .field > label { color: var(--muted); }
 .toasts { position: fixed; right: 16px; bottom: 34px; z-index: 2000; display: flex; flex-direction: column; gap: 8px; }
-.toast { background: var(--bg2); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 6px; padding: 10px 14px; box-shadow: var(--shadow); max-width: 380px; animation: tin .15s; }
-.toast.ok { border-left-color: var(--up); } .toast.warn { border-left-color: var(--warn); } .toast.error { border-left-color: var(--down); }
+.toast { background: var(--bg2); border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--border)); border-radius: 10px; padding: 11px 15px; box-shadow: var(--shadow); max-width: 380px; animation: tin .15s; }
+.toast.ok { border-color: color-mix(in srgb, var(--up) 38%, var(--border)); } .toast.warn { border-color: color-mix(in srgb, var(--warn) 40%, var(--border)); } .toast.error { border-color: color-mix(in srgb, var(--down) 40%, var(--border)); }
 @keyframes tin { from { transform: translateY(8px); opacity: 0; } }
 .search-list { max-height: 52vh; overflow: auto; margin-top: 8px; }
 .sr { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; padding: 8px 10px; border-radius: 5px; cursor: pointer; align-items: center; }
@@ -577,7 +577,7 @@ input.sw:checked::after { left: 18px; }
 
 /* alert fired popup (TradingView style) */
 #alert-pops { position: fixed; right: 16px; bottom: 40px; z-index: 900; display: flex; flex-direction: column; gap: 8px; max-width: calc(100vw - 32px); }
-.alert-pop { width: 320px; max-width: 100%; background: var(--bg2); color: var(--text); border: 1px solid var(--border); border-left: 3px solid #ff9800; border-radius: 6px; box-shadow: var(--shadow); padding: 10px 12px; font-size: 13px; }
+.alert-pop { width: 320px; max-width: 100%; background: var(--bg2); color: var(--text); border: 1px solid color-mix(in srgb, #ff9800 40%, var(--border)); border-radius: 10px; box-shadow: var(--shadow); padding: 12px 14px; font-size: 13px; }
 .alert-pop .ap-head { display: flex; align-items: center; gap: 8px; color: #ff9800; }
 .alert-pop .ap-head b { color: var(--text); flex: 1; }
 .alert-pop .ap-head svg { width: 18px; height: 18px; }

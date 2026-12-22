@@ -317,7 +317,7 @@
 /* ---------- news / calendar (right sidebar) */
 .news [hidden], .calendar [hidden] { display: none !important; }
 .news, .calendar { display: flex; flex-direction: column; gap: 10px; padding: 10px; font-size: 12px; color: var(--text); overflow: auto; height: 100%; box-sizing: border-box; }
-.news-state, .calendar-state { gap: 4px; padding: 10px; border-left: 3px solid var(--warn); }
+.news-state, .calendar-state { gap: 6px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--warn) 34%, var(--border)); background: color-mix(in srgb, var(--warn) 6%, var(--bg2)); border-radius: 10px; }
 .news-list, .calendar-list { margin: 4px 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .news-sec, .calendar-sec { display: flex; flex-direction: column; gap: 4px; }
 .calendar-tbl { width: 100%; font-size: 11.5px; }
@@ -384,9 +384,9 @@
 .ln-title { font-size: 12px; font-weight: 600; line-height: 1.35; }
 .ln-desc { font-size: 11px; line-height: 1.35; }
 .ln-meta { font-size: 10px; }
-.cal-row { padding: 7px 8px; border: 1px solid var(--border); border-left: 3px solid var(--muted); border-radius: 6px; background: var(--bg2); display: flex; flex-direction: column; gap: 3px; }
-.cal-row.high { border-left-color: var(--down); }
-.cal-row.med { border-left-color: var(--warn); }
+.cal-row { padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg2); display: flex; flex-direction: column; gap: 4px; }
+.cal-row.high { border-color: color-mix(in srgb, var(--down) 34%, var(--border)); background: color-mix(in srgb, var(--down) 5%, var(--bg2)); }
+.cal-row.med { border-color: color-mix(in srgb, var(--warn) 34%, var(--border)); background: color-mix(in srgb, var(--warn) 4%, var(--bg2)); }
 .cal-row.past { opacity: .62; }
 .cal-top { display: flex; align-items: center; gap: 6px; font-size: 11.5px; line-height: 1.3; }
 .cal-folder { font-size: 9px; font-weight: 800; padding: 1px 5px; border-radius: 3px; background: var(--bg3); color: var(--muted); flex-shrink: 0; }

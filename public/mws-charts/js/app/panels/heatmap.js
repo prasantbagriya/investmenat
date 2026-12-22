@@ -8,6 +8,7 @@ import { rowsToBars } from '../../quant/mtf.js';
 import { analyzeSingleTf } from '../../quant/mtfBrain.js';
 import { indicatorSignals } from '../../quant/smc.js';
 import { saveBars, evaluateOutcomes } from '../../quant/trainerStore.js';
+import { getLastAnalysis } from '../../quant/analysisHistory.js';
 import { notifyConfluenceSetup } from '../notifyEngine.js';
 
 const ICON = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="2" width="6" height="6"/><rect x="10" y="2" width="6" height="6"/><rect x="2" y="10" width="6" height="6"/><rect x="10" y="10" width="6" height="6"/></svg>';
@@ -39,13 +40,22 @@ const MARKET_UNIVERSE = [
   { key: 'BINANCE:SOLUSDT', label: 'SOLUSDT', group: 'crypto', tag: 'CR' },
   { key: 'BINANCE:BNBUSDT', label: 'BNBUSDT', group: 'crypto', tag: 'CR' },
   { key: 'BINANCE:XRPUSDT', label: 'XRPUSDT', group: 'crypto', tag: 'CR' },
+  // Mudrex Perpetual Futures (Live 24/7)
+  { key: 'MUDREX:BTCUSDT', label: 'BTCUSDT.P', group: 'futures', tag: 'FUT' },
+  { key: 'MUDREX:ETHUSDT', label: 'ETHUSDT.P', group: 'futures', tag: 'FUT' },
+  { key: 'MUDREX:SOLUSDT', label: 'SOLUSDT.P', group: 'futures', tag: 'FUT' },
+  { key: 'MUDREX:XAUUSDT', label: 'XAUUSDT.P', group: 'futures', tag: 'FUT' },
+  { key: 'MUDREX:XAGUSDT', label: 'XAGUSDT.P', group: 'futures', tag: 'FUT' },
+  { key: 'MUDREX:NVDAUSDT', label: 'NVDA.P', group: 'futures', tag: 'FUT' },
+  { key: 'MUDREX:TSLAUSDT', label: 'TSLA.P', group: 'futures', tag: 'FUT' },
 ];
 
 const GROUPS = [
   ['all', 'All Markets'],
   ['india', 'India (NSE)'],
   ['forex', 'Forex / Gold'],
-  ['crypto', 'Crypto'],
+  ['futures', 'Mudrex Futures'],
+  ['crypto', 'Crypto (Spot)'],
 ];
 const TFS = ['1D', '1H', '15m', '1W'];
 const SORTS = [
@@ -130,6 +140,9 @@ function analyzeRow(item, tf, bars) {
         ? `BB Squeeze (${bb.bwPercentile}p) — breakout loading`
         : `${r.matchStatus === 'CONFLICT' ? 'PA vs EMA Split' : 'Mixed'} · ${r.pa.why}`;
 
+  const prevScan = getLastAnalysis(item.key, tf);
+  const deltaScore = prevScan ? (score - (prevScan.score ?? 50)) : null;
+
   return {
     ...item,
     ok: true,
@@ -151,6 +164,8 @@ function analyzeRow(item, tf, bars) {
     zoneBias: r.pa.zone.startsWith('Discount') ? 'bull' : r.pa.zone.startsWith('Premium') ? 'bear' : 'neutral',
     atrPct,
     score,
+    prevScore: prevScan?.score ?? null,
+    deltaScore,
     conviction,
     aligned,
     action,
@@ -239,7 +254,7 @@ export default {
           if (bars) {
             // Auto-save Gold, Silver, Forex, Crypto & Indian bars + evaluate past WIN/LOSS outcomes
             Promise.allSettled([
-              saveBars(item.key, st.tf, bars, 300),
+              saveBars(item.key, st.tf, bars, 0),
               evaluateOutcomes(item.key, st.tf, bars),
             ]).catch(() => {});
           }
@@ -278,6 +293,29 @@ export default {
     }
 
     function renderPicks(rows) {
+      const pickFor = (grp, label) => {
+        const best = rows.filter((r) => r.ok && r.group === grp && (r.action === 'BUY' || r.action === 'SELL' || r.action === 'SQUEEZE')).sort((a, b) => b.conviction - a.conviction)[0];
+        if (!best) return null;
+        return h('button', { class: `hm-pick ${best.actCls}`, onclick: () => openSym(best.key), title: `${label}: ${best.why}` },
+          h('span', { class: 'n', text: label }),
+          h('b', { text: best.label }),
+          h('span', { class: `hm-badge ${best.actCls}`, text: best.action }),
+          h('span', { class: 'sc', text: `${best.score}${best.deltaScore != null && best.deltaScore !== 0 ? (best.deltaScore > 0 ? ` ↑${best.deltaScore}` : ` ↓${Math.abs(best.deltaScore)}`) : ''}` }),
+        );
+      };
+      if (st.group === 'all') {
+        const cards = [
+          pickFor('india', 'IN'),
+          pickFor('forex', 'FX'),
+          pickFor('futures', 'FUT'),
+          pickFor('crypto', 'CR'),
+        ].filter(Boolean);
+        picksBar.replaceChildren(
+          h('b', { class: 'hm-pk-lbl', text: 'Top Pick Per Market:' }),
+          ...(cards.length ? cards : [h('span', { class: 'muted', style: 'font-size:11px', text: 'No strong outlier yet — wait for clearer alignment.' })]),
+        );
+        return;
+      }
       const top = rows.filter((r) => r.ok && (r.action === 'BUY' || r.action === 'SELL' || r.action === 'SQUEEZE')).sort((a, b) => b.conviction - a.conviction).slice(0, 3);
       if (!top.length) {
         picksBar.replaceChildren(
@@ -292,7 +330,7 @@ export default {
           h('span', { class: 'n', text: `#${i + 1}` }),
           h('b', { text: r.label }),
           h('span', { class: `hm-badge ${r.actCls}`, text: r.action }),
-          h('span', { class: 'sc', text: `${r.score}` }),
+          h('span', { class: 'sc', text: `${r.score}${r.deltaScore != null && r.deltaScore !== 0 ? (r.deltaScore > 0 ? ` ↑${r.deltaScore}` : ` ↓${Math.abs(r.deltaScore)}`) : ''}` }),
         )),
       );
     }
@@ -320,15 +358,17 @@ export default {
 
       const tbl = h('table', { class: 'hm-tbl' },
         h('thead', {}, h('tr', {},
-          ['Symbol', 'Chg %', 'PA/SMC', 'EMA', 'RSI', 'MACD', 'BB', 'Zone', 'ATR%', 'Score', 'Action'].map((c) => h('th', { text: c })),
+          ['Symbol', 'Chg %', 'PA/SMC', 'EMA', 'RSI', 'MACD', 'BB', 'Zone', 'ATR%', 'Score', 'Δ Last', 'Action'].map((c) => h('th', { text: c })),
         )),
         h('tbody', {}, rows.map((r) => {
           if (!r.ok) {
             return h('tr', { class: 'hm-na' },
               h('td', {}, h('b', { text: r.label })),
-              h('td', { colspan: 10, class: 'muted', text: r.error || 'Unavailable' }),
+              h('td', { colspan: 11, class: 'muted', text: r.error || 'Unavailable' }),
             );
           }
+          const dTxt = r.deltaScore == null ? '—' : r.deltaScore === 0 ? '=' : (r.deltaScore > 0 ? `↑+${r.deltaScore}` : `↓${r.deltaScore}`);
+          const dCls = r.deltaScore > 0 ? 'up' : r.deltaScore < 0 ? 'down' : 'muted';
           return h('tr', { class: 'hm-row', onclick: () => openSym(r.key), title: `${r.label} (${st.tf}): ${r.why}` },
             h('td', { class: 'hm-sym' }, h('b', { text: r.label }), h('small', { class: 'hm-tag', text: r.tag })),
             h('td', { style: `background:${heatBg(r.chgp, 3)}`, class: r.chgp >= 0 ? 'up' : 'down', text: pctTxt(r.chgp) }),
@@ -340,6 +380,7 @@ export default {
             h('td', { class: r.zoneBias === 'bull' ? 'up' : r.zoneBias === 'bear' ? 'down' : 'muted', text: r.zone.startsWith('Discount') ? 'DISC' : r.zone.startsWith('Premium') ? 'PREM' : 'EQ' }),
             h('td', { class: 'muted', text: `${r.atrPct.toFixed(2)}%` }),
             h('td', { style: `background:${scoreBg(r.score)};font-weight:700`, text: `${r.score}` }),
+            h('td', { class: dCls, style: 'font-size:10.5px;font-weight:700', text: dTxt }),
             h('td', {}, h('span', { class: `hm-badge ${r.actCls}`, text: r.action })),
           );
         })),

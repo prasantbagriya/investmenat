@@ -922,11 +922,80 @@ export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgDat
     }
   }
 
+  // Always build an actionable Trade Plan (LIVE when solidAction !== WAIT, CONDITIONAL/PENDING otherwise!)
+  const planSide = solidAction === 'BUY' ? 'LONG' : solidAction === 'SELL' ? 'SHORT' : (wantSide || ((tr?.bias && /bear/i.test(tr.bias)) ? 'SHORT' : (nearSup && nearRes && (price - nearSup.level) <= (nearRes.level - price)) ? 'LONG' : 'LONG'));
+  const planIsLive = solidAction !== 'WAIT';
+  const atrVal = indSig?.atrPlan?.atr || (price * 0.008);
+
+  let builtPlan = null;
+  if (planIsLive && conf?.setup) {
+    builtPlan = {
+      status: 'LIVE',
+      side: conf.setup.side,
+      entry: conf.setup.entry,
+      sl: conf.setup.sl,
+      tp1: conf.setup.tp1,
+      tp2: conf.setup.tp2 || (conf.setup.side === 'LONG' ? conf.setup.entry + Math.abs(conf.setup.entry - conf.setup.sl) * 3 : conf.setup.entry - Math.abs(conf.setup.entry - conf.setup.sl) * 3),
+      rr: conf.setup.rr,
+      beWr: (100 / (1 + conf.setup.rr)).toFixed(0),
+      qty1Pct: Math.max(1, Math.floor(1000 / Math.max(1e-6, Math.abs(conf.setup.entry - conf.setup.sl)))),
+      trigger: 'Active now — confirm execution with candle close & proper sizing.',
+    };
+  } else if (price > 0) {
+    const isLong = planSide === 'LONG';
+    // Anchor Entry cleanly to Best OB/IFVG/FVG zone or nearest S/R pullback (fallback: current price)
+    let entry = price;
+    let entryNote = 'Current market level';
+    if (isLong && bestZone && bestZone.type === 'bull' && bestZone.top <= price * 1.01) {
+      entry = (bestZone.top + bestZone.bot) / 2;
+      entryNote = `Pullback into ${bestZone.label}`;
+    } else if (!isLong && bestZone && bestZone.type === 'bear' && bestZone.bot >= price * 0.99) {
+      entry = (bestZone.top + bestZone.bot) / 2;
+      entryNote = `Pullback into ${bestZone.label}`;
+    } else if (isLong && nearSup && (price - nearSup.level) / price < 0.04) {
+      entry = nearSup.level;
+      entryNote = 'Support retest bounce';
+    } else if (!isLong && nearRes && (nearRes.level - price) / price < 0.04) {
+      entry = nearRes.level;
+      entryNote = 'Resistance rejection';
+    } else if (indSig?.bb?.squeeze && nearSup && nearRes) {
+      entry = isLong ? nearRes.level : nearSup.level;
+      entryNote = isLong ? 'Breakout close above Resistance' : 'Breakdown close below Support';
+    }
+
+    // Stop Loss anchored OUTSIDE zone/structure + ATR buffer
+    let sl = isLong ? entry - atrVal * 1.5 : entry + atrVal * 1.5;
+    if (isLong && bestZone && bestZone.type === 'bull' && bestZone.bot < entry) {
+      sl = Math.min(sl, bestZone.bot - atrVal * 0.4);
+    } else if (!isLong && bestZone && bestZone.type === 'bear' && bestZone.top > entry) {
+      sl = Math.max(sl, bestZone.top + atrVal * 0.4);
+    }
+    const risk = Math.max(atrVal * 0.6, Math.abs(entry - sl));
+    sl = isLong ? entry - risk : entry + risk;
+
+    const tp1 = isLong ? (nearRes && nearRes.level > entry + risk * 1.5 ? nearRes.level : entry + risk * 2.0) : (nearSup && nearSup.level < entry - risk * 1.5 ? nearSup.level : entry - risk * 2.0);
+    const tp2 = isLong ? entry + risk * 3.0 : entry - risk * 3.0;
+    const rr = Math.abs(tp1 - entry) / Math.max(1e-9, risk);
+
+    builtPlan = {
+      status: 'CONDITIONAL',
+      side: planSide,
+      entry,
+      sl,
+      tp1,
+      tp2,
+      rr,
+      beWr: (100 / (1 + rr)).toFixed(0),
+      qty1Pct: Math.max(1, Math.floor(1000 / Math.max(1e-6, risk))),
+      trigger: `${entryNote} + ${isLong ? 'Bullish' : 'Bearish'} confirmation candle${conf?.newsRisk === 'HIGH' ? ' (AFTER high-impact news settles)' : ''}`,
+    };
+  }
+
   return {
     action: solidAction, // 'BUY' | 'SELL' | 'WAIT'
     score,
-    headline: solidAction === 'BUY' ? 'BUY — Solid Setup' : solidAction === 'SELL' ? 'SELL — Solid Setup' : 'WAIT — No Clear Trade',
-    sub: solidAction === 'WAIT' ? `${wantSide ? `Lean: ${wantSide} · ` : ''}${blockers[0] || 'Mixed signals'}` : `${checklist?.passed || 0}/9 Checklist · ${kz?.name || ''}`,
+    headline: solidAction === 'BUY' ? 'BUY — Solid Setup' : solidAction === 'SELL' ? 'SELL — Solid Setup' : `PLAN ${planSide} (Wait Trigger)`,
+    sub: solidAction === 'WAIT' ? `${blockers[0] || 'Pending confirmation'} — conditional ${planSide} plan ready below` : `${checklist?.passed || 0}/9 Checklist · ${kz?.name || ''}`,
     reasons: topReasons,
     blockers: blockers.slice(0, 3),
     trap: keyTrap,
@@ -935,17 +1004,8 @@ export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgDat
     nearRes,
     bestZone,
     keyIdm,
-    plan: solidAction !== 'WAIT' && conf?.setup ? {
-      side: conf.setup.side,
-      entry: conf.setup.entry,
-      sl: conf.setup.sl,
-      tp1: conf.setup.tp1,
-      tp2: conf.setup.tp2,
-      rr: conf.setup.rr,
-      beWr: (100 / (1 + conf.setup.rr)).toFixed(0),
-      qty1Pct: indSig?.atrPlan?.atr ? Math.max(1, Math.floor(1000 / Math.max(1e-6, Math.abs(conf.setup.entry - conf.setup.sl)))) : null,
-    } : null,
-    invalidation: conf?.setup ? `Close ${conf.setup.side === 'LONG' ? 'below' : 'above'} ${conf.setup.sl.toFixed(2)}` : null,
+    plan: builtPlan,
+    invalidation: builtPlan ? `Close ${builtPlan.side === 'LONG' ? 'below' : 'above'} ${builtPlan.sl.toFixed(builtPlan.sl < 10 ? 5 : 2)}` : null,
   };
 }
 

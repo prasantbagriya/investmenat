@@ -1,6 +1,8 @@
+import { getFirebaseAiModel } from '../firebase';
+
 /**
- * Client-side Gemini AI Service
- * Enables direct AI inference in Browser & Native APK without requiring a Node.js backend.
+ * Client-side Gemini AI Service (Firebase AI Logic primary + REST fallback)
+ * Enables direct AI inference in Browser, AWS Amplify, Firebase Hosting & Native APK.
  */
 
 // Encoded default fallback to prevent plaintext scanning on public repos
@@ -15,7 +17,7 @@ export const getApiKey = (): string => {
   }
   return import.meta.env.VITE_GEMINI_API_KEY || DEFAULT_GEMINI_KEY;
 };
-export const GEMINI_MODEL = 'gemini-3.8-flash';
+export const GEMINI_MODEL = 'gemini-2.5-flash';
 
 export async function testGeminiApiKey(keyToTest?: string): Promise<{ success: boolean; message: string }> {
   const key = (keyToTest || getApiKey()).trim();
@@ -48,9 +50,24 @@ export async function testGeminiApiKey(keyToTest?: string): Promise<{ success: b
 }
 
 async function callGeminiRest(payload: any): Promise<any> {
+  // 1. Try Firebase AI Logic first (secured by Firebase project config, no exposed custom key needed)
+  try {
+    const model = getFirebaseAiModel(GEMINI_MODEL);
+    const parts = payload?.contents?.[0]?.parts || [];
+    const promptInput = parts.length === 1 && typeof parts[0]?.text === 'string'
+      ? parts[0].text
+      : parts.map((p: any) => (p.text ? p.text : p));
+    const fbRes = await model.generateContent(promptInput);
+    const fbText = fbRes?.response?.text?.() || '';
+    if (fbText) return fbText;
+  } catch (fbErr: any) {
+    console.warn('[clientGemini] Firebase AI Logic fallback to REST:', fbErr?.message || fbErr);
+  }
+
+  // 2. Fallback to Gemini Developer REST API using configured key
   const apiKey = getApiKey();
   if (!apiKey) {
-    throw new Error('Gemini API key is not configured. Please set your key in Settings ➔ Gemini AI.');
+    throw new Error('Gemini API key is not configured. Please enable Firebase AI Logic or set your key in Settings ➔ Gemini AI.');
   }
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
   const res = await fetch(url, {
@@ -88,6 +105,36 @@ Provide a concise, highly analytical, and tailored response. Use clear markdown 
   });
 
   return { reply: text };
+}
+
+export async function clientAnalyzeChart(question: string, chartContext: string): Promise<{ reply: string }> {
+  const prompt = `You are InvestMant's expert Quantitative & Technical Chart Analyst.
+Analyze the live chart data and market metrics below to answer the user's question concisely and clearly.
+Include key price levels, trend bias, support/resistance, momentum/volume observations, and risk notes (not financial advice).
+
+Live Chart & Market Data:
+${chartContext}
+
+User Question: ${question}`;
+
+  const text = await callGeminiRest({
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: { temperature: 0.2 }
+  });
+  return { reply: text };
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('message', async (ev: MessageEvent) => {
+    const d = ev.data;
+    if (!d || d.type !== 'INVESTMANT_AI_CHART_ASK' || !d.requestId) return;
+    try {
+      const res = await clientAnalyzeChart(String(d.question || 'Analyze this chart'), String(d.context || ''));
+      (ev.source as Window | null)?.postMessage({ type: 'INVESTMANT_AI_CHART_REPLY', requestId: d.requestId, reply: res.reply }, '*');
+    } catch (err: any) {
+      (ev.source as Window | null)?.postMessage({ type: 'INVESTMANT_AI_CHART_REPLY', requestId: d.requestId, error: err?.message || 'AI analysis failed' }, '*');
+    }
+  });
 }
 
 export async function clientParseSms(

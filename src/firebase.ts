@@ -3,9 +3,12 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRe
 import { Capacitor } from '@capacitor/core';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { getFirestore, doc, getDoc, getDocFromServer, setDoc, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache } from 'firebase/firestore';
+import { getAI, getGenerativeModel, GoogleAIBackend } from 'firebase/ai';
 import firebaseConfig from '../firebase-applet-config.json';
 
 export const app = initializeApp(firebaseConfig);
+export const firebaseAi = getAI(app, { backend: new GoogleAIBackend() });
+export const getFirebaseAiModel = (modelName = 'gemini-2.5-flash') => getGenerativeModel(firebaseAi, { model: modelName });
 // Only pass a custom database ID if it is explicitly defined in the config.
 // Passing `undefined` as the third argument to initializeFirestore silently
 // prevents writes on some SDK versions — so we must guard against it.

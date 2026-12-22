@@ -23,14 +23,18 @@ export default {
   mount(el, app) {
     el.classList.add('ai-root');
     const head = h('div', { class: 'ai-head muted' });
-    const q = h('input', { class: 'input ai-q', placeholder: 'Ask about this chart, e.g. "support levels", "any RSI divergence?"', onkeydown: (e) => { if (e.key === 'Enter') ask(); } });
+    const q = h('input', { class: 'input ai-q', placeholder: 'Ask AI about this chart, e.g. "Nifty next move?", "support levels"', onkeydown: (e) => { if (e.key === 'Enter') askAi(); } });
     const out = h('div', { class: 'ai-out' });
     const chips = h('div', { class: 'ai-chips' }, Object.entries(ANALYZERS).map(([k, a]) => h('button', { class: 'chip ai-chip', text: a.label, onclick: () => runKeys([k], a.label) })));
     el.append(
       head,
-      h('div', { class: 'row ai-ask' }, q, h('button', { class: 'btn primary sm', text: 'Ask', onclick: () => ask() })),
+      h('div', { class: 'row ai-ask' },
+        q,
+        h('button', { class: 'btn primary sm', text: 'Ask AI', onclick: () => askAi() }),
+        h('button', { class: 'btn sm', text: 'Quant', title: 'Local rule-based math only', onclick: () => ask() }),
+      ),
       chips,
-      h('div', { class: 'ai-note muted', text: 'No AI language model is called. Answers are fixed-rule calculations on the bars loaded on the active chart. Nothing here is investment advice and nothing is guaranteed.' }),
+      h('div', { class: 'ai-note muted', text: 'Ask AI uses Firebase AI Logic / Gemini with your live chart bars, indicators & watchlist data. Quant runs local rule-based math. Not investment advice.' }),
       out,
     );
 
@@ -54,6 +58,76 @@ export default {
     }
     const na = (title, why) => h('div', { class: 'card ai-card' }, h('div', { class: 'ai-title', text: title }), h('div', { class: 'muted', text: `Not available: ${why}` }));
     const timeLink = (t, label) => h('a', { class: 'ai-link', href: '#', text: label || fmt.dt(t), onclick: (e) => { e.preventDefault(); goto(t); } });
+
+    function buildAiChartContext(c, b) {
+      const n = b.close.length;
+      const lastClose = b.close[n - 1];
+      const t = trend(b);
+      const sr = supportResistance(b);
+      const recentStart = Math.max(0, n - 20);
+      const recentBars = [];
+      for (let i = recentStart; i < n; i++) {
+        recentBars.push(`${fmt.dt(b.time[i])}: O=${fmt.px(b.open[i])} H=${fmt.px(b.high[i])} L=${fmt.px(b.low[i])} C=${fmt.px(b.close[i])} V=${b.volume[i] || 0}`);
+      }
+      const wlKeys = app.watchlistKeys ? app.watchlistKeys().slice(0, 12) : [];
+      const wlLines = wlKeys.map((k) => {
+        const tk = app.live?.ticks?.get?.(k);
+        return tk ? `${k}: LTP=${tk.ltp} (chg=${tk.chgp != null ? tk.chgp.toFixed(2) + '%' : 'n/a'})` : null;
+      }).filter(Boolean);
+
+      return [
+        `Symbol: ${c.ins?.display || c.ins?.symbol || c.ins?.key} (${c.ins?.exch || ''}) | Timeframe: ${c.tf} | Loaded Bars: ${n} | Latest Close: ${fmt.px(lastClose)}`,
+        t.available ? `Trend: ${t.bias} (score ${t.score}), EMA20=${fmt.px(t.ema20)}, EMA50=${fmt.px(t.ema50)}, ADX14=${fmt.num(t.adx, 1)} (${t.strength})` : '',
+        sr.available && sr.levels?.length ? `Key S/R Levels: ${sr.levels.slice(0, 6).map((l) => `${l.type} ${fmt.px(l.level)} (${fmt.pct(l.distancePct)})`).join(', ')}` : '',
+        wlLines.length ? `Live Watchlist Snapshot:\n${wlLines.join('\n')}` : '',
+        `Last ${recentBars.length} Candles:\n${recentBars.join('\n')}`,
+      ].filter(Boolean).join('\n\n');
+    }
+
+    function askParentAi(question, context) {
+      return new Promise((resolve, reject) => {
+        if (!window.parent || window.parent === window) {
+          return reject(new Error('Parent AI bridge not available in standalone view.'));
+        }
+        const requestId = 'ai_' + Math.random().toString(36).slice(2, 10);
+        const timer = setTimeout(() => {
+          window.removeEventListener('message', onMsg);
+          reject(new Error('AI request timed out.'));
+        }, 25000);
+        function onMsg(ev) {
+          const d = ev.data;
+          if (!d || d.type !== 'INVESTMANT_AI_CHART_REPLY' || d.requestId !== requestId) return;
+          clearTimeout(timer);
+          window.removeEventListener('message', onMsg);
+          if (d.error) reject(new Error(d.error));
+          else resolve(d.reply || '');
+        }
+        window.addEventListener('message', onMsg);
+        window.parent.postMessage({ type: 'INVESTMANT_AI_CHART_ASK', requestId, question, context }, '*');
+      });
+    }
+
+    async function askAi() {
+      renderHead();
+      const text = q.value.trim() || 'Analyze this chart: trend, key support/resistance, momentum, and setup.';
+      const c = cell(), b = barsOf(c);
+      if (!b) { put(out, na('Chart data', 'no bars are loaded on the active chart.')); return; }
+      const loadingCard = h('div', { class: 'card ai-card' },
+        h('div', { class: 'ai-title', text: 'AI Market & Chart Analysis' }),
+        h('div', { class: 'muted', text: `Analyzing ${c.ins?.display || c.ins?.symbol} (${c.tf}) with Firebase AI Logic / Gemini…` }),
+      );
+      put(out, h('div', { class: 'ai-asked muted', text: `Q: ${text}` }), loadingCard);
+      try {
+        const ctx = buildAiChartContext(c, b);
+        const reply = await askParentAi(text, ctx);
+        loadingCard.replaceWith(h('div', { class: 'card ai-card' },
+          h('div', { class: 'ai-title', text: 'AI Market & Chart Analysis (Gemini)' }),
+          h('div', { class: 'ai-interp', style: 'white-space: pre-wrap; line-height: 1.5;', text: reply }),
+        ));
+      } catch (err) {
+        loadingCard.replaceWith(na('AI Analysis', err?.message || String(err)));
+      }
+    }
 
     function ask() {
       const text = q.value.trim();

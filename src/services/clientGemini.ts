@@ -20,6 +20,16 @@ export const getApiKey = (): string => {
 export const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-3.5-flash'];
 
+function extractGeminiText(data: any): string {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return '';
+  return parts
+    .filter((p: any) => p && !p.thought && typeof p.text === 'string')
+    .map((p: any) => p.text)
+    .join('')
+    .trim();
+}
+
 export async function testGeminiApiKey(keyToTest?: string): Promise<{ success: boolean; message: string }> {
   const key = (keyToTest || getApiKey()).trim();
   if (!key) {
@@ -40,7 +50,7 @@ export async function testGeminiApiKey(keyToTest?: string): Promise<{ success: b
     }
 
     const data = await res.json();
-    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const reply = extractGeminiText(data);
     if (reply) {
       return { success: true, message: `Connected successfully to ${GEMINI_MODEL}!` };
     }
@@ -66,7 +76,7 @@ async function callGeminiRest(payload: any): Promise<any> {
         });
         if (res.ok) {
           const data = await res.json();
-          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const text = extractGeminiText(data);
           if (text) return text;
         } else {
           const errData = await res.json().catch(() => null);

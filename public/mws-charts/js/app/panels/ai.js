@@ -6,6 +6,7 @@ import { h, put, sel, numIn, fmt, QI } from '../../quant/ui.js';
 import { trend, supportResistance, divergences, breakouts, marketStructure, patternMatch, riskReward, chartPatterns, trendlines, routeQuestion, parseIndicatorReadme, findIndicators, ANALYZERS } from '../../quant/analysis.js';
 import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from '../../quant/smc.js';
 import { retrievePlaybook, formatPlaybookContext } from '../../quant/knowledge.js';
+import { saveBars, saveVerdict, evaluateOutcomes, saveAiQa, getTrainingStats, exportTrainingJsonl } from '../../quant/trainerStore.js';
 import { toF64Bars } from '../../quant/rules.js';
 import { rowsToBars } from '../../quant/mtf.js';
 
@@ -203,16 +204,32 @@ export default {
       h('button', { class: 'btn sm', text: 'Clear', title: 'Remove AI-drawn lines & zones', onclick: () => clearAiDrawings() }),
     ]);
 
+    const dsStatus = h('div', { class: 'muted', style: 'font-size:10.5px;padding:2px 2px', text: 'Agent Data: loading…' });
+    async function refreshDsStatus() {
+      const st = await getTrainingStats();
+      dsStatus.textContent = `Saved Agent Data: ${st.bars} bars · ${st.verdicts} scans · ${st.aiQa} AI Q&A${st.labeled ? ` · ${st.wins}W/${st.losses}L labeled` : ''}`;
+    }
+
     const toolsDrawer = h('details', { class: 'ai-details' }, [
-      h('summary', { text: 'More Tools (SMC · Indicators · Risk · News)' }),
+      h('summary', { text: 'More Tools (SMC · Indicators · Risk · Data)' }),
       h('div', { class: 'ai-details-body' }, [
         h('div', { class: 'ai-actions' }, [
           h('button', { class: 'btn sm', text: 'Show All 19 Zones', title: 'Draw every OB/FVG/IFVG/BPR/Breaker/Trendline', onclick: () => drawFullSystem() }),
           h('button', { class: 'btn sm', text: 'Quant Only', title: 'Local rule-based math only', onclick: () => ask() }),
+          h('button', { class: 'btn sm', text: 'Export Dataset', title: 'Download saved bars, labeled scans & AI Q&A as JSONL', onclick: async () => {
+            try {
+              const r = await exportTrainingJsonl();
+              app.toast?.(`Exported ${r.lines} records (${r.bars} bars, ${r.verdicts} scans, ${r.qas} AI Q&A)`, 'ok');
+            } catch (e) {
+              app.toast?.(`Export failed: ${e?.message || e}`, 'warn');
+            }
+          } }),
         ]),
+        dsStatus,
         chips,
       ]),
     ]);
+    refreshDsStatus();
 
     el.append(
       head,
@@ -569,6 +586,14 @@ export default {
 
       const snap = { ins: c.ins, tf: c.tf, barsCount: b.close.length, price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, kz, checklist, smt: corrRes, events: relEvents, news, conf, verdict };
       lastSnapshot = snap;
+      // Non-blocking auto-save for personal AI agent training + WIN/LOSS outcome labeling
+      const symKey = c.ins?.key || c.ins?.symbol || c.ins?.display;
+      const lastBarT = b.time[b.time.length - 1];
+      Promise.allSettled([
+        saveBars(symKey, c.tf, b, 300),
+        evaluateOutcomes(symKey, c.tf, b),
+        saveVerdict(snap, lastBarT),
+      ]).then(() => refreshDsStatus()).catch(() => {});
       return snap;
     }
 
@@ -780,8 +805,18 @@ export default {
           h('div', { class: 'muted', text: 'Synthesizing all 6 pillars…' }),
         );
         put(out, h('div', { class: 'ai-asked muted', text: `Q: ${text}` }), scoreCard, aiCard);
-        const reply = await askParentAi(text, buildAiChartContext(snap, text));
+        const aiCtx = buildAiChartContext(snap, text);
+        const reply = await askParentAi(text, aiCtx);
         aiCard.replaceChildren(h('div', { class: 'ai-title', text: 'AI Master Synthesis (Gemini)' }), renderMarkdown(reply));
+        saveAiQa({
+          symbol: c.ins?.key || c.ins?.symbol || '',
+          tf: c.tf,
+          question: text,
+          verdictAction: snap.verdict?.action || '',
+          score: snap.conf?.score ?? null,
+          context: aiCtx,
+          reply,
+        }).then(() => refreshDsStatus()).catch(() => {});
       } catch (err) {
         loadingCard.replaceWith(na('AI Analysis', err?.message || String(err)));
       }

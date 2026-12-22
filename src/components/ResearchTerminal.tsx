@@ -765,15 +765,15 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             <div className="flex-1 flex w-full h-full relative">
                 <button 
                   onClick={() => setActiveTab('dashboard')} 
-                  className="absolute bottom-[46px] right-12 sm:bottom-4 sm:right-auto sm:left-2 z-[110] p-2 bg-white/90 hover:bg-white rounded-xl shadow-xs border border-slate-200 text-slate-900 transition-all flex items-center justify-center cursor-pointer"
+                  className="absolute bottom-[90px] right-2 sm:bottom-4 sm:right-auto sm:left-2 z-[110] p-1.5 sm:p-2 bg-white/90 hover:bg-white rounded-xl shadow-xs border border-slate-200 text-slate-900 transition-all flex items-center justify-center cursor-pointer"
                   title="Back to Dashboard"
                 >
-                  <ArrowLeft size={18} />
+                  <ArrowLeft size={16} />
                 </button>
                 {/* Exact MWS Charts App */}
                 <div className="flex-1 flex flex-col h-full bg-[#0f0f0f] overflow-hidden relative">
                   <iframe
-                    src="/mws-charts/index.html?v=4"
+                    src="/mws-charts/index.html?v=5"
                     title="MWS Charts"
                     className="w-full h-full border-0 block"
                     allow="fullscreen"

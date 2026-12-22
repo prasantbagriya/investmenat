@@ -202,6 +202,70 @@ class App extends Emitter {
     bt.innerHTML = `<div class="bt-scroll">${bottom.map(p => `<button class="tab${this.bottomOpen === p.id ? ' on' : ''}" data-p="${p.id}">${esc(p.title)}</button>`).join('')}</div><button class="icon-btn" data-x="toggle" title="Collapse / expand">${ICON.chevron}</button>`;
     bt.querySelector('.bt-scroll').scrollLeft = btX; scrollArrows(bt.querySelector('.bt-scroll'));
     bt.onclick = e => { const b = e.target.closest('[data-p]'); if (b) return this.openBottom(this.bottomOpen === b.dataset.p && !document.getElementById('bottom').classList.contains('collapsed') ? null : b.dataset.p); if (e.target.closest('[data-x]')) this.openBottom(document.getElementById('bottom').classList.contains('collapsed') ? (this.bottomOpen || bottom[0].id) : null); };
+    this.renderMobNav();
+  }
+  renderMobNav() {
+    const mn = document.getElementById('mobnav');
+    if (!mn) return;
+    const botCollapsed = document.getElementById('bottom')?.classList.contains('collapsed');
+    const isChart = !this.rightOpen && botCollapsed;
+    const isWatch = this.rightOpen === 'watchlist';
+    const isAi = this.rightOpen === 'ai';
+    const isMore = !isChart && !isWatch && !isAi;
+    const aiIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.3L19 10l-5.1 1.7L12 17l-1.9-5.3L5 10l5.1-1.7z"/><path d="M19 3v4M17 5h4"/></svg>';
+    const watchIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>';
+    const moreIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>';
+    mn.innerHTML = [
+      `<button class="mn-btn${isChart ? ' on' : ''}" data-m="chart">${ICON.candles}<span>Chart</span></button>`,
+      `<button class="mn-btn${isWatch ? ' on' : ''}" data-m="watch">${watchIcon}<span>Watch</span></button>`,
+      `<button class="mn-btn${isAi ? ' on' : ''}" data-m="ai">${aiIcon}<span>AI</span></button>`,
+      `<button class="mn-btn" data-m="draw">${ICON.Lines}<span>Draw</span></button>`,
+      `<button class="mn-btn${isMore ? ' on' : ''}" data-m="more">${moreIcon}<span>More</span></button>`,
+    ].join('');
+    mn.onclick = (e) => {
+      const btn = e.target.closest('[data-m]');
+      if (!btn) return;
+      const act = btn.dataset.m;
+      if (act === 'chart') { this.openRight(null); this.openBottom(null); return; }
+      if (act === 'watch') { this.openBottom(null); this.openRight(this.rightOpen === 'watchlist' ? null : 'watchlist'); return; }
+      if (act === 'ai') { this.openBottom(null); this.openRight(this.rightOpen === 'ai' ? null : 'ai'); return; }
+      if (act === 'draw') {
+        const items = [
+          { label: 'Cursor / Pointer', action: () => this.setTool('cursor') },
+          { label: 'Trend line', action: () => { this.openRight(null); this.setTool('trend'); } },
+          { label: 'Horizontal line', action: () => { this.openRight(null); this.setTool('hline'); } },
+          { label: 'Rectangle / Zone', action: () => { this.openRight(null); this.setTool('rect'); } },
+          { label: 'Fib retracement', action: () => { this.openRight(null); this.setTool('fibret'); } },
+          { label: 'Long position', action: () => { this.openRight(null); this.setTool('long'); } },
+          { label: 'Short position', action: () => { this.openRight(null); this.setTool('short'); } },
+          { label: 'Text note', action: () => { this.openRight(null); this.setTool('text'); } },
+          { sep: true },
+          { label: 'Object tree (Manage)', action: () => this.openRight('objects') },
+          { label: 'Clear all drawings', action: () => { const c = this.active(); if (!c) return; for (const d of [...c.drawings.store.list].filter(x => x.symbol === c.ins.key)) c.drawings.store.remove(d.id); c.drawings.emit('commit'); c.chart.invalidate(); toast('Drawings cleared', 'ok'); } },
+        ];
+        return menu(btn, items, { right: true });
+      }
+      if (act === 'more') {
+        const rightItems = PANELS.filter(p => p.area === 'right' && !p.admin && p.id !== 'watchlist' && p.id !== 'ai').map(p => ({
+          label: p.title,
+          action: () => { this.openBottom(null); this.openRight(p.id); },
+        }));
+        const botItems = PANELS.filter(p => p.area === 'bottom' && !p.admin).map(p => ({
+          label: p.title,
+          action: () => { this.openRight(null); this.openBottom(p.id); },
+        }));
+        const quick = [
+          { label: 'Indicators (EMA/RSI/BB/MACD)', action: () => this.dialogs.indicators() },
+          { label: 'Search symbol', action: () => this.dialogs.search() },
+          { label: 'Toggle light / dark theme', action: () => this.setTheme(this.theme === 'dark' ? 'light' : 'dark') },
+          { sep: true },
+          ...rightItems,
+          { sep: true },
+          ...botItems,
+        ];
+        return menu(btn, quick, { right: true });
+      }
+    };
   }
   async mountPanel(p, host) {
     let rec = this.panels[p.id];

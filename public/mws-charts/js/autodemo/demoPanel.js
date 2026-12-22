@@ -119,11 +119,15 @@ export default {
     let busy = false;
     let showCfg = false;
     let progressText = '';
-    let nextScanAt = Date.now() + 20000;
+    let nextScanAt = Date.now() + 10000;
+    let lastSyncMs = 0;
+    let refreshing = false;
+    let destroyed = false;
     let cloudShots = [];
     let serverErr = '';
     let state = {
       account: null,
+      serverLive: null,
       recs: [],
       trades: [],
       aiLogs: [],
@@ -175,14 +179,20 @@ export default {
     }
 
     async function refresh() {
+      if (refreshing || destroyed) return;
+      refreshing = true;
+      try {
       if (mode === 'server') {
         try {
           const [res, learned] = await Promise.all([
             srvGetState(),
             getCombinedLearningSummary().catch(() => null),
           ]);
+          if (destroyed) return;
           if (res?.ok) {
             serverErr = '';
+            lastSyncMs = Date.now();
+            nextScanAt = Date.now() + 10000;
             const shots = (res.shots || []).map((s) => ({
               shotId: s.shot_id,
               tradeId: s.trade_id,
@@ -212,8 +222,15 @@ export default {
             }
             const liveMap = {};
             for (const r of res.recommendations || []) liveMap[r.symbol] = r.price;
+            // Always prefer fresh trade.lastPrice (updated every 1 min by server cron) over stale rec.price (5 min batch)
+            for (const t of res.trades || []) {
+              if ((t.status === 'OPEN' || t.status === 'PARTIAL') && Number(t.lastPrice) > 0) {
+                liveMap[t.symbol] = t.lastPrice;
+              }
+            }
             state = {
               account: res.account,
+              serverLive: res.live || null,
               recs: res.recommendations || [],
               trades: res.trades || [],
               aiLogs: [],
@@ -240,9 +257,13 @@ export default {
         getScreenshots(100),
         getCombinedLearningSummary().catch(() => null),
       ]);
+      if (destroyed) return;
       collectLiveTicks();
-      state = { ...state, account, recs, trades, aiLogs, evLogs, shots, learned };
+      state = { ...state, account, serverLive: null, recs, trades, aiLogs, evLogs, shots, learned };
       render();
+      } finally {
+        refreshing = false;
+      }
     }
 
     async function syncPendingShots() {
@@ -343,8 +364,9 @@ export default {
             text: mode === 'server' ? `24×7 SERVER · Cron #${acc?.cronRuns ?? 0}` : 'LOCAL BROWSER',
             onclick: () => { mode = mode === 'server' ? 'local' : 'server'; refresh(); },
           }),
-          h('span', { class: `ad-pill ${autoOn ? 'on' : 'warn'}`, text: autoOn ? `AUTO ON · ${secLeft}s` : 'AUTO PAUSED' }),
+          h('span', { class: `ad-pill ${autoOn ? 'on' : 'warn'}`, text: autoOn ? (mode === 'server' ? `SYNC · ${secLeft}s` : `AUTO ON · ${secLeft}s`) : 'AUTO PAUSED' }),
           h('span', { class: 'ad-pill', id: 'ad-live-clock', text: clockTxt }),
+          mode === 'server' && lastSyncMs ? h('span', { class: 'ad-pill', id: 'ad-last-sync', text: `Synced ${Math.max(0, Math.round((Date.now() - lastSyncMs) / 1000))}s ago` }) : null,
           serverErr && mode === 'server' ? h('span', { class: 'ad-pill bad', text: `Sync err` }) : null,
           busy ? h('span', { class: 'ad-pill warn', text: `Scanning ${progressText}…` }) : null,
         ),
@@ -402,8 +424,14 @@ export default {
       const acc = state.account;
       if (!acc) return;
       const pm = new Map(Object.entries(state.liveMap));
-      for (const t of state.trades) if (!pm.has(t.symbol) && t.lastPrice) pm.set(t.symbol, t.lastPrice);
-      const live = computeLiveEquity(acc, state.trades, pm);
+      for (const t of state.trades) {
+        if ((t.status === 'OPEN' || t.status === 'PARTIAL') && Number(t.lastPrice) > 0) {
+          pm.set(t.symbol, t.lastPrice);
+        } else if (!pm.has(t.symbol) && t.lastPrice) {
+          pm.set(t.symbol, t.lastPrice);
+        }
+      }
+      const live = (mode === 'server' && state.serverLive) ? state.serverLive : computeLiveEquity(acc, state.trades, pm);
       const ana = computeDemoAnalytics(acc, state.trades);
       const retPct = ((live.equityUsd - acc.startingBalance) / acc.startingBalance) * 100;
       const wlDecided = ana.wins + ana.losses;
@@ -580,7 +608,7 @@ export default {
       }
 
       const openCards = open.map((t) => {
-        const px = state.liveMap[t.symbol] ?? t.lastPrice ?? t.entry;
+        const px = (mode === 'server' && Number(t.lastPrice) > 0) ? t.lastPrice : (state.liveMap[t.symbol] ?? t.lastPrice ?? t.entry);
         const u = computeOpenUnrealized(t, px);
         const totNet = u.totalNetIfClosedNow;
         const rNow = t.riskUsd > 0 ? totNet / t.riskUsd : 0;
@@ -831,9 +859,12 @@ export default {
     const clockTimer = setInterval(() => {
       const elClock = headEl.querySelector('#ad-live-clock');
       if (elClock) elClock.textContent = fmtIstFull(Date.now());
+      const elSync = headEl.querySelector('#ad-last-sync');
+      if (elSync && lastSyncMs) elSync.textContent = `Synced ${Math.max(0, Math.round((Date.now() - lastSyncMs) / 1000))}s ago`;
       const autoPill = headEl.querySelectorAll('.ad-pill')[mode === 'server' ? 1 : 0];
       if (autoPill && state.account?.settings?.autoTrade !== false && !busy) {
-        autoPill.textContent = `AUTO ON · ${Math.max(0, Math.ceil((nextScanAt - Date.now()) / 1000))}s`;
+        const left = Math.max(0, Math.ceil((nextScanAt - Date.now()) / 1000));
+        autoPill.textContent = mode === 'server' ? `SYNC · ${left}s` : `AUTO ON · ${left}s`;
       }
       if (tab === 'active') {
         bodyEl.querySelectorAll('[data-live-dur]').forEach((node) => {
@@ -843,11 +874,10 @@ export default {
       }
     }, 1000);
 
-    // Server mode: poll 24x7 Cloudflare D1 every 20s | Local mode: tick monitor 8s + full scan 60s
+    // Server mode: read-only GET /api/state every 10s while visible (never punches trades/scans!)
     const tickTimer = setInterval(async () => {
-      if (busy) return;
+      if (busy || document.hidden) return;
       if (mode === 'server') {
-        nextScanAt = Date.now() + 20000;
         await refresh();
         return;
       }
@@ -860,7 +890,16 @@ export default {
         renderKpis();
         if (res.changed) await refresh();
       }
-    }, 20000);
+    }, 10000);
+
+    // Instant refresh on mobile unlock / tab resume / reconnect
+    const onWake = () => {
+      if (!document.hidden && !busy) refresh();
+    };
+    document.addEventListener('visibilitychange', onWake);
+    window.addEventListener('focus', onWake);
+    window.addEventListener('pageshow', onWake);
+    window.addEventListener('online', onWake);
 
     const scanTimer = setInterval(() => {
       if (mode !== 'server' && state.account?.settings?.autoTrade !== false) runFullScan(false);
@@ -874,9 +913,14 @@ export default {
       show() { refresh(); },
       hide() {},
       destroy() {
+        destroyed = true;
         clearInterval(clockTimer);
         clearInterval(tickTimer);
         clearInterval(scanTimer);
+        document.removeEventListener('visibilitychange', onWake);
+        window.removeEventListener('focus', onWake);
+        window.removeEventListener('pageshow', onWake);
+        window.removeEventListener('online', onWake);
       },
     };
   },

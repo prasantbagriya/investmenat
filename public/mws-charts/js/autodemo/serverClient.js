@@ -6,8 +6,12 @@ export const SERVER_DEMO_URL = 'https://investmant-autodemo-cron.prashantbagriya
 const SEEN_EV_KEY = 'investmant_srv_demo_seen_ev_v1';
 
 async function reqJson(path, opts = {}) {
-  const res = await fetch(`${SERVER_DEMO_URL}${path}`, {
+  const isGet = !opts.method || String(opts.method).toUpperCase() === 'GET';
+  const sep = path.includes('?') ? '&' : '?';
+  const url = `${SERVER_DEMO_URL}${path}${isGet ? `${sep}_t=${Date.now()}` : ''}`;
+  const res = await fetch(url, {
     ...opts,
+    cache: 'no-store',
     headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
     signal: AbortSignal.timeout(opts.timeoutMs || 15000),
   });

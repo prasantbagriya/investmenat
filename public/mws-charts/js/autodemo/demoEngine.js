@@ -9,6 +9,7 @@ import { correlatedPairFor, relevantCurrencies } from '../quant/smc.js';
 import { rowsToBars } from '../quant/mtf.js';
 import { recordDemoTradeOutcome, getCombinedLearningSummary } from '../quant/selfLearner.js';
 import { ACTIVE_PAIRS, PAIR_BY_KEY } from './symbols.js';
+import { getMarketStatus } from './marketHours.js';
 import { estimateMarketCosts, computeWinProbability } from './demoCosts.js';
 import { renderTradeScreenshot, fmtIstFull, syncShotToCloud, syncLedgerToCloud } from './chartShot.js';
 import {
@@ -322,6 +323,8 @@ function updatePeakDrawdown(account, equityUsd) {
 
 export async function openTradeFromRec(rec, triggerPrice, { account, trades, triggerNote = 'AUTO TRIGGER' }) {
   const pair = PAIR_BY_KEY[rec.symbol] || { key: rec.symbol, label: rec.display, group: rec.group || 'forex' };
+  const mkt = getMarketStatus(pair);
+  if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Market closed / near close` };
   const existingOpen = trades.find((t) => t.symbol === rec.symbol && (t.status === 'OPEN' || t.status === 'PARTIAL'));
   if (existingOpen) return { ok: false, reason: 'Already open on this symbol' };
 
@@ -500,6 +503,8 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
 }
 
 export async function armPendingPlan(rec, { account, trades }) {
+  const mkt = getMarketStatus(PAIR_BY_KEY[rec.symbol] || rec.symbol);
+  if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Cannot arm in closed market` };
   const existing = trades.find((t) => t.symbol === rec.symbol && (t.status === 'OPEN' || t.status === 'PARTIAL' || t.status === 'ARMED'));
   if (existing) return { ok: false, reason: `Already ${existing.status}` };
   if (rec.newsRisk === 'HIGH') return { ok: false, reason: 'News HIGH block' };
@@ -669,23 +674,33 @@ export async function checkLivePriceUpdates(priceObj = {}) {
     if (!Number.isFinite(num) || num <= 0) continue;
     const prev = _lastPrices.get(sym);
     _lastPrices.set(sym, num);
+    const mkt = getMarketStatus(sym);
 
-    // 1. Check ARMED pending trigger orders
-    if (account.settings?.autoTrade !== false) {
-      const armed = trades.find((t) => t.symbol === sym && t.status === 'ARMED');
-      if (armed && shouldTriggerEntry({ status: 'CONDITIONAL', entry: armed.entry }, prev, num, armed.atr || 0)) {
-        const res = await openTradeFromRec(armed.recSnapshot || armed, num, {
-          account,
-          trades,
-          triggerNote: 'PRICE HIT ENTRY TRIGGER',
-        });
-        if (res.ok) changed = true;
-      }
+    // 1. Check ARMED pending trigger orders (cancel if closed / pre-close)
+    const armed = trades.find((t) => t.symbol === sym && t.status === 'ARMED');
+    if (armed && !mkt.canEnter) {
+      armed.status = 'CANCELLED';
+      armed.exitReason = mkt.open ? 'PRE_CLOSE_CANCEL' : 'MKT_CLOSED_CANCEL';
+      armed.updatedAt = new Date().toISOString();
+      await saveTrade(armed);
+      changed = true;
+    } else if (account.settings?.autoTrade !== false && armed && shouldTriggerEntry({ status: 'CONDITIONAL', entry: armed.entry }, prev, num, armed.atr || 0)) {
+      const res = await openTradeFromRec(armed.recSnapshot || armed, num, {
+        account,
+        trades,
+        triggerNote: 'PRICE HIT ENTRY TRIGGER',
+      });
+      if (res.ok) changed = true;
     }
 
-    // 2. Check OPEN / PARTIAL positions for SL / TP1 / TP2
+    // 2. Check OPEN / PARTIAL positions for Pre-Close Square-Off, SL / TP1 / TP2
     const active = trades.find((t) => t.symbol === sym && (t.status === 'OPEN' || t.status === 'PARTIAL'));
     if (active) {
+      if (mkt.shouldSquareOff) {
+        await closeTradeSlice(active, account, num, 1.0, mkt.open ? 'PRE_CLOSE_EXIT' : 'MARKET_CLOSE');
+        changed = true;
+        continue;
+      }
       active.lastPrice = num;
       const isLong = active.side === 'LONG';
       const hitSl = isLong ? num <= active.currentSl : num >= active.currentSl;
@@ -843,19 +858,22 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           }
           : null;
 
+        const mkt = getMarketStatus(pair);
         const strongBuy = record.score >= (s.minScoreBuy || 62) && record.checklistPassed >= (s.minChecklist || 4);
         const strongSell = record.score <= (s.maxScoreSell || 38) && record.checklistPassed >= (s.minChecklist || 4);
         const isLiveVerdict = record.action === 'BUY' || record.action === 'SELL';
-        const statusLabel = record.newsRisk === 'HIGH'
-          ? 'NEWS BLOCK'
-          : isLiveVerdict
-            ? 'LIVE READY'
-            : (strongBuy || strongSell) && plan
-              ? 'ARM PLAN'
-              : 'HOLD';
+        const statusLabel = !mkt.canEnter
+          ? 'MKT CLOSED'
+          : record.newsRisk === 'HIGH'
+            ? 'NEWS BLOCK'
+            : isLiveVerdict
+              ? 'LIVE READY'
+              : (strongBuy || strongSell) && plan
+                ? 'ARM PLAN'
+                : 'HOLD';
 
         const priority =
-          (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'NEWS BLOCK' ? 100 : 200) +
+          (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'MKT CLOSED' ? 10 : statusLabel === 'NEWS BLOCK' ? 100 : 200) +
           Math.abs(record.score - 50) * 3 +
           record.checklistPassed * 8;
 
@@ -869,6 +887,10 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           price,
           action: record.action,
           statusLabel,
+          marketOpen: mkt.open,
+          canEnter: mkt.canEnter,
+          marketLabel: mkt.label,
+          marketReason: mkt.reason,
           score: record.score,
           checklistPassed: record.checklistPassed,
           checklistTotal: record.checklistTotal,

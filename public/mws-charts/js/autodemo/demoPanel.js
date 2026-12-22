@@ -476,14 +476,15 @@ export default {
       });
 
       const cards = list.length ? list.map((r) => {
-        const cls = r.statusLabel === 'LIVE READY' ? (r.side === 'LONG' ? 'buy' : 'sell') : r.statusLabel === 'ARM PLAN' ? 'arm' : '';
-        const badgeCls = r.statusLabel === 'LIVE READY' ? 'on' : r.statusLabel === 'ARM PLAN' ? 'warn' : r.statusLabel === 'NEWS BLOCK' ? 'bad' : '';
-        return h('div', { class: `ad-card ${cls}` },
+        const isClosed = r.statusLabel === 'MKT CLOSED' || r.canEnter === false;
+        const cls = isClosed ? '' : r.statusLabel === 'LIVE READY' ? (r.side === 'LONG' ? 'buy' : 'sell') : r.statusLabel === 'ARM PLAN' ? 'arm' : '';
+        const badgeCls = r.statusLabel === 'LIVE READY' ? 'on' : r.statusLabel === 'ARM PLAN' ? 'warn' : (r.statusLabel === 'NEWS BLOCK' || isClosed) ? 'bad' : '';
+        return h('div', { class: `ad-card ${cls}`, style: isClosed ? 'opacity:.72' : '' },
           h('div', { class: 'ad-row-top' },
             h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' },
               h('b', { text: r.display }),
               h('span', { class: 'ad-pill', text: `${r.tag} · ${r.tf}` }),
-              h('span', { class: `ad-pill ${badgeCls}`, text: r.statusLabel }),
+              h('span', { class: `ad-pill ${badgeCls}`, text: isClosed ? (r.marketLabel || 'MKT CLOSED') : r.statusLabel }),
               h('span', { class: r.side === 'LONG' ? 'up' : 'down', style: 'font-weight:700;font-size:11.5px', text: `${r.side} · ${r.score}/100` }),
             ),
             h('span', { class: 'muted', style: 'font-size:10.5px', text: `SMC ${r.checklistPassed}/${r.checklistTotal} · HTF ${r.htfBias} · News ${r.newsRisk}` }),
@@ -521,7 +522,9 @@ export default {
           h('div', { class: 'ad-actions' }, [
             h('button', {
               class: 'btn sm primary',
-              text: 'Take Demo Now',
+              disabled: r.canEnter === false || r.statusLabel === 'MKT CLOSED',
+              title: r.marketReason || '',
+              text: r.canEnter === false || r.statusLabel === 'MKT CLOSED' ? 'Market Closed' : 'Take Demo Now',
               onclick: async () => {
                 const res = mode === 'server' ? await srvTakeRec(r.recId) : await manualTakeRec(r.recId);
                 app.toast?.(res.ok ? `Opened ${res.trade.side} ${r.display} + OPEN screenshot saved!` : res.reason, res.ok ? 'ok' : 'warn');
@@ -530,6 +533,8 @@ export default {
             }),
             h('button', {
               class: 'btn sm',
+              disabled: r.canEnter === false || r.statusLabel === 'MKT CLOSED',
+              title: r.marketReason || '',
               text: 'Arm Entry Trigger',
               onclick: async () => {
                 const res = mode === 'server' ? await srvArmRec(r.recId) : await manualArmRec(r.recId);

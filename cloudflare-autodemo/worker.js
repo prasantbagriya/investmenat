@@ -67,6 +67,41 @@ const DEFAULT_SETTINGS = {
   fxCommissionMode: 'standard',
 };
 
+function getMarketStatus(pairOrKey, nowMs = Date.now()) {
+  const key = typeof pairOrKey === 'string' ? pairOrKey.toUpperCase() : String(pairOrKey?.key || pairOrKey?.symbol || '').toUpperCase();
+  const group = typeof pairOrKey === 'object' ? String(pairOrKey?.group || '').toLowerCase() : '';
+  const d = new Date(nowMs);
+  const utcDay = d.getUTCDay();
+  const utcMin = d.getUTCHours() * 60 + d.getUTCMinutes();
+  if (group === 'india' || key.startsWith('NSE:') || key.startsWith('BSE:')) {
+    const ist = new Date(nowMs + 330 * 60 * 1000);
+    const istDay = ist.getUTCDay();
+    const istMin = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+    if (istDay === 0 || istDay === 6 || istMin < 555 || istMin >= 930) {
+      return { open: false, canEnter: false, shouldSquareOff: true, label: 'NSE CLOSED', reason: 'Indian market closed (Mon–Fri 09:15–15:30 IST).' };
+    }
+    if (istMin >= 920) return { open: true, canEnter: false, shouldSquareOff: true, label: 'PRE-CLOSE EXIT', reason: 'Auto square-off 10 min before NSE 15:30 IST close.' };
+    if (istMin >= 915) return { open: true, canEnter: false, shouldSquareOff: false, label: 'CLOSING SOON', reason: 'No new NSE entries in last 15 min before close.' };
+    return { open: true, canEnter: true, shouldSquareOff: false, label: 'NSE OPEN', reason: '' };
+  }
+  if (/NVDA|TSLA|AAPL/.test(key)) {
+    if (utcDay === 0 || utcDay === 6 || utcMin < 870 || utcMin >= 1260) {
+      return { open: false, canEnter: false, shouldSquareOff: true, label: 'US MKT CLOSED', reason: 'US stock market closed (Mon–Fri 20:00–02:30 IST).' };
+    }
+    if (utcMin >= 1250) return { open: true, canEnter: false, shouldSquareOff: true, label: 'PRE-CLOSE EXIT', reason: 'Auto square-off 10 min before US market close.' };
+    if (utcMin >= 1245) return { open: true, canEnter: false, shouldSquareOff: false, label: 'CLOSING SOON', reason: 'No new US stock entries in last 15 min.' };
+    return { open: true, canEnter: true, shouldSquareOff: false, label: 'US MKT OPEN', reason: '' };
+  }
+  if (group === 'forex' || key.startsWith('MT5:') || /XAU|XAG/.test(key)) {
+    const isWknd = utcDay === 6 || (utcDay === 0 && utcMin < 1320) || (utcDay === 5 && utcMin >= 1260);
+    if (isWknd) return { open: false, canEnter: false, shouldSquareOff: true, label: 'FX CLOSED', reason: 'Forex/Metals weekend closed (Sun 22:00–Fri 21:00 UTC).' };
+    if (utcDay === 5 && utcMin >= 1250) return { open: true, canEnter: false, shouldSquareOff: true, label: 'PRE-CLOSE EXIT', reason: 'Auto square-off 10 min before Friday FX close.' };
+    if ((utcDay === 5 && utcMin >= 1245) || (utcMin >= 1315 && utcMin < 1325)) return { open: true, canEnter: false, shouldSquareOff: false, label: 'ROLLOVER HOLD', reason: 'Pre-close / daily rollover spread protection.' };
+    return { open: true, canEnter: true, shouldSquareOff: false, label: 'FX OPEN', reason: '' };
+  }
+  return { open: true, canEnter: true, shouldSquareOff: false, label: '24/7 OPEN', reason: '' };
+}
+
 function uid(prefix = 'id') {
   return `${prefix}_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
 }
@@ -476,9 +511,10 @@ function analyzePair(pair, tf, bars, ffEvents, account, equityUsd, freeMarginUsd
   const armBuy = score >= (s.minScoreBuy || 62) && checklistPassed >= (s.minChecklist || 4) && newsRisk !== 'HIGH';
   const armSell = score <= (s.maxScoreSell || 38) && checklistPassed >= (s.minChecklist || 4) && newsRisk !== 'HIGH';
 
-  const statusLabel = newsRisk === 'HIGH' ? 'NEWS BLOCK' : (liveBuy || liveSell) ? 'LIVE READY' : (armBuy || armSell) ? 'ARM PLAN' : 'HOLD';
-  const action = (liveBuy) ? 'BUY' : (liveSell) ? 'SELL' : 'WAIT';
-  const priority = (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'NEWS BLOCK' ? 100 : 200) + Math.abs(score - 50) * 3 + checklistPassed * 8;
+  const mkt = getMarketStatus(pair);
+  const statusLabel = !mkt.canEnter ? 'MKT CLOSED' : newsRisk === 'HIGH' ? 'NEWS BLOCK' : (liveBuy || liveSell) ? 'LIVE READY' : (armBuy || armSell) ? 'ARM PLAN' : 'HOLD';
+  const action = !mkt.canEnter ? 'WAIT' : (liveBuy) ? 'BUY' : (liveSell) ? 'SELL' : 'WAIT';
+  const priority = (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'MKT CLOSED' ? 10 : statusLabel === 'NEWS BLOCK' ? 100 : 200) + Math.abs(score - 50) * 3 + checklistPassed * 8;
 
   return {
     recId: `${pair.key}|${tf}`,
@@ -490,6 +526,10 @@ function analyzePair(pair, tf, bars, ffEvents, account, equityUsd, freeMarginUsd
     price,
     action,
     statusLabel,
+    marketOpen: mkt.open,
+    canEnter: mkt.canEnter,
+    marketLabel: mkt.label,
+    marketReason: mkt.reason,
     score,
     side,
     entry,
@@ -661,6 +701,8 @@ function liveEquityOf(account, trades) {
 async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '24x7 CRON AUTO') {
   const pair = PAIR_MAP[rec.symbol];
   if (!pair) return { ok: false, reason: 'Unknown symbol' };
+  const mkt = getMarketStatus(pair);
+  if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Market closed / near close` };
   if (trades.some((t) => t.symbol === rec.symbol && (t.status === 'OPEN' || t.status === 'PARTIAL'))) return { ok: false, reason: 'Already open' };
   const eq = liveEquityOf(account, trades);
   if (eq.openCount >= (account.settings.maxOpen || 5)) return { ok: false, reason: 'Max open reached' };
@@ -722,6 +764,8 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
 }
 
 async function armPlan(env, trades, rec) {
+  const mkt = getMarketStatus(PAIR_MAP[rec.symbol] || rec.symbol);
+  if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Cannot arm in closed market` };
   if (trades.some((t) => t.symbol === rec.symbol && ['OPEN', 'PARTIAL', 'ARMED'].includes(t.status))) return { ok: false, reason: 'Already active/armed' };
   const now = new Date().toISOString();
   const trade = {
@@ -813,19 +857,38 @@ async function runBatchCycle(env, source = 'cron', batchSize = 6) {
     if (bars) barsByKey[pair.key] = bars;
   }));
 
-  // 1. Update open/partial/armed positions FIRST
+  // 1. Update open/partial/armed positions FIRST (+ strict pre-close / closed-market auto square-off!)
   for (const t of [...trades]) {
-    const bars = barsByKey[t.symbol];
-    if (!bars?.length) continue;
-    const px = bars[bars.length - 1].c;
-    if (t.status === 'ARMED' && account.settings.autoTrade) {
-      const tol = Math.max((t.atr || 0) * 0.25, t.entry * 0.0015);
-      if (Math.abs(px - t.entry) <= tol) {
-        await openTrade(env, account, trades, t.recSnapshot || t, px, bars, '24x7 TRIGGER HIT');
+    const pairObj = PAIR_MAP[t.symbol] || t.symbol;
+    const mkt = getMarketStatus(pairObj);
+    const bars = barsByKey[t.symbol] || null;
+    const px = bars?.length ? bars[bars.length - 1].c : (t.lastPrice || t.entry);
+
+    if (t.status === 'ARMED') {
+      if (!mkt.canEnter) {
+        t.status = 'CANCELLED';
+        t.exitReason = mkt.open ? 'PRE_CLOSE_CANCEL' : 'MKT_CLOSED_CANCEL';
+        await upsertTrade(env, t);
+        await addEvent(env, 'info', t.symbol, `CANCELLED ARMED ${t.display} — ${mkt.label}`);
+        continue;
+      }
+      if (!bars?.length) continue;
+      if (account.settings.autoTrade) {
+        const tol = Math.max((t.atr || 0) * 0.25, t.entry * 0.0015);
+        if (Math.abs(px - t.entry) <= tol) {
+          await openTrade(env, account, trades, t.recSnapshot || t, px, bars, '24x7 TRIGGER HIT');
+        }
       }
       continue;
     }
     if (t.status === 'OPEN' || t.status === 'PARTIAL') {
+      if (mkt.shouldSquareOff) {
+        const reason = mkt.open ? 'PRE_CLOSE_EXIT' : 'MARKET_CLOSE';
+        await closeSlice(env, account, t, px, 1.0, reason, bars);
+        await addEvent(env, 'info', t.symbol, `AUTO SQUARE-OFF ${t.display} — ${mkt.reason}`);
+        continue;
+      }
+      if (!bars?.length) continue;
       t.lastPrice = px;
       const isLong = t.side === 'LONG';
       if (isLong ? px <= t.currentSl : px >= t.currentSl) {

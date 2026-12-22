@@ -10,6 +10,7 @@ import { rowsToBars } from '../quant/mtf.js';
 import { recordDemoTradeOutcome, getCombinedLearningSummary } from '../quant/selfLearner.js';
 import { ACTIVE_PAIRS, PAIR_BY_KEY } from './symbols.js';
 import { getMarketStatus } from './marketHours.js';
+import { sizePositionForAsset, getLotSpec, formatMinSpec } from './lotSpecs.js';
 import { estimateMarketCosts, computeWinProbability } from './demoCosts.js';
 import { renderTradeScreenshot, fmtIstFull, syncShotToCloud, syncLedgerToCloud } from './chartShot.js';
 import {
@@ -114,55 +115,21 @@ export function usdFmt(v) {
 }
 
 /**
- * Exact fractional position sizing for a strict $100 account across ANY market (IN / FX / FUT / CR).
+ * STRICT Real-Lot position sizing for a $100 account across ANY market (IN / FX / Metal / FUT / CR).
+ * Delegates directly to lotSpecs.js — never fakes impossible fractional lots!
  */
 export function computeDemoSize({ account, pair, entry, sl, freeMarginUsd, equityUsd }) {
   const s = account.settings || {};
-  const riskPct = Math.max(0.25, Math.min(10, Number(s.riskPct) || 2.0));
-  const maxLev = Math.max(1, Math.min(50, Number(s.maxLev) || 20));
   const qUsd = quoteToUsdRate(pair, entry, s);
-  const stopDistQuote = Math.abs(entry - sl);
-  const stopDistUsd = stopDistQuote * qUsd;
-
-  if (!Number.isFinite(entry) || entry <= 0 || !Number.isFinite(stopDistUsd) || stopDistUsd <= 0) {
-    return { ok: false, reason: 'Invalid entry/SL distance' };
-  }
-  if (freeMarginUsd < 4) {
-    return { ok: false, reason: `Free margin low ($${freeMarginUsd.toFixed(2)} left in $100 fund)` };
-  }
-
-  const baseEquity = Math.max(1, equityUsd || account.cashUsd + account.lockedMarginUsd);
-  const targetRiskUsd = Math.max(0.25, baseEquity * (riskPct / 100));
-  let units = targetRiskUsd / stopDistUsd;
-  let notionalUsd = units * entry * qUsd;
-  let marginUsd = notionalUsd / maxLev;
-
-  const usableMargin = freeMarginUsd * 0.85;
-  let capped = false;
-  if (marginUsd > usableMargin) {
-    const scale = usableMargin / marginUsd;
-    units *= scale;
-    notionalUsd = units * entry * qUsd;
-    marginUsd = usableMargin;
-    capped = true;
-  }
-
-  const actualRiskUsd = units * stopDistUsd;
-  if (actualRiskUsd < 0.12 || marginUsd < 1.0) {
-    return { ok: false, reason: 'Position too small for remaining $100 margin' };
-  }
-
-  return {
-    ok: true,
-    units,
+  return sizePositionForAsset({
+    pair,
+    entry,
+    sl,
     quoteToUsd: qUsd,
-    notionalUsd: Number(notionalUsd.toFixed(2)),
-    marginUsd: Number(marginUsd.toFixed(2)),
-    riskUsd: Number(actualRiskUsd.toFixed(2)),
-    targetRiskUsd: Number(targetRiskUsd.toFixed(2)),
-    effLev: Number((notionalUsd / Math.max(1, baseEquity)).toFixed(2)),
-    capped,
-  };
+    equityUsd: equityUsd || (account.cashUsd + account.lockedMarginUsd),
+    freeMarginUsd,
+    settings: s,
+  });
 }
 
 export function extractFeatureTags(snap) {
@@ -419,6 +386,18 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
     tp1Hit: false,
     initialUnits: sz.units,
     remainingUnits: sz.units,
+    lots: sz.lots,
+    lotLabel: sz.lotLabel,
+    contractSize: sz.contractSize,
+    minLot: sz.minLot,
+    lotStep: sz.lotStep,
+    unitStep: sz.unitStep,
+    minUnits: sz.minUnits,
+    venue: sz.venue,
+    minSpecLabel: sz.minSpecLabel,
+    leverageUsed: sz.leverageUsed,
+    canPartialClose: sz.canPartialClose,
+    tp1CloseUnits: sz.tp1CloseUnits,
     quoteToUsd: sz.quoteToUsd,
     initialMarginUsd: sz.marginUsd,
     lockedMarginUsd: sz.marginUsd,
@@ -492,7 +471,7 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
   await addEventLog({
     kind: 'open',
     symbol: trade.symbol,
-    message: `OPEN ${trade.side} ${trade.display} @ ${priceFmt(entry)} | SL ${priceFmt(sl)} | TP1 ${priceFmt(tp1)} | Win% ${winProb.winProbPct}% | Fee $${costEst.commEntryUsd.toFixed(3)}`,
+    message: `OPEN ${trade.side} ${trade.display} ${trade.lotLabel} @ ${priceFmt(entry)} (${trade.venue} ${trade.leverageUsed}x) | SL ${priceFmt(sl)} | TP1 ${priceFmt(tp1)} | Win% ${winProb.winProbPct}% | Fee $${costEst.commEntryUsd.toFixed(3)}`,
   });
   safeNotify(
     `AI Demo OPEN: ${trade.side} ${trade.display}`,
@@ -503,8 +482,12 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
 }
 
 export async function armPendingPlan(rec, { account, trades }) {
-  const mkt = getMarketStatus(PAIR_BY_KEY[rec.symbol] || rec.symbol);
+  const pair = PAIR_BY_KEY[rec.symbol] || { key: rec.symbol, label: rec.display, group: rec.group || 'forex' };
+  const mkt = getMarketStatus(pair);
   if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Cannot arm in closed market` };
+  const liveEq = computeLiveEquity(account, trades);
+  const szCheck = computeDemoSize({ account, pair, entry: rec.entry, sl: rec.sl, freeMarginUsd: Math.max(liveEq.freeMarginUsd, 0), equityUsd: liveEq.equityUsd });
+  if (!szCheck.ok) return { ok: false, blocked: szCheck.blocked, reason: szCheck.reason };
   const existing = trades.find((t) => t.symbol === rec.symbol && (t.status === 'OPEN' || t.status === 'PARTIAL' || t.status === 'ARMED'));
   if (existing) return { ok: false, reason: `Already ${existing.status}` };
   if (rec.newsRisk === 'HIGH') return { ok: false, reason: 'News HIGH block' };
@@ -713,7 +696,20 @@ export async function checkLivePriceUpdates(priceObj = {}) {
       if (!active.tp1Hit) {
         const hitTp1 = isLong ? num >= active.tp1 : num <= active.tp1;
         if (hitTp1) {
-          await closeTradeSlice(active, account, active.tp1, 0.5, 'TP1');
+          if (active.canPartialClose === false || !(active.tp1CloseUnits > 0)) {
+            // Min lot (e.g. 0.01 FX or 1 NSE share) cannot split in half — move SL->BE and hold full real lot!
+            active.status = 'PARTIAL';
+            active.tp1Hit = true;
+            active.currentSl = active.entry;
+            active.updatedAt = new Date().toISOString();
+            await saveTrade(active);
+            await saveAccount(account);
+            await addEventLog({ kind: 'tp1', symbol: active.symbol, message: `TP1 HIT ${active.display} @ ${priceFmt(active.tp1)} | Min lot (${active.lotLabel || ''}) cannot split — SL moved to BE ${priceFmt(active.entry)}` });
+            await captureAndSyncShot('TP1', active, account, await getTrades());
+          } else {
+            const tp1Frac = active.initialUnits > 0 ? Math.min(0.95, active.tp1CloseUnits / active.initialUnits) : 0.5;
+            await closeTradeSlice(active, account, active.tp1, tp1Frac, 'TP1');
+          }
           changed = true;
           continue;
         }
@@ -822,9 +818,10 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
 
         const plan = snap.enrichedPlan;
         const liveEq = computeLiveEquity(account, trades);
+        const spec = getLotSpec(pair);
         const previewSz = plan
-          ? computeDemoSize({ account, pair, entry: plan.entry, sl: plan.sl, freeMarginUsd: Math.max(liveEq.freeMarginUsd, 25), equityUsd: liveEq.equityUsd })
-          : { ok: false };
+          ? computeDemoSize({ account, pair, entry: plan.entry, sl: plan.sl, freeMarginUsd: liveEq.freeMarginUsd, equityUsd: liveEq.equityUsd })
+          : { ok: false, blocked: 'NO_PLAN', reason: 'No valid entry/SL plan', minSpecLabel: formatMinSpec(spec), spec };
         const featTags = extractFeatureTags(snap);
         const previewCosts = previewSz.ok
           ? estimateMarketCosts(pair, { entry: plan.entry, sl: plan.sl, units: previewSz.units, quoteToUsd: previewSz.quoteToUsd, settings: s })
@@ -866,14 +863,16 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           ? 'MKT CLOSED'
           : record.newsRisk === 'HIGH'
             ? 'NEWS BLOCK'
-            : isLiveVerdict
-              ? 'LIVE READY'
-              : (strongBuy || strongSell) && plan
-                ? 'ARM PLAN'
-                : 'HOLD';
+            : !previewSz.ok
+              ? 'SIZE BLOCK'
+              : isLiveVerdict
+                ? 'LIVE READY'
+                : (strongBuy || strongSell) && plan
+                  ? 'ARM PLAN'
+                  : 'HOLD';
 
         const priority =
-          (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'MKT CLOSED' ? 10 : statusLabel === 'NEWS BLOCK' ? 100 : 200) +
+          (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'MKT CLOSED' ? 10 : statusLabel === 'SIZE BLOCK' ? 80 : statusLabel === 'NEWS BLOCK' ? 100 : 200) +
           Math.abs(record.score - 50) * 3 +
           record.checklistPassed * 8;
 
@@ -920,6 +919,15 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           projection,
           estRiskUsd: previewSz.ok ? previewSz.riskUsd : null,
           estMarginUsd: previewSz.ok ? previewSz.marginUsd : null,
+          sizeOk: !!previewSz.ok,
+          sizeBlockReason: previewSz.ok ? '' : (previewSz.reason || ''),
+          lots: previewSz.ok ? previewSz.lots : 0,
+          lotLabel: previewSz.ok ? previewSz.lotLabel : '',
+          venue: spec.venue,
+          minSpecLabel: formatMinSpec(spec),
+          leverageUsed: previewSz.leverageUsed ?? null,
+          minLotRiskUsd: previewSz.minLotRiskUsd ?? null,
+          minLotMarginUsd: previewSz.minLotMarginUsd ?? null,
           learnedWrAtEntry: learned?.hasData ? learned.wrPct : null,
           priority,
           scannedAt: new Date().toISOString(),

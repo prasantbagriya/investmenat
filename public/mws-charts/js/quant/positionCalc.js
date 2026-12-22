@@ -17,7 +17,7 @@ export const DEFAULT_CALC_PREFS = {
 
 export const ASSET_PROFILES = [
   // Indian Indices (editable lot size because NSE/BSE revise lot sizes periodically)
-  { id: 'NIFTY', label: 'NIFTY 50 (F&O)', market: 'india_index', quote: 'INR', lotSize: 75, defaultLev: 5, mmr: 0, feeHint: '₹20/ord + STT', tick: 0.05 },
+  { id: 'NIFTY', label: 'NIFTY 50 (F&O)', market: 'india_index', quote: 'INR', lotSize: 65, defaultLev: 5, mmr: 0, feeHint: '₹20/ord + STT', tick: 0.05 },
   { id: 'BANKNIFTY', label: 'BANKNIFTY (F&O)', market: 'india_index', quote: 'INR', lotSize: 30, defaultLev: 5, mmr: 0, feeHint: '₹20/ord + STT', tick: 0.05 },
   { id: 'FINNIFTY', label: 'FINNIFTY (F&O)', market: 'india_index', quote: 'INR', lotSize: 65, defaultLev: 5, mmr: 0, feeHint: '₹20/ord + STT', tick: 0.05 },
   { id: 'MIDCPNIFTY', label: 'MIDCPNIFTY (F&O)', market: 'india_index', quote: 'INR', lotSize: 120, defaultLev: 5, mmr: 0, feeHint: '₹20/ord + STT', tick: 0.05 },
@@ -39,13 +39,15 @@ export const ASSET_PROFILES = [
   { id: 'GBPJPY', label: 'GBP/JPY', market: 'forex', quote: 'JPY', contractSize: 100000, pipSize: 0.01, minLot: 0.01, defaultLev: 100, mmr: 0.005, tick: 0.001, quotePerUsdFallback: 155 },
   { id: 'EURJPY', label: 'EUR/JPY', market: 'forex', quote: 'JPY', contractSize: 100000, pipSize: 0.01, minLot: 0.01, defaultLev: 100, mmr: 0.005, tick: 0.001, quotePerUsdFallback: 155 },
   // Crypto Perpetuals / Spot
-  { id: 'BTCUSDT', label: 'BTC/USDT (Bitcoin)', market: 'crypto', quote: 'USD', stepQty: 0.001, defaultLev: 10, maxLev: 125, mmr: 0.004, tick: 0.01 },
-  { id: 'ETHUSDT', label: 'ETH/USDT (Ethereum)', market: 'crypto', quote: 'USD', stepQty: 0.01, defaultLev: 10, maxLev: 100, mmr: 0.005, tick: 0.01 },
-  { id: 'SOLUSDT', label: 'SOL/USDT (Solana)', market: 'crypto', quote: 'USD', stepQty: 0.1, defaultLev: 5, maxLev: 50, mmr: 0.01, tick: 0.01 },
-  { id: 'BNBUSDT', label: 'BNB/USDT', market: 'crypto', quote: 'USD', stepQty: 0.01, defaultLev: 5, maxLev: 50, mmr: 0.005, tick: 0.01 },
-  { id: 'XRPUSDT', label: 'XRP/USDT', market: 'crypto', quote: 'USD', stepQty: 1, defaultLev: 5, maxLev: 50, mmr: 0.01, tick: 0.0001 },
-  { id: 'XAUUSDT_P', label: 'Gold Perp (Mudrex XAU/USDT)', market: 'crypto', quote: 'USD', stepQty: 0.01, defaultLev: 10, maxLev: 50, mmr: 0.005, tick: 0.01 },
-  { id: 'XAGUSDT_P', label: 'Silver Perp (Mudrex XAG/USDT)', market: 'crypto', quote: 'USD', stepQty: 0.1, defaultLev: 5, maxLev: 25, mmr: 0.005, tick: 0.001 },
+  { id: 'BTCUSDT', label: 'BTC/USDT (Bitcoin)', market: 'crypto', quote: 'USD', stepQty: 0.001, minNotional: 50, defaultLev: 10, maxLev: 125, mmr: 0.004, tick: 0.01 },
+  { id: 'ETHUSDT', label: 'ETH/USDT (Ethereum)', market: 'crypto', quote: 'USD', stepQty: 0.001, minNotional: 20, defaultLev: 10, maxLev: 100, mmr: 0.005, tick: 0.01 },
+  { id: 'SOLUSDT', label: 'SOL/USDT (Solana)', market: 'crypto', quote: 'USD', stepQty: 0.01, minNotional: 5, defaultLev: 5, maxLev: 50, mmr: 0.01, tick: 0.01 },
+  { id: 'BNBUSDT', label: 'BNB/USDT', market: 'crypto', quote: 'USD', stepQty: 0.01, minNotional: 5, defaultLev: 5, maxLev: 50, mmr: 0.005, tick: 0.01 },
+  { id: 'XRPUSDT', label: 'XRP/USDT', market: 'crypto', quote: 'USD', stepQty: 0.1, minNotional: 5, defaultLev: 5, maxLev: 50, mmr: 0.01, tick: 0.0001 },
+  { id: 'XAUUSDT_P', label: 'Gold Perp (Mudrex XAU/USDT)', market: 'crypto', quote: 'USD', stepQty: 0.001, minNotional: 5, defaultLev: 10, maxLev: 50, mmr: 0.005, tick: 0.01 },
+  { id: 'XAGUSDT_P', label: 'Silver Perp (Mudrex XAG/USDT)', market: 'crypto', quote: 'USD', stepQty: 0.001, minNotional: 5, defaultLev: 5, maxLev: 25, mmr: 0.005, tick: 0.001 },
+  { id: 'NVDAUSDT_P', label: 'NVDA Perp (Mudrex)', market: 'crypto', quote: 'USD', stepQty: 0.01, minNotional: 5, defaultLev: 10, maxLev: 10, mmr: 0.01, tick: 0.01 },
+  { id: 'TSLAUSDT_P', label: 'TSLA Perp (Mudrex)', market: 'crypto', quote: 'USD', stepQty: 0.01, minNotional: 5, defaultLev: 10, maxLev: 10, mmr: 0.01, tick: 0.01 },
 ];
 
 export function loadCalcPrefs() {
@@ -84,6 +86,8 @@ export function autoDetectProfile(keyOrSymbol) {
     if (clean.includes('XRP')) return getProfile('XRPUSDT');
     if (clean.includes('XAU') || clean.includes('PAXG')) return getProfile('XAUUSDT_P');
     if (clean.includes('XAG')) return getProfile('XAGUSDT_P');
+    if (clean.includes('NVDA')) return getProfile('NVDAUSDT_P');
+    if (clean.includes('TSLA')) return getProfile('TSLAUSDT_P');
     return getProfile('BTCUSDT');
   }
   if (s.includes('99926000') || s === 'NSENIFTY' || s === 'NIFTY' || s === 'NIFTY50' || s === 'NSEI') return getProfile('NIFTY');

@@ -438,7 +438,10 @@ export default {
         h('label', {}, 'Risk %', h('input', { class: 'input', type: 'number', step: '0.5', min: '0.5', max: '10', value: String(s.riskPct), onchange: (e) => update('riskPct', Number(e.target.value) || 2) })),
         h('label', {}, 'Daily Cap%', h('input', { class: 'input', type: 'number', step: '1', min: '1', max: '25', value: String(s.dailyLossCapPct ?? 6), onchange: (e) => update('dailyLossCapPct', Number(e.target.value) || 6) })),
         h('label', {}, 'Max Open', h('input', { class: 'input', type: 'number', min: '1', max: '10', value: String(s.maxOpen), onchange: (e) => update('maxOpen', Number(e.target.value) || 5) })),
-        h('label', {}, 'Max Lev', h('input', { class: 'input', type: 'number', min: '1', max: '50', value: String(s.maxLev), onchange: (e) => update('maxLev', Number(e.target.value) || 20) })),
+        h('label', {}, 'Perp Lev', h('input', { class: 'input', type: 'number', min: '1', max: '25', value: String(s.maxLev), onchange: (e) => update('maxLev', Number(e.target.value) || 20) })),
+        h('label', {}, 'FX Lev', h('select', { class: 'select', style: 'width:76px', onchange: (e) => update('fxMaxLev', Number(e.target.value) || 100) }, [
+          [20, '20x'], [50, '50x'], [100, '100x'], [200, '200x'],
+        ].map(([v, lbl]) => h('option', { value: String(v), selected: (Number(s.fxMaxLev) || 100) === v, text: lbl })))),
         h('label', {}, 'FX Fee', h('select', { class: 'select', style: 'width:88px', onchange: (e) => update('fxCommissionMode', e.target.value) }, [
           h('option', { value: 'standard', selected: s.fxCommissionMode !== 'ecn', text: 'Std ($0)' }),
           h('option', { value: 'ecn', selected: s.fxCommissionMode === 'ecn', text: 'ECN ($7)' }),
@@ -477,18 +480,23 @@ export default {
 
       const cards = list.length ? list.map((r) => {
         const isClosed = r.statusLabel === 'MKT CLOSED' || r.canEnter === false;
-        const cls = isClosed ? '' : r.statusLabel === 'LIVE READY' ? (r.side === 'LONG' ? 'buy' : 'sell') : r.statusLabel === 'ARM PLAN' ? 'arm' : '';
-        const badgeCls = r.statusLabel === 'LIVE READY' ? 'on' : r.statusLabel === 'ARM PLAN' ? 'warn' : (r.statusLabel === 'NEWS BLOCK' || isClosed) ? 'bad' : '';
-        return h('div', { class: `ad-card ${cls}`, style: isClosed ? 'opacity:.72' : '' },
+        const isSizeBlocked = !isClosed && (r.statusLabel === 'SIZE BLOCK' || r.sizeOk === false);
+        const cls = (isClosed || isSizeBlocked) ? '' : r.statusLabel === 'LIVE READY' ? (r.side === 'LONG' ? 'buy' : 'sell') : r.statusLabel === 'ARM PLAN' ? 'arm' : '';
+        const badgeCls = r.statusLabel === 'LIVE READY' ? 'on' : r.statusLabel === 'ARM PLAN' ? 'warn' : (r.statusLabel === 'NEWS BLOCK' || isClosed || isSizeBlocked) ? 'bad' : '';
+        return h('div', { class: `ad-card ${cls}`, style: (isClosed || isSizeBlocked) ? 'opacity:.76' : '' },
           h('div', { class: 'ad-row-top' },
             h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' },
               h('b', { text: r.display }),
               h('span', { class: 'ad-pill', text: `${r.tag} · ${r.tf}` }),
+              r.venue ? h('span', { class: 'ad-pill', text: `${r.venue}${r.leverageUsed ? ` · ${r.leverageUsed}x` : ''}` }) : null,
               h('span', { class: `ad-pill ${badgeCls}`, text: isClosed ? (r.marketLabel || 'MKT CLOSED') : r.statusLabel }),
               h('span', { class: r.side === 'LONG' ? 'up' : 'down', style: 'font-weight:700;font-size:11.5px', text: `${r.side} · ${r.score}/100` }),
             ),
             h('span', { class: 'muted', style: 'font-size:10.5px', text: `SMC ${r.checklistPassed}/${r.checklistTotal} · HTF ${r.htfBias} · News ${r.newsRisk}` }),
           ),
+          // Real broker lot / contract spec banner
+          r.minSpecLabel ? h('div', { class: 'muted', style: 'font-size:10.5px', text: `Spec: ${r.minSpecLabel}${r.lotLabel ? ` · Order Size: ${r.lotLabel}` : ''}` }) : null,
+          isSizeBlocked && r.sizeBlockReason ? h('div', { class: 'ad-pm loss', style: 'font-size:11px;margin:2px 0', text: r.sizeBlockReason }) : null,
           // Why planned
           h('div', { style: 'font-size:11.5px;line-height:1.4' }, h('b', { text: 'Kyu Plan Kiya: ' }), r.planReason || r.tradeType),
           // Visual Win Probability vs Break-Even bar
@@ -507,7 +515,8 @@ export default {
             h('span', { class: 'down' }, 'SL: ', h('b', { text: priceFmt(r.sl) })),
             h('span', { class: 'up' }, 'TP1: ', h('b', { text: priceFmt(r.tp1) })),
             h('span', { class: 'up' }, 'TP2: ', h('b', { text: priceFmt(r.tp2) })),
-            h('span', {}, 'Margin: ', h('b', { text: r.estMarginUsd != null ? `$${r.estMarginUsd.toFixed(1)}` : '—' })),
+            h('span', {}, 'Lot/Qty: ', h('b', { text: r.lotLabel || (isSizeBlocked ? 'Blocked' : '—') })),
+            h('span', {}, 'Margin: ', h('b', { text: r.estMarginUsd != null ? `$${r.estMarginUsd.toFixed(2)}` : (r.minLotMarginUsd != null ? `Min $${r.minLotMarginUsd.toFixed(1)}` : '—') })),
           ),
           // Real Fees, Spread & Slippage Bar
           r.costEst ? buildCostBar(r.costEst) : null,
@@ -522,19 +531,19 @@ export default {
           h('div', { class: 'ad-actions' }, [
             h('button', {
               class: 'btn sm primary',
-              disabled: r.canEnter === false || r.statusLabel === 'MKT CLOSED',
-              title: r.marketReason || '',
-              text: r.canEnter === false || r.statusLabel === 'MKT CLOSED' ? 'Market Closed' : 'Take Demo Now',
+              disabled: isClosed || isSizeBlocked,
+              title: isClosed ? (r.marketReason || '') : (r.sizeBlockReason || ''),
+              text: isClosed ? 'Market Closed' : isSizeBlocked ? 'Size > $100 Budget' : 'Take Demo Now',
               onclick: async () => {
                 const res = mode === 'server' ? await srvTakeRec(r.recId) : await manualTakeRec(r.recId);
-                app.toast?.(res.ok ? `Opened ${res.trade.side} ${r.display} + OPEN screenshot saved!` : res.reason, res.ok ? 'ok' : 'warn');
+                app.toast?.(res.ok ? `Opened ${res.trade.side} ${r.display} ${res.trade.lotLabel || ''} + OPEN screenshot saved!` : res.reason, res.ok ? 'ok' : 'warn');
                 await refresh();
               },
             }),
             h('button', {
               class: 'btn sm',
-              disabled: r.canEnter === false || r.statusLabel === 'MKT CLOSED',
-              title: r.marketReason || '',
+              disabled: isClosed || isSizeBlocked,
+              title: isClosed ? (r.marketReason || '') : (r.sizeBlockReason || ''),
               text: 'Arm Entry Trigger',
               onclick: async () => {
                 const res = mode === 'server' ? await srvArmRec(r.recId) : await manualArmRec(r.recId);
@@ -579,13 +588,14 @@ export default {
             ),
             h('b', { class: totNet >= 0 ? 'up' : 'down', text: `NET ${usdFmt(totNet)} (${rNow >= 0 ? '+' : ''}${rNow.toFixed(2)}R)` }),
           ),
-          h('div', { class: 'muted', style: 'font-size:10.5px', text: `Opened: ${t.openedAtIst || fmtIstFull(t.openedAt)} · ${t.triggerNote || ''}` }),
+          h('div', { class: 'muted', style: 'font-size:10.5px', text: `Opened: ${t.openedAtIst || fmtIstFull(t.openedAt)} · ${t.venue || ''}${t.leverageUsed ? ` ${t.leverageUsed}x` : ''}${t.canPartialClose === false ? ' · min lot (TP1→BE)' : ''} · ${t.triggerNote || ''}` }),
           h('div', { class: 'ad-grid' },
             h('span', {}, 'Entry: ', h('b', { text: priceFmt(t.entry) })),
             h('span', {}, 'LTP: ', h('b', { text: priceFmt(px) })),
             h('span', { class: 'down' }, t.tp1Hit ? 'SL (BE): ' : 'SL: ', h('b', { text: priceFmt(t.currentSl) })),
             h('span', { class: 'up' }, 'TP1: ', h('b', { text: priceFmt(t.tp1) })),
             h('span', { class: 'up' }, 'TP2: ', h('b', { text: priceFmt(t.tp2) })),
+            h('span', {}, 'Lot/Qty: ', h('b', { text: t.lotLabel || String(t.initialUnits || '—') })),
             h('span', {}, 'Risk $: ', h('b', { text: `$${(t.riskUsd || 0).toFixed(2)}` })),
           ),
           t.winProb ? buildWinProbBar(t.winProb) : null,
@@ -656,6 +666,7 @@ export default {
             h('span', {}, 'Entry: ', h('b', { text: priceFmt(t.entry) })),
             h('span', {}, 'Exit: ', h('b', { text: priceFmt(t.exitPrice) })),
             h('span', {}, 'SL: ', h('b', { text: priceFmt(t.sl) })),
+            h('span', {}, 'Lot/Qty: ', h('b', { text: t.lotLabel || String(t.initialUnits || '—') })),
             h('span', {}, 'Risk $: ', h('b', { text: `$${(t.riskUsd || 0).toFixed(2)}` })),
             h('span', {}, 'Score: ', h('b', { text: `${t.entryMeta?.score ?? t.score ?? '—'}/100` })),
             h('span', {}, 'SMC: ', h('b', { text: `${t.entryMeta?.checklistPassed ?? t.checklistPassed ?? '—'}/9` })),

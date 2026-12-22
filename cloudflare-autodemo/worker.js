@@ -58,6 +58,7 @@ const DEFAULT_SETTINGS = {
   dailyLossCapPct: 6.0,
   maxOpen: 5,
   maxLev: 20,
+  fxMaxLev: 100,
   usdInr: 85.0,
   usdJpy: 155.0,
   tf: '1H',
@@ -66,6 +67,142 @@ const DEFAULT_SETTINGS = {
   minChecklist: 4,
   fxCommissionMode: 'standard',
 };
+
+// Verified live against Binance Spot (/api/v3/exchangeInfo), Binance USD-M Futures (/fapi/v1/exchangeInfo),
+// Exness/MT5 Standard specs, and 2026 SEBI NSE/BSE F&O lot sizes.
+const LOT_SPECS = {
+  'NSE:99926000': { id: 'NIFTY', market: 'india_index', venue: 'NSE F&O', contractSize: 65, minLot: 1, lotStep: 1, minUnits: 65, unitStep: 65, minNotionalUsd: 0, defaultLev: 5, maxLev: 5, lotUnit: 'lot', qtyUnit: 'qty', usdBase: false },
+  'NSE:99926009': { id: 'BANKNIFTY', market: 'india_index', venue: 'NSE F&O', contractSize: 30, minLot: 1, lotStep: 1, minUnits: 30, unitStep: 30, minNotionalUsd: 0, defaultLev: 5, maxLev: 5, lotUnit: 'lot', qtyUnit: 'qty', usdBase: false },
+  'BSE:99919000': { id: 'SENSEX', market: 'india_index', venue: 'BSE F&O', contractSize: 20, minLot: 1, lotStep: 1, minUnits: 20, unitStep: 20, minNotionalUsd: 0, defaultLev: 5, maxLev: 5, lotUnit: 'lot', qtyUnit: 'qty', usdBase: false },
+  'MT5:XAUUSD': { id: 'XAUUSD', market: 'metal', venue: 'Exness Std', contractSize: 100, minLot: 0.01, lotStep: 0.01, minUnits: 1, unitStep: 1, minNotionalUsd: 0, defaultLev: 100, maxLev: 200, lotUnit: 'lot', qtyUnit: 'oz', usdBase: false },
+  'MT5:XAGUSD': { id: 'XAGUSD', market: 'metal', venue: 'Exness Std', contractSize: 5000, minLot: 0.01, lotStep: 0.01, minUnits: 50, unitStep: 50, minNotionalUsd: 0, defaultLev: 100, maxLev: 200, lotUnit: 'lot', qtyUnit: 'oz', usdBase: false },
+  'MT5:EURUSD': { id: 'EURUSD', market: 'forex', venue: 'Exness Std', contractSize: 100000, minLot: 0.01, lotStep: 0.01, minUnits: 1000, unitStep: 1000, minNotionalUsd: 0, defaultLev: 100, maxLev: 200, lotUnit: 'lot', qtyUnit: 'units', usdBase: false },
+  'MT5:GBPUSD': { id: 'GBPUSD', market: 'forex', venue: 'Exness Std', contractSize: 100000, minLot: 0.01, lotStep: 0.01, minUnits: 1000, unitStep: 1000, minNotionalUsd: 0, defaultLev: 100, maxLev: 200, lotUnit: 'lot', qtyUnit: 'units', usdBase: false },
+  'MT5:AUDUSD': { id: 'AUDUSD', market: 'forex', venue: 'Exness Std', contractSize: 100000, minLot: 0.01, lotStep: 0.01, minUnits: 1000, unitStep: 1000, minNotionalUsd: 0, defaultLev: 100, maxLev: 200, lotUnit: 'lot', qtyUnit: 'units', usdBase: false },
+  'MT5:USDJPY': { id: 'USDJPY', market: 'forex', venue: 'Exness Std', contractSize: 100000, minLot: 0.01, lotStep: 0.01, minUnits: 1000, unitStep: 1000, minNotionalUsd: 0, defaultLev: 100, maxLev: 200, lotUnit: 'lot', qtyUnit: 'USD', usdBase: true },
+  'MT5:GBPJPY': { id: 'GBPJPY', market: 'forex', venue: 'Exness Std', contractSize: 100000, minLot: 0.01, lotStep: 0.01, minUnits: 1000, unitStep: 1000, minNotionalUsd: 0, defaultLev: 100, maxLev: 200, lotUnit: 'lot', qtyUnit: 'GBP', usdBase: false },
+  'BINANCE:BTCUSDT': { id: 'BTCUSDT', market: 'crypto', venue: 'Binance Spot', contractSize: 1, minLot: 0.00001, lotStep: 0.00001, minUnits: 0.00001, unitStep: 0.00001, minNotionalUsd: 5, defaultLev: 1, maxLev: 1, lotUnit: 'BTC', qtyUnit: 'BTC', usdBase: false },
+  'BINANCE:ETHUSDT': { id: 'ETHUSDT', market: 'crypto', venue: 'Binance Spot', contractSize: 1, minLot: 0.0001, lotStep: 0.0001, minUnits: 0.0001, unitStep: 0.0001, minNotionalUsd: 5, defaultLev: 1, maxLev: 1, lotUnit: 'ETH', qtyUnit: 'ETH', usdBase: false },
+  'BINANCE:SOLUSDT': { id: 'SOLUSDT', market: 'crypto', venue: 'Binance Spot', contractSize: 1, minLot: 0.001, lotStep: 0.001, minUnits: 0.001, unitStep: 0.001, minNotionalUsd: 5, defaultLev: 1, maxLev: 1, lotUnit: 'SOL', qtyUnit: 'SOL', usdBase: false },
+  'BINANCE:BNBUSDT': { id: 'BNBUSDT', market: 'crypto', venue: 'Binance Spot', contractSize: 1, minLot: 0.001, lotStep: 0.001, minUnits: 0.001, unitStep: 0.001, minNotionalUsd: 5, defaultLev: 1, maxLev: 1, lotUnit: 'BNB', qtyUnit: 'BNB', usdBase: false },
+  'BINANCE:XRPUSDT': { id: 'XRPUSDT', market: 'crypto', venue: 'Binance Spot', contractSize: 1, minLot: 0.1, lotStep: 0.1, minUnits: 0.1, unitStep: 0.1, minNotionalUsd: 5, defaultLev: 1, maxLev: 1, lotUnit: 'XRP', qtyUnit: 'XRP', usdBase: false },
+  'MUDREX:BTCUSDT': { id: 'BTCUSDT.P', market: 'futures', venue: 'Perp Futures', contractSize: 1, minLot: 0.001, lotStep: 0.001, minUnits: 0.001, unitStep: 0.001, minNotionalUsd: 50, defaultLev: 20, maxLev: 25, lotUnit: 'BTC', qtyUnit: 'BTC', usdBase: false },
+  'MUDREX:ETHUSDT': { id: 'ETHUSDT.P', market: 'futures', venue: 'Perp Futures', contractSize: 1, minLot: 0.001, lotStep: 0.001, minUnits: 0.001, unitStep: 0.001, minNotionalUsd: 20, defaultLev: 20, maxLev: 25, lotUnit: 'ETH', qtyUnit: 'ETH', usdBase: false },
+  'MUDREX:SOLUSDT': { id: 'SOLUSDT.P', market: 'futures', venue: 'Perp Futures', contractSize: 1, minLot: 0.01, lotStep: 0.01, minUnits: 0.01, unitStep: 0.01, minNotionalUsd: 5, defaultLev: 20, maxLev: 20, lotUnit: 'SOL', qtyUnit: 'SOL', usdBase: false },
+  'MUDREX:XAUUSDT': { id: 'XAUUSDT.P', market: 'futures', venue: 'Gold Perp', contractSize: 1, minLot: 0.001, lotStep: 0.001, minUnits: 0.001, unitStep: 0.001, minNotionalUsd: 5, defaultLev: 20, maxLev: 20, lotUnit: 'XAU', qtyUnit: 'oz', usdBase: false },
+  'MUDREX:XAGUSDT': { id: 'XAGUSDT.P', market: 'futures', venue: 'Silver Perp', contractSize: 1, minLot: 0.001, lotStep: 0.001, minUnits: 0.001, unitStep: 0.001, minNotionalUsd: 5, defaultLev: 20, maxLev: 20, lotUnit: 'XAG', qtyUnit: 'oz', usdBase: false },
+  'MUDREX:NVDAUSDT': { id: 'NVDA.P', market: 'futures', venue: 'US Eq Perp', contractSize: 1, minLot: 0.01, lotStep: 0.01, minUnits: 0.01, unitStep: 0.01, minNotionalUsd: 5, defaultLev: 10, maxLev: 10, lotUnit: 'NVDA', qtyUnit: 'sh', usdBase: false },
+  'MUDREX:TSLAUSDT': { id: 'TSLA.P', market: 'futures', venue: 'US Eq Perp', contractSize: 1, minLot: 0.01, lotStep: 0.01, minUnits: 0.01, unitStep: 0.01, minNotionalUsd: 5, defaultLev: 10, maxLev: 10, lotUnit: 'TSLA', qtyUnit: 'sh', usdBase: false },
+};
+function decimalsForStep(step) {
+  const s = Number(step) || 1;
+  if (s >= 1) return 0;
+  const txt = s.toFixed(10).replace(/0+$/, '');
+  const idx = txt.indexOf('.');
+  return idx >= 0 ? txt.length - idx - 1 : 0;
+}
+function snapDown(value, step) {
+  const v = Number(value) || 0, st = Number(step) || 1;
+  if (v <= 0 || st <= 0) return 0;
+  return Number((Math.floor(v / st + 1e-9) * st).toFixed(decimalsForStep(st)));
+}
+function getLotSpec(pairOrKey) {
+  const key = typeof pairOrKey === 'string' ? pairOrKey.toUpperCase() : String(pairOrKey?.key || pairOrKey?.symbol || '').toUpperCase();
+  if (LOT_SPECS[key]) return LOT_SPECS[key];
+  if (key.startsWith('NSE:') || key.startsWith('BSE:') || pairOrKey?.group === 'india') {
+    return { id: key.split(':').pop() || 'EQ', market: 'india_eq', venue: 'NSE Cash MIS', contractSize: 1, minLot: 1, lotStep: 1, minUnits: 1, unitStep: 1, minNotionalUsd: 0, defaultLev: 5, maxLev: 5, lotUnit: 'sh', qtyUnit: 'sh', usdBase: false };
+  }
+  return { id: key.split(':').pop() || 'SPOT', market: 'crypto', venue: 'Binance Spot', contractSize: 1, minLot: 0.001, lotStep: 0.001, minUnits: 0.001, unitStep: 0.001, minNotionalUsd: 5, defaultLev: 1, maxLev: 1, lotUnit: 'unit', qtyUnit: 'unit', usdBase: false };
+}
+function formatMinSpec(spec) {
+  if (spec.market === 'forex' || spec.market === 'metal') return `Min ${spec.minLot} lot (${spec.minUnits.toLocaleString()} ${spec.qtyUnit})`;
+  if (spec.market === 'india_index') return `Min 1 lot (${spec.contractSize} qty)`;
+  if (spec.market === 'india_eq') return 'Min 1 share (int)';
+  return `Min ${spec.minLot} ${spec.lotUnit}${spec.minNotionalUsd > 0 ? ` · $${spec.minNotionalUsd}+` : ''}`;
+}
+function formatLotLabel(spec, lots, units) {
+  if (spec.market === 'forex' || spec.market === 'metal') return `${Number(lots).toFixed(decimalsForStep(spec.lotStep))} lot (${Math.round(units).toLocaleString()} ${spec.qtyUnit})`;
+  if (spec.market === 'india_index') return `${Math.round(lots)} lot${Math.round(lots) === 1 ? '' : 's'} (${Math.round(units)} qty)`;
+  if (spec.market === 'india_eq') return `${Math.round(units)} share${Math.round(units) === 1 ? '' : 's'}`;
+  return `${Number(units).toFixed(decimalsForStep(spec.unitStep))} ${spec.lotUnit}`;
+}
+function resolveAssetLeverage(spec, settings = {}) {
+  if (spec.market === 'crypto') return 1;
+  if (spec.market === 'forex' || spec.market === 'metal') {
+    const fxLev = Number(settings.fxMaxLev);
+    return Math.max(1, Math.min(spec.maxLev, Number.isFinite(fxLev) && fxLev >= 1 ? fxLev : spec.defaultLev));
+  }
+  const u = Number(settings.maxLev);
+  return Math.max(1, Math.min(spec.maxLev, Number.isFinite(u) && u >= 1 ? u : spec.defaultLev));
+}
+function sizePositionForAsset({ pair, entry, sl, quoteToUsd: qUsdIn = 1, equityUsd = 100, freeMarginUsd = 100, settings = {} }) {
+  const spec = getLotSpec(pair);
+  const px = Number(entry), stop = Number(sl), qUsd = Math.max(0, Number(qUsdIn) || 1);
+  const stopDistUsd = Math.abs(px - stop) * qUsd;
+  if (!Number.isFinite(px) || px <= 0 || !Number.isFinite(stopDistUsd) || stopDistUsd <= 0) {
+    return { ok: false, blocked: 'INVALID_SL', spec, minSpecLabel: formatMinSpec(spec), reason: 'Invalid entry/SL distance' };
+  }
+  const lev = resolveAssetLeverage(spec, settings);
+  const riskPct = Math.max(0.25, Math.min(10, Number(settings.riskPct) || 2.0));
+  const baseEquity = Math.max(1, Number(equityUsd) || 100);
+  const targetRiskUsd = Math.max(0.25, baseEquity * (riskPct / 100));
+  const notionalPerUnitUsd = spec.usdBase ? 1 : (px * qUsd);
+  const marginPerUnitUsd = notionalPerUnitUsd / lev;
+  const minLotNotionalUsd = spec.minUnits * notionalPerUnitUsd;
+  const minLotMarginUsd = spec.minUnits * marginPerUnitUsd;
+  const minLotRiskUsd = spec.minUnits * stopDistUsd;
+  const minLotLabel = formatLotLabel(spec, spec.minLot, spec.minUnits);
+
+  let rawUnits = targetRiskUsd / stopDistUsd;
+  const usableMarginUsd = Math.max(0, freeMarginUsd) * 0.85;
+  let capped = false;
+  if (rawUnits * marginPerUnitUsd > usableMarginUsd) { rawUnits = usableMarginUsd / marginPerUnitUsd; capped = true; }
+  const units = snapDown(rawUnits, spec.unitStep);
+  const lots = snapDown(units / spec.contractSize, spec.lotStep);
+  if (units < spec.minUnits) {
+    const reason = (minLotRiskUsd > targetRiskUsd && minLotMarginUsd > usableMarginUsd)
+      ? `SKIP: Min ${minLotLabel} needs $${minLotMarginUsd.toFixed(2)} margin (free $${freeMarginUsd.toFixed(2)}) & SL risk $${minLotRiskUsd.toFixed(2)} > $${targetRiskUsd.toFixed(2)} budget`
+      : minLotRiskUsd > targetRiskUsd
+        ? `SKIP: Min ${minLotLabel} SL risk $${minLotRiskUsd.toFixed(2)} > $${targetRiskUsd.toFixed(2)} (${riskPct}% budget)`
+        : `SKIP: Min ${minLotLabel} needs $${minLotMarginUsd.toFixed(2)} margin at ${lev}x (usable $${usableMarginUsd.toFixed(2)})`;
+    return {
+      ok: false, blocked: minLotRiskUsd > targetRiskUsd ? 'LOT_TOO_BIG' : 'LOW_MARGIN', spec, leverageUsed: lev,
+      minSpecLabel: formatMinSpec(spec), minLotRiskUsd: Number(minLotRiskUsd.toFixed(2)),
+      minLotMarginUsd: Number(minLotMarginUsd.toFixed(2)), minLotNotionalUsd: Number(minLotNotionalUsd.toFixed(2)), reason,
+    };
+  }
+  const notionalUsd = units * notionalPerUnitUsd;
+  const marginUsd = notionalUsd / lev;
+  const actualRiskUsd = units * stopDistUsd;
+  if (spec.minNotionalUsd > 0 && notionalUsd < spec.minNotionalUsd) {
+    return {
+      ok: false, blocked: 'MIN_NOTIONAL', spec, leverageUsed: lev, minSpecLabel: formatMinSpec(spec),
+      minLotRiskUsd: Number(minLotRiskUsd.toFixed(2)), minLotMarginUsd: Number(minLotMarginUsd.toFixed(2)),
+      minLotNotionalUsd: Number(minLotNotionalUsd.toFixed(2)),
+      reason: `SKIP: Notional $${notionalUsd.toFixed(2)} < min $${spec.minNotionalUsd} (${spec.venue})`,
+    };
+  }
+  if (freeMarginUsd < 3 || marginUsd > freeMarginUsd * 0.92) {
+    return {
+      ok: false, blocked: 'LOW_MARGIN', spec, leverageUsed: lev, minSpecLabel: formatMinSpec(spec),
+      minLotRiskUsd: Number(minLotRiskUsd.toFixed(2)), minLotMarginUsd: Number(minLotMarginUsd.toFixed(2)),
+      minLotNotionalUsd: Number(minLotNotionalUsd.toFixed(2)),
+      reason: `SKIP: Margin $${marginUsd.toFixed(2)} > free $${freeMarginUsd.toFixed(2)}`,
+    };
+  }
+  const tp1CloseUnits = snapDown(units * 0.5, spec.unitStep);
+  const canPartialClose = tp1CloseUnits >= spec.minUnits && (units - tp1CloseUnits) >= spec.minUnits;
+  return {
+    ok: true, spec, venue: spec.venue, minSpecLabel: formatMinSpec(spec), units, lots,
+    lotLabel: formatLotLabel(spec, lots, units), contractSize: spec.contractSize, minLot: spec.minLot,
+    lotStep: spec.lotStep, unitStep: spec.unitStep, minUnits: spec.minUnits, minNotionalUsd: spec.minNotionalUsd,
+    leverageUsed: lev, quoteToUsd: qUsd, notionalUsd: Number(notionalUsd.toFixed(2)), marginUsd: Number(marginUsd.toFixed(2)),
+    riskUsd: Number(actualRiskUsd.toFixed(2)), targetRiskUsd: Number(targetRiskUsd.toFixed(2)),
+    minLotRiskUsd: Number(minLotRiskUsd.toFixed(2)), minLotMarginUsd: Number(minLotMarginUsd.toFixed(2)),
+    effLev: Number((notionalUsd / baseEquity).toFixed(2)), canPartialClose,
+    tp1CloseUnits: canPartialClose ? tp1CloseUnits : 0, capped,
+  };
+}
 
 function getMarketStatus(pairOrKey, nowMs = Date.now()) {
   const key = typeof pairOrKey === 'string' ? pairOrKey.toUpperCase() : String(pairOrKey?.key || pairOrKey?.symbol || '').toUpperCase();
@@ -480,16 +617,14 @@ function analyzePair(pair, tf, bars, ffEvents, account, equityUsd, freeMarginUsd
   const tp1 = side === 'LONG' ? Number((entry + riskDist * 2.0).toFixed(price < 10 ? 5 : 2)) : Number((entry - riskDist * 2.0).toFixed(price < 10 ? 5 : 2));
   const tp2 = side === 'LONG' ? Number((entry + riskDist * 3.0).toFixed(price < 10 ? 5 : 2)) : Number((entry - riskDist * 3.0).toFixed(price < 10 ? 5 : 2));
 
-  // Sizing + Cost + Win Probability
+  // STRICT real-lot Sizing + Cost + Win Probability
   const qUsd = quoteToUsd(pair, entry, s);
-  const targetRiskUsd = Math.max(0.25, Math.max(1, equityUsd) * ((Number(s.riskPct) || 2) / 100));
-  let units = targetRiskUsd / (riskDist * qUsd);
-  let notionalUsd = units * entry * qUsd;
-  let marginUsd = notionalUsd / (Number(s.maxLev) || 20);
-  const usable = Math.max(4, freeMarginUsd * 0.85);
-  if (marginUsd > usable) { const sc = usable / marginUsd; units *= sc; marginUsd = usable; }
-  const actualRiskUsd = units * riskDist * qUsd;
-  const costEst = estimateCosts(pair, entry, sl, units, qUsd, s);
+  const spec = getLotSpec(pair);
+  const sz = sizePositionForAsset({ pair, entry, sl, quoteToUsd: qUsd, equityUsd, freeMarginUsd, settings: s });
+  const previewUnits = sz.ok ? sz.units : spec.minUnits;
+  const actualRiskUsd = sz.ok ? sz.riskUsd : (sz.minLotRiskUsd || previewUnits * riskDist * qUsd);
+  const marginUsd = sz.ok ? sz.marginUsd : (sz.minLotMarginUsd || 0);
+  const costEst = estimateCosts(pair, entry, sl, previewUnits, qUsd, s);
   const rew1Usd = actualRiskUsd * 2.0;
 
   let winProbPct = 35 + Math.min(14, Math.abs(score - 50) * 0.45) + (checklistPassed - 4) * 2.8 - (newsRisk === 'HIGH' ? 12 : newsRisk === 'MEDIUM' ? 4 : 0);
@@ -512,9 +647,9 @@ function analyzePair(pair, tf, bars, ffEvents, account, equityUsd, freeMarginUsd
   const armSell = score <= (s.maxScoreSell || 38) && checklistPassed >= (s.minChecklist || 4) && newsRisk !== 'HIGH';
 
   const mkt = getMarketStatus(pair);
-  const statusLabel = !mkt.canEnter ? 'MKT CLOSED' : newsRisk === 'HIGH' ? 'NEWS BLOCK' : (liveBuy || liveSell) ? 'LIVE READY' : (armBuy || armSell) ? 'ARM PLAN' : 'HOLD';
-  const action = !mkt.canEnter ? 'WAIT' : (liveBuy) ? 'BUY' : (liveSell) ? 'SELL' : 'WAIT';
-  const priority = (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'MKT CLOSED' ? 10 : statusLabel === 'NEWS BLOCK' ? 100 : 200) + Math.abs(score - 50) * 3 + checklistPassed * 8;
+  const statusLabel = !mkt.canEnter ? 'MKT CLOSED' : newsRisk === 'HIGH' ? 'NEWS BLOCK' : !sz.ok ? 'SIZE BLOCK' : (liveBuy || liveSell) ? 'LIVE READY' : (armBuy || armSell) ? 'ARM PLAN' : 'HOLD';
+  const action = (!mkt.canEnter || !sz.ok) ? 'WAIT' : (liveBuy) ? 'BUY' : (liveSell) ? 'SELL' : 'WAIT';
+  const priority = (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'MKT CLOSED' ? 10 : statusLabel === 'SIZE BLOCK' ? 80 : statusLabel === 'NEWS BLOCK' ? 100 : 200) + Math.abs(score - 50) * 3 + checklistPassed * 8;
 
   return {
     recId: `${pair.key}|${tf}`,
@@ -564,14 +699,23 @@ function analyzePair(pair, tf, bars, ffEvents, account, equityUsd, freeMarginUsd
       edgeStatus: evUsd > 0.1 ? 'POSITIVE EV' : evUsd >= -0.05 ? 'MARGINAL' : 'NEGATIVE EV',
       sourceLabel: '24x7 Server Rule Engine',
     },
-    projection: {
+    projection: sz.ok ? {
       worstSlNetUsd: Number((-(actualRiskUsd + costEst.totalCostUsd)).toFixed(2)),
       tp1NetUsd: Number((rew1Usd - costEst.totalCostUsd).toFixed(2)),
       tp2NetUsd: Number((actualRiskUsd * 3 - costEst.totalCostUsd).toFixed(2)),
       evUsd,
-    },
-    estRiskUsd: Number(actualRiskUsd.toFixed(2)),
-    estMarginUsd: Number(marginUsd.toFixed(2)),
+    } : null,
+    estRiskUsd: sz.ok ? Number(actualRiskUsd.toFixed(2)) : null,
+    estMarginUsd: sz.ok ? Number(marginUsd.toFixed(2)) : null,
+    sizeOk: !!sz.ok,
+    sizeBlockReason: sz.ok ? '' : (sz.reason || ''),
+    lots: sz.ok ? sz.lots : 0,
+    lotLabel: sz.ok ? sz.lotLabel : '',
+    venue: spec.venue,
+    minSpecLabel: formatMinSpec(spec),
+    leverageUsed: sz.leverageUsed ?? null,
+    minLotRiskUsd: sz.minLotRiskUsd ?? null,
+    minLotMarginUsd: sz.minLotMarginUsd ?? null,
     priority,
     scannedAt: new Date().toISOString(),
     scannedAtIst: fmtIst(),
@@ -623,7 +767,7 @@ function generateSvgShot(phase, trade, bars) {
 
   const costTot = Number(trade.costs?.totalCostUsd || 0);
   const net = Number(trade.totalPnlUsd || 0);
-  const foot1 = `24x7 Server · Score ${trade.score ?? '—'}/100 · SMC ${trade.checklistPassed ?? '—'}/9 · WinProb ${trade.winProb?.winProbPct ?? '—'}% · Fees/Spread $${costTot.toFixed(3)}`;
+  const foot1 = `${trade.venue || 'Server'} ${trade.leverageUsed ? `${trade.leverageUsed}x` : ''} · ${trade.lotLabel || trade.initialUnits} · Score ${trade.score ?? '—'}/100 · Win% ${trade.winProb?.winProbPct ?? '—'}% · Fee $${costTot.toFixed(3)}`;
   const foot2 = phase === 'CLOSE'
     ? `Gross ${usdFmt(trade.grossPnlUsd || 0)} - Cost $${costTot.toFixed(3)} = NET ${usdFmt(net)} | ${trade.postMortem?.summary || ''}`
     : `Entry ${fmtPx(trade.entry)} · SL ${fmtPx(trade.currentSl ?? trade.sl)} · TP1 ${fmtPx(trade.tp1)} · Risk $${Number(trade.riskUsd || 0).toFixed(2)}`;
@@ -719,14 +863,11 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
     return { ok: false, reason: 'Invalid SL vs live entry' };
   }
   const qUsd = quoteToUsd(pair, entry, account.settings);
-  const targetRisk = Math.max(0.25, Math.max(1, eq.equityUsd) * ((account.settings.riskPct || 2) / 100));
-  let units = targetRisk / (riskDist * qUsd);
-  let marginUsd = (units * entry * qUsd) / (account.settings.maxLev || 20);
-  const usable = eq.freeMarginUsd * 0.85;
-  if (usable < 3) return { ok: false, reason: 'Low free margin' };
-  if (marginUsd > usable) { const sc = usable / marginUsd; units *= sc; marginUsd = usable; }
-  const riskUsd = Number((units * riskDist * qUsd).toFixed(2));
-  marginUsd = Number(marginUsd.toFixed(2));
+  const sz = sizePositionForAsset({ pair, entry, sl, quoteToUsd: qUsd, equityUsd: eq.equityUsd, freeMarginUsd: eq.freeMarginUsd, settings: account.settings });
+  if (!sz.ok) return { ok: false, blocked: sz.blocked, reason: sz.reason };
+  const units = sz.units;
+  const marginUsd = sz.marginUsd;
+  const riskUsd = sz.riskUsd;
   const costs = estimateCosts(pair, entry, sl, units, qUsd, account.settings);
 
   // Cancel existing armed order on same symbol
@@ -743,7 +884,12 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
     id: uid('srv'),
     symbol: rec.symbol, display: rec.display, group: rec.group, tag: rec.tag, tf: rec.tf, side: rec.side,
     status: 'OPEN', entry, plannedEntry: rec.entry, sl, currentSl: sl, tp1, tp2, tp1Hit: false,
-    initialUnits: units, remainingUnits: units, quoteToUsd: qUsd, lockedMarginUsd: marginUsd, riskUsd,
+    initialUnits: units, remainingUnits: units, lots: sz.lots, lotLabel: sz.lotLabel,
+    contractSize: sz.contractSize, minLot: sz.minLot, lotStep: sz.lotStep, unitStep: sz.unitStep, minUnits: sz.minUnits,
+    venue: sz.venue, minSpecLabel: sz.minSpecLabel, leverageUsed: sz.leverageUsed, effLev: sz.effLev,
+    notionalUsd: sz.notionalUsd, initialMarginUsd: sz.marginUsd,
+    canPartialClose: sz.canPartialClose, tp1CloseUnits: sz.tp1CloseUnits,
+    quoteToUsd: qUsd, lockedMarginUsd: marginUsd, riskUsd,
     score: rec.score, checklistPassed: rec.checklistPassed, htfBias: rec.htfBias, newsRisk: rec.newsRisk,
     tradeType: rec.tradeType, planReason: rec.planReason, winProb: rec.winProb, costs,
     grossPnlUsd: 0, totalPnlUsd: Number((-costs.commEntryUsd).toFixed(4)),
@@ -759,14 +905,19 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
   trade.openShotId = await saveSvgShot(env, 'OPEN', trade, bars);
   await upsertTrade(env, trade);
   trades.unshift(trade);
-  await addEvent(env, 'open', trade.symbol, `OPEN ${trade.side} ${trade.display} @ ${fmtPx(entry)} | SL ${fmtPx(sl)} | TP1 ${fmtPx(tp1)} | Win% ${rec.winProb?.winProbPct ?? '—'}% | Fee $${costs.commEntryUsd.toFixed(3)}`);
+  await addEvent(env, 'open', trade.symbol, `OPEN ${trade.side} ${trade.display} ${sz.lotLabel} @ ${fmtPx(entry)} (${sz.venue} ${sz.leverageUsed}x) | SL ${fmtPx(sl)} | TP1 ${fmtPx(tp1)} | Fee $${costs.commEntryUsd.toFixed(3)}`);
   return { ok: true, trade };
 }
 
-async function armPlan(env, trades, rec) {
-  const mkt = getMarketStatus(PAIR_MAP[rec.symbol] || rec.symbol);
+async function armPlan(env, account, trades, rec) {
+  const pair = PAIR_MAP[rec.symbol] || rec.symbol;
+  const mkt = getMarketStatus(pair);
   if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Cannot arm in closed market` };
   if (trades.some((t) => t.symbol === rec.symbol && ['OPEN', 'PARTIAL', 'ARMED'].includes(t.status))) return { ok: false, reason: 'Already active/armed' };
+  const eq = liveEquityOf(account, trades);
+  const qUsd = quoteToUsd(typeof pair === 'object' ? pair : { group: rec.group, label: rec.display }, rec.entry, account.settings);
+  const sz = sizePositionForAsset({ pair, entry: rec.entry, sl: rec.sl, quoteToUsd: qUsd, equityUsd: eq.equityUsd, freeMarginUsd: eq.freeMarginUsd, settings: account.settings });
+  if (!sz.ok) return { ok: false, blocked: sz.blocked, reason: sz.reason };
   const now = new Date().toISOString();
   const trade = {
     id: uid('sarm'),
@@ -894,7 +1045,15 @@ async function runBatchCycle(env, source = 'cron', batchSize = 6) {
       if (isLong ? px <= t.currentSl : px >= t.currentSl) {
         await closeSlice(env, account, t, t.currentSl, 1.0, t.tp1Hit ? 'TP1_BE' : 'SL', bars);
       } else if (!t.tp1Hit && (isLong ? px >= t.tp1 : px <= t.tp1)) {
-        await closeSlice(env, account, t, t.tp1, 0.5, 'TP1', bars);
+        if (t.canPartialClose === false || !(t.tp1CloseUnits > 0)) {
+          t.status = 'PARTIAL'; t.tp1Hit = true; t.currentSl = t.entry;
+          await saveSvgShot(env, 'TP1', t, bars);
+          await upsertTrade(env, t);
+          await addEvent(env, 'tp1', t.symbol, `TP1 HIT ${t.display} @ ${fmtPx(t.tp1)} | Min lot (${t.lotLabel || ''}) cannot split — SL->BE`);
+        } else {
+          const tp1Frac = t.initialUnits > 0 ? Math.min(0.95, t.tp1CloseUnits / t.initialUnits) : 0.5;
+          await closeSlice(env, account, t, t.tp1, tp1Frac, 'TP1', bars);
+        }
       } else if (t.tp1Hit && (isLong ? px >= t.tp2 : px <= t.tp2)) {
         await closeSlice(env, account, t, t.tp2, 1.0, 'TP2', bars);
       } else {
@@ -918,7 +1077,7 @@ async function runBatchCycle(env, source = 'cron', batchSize = 6) {
       if (rec.statusLabel === 'LIVE READY') {
         await openTrade(env, account, trades, rec, rec.price, bars, '24x7 CRON AUTO');
       } else if (rec.statusLabel === 'ARM PLAN' && account.settings.allowConditionalArm) {
-        await armPlan(env, trades, rec);
+        await armPlan(env, account, trades, rec);
       }
     }
   }
@@ -993,10 +1152,10 @@ export default {
 
     if (path === '/api/arm' && request.method === 'POST') {
       const body = await request.json().catch(() => ({}));
-      const [trades, recs] = await Promise.all([getAllTrades(env), getAllRecs(env)]);
+      const [account, trades, recs] = await Promise.all([getAccount(env), getAllTrades(env), getAllRecs(env)]);
       const rec = recs.find((r) => r.recId === body.recId);
       if (!rec) return jsonRes({ ok: false, reason: 'Recommendation not found' }, 404);
-      const res = await armPlan(env, trades, rec);
+      const res = await armPlan(env, account, trades, rec);
       return jsonRes(res, res.ok ? 200 : 400);
     }
 
@@ -1019,7 +1178,7 @@ export default {
     if (path === '/api/settings' && request.method === 'POST') {
       const body = await request.json().catch(() => ({}));
       const account = await getAccount(env);
-      const allowed = ['autoTrade', 'allowConditionalArm', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'usdInr', 'tf', 'fxCommissionMode'];
+      const allowed = ['autoTrade', 'allowConditionalArm', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'fxMaxLev', 'usdInr', 'tf', 'fxCommissionMode'];
       for (const k of allowed) if (k in body) account.settings[k] = body[k];
       await saveAccount(env, account);
       return jsonRes({ ok: true, settings: account.settings });

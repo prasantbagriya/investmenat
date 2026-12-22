@@ -38,7 +38,7 @@ export default {
       tp1: 0,
       side: 'LONG',
       chargesSeg: 'fo_futures',
-      chargesQty: activeProfile.lotSize || 75,
+      chargesQty: activeProfile.lotSize || 65,
       chargesExit: 0,
       winRate: 45,
       avgRR: 2.0,

@@ -58,8 +58,9 @@ export function makeDialogs(app) {
     const all = Object.values(INDICATORS);
     let nav = favs.size ? 'Favorites' : 'Technicals', pill = 'All', lib = null;
     const NAV = [['Personal', [['Favorites', ICON.star], ['My scripts', ICON.console]]], ['Built-in', [['Technicals', ICON.indicators]]], ['Community', [['Public library', ICON.watchlist]]]];
-    box.innerHTML = `<div class="id-search">${ICON.search}<input id="id-q" placeholder="Search" autocomplete="off"></div><div class="id-main"><div class="id-nav"></div><div class="id-right"><div class="id-pills"></div><div class="id-head"><span>Script name</span><span>Group</span></div><div class="id-list"></div></div></div>`;
+    box.innerHTML = `<div class="id-search">${ICON.search}<input id="id-q" placeholder="Search indicators, metrics, strategies…" autocomplete="off"><button type="button" class="id-clear hidden" id="id-clear" aria-label="Clear search">×</button></div><div class="id-main"><div class="id-nav"></div><div class="id-right"><div class="id-pills"></div><div class="id-head"><span></span><span>Script name</span><span>Group</span></div><div class="id-list"></div></div></div>`;
     const q = box.querySelector('#id-q');
+    const clr = box.querySelector('#id-clear');
     const row = d => `<div class="id-row" data-id="${esc(d.id)}"><span class="id-star${favs.has(d.id) ? ' on' : ''}" data-star="${esc(d.id)}">${ICON.star}</span><span class="id-name">${esc(d.name)}${d.repaint ? ' <span class="ss-tag" title="' + esc(d.repaint) + '">delayed</span>' : ''}</span><span class="id-grp">${esc(d.group || d.author || '')}</span></div>`;
     const draw = async () => {
       const term = q.value.trim().toLowerCase();
@@ -78,13 +79,14 @@ export function makeDialogs(app) {
       else list = pill === 'All' ? all : all.filter(d => d.group === pill);
       box.querySelector('.id-list').innerHTML = list.map(row).join('') || `<div class="ss-empty">${nav === 'Favorites' ? 'Click the star next to an indicator to add it to favorites.' : nav === 'My scripts' ? 'Your saved MWS Scripts appear here (open the Script editor once to load them).' : 'Nothing found'}</div>`;
     };
-    q.oninput = draw;
+    q.oninput = () => { clr.classList.toggle('hidden', !q.value); draw(); };
+    clr.onclick = () => { q.value = ''; clr.classList.add('hidden'); q.focus(); draw(); };
     box.addEventListener('click', async e => {
       const st = e.target.closest('[data-star]'); if (st) { const id = st.dataset.star; favs.has(id) ? favs.delete(id) : favs.add(id); app.prefs.favIndicators = [...favs]; app.savePrefs(); draw(); return; }
-      const n = e.target.closest('[data-nav]'); if (n) { nav = n.dataset.nav; q.value = ''; draw(); return; }
+      const n = e.target.closest('[data-nav]'); if (n) { nav = n.dataset.nav; q.value = ''; clr.classList.add('hidden'); draw(); return; }
       const p = e.target.closest('[data-pill]'); if (p) { pill = p.dataset.pill; draw(); return; }
       const lr = e.target.closest('[data-lib]'); if (lr) { try { const r = await get(`/api/library/scripts/${lr.dataset.lib}/use`); const { scriptToIndicatorDef } = await import('../quant/script/interp.js'); const def = scriptToIndicatorDef(r.source, { id: 'lib:' + lr.dataset.lib }); app.addIndicator(cell, def); toast(`Added ${r.name}`, 'ok', 1500); } catch (err) { toast(err.message, 'error'); } return; }
-      const it = e.target.closest('[data-id]'); if (it) { const def = INDICATORS[it.dataset.id] || (app.scriptDefs?.() || []).find(x => x.id === it.dataset.id); if (def) { app.addIndicator(cell, def); it.classList.add('added'); setTimeout(() => it.classList.remove('added'), 500); } }
+      const it = e.target.closest('[data-id]'); if (it) { const def = INDICATORS[it.dataset.id] || (app.scriptDefs?.() || []).find(x => x.id === it.dataset.id); if (def) { app.addIndicator(cell, def); toast(`Added ${def.name}`, 'ok', 1200); it.classList.add('added'); setTimeout(() => it.classList.remove('added'), 500); } }
     });
     draw();
     modal({ title: 'Indicators, metrics, and strategies', body: box, wide: true, cls: 'id-modal', buttons: [] });

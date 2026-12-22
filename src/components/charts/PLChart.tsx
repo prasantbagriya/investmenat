@@ -118,12 +118,32 @@ const PLChart: React.FC<PLChartProps> = ({ data, theme = 'light' }) => {
     return <div className="flex items-center justify-center h-64 text-slate-900 text-sm">No P&L data available</div>;
   }
 
+  const totalRealized = data.reduce((s, d) => s + (d.realized || 0), 0);
+  const totalUnrealized = data.reduce((s, d) => s + (d.unrealized || 0), 0);
+  const net = totalRealized + totalUnrealized;
+
   return (
-    <ReactEChartsCore
-      echarts={echarts}
-      option={options}
-      style={{ height: '320px', width: '100%' }}
-    />
+    <div className="w-full space-y-3 p-2">
+      <div className="grid grid-cols-3 gap-2.5">
+        {[
+          { k: 'Realized P&L', v: totalRealized },
+          { k: 'Unrealized P&L', v: totalUnrealized },
+          { k: 'Net P&L', v: net },
+        ].map((c) => (
+          <div key={c.k} className="bg-white border border-slate-200 rounded-xl p-3 text-center">
+            <div className="text-[11px] font-medium text-slate-500">{c.k}</div>
+            <div className={`text-sm sm:text-base font-bold font-mono tabular-nums mt-0.5 ${c.v >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+              {c.v >= 0 ? '+' : '-'}₹{Math.abs(Math.round(c.v)).toLocaleString('en-IN')}
+            </div>
+          </div>
+        ))}
+      </div>
+      <ReactEChartsCore
+        echarts={echarts}
+        option={options}
+        style={{ height: '320px', width: '100%' }}
+      />
+    </div>
   );
 };
 

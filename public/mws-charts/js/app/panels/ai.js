@@ -7,8 +7,8 @@ import { trend, supportResistance, divergences, breakouts, marketStructure, patt
 import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from '../../quant/smc.js';
 import { retrievePlaybook, formatPlaybookContext } from '../../quant/knowledge.js';
 import { saveBars, saveVerdict, evaluateOutcomes, saveAiQa, getTrainingStats, exportTrainingJsonl } from '../../quant/trainerStore.js';
-import { runMtfBrain } from '../../quant/mtfBrain.js';
-import { fetchLiveForexFactoryEvents } from '../notifyEngine.js';
+import { runMtfBrain, analyzeSingleTf } from '../../quant/mtfBrain.js';
+import { fetchLiveForexFactoryEvents, getAiWatchlist, isAiWatched, toggleAiWatch, saveAiWatchlist, notifyConfluenceSetup } from '../notifyEngine.js';
 import { toF64Bars } from '../../quant/rules.js';
 import { rowsToBars } from '../../quant/mtf.js';
 
@@ -237,6 +237,80 @@ export default {
       else runFullScan(false);
     }
 
+    const wlWatchBox = h('details', { class: 'ai-details' });
+    let wlBusy = false;
+    async function scanAiWatchlist(showToast = false) {
+      if (wlBusy) return;
+      const list = getAiWatchlist();
+      if (!list.length) { renderAiWatchlist(); return; }
+      wlBusy = true;
+      let alertsFired = 0;
+      for (const item of list) {
+        try {
+          const r = await app.api.get(`/api/history?key=${encodeURIComponent(item.key)}&tf=${encodeURIComponent(item.tf)}`);
+          if (!r?.bars?.length) continue;
+          const bars = rowsToBars(r.bars);
+          const rep = analyzeSingleTf(item.tf, bars);
+          if (!rep.available) continue;
+          const score = Math.round(rep.pa.score * 0.55 + rep.emaRsi.score * 0.45);
+          const aligned = rep.matchStatus === 'MATCH';
+          const action = (score >= 64 && aligned) ? 'BUY' : (score <= 36 && aligned) ? 'SELL' : 'WAIT';
+          if ((action === 'BUY' || action === 'SELL') && action !== item.lastAction) {
+            notifyConfluenceSetup({
+              symbol: item.key,
+              label: item.display,
+              tf: item.tf,
+              action,
+              score,
+              why: `AI Watchlist trigger · PA ${rep.pa.label} + EMA/RSI ${rep.emaRsi.label}`,
+            });
+            alertsFired++;
+          }
+          item.lastAction = action;
+          item.lastScore = score;
+          item.checkedAt = new Date().toISOString();
+        } catch {}
+      }
+      saveAiWatchlist(list);
+      wlBusy = false;
+      renderAiWatchlist();
+      if (showToast) app.toast?.(alertsFired ? `${alertsFired} new trade alert(s)!` : `Scanned ${list.length} watched asset(s)`, 'ok');
+    }
+
+    function renderAiWatchlist() {
+      const list = getAiWatchlist();
+      const rows = list.map((it) => h('div', { class: 'ai-chk-row' },
+        h('button', {
+          class: 'ai-link',
+          style: 'background:none;border:0;padding:0;cursor:pointer;text-align:left;font-weight:600;color:var(--text)',
+          text: `${it.display} (${it.tf})`,
+          onclick: () => app.openSymbol?.(it.key),
+        }),
+        h('span', { class: 'row', style: 'gap:6px' },
+          h('span', { class: it.lastAction === 'BUY' ? 'up' : it.lastAction === 'SELL' ? 'down' : 'muted', style: 'font-weight:700;font-size:10.5px', text: `${it.lastAction || 'WAIT'} ${it.lastScore ?? ''}` }),
+          h('button', {
+            class: 'icon-btn',
+            style: 'width:18px;height:18px;font-size:12px',
+            text: '×',
+            title: 'Remove from AI Watchlist',
+            onclick: () => { toggleAiWatch(it); renderAiWatchlist(); },
+          }),
+        ),
+      ));
+      wlWatchBox.replaceChildren(
+        h('summary', { text: `AI Trade Watchlist Alerts (${list.length})` }),
+        h('div', { class: 'ai-details-body' },
+          h('div', { class: 'row', style: 'gap:6px;margin-bottom:4px' },
+            h('button', { class: 'btn sm', text: 'Scan Now', onclick: () => scanAiWatchlist(true) }),
+            h('span', { class: 'muted', style: 'font-size:10.5px', text: 'Auto-checks every 3 min for BUY/SELL' }),
+          ),
+          rows.length ? rows : h('div', { class: 'muted', style: 'font-size:11px', text: 'Click "+ Watch Trade" on any verdict card to get alerts.' }),
+        ),
+      );
+    }
+    renderAiWatchlist();
+    const wlTimer = setInterval(() => { scanAiWatchlist(false).catch(() => {}); }, 3 * 60 * 1000);
+
     el.append(
       head,
       modeTabs,
@@ -246,6 +320,7 @@ export default {
       ),
       actionBar,
       out,
+      wlWatchBox,
       toolsDrawer,
       h('div', { class: 'ai-note muted', text: 'Solid + MTF Brain: har TF alg report + EMA/RSI verify + Sentiment/SMT/News -> 1 Final Conclusion.' }),
     );
@@ -691,6 +766,17 @@ export default {
         h('div', { class: 'row', style: 'gap:6px;margin-top:8px;flex-wrap:wrap' }, [
           h('button', { class: 'btn primary sm', style: 'margin-top:0', text: 'Why? (Ask AI)', onclick: () => askAi('Short, clear Hinglish verdict: BUY, SELL ya WAIT? Sirf Top 3 solid reasons (kyu ho sakta hai), 1 trap warning, aur exact entry/SL/TP ya wait trigger batao. Confusion mat karo.') }),
           h('button', { class: 'btn sm', style: 'margin-top:0', text: 'Draw Solid', onclick: () => drawSolidLevels(snap) }),
+          h('button', {
+            class: `btn sm${isAiWatched(snap.ins?.key || snap.ins?.symbol, snap.tf) ? ' primary' : ''}`,
+            style: 'margin-top:0',
+            text: isAiWatched(snap.ins?.key || snap.ins?.symbol, snap.tf) ? '✓ Watching' : '+ Watch Trade',
+            onclick: (ev) => {
+              const nowW = toggleAiWatch({ key: snap.ins?.key || snap.ins?.symbol, display: snap.ins?.display || snap.ins?.symbol, tf: snap.tf, action: verdict.action, score: conf.score });
+              ev.currentTarget.textContent = nowW ? '✓ Watching' : '+ Watch Trade';
+              ev.currentTarget.classList.toggle('primary', nowW);
+              renderAiWatchlist();
+            },
+          }),
         ]),
 
         h('details', { class: 'ai-details inner' }, [
@@ -823,6 +909,17 @@ export default {
         h('div', { class: 'row', style: 'gap:6px;margin-top:8px;flex-wrap:wrap' }, [
           h('button', { class: 'btn primary sm', style: 'margin-top:0', text: 'Ask AI (Funnel Verdict)', onclick: () => askAi('Use the full Multi-TF PA/SMC + EMA/RSI + SMT + Sentiment + News Brain Funnel reports above. Cross-check conflicts and give ONE crystal-clear Hinglish final decision (BUY/SELL/WAIT), top 3 reasons, 1 trap, and exact action.') }),
           h('button', { class: 'btn sm', style: 'margin-top:0', text: 'Draw Solid', onclick: () => drawSolidLevels(lastSnapshot) }),
+          h('button', {
+            class: `btn sm${isAiWatched(brain.ins?.key || brain.ins?.symbol, '1D') ? ' primary' : ''}`,
+            style: 'margin-top:0',
+            text: isAiWatched(brain.ins?.key || brain.ins?.symbol, '1D') ? '✓ Watching' : '+ Watch Trade',
+            onclick: (ev) => {
+              const nowW = toggleAiWatch({ key: brain.ins?.key || brain.ins?.symbol, display: brain.ins?.display || brain.ins?.symbol, tf: '1D', action: brain.conclusion.action, score: brain.conclusion.finalScore });
+              ev.currentTarget.textContent = nowW ? '✓ Watching' : '+ Watch Trade';
+              ev.currentTarget.classList.toggle('primary', nowW);
+              renderAiWatchlist();
+            },
+          }),
         ]),
       );
 
@@ -1211,7 +1308,7 @@ export default {
     return {
       show() { renderHead(); if (!out.childElementCount && barsOf(cell())) runFullScan(false); },
       hide() {},
-      destroy() { offs.forEach((f) => f()); },
+      destroy() { clearInterval(wlTimer); offs.forEach((f) => f()); },
     };
   },
 };

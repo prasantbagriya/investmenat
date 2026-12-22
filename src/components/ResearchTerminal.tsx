@@ -115,18 +115,85 @@ interface PriceAlert {
   active: boolean;
 }
 
+const CF_PROXY = 'https://investmant-market-proxy.prashantbagriya7877.workers.dev';
+
+const HEATMAP_SYMBOLS = [
+  { label: 'NIFTY 50', yahoo: '^NSEI' },
+  { label: 'BANKNIFTY', yahoo: '^NSEBANK' },
+  { label: 'SENSEX', yahoo: '^BSESN' },
+  { label: 'Reliance', yahoo: 'RELIANCE.NS' },
+  { label: 'HDFC Bank', yahoo: 'HDFCBANK.NS' },
+  { label: 'ICICI Bank', yahoo: 'ICICIBANK.NS' },
+  { label: 'Infosys', yahoo: 'INFY.NS' },
+  { label: 'TCS', yahoo: 'TCS.NS' },
+  { label: 'SBI', yahoo: 'SBIN.NS' },
+  { label: 'Bharti Airtel', yahoo: 'BHARTIARTL.NS' },
+  { label: 'L&T', yahoo: 'LT.NS' },
+  { label: 'ITC', yahoo: 'ITC.NS' },
+  { label: 'Wipro', yahoo: 'WIPRO.NS' },
+  { label: 'Bajaj Finance', yahoo: 'BAJFINANCE.NS' },
+  { label: 'Maruti', yahoo: 'MARUTI.NS' },
+  { label: 'Sun Pharma', yahoo: 'SUNPHARMA.NS' },
+  { label: 'Gold (XAU)', yahoo: 'GC=F' },
+  { label: 'BTC/USD', yahoo: 'BTC-USD' },
+];
+
+function getNextThursday(): string {
+  const d = new Date();
+  const diff = (4 - d.getDay() + 7) % 7 || 7;
+  d.setDate(d.getDate() + diff);
+  return d.toISOString().split('T')[0];
+}
+
+function upstoxKeyToYahoo(key: string): string {
+  const u = (key || '').toUpperCase();
+  if (u.includes('NIFTY BANK') || u.includes('BANKNIFTY')) return '^NSEBANK';
+  if (u.includes('NIFTY')) return '^NSEI';
+  if (u.includes('SENSEX')) return '^BSESN';
+  if (u.includes('002A01018')) return 'RELIANCE.NS';
+  if (u.includes('467B01029')) return 'TCS.NS';
+  if (u.includes('009A01021')) return 'INFY.NS';
+  if (u.includes('040A01034')) return 'HDFCBANK.NS';
+  if (u.includes('090A01021')) return 'ICICIBANK.NS';
+  if (u.includes('075A01022')) return 'WIPRO.NS';
+  if (u.includes('062A01020')) return 'SBIN.NS';
+  if (u.includes('112A01023')) return 'BAJFINANCE.NS';
+  const clean = u.replace(/^NSE:/, '').replace(/^BSE:/, '').replace(/^.*\|/, '').trim();
+  return clean.includes('.') || clean.startsWith('^') ? clean : `${clean}.NS`;
+}
+
+function generateIllustrativeChain(spotPrice: number) {
+  const step = spotPrice > 10000 ? 100 : spotPrice > 2000 ? 50 : 20;
+  const atm = Math.round(spotPrice / step) * step;
+  const rows: any[] = [];
+  for (let i = -8; i <= 8; i++) {
+    const strike = atm + i * step;
+    const dist = Math.abs(strike - spotPrice);
+    const callIntr = Math.max(0, spotPrice - strike);
+    const putIntr = Math.max(0, strike - spotPrice);
+    const tv = Math.max(5, Math.round(step * 0.45 * Math.exp(-dist / (step * 4))));
+    rows.push({
+      strike_price: strike,
+      call_options: { market_data: { oi: 0, ltp: +(callIntr + tv).toFixed(2) } },
+      put_options: { market_data: { oi: 0, ltp: +(putIntr + tv).toFixed(2) } },
+    });
+  }
+  return rows;
+}
+
 interface ResearchTerminalProps {
   userSettings?: UserSettings | null;
   onUpdateSettings?: (settings: Partial<UserSettings>) => void;
   livePrices?: any;
+  holdings?: Holding[];
 }
 
-export default function ResearchTerminal({ userSettings, onUpdateSettings, livePrices = {} }: ResearchTerminalProps) {
+export default function ResearchTerminal({ userSettings, onUpdateSettings, livePrices = {}, holdings = [] }: ResearchTerminalProps) {
   const navigate = useNavigate();
   const [activeTab, setActiveTabState] = useState<TabId>(() => {
     try {
       const saved = sessionStorage.getItem('mws_research_active_tab') as TabId | null;
-      if (saved && ['dashboard', 'candlestick', 'options', 'portfolio', 'heatmap', 'fundamentals', 'pnl'].includes(saved)) {
+      if (saved && ['dashboard', 'candlestick', 'options', 'portfolio', 'heatmap', 'fundamentals', 'pnl', 'calendar', 'news', 'order'].includes(saved)) {
         return saved;
       }
     } catch {}
@@ -155,7 +222,9 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
   const [instrumentKey, setInstrumentKey] = useState(userSettings?.researchTerminal?.lastInstrumentKey || 'NSE_EQ|INE002A01018'); // Reliance by default
   const [inputKey, setInputKey] = useState(userSettings?.researchTerminal?.lastInputKey || 'NSE_EQ|INE002A01018');
   const [interval, setIntervalVal] = useState('day');
-  const [expiryDate, setExpiryDate] = useState('2026-07-23'); // Default to a valid Thursday expiry
+  const [expiryDate, setExpiryDate] = useState(() => getNextThursday());
+  const [orderPrefill, setOrderPrefill] = useState<string>('');
+  const [dataBadge, setDataBadge] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
   const [showNewsSidebar, setShowNewsSidebar] = useState(false);
@@ -349,42 +418,37 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
       }
 
       if (activeTab === 'candlestick') {
-        if (!isConnected) {
-          setHistoricalData(generateMockCandlesticks());
-          setIsMock(true);
-        } else {
-          try {
-            const toDate = new Date().toISOString().split('T')[0];
-            const fromDate = new Date(Date.now() - 30 * 24 * 3600000).toISOString().split('T')[0];
-            const res = await upstoxApi.getHistoricalData(instrumentKey, token, interval, toDate, fromDate);
-            const candles = res?.data?.candles;
-            if (candles && candles.length > 0) {
-              setHistoricalData(candles);
-            } else {
-              setHistoricalData([]);
-            }
-            setIsMock(false);
-          } catch (err: any) {
-            setHistoricalData([]);
-            setIsMock(false);
-            setErrorMsg(`Historical Data Error: ${err.message}`);
-          }
-        }
+        setDataBadge('Live · MWS Charts');
+        setIsMock(false);
       }
 
       else if (activeTab === 'options') {
         if (!isConnected) {
-          setOptionChainData(generateMockOptionChain());
-          setIsMock(true);
+          // Fetch real live spot price so the reference strikes match the real market level
+          let spot = 0;
+          try {
+            const ySym = upstoxKeyToYahoo(instrumentKey);
+            const r = await fetch(`${CF_PROXY}/api/stock-price?symbol=${encodeURIComponent(ySym)}`, { signal: AbortSignal.timeout(6000) });
+            if (r.ok) {
+              const j = await r.json();
+              spot = Number(j?.currentPrice || 0);
+            }
+          } catch {}
+          if (spot > 0) {
+            setOptionChainData(generateIllustrativeChain(spot));
+            setDataBadge(`Live Spot ${spot.toLocaleString('en-IN')} · Connect Upstox for Live OI`);
+            setIsMock(true);
+          } else {
+            setOptionChainData([]);
+            setDataBadge('Connect Upstox for Live Option Chain');
+            setIsMock(false);
+          }
         } else {
           try {
             const res = await upstoxApi.getOptionChain(instrumentKey, expiryDate, token);
             const chainData = res?.data;
-            if (chainData && chainData.length > 0) {
-              setOptionChainData(chainData);
-            } else {
-              setOptionChainData([]);
-            }
+            setOptionChainData(Array.isArray(chainData) ? chainData : []);
+            setDataBadge('Live · Upstox Option Chain');
             setIsMock(false);
           } catch (err: any) {
             setOptionChainData([]);
@@ -395,99 +459,141 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
       }
 
       else if (activeTab === 'portfolio') {
-        if (!isConnected) {
-          setPortfolioData(generateMockPortfolio());
-          setIsMock(true);
-        } else {
+        if (isConnected) {
           try {
             const res = await upstoxApi.getHoldings(token);
-            const holdings = res?.data;
-            if (holdings && holdings.length > 0) {
-              const mapped = holdings.map((h: any) => ({
+            const uHoldings = res?.data;
+            if (uHoldings && uHoldings.length > 0) {
+              setPortfolioData(uHoldings.map((h: any) => ({
                 name: h.trading_symbol || h.instrument_token,
-                currentValue: h.last_price * h.quantity,
-                type: h.exchange === 'NSE' ? 'Large Cap' : h.exchange
-              }));
-              setPortfolioData(mapped);
-            } else {
-              setPortfolioData([]);
+                currentValue: Number(h.last_price || 0) * Number(h.quantity || 0),
+                type: h.exchange === 'NSE' ? 'Equity' : (h.exchange || 'Equity'),
+              })));
+              setDataBadge('Live · Upstox Holdings');
+              setIsMock(false);
+              return;
             }
-            setIsMock(false);
           } catch (err: any) {
-            setPortfolioData([]);
-            setIsMock(false);
             setErrorMsg(`Portfolio Error: ${err.message}`);
-            console.error('Portfolio Error:', err.message);
           }
+        }
+        // Fallback to real InvestMant holdings from Firestore/App
+        if (holdings && holdings.length > 0) {
+          const mapped = holdings.map((h) => {
+            const lp = (h.symbol && livePrices?.[h.symbol]?.currentPrice) || h.buyPrice || 0;
+            return {
+              name: h.name || h.symbol || h.type,
+              currentValue: Number(lp) * Number(h.quantity || 0),
+              type: h.assetClass || h.type || 'Equity',
+            };
+          }).filter((x) => x.currentValue > 0);
+          setPortfolioData(mapped);
+          setDataBadge('Live · InvestMant Portfolio');
+          setIsMock(false);
+        } else {
+          setPortfolioData([]);
+          setDataBadge('No Holdings Yet');
+          setIsMock(false);
         }
       }
 
       else if (activeTab === 'heatmap') {
-        if (!isConnected) {
-          setHeatmapData(generateMockHeatmapData());
-          setIsMock(true);
-        } else {
+        if (isConnected) {
           try {
-            // Use Market Quote for POPULAR_STOCKS as heatmap source since Movers API isn't publicly accessible via proxy
-            const keys = POPULAR_STOCKS.map(s => s.key).join(',');
+            const keys = POPULAR_STOCKS.map((s) => s.key).join(',');
             const res = await upstoxApi.getMarketQuote(keys, token);
             const data = res?.data;
             if (data && Object.keys(data).length > 0) {
-              const combined = Object.keys(data).map(key => {
+              const combined = Object.keys(data).map((key) => {
                 const quote = data[key];
+                const ltp = Number(quote.last_price || 0);
+                const prev = ltp - Number(quote.net_change || 0);
+                const chgp = prev > 0 ? (Number(quote.net_change || 0) / prev) * 100 : 0;
                 return {
-                  name: POPULAR_STOCKS.find(s => s.key === key)?.label || key.split('|')[1],
-                  change: quote.net_change || 0,
-                  value: Math.abs(quote.last_price || 50)
+                  name: POPULAR_STOCKS.find((s) => s.key === key)?.label || key.split('|')[1],
+                  change: Number(chgp.toFixed(2)),
+                  value: Math.max(20, Math.abs(chgp) * 20 + 25),
                 };
               });
               setHeatmapData(combined);
-            } else {
-              setHeatmapData([]);
+              setDataBadge('Live · Upstox');
+              setIsMock(false);
+              return;
             }
-            setIsMock(false);
-          } catch (err: any) {
-            setHeatmapData([]);
-            setIsMock(false);
-            setErrorMsg(`Market Heatmap Error: ${err.message}`);
-            console.error('Market Heatmap Error:', err.message);
-          }
+          } catch {}
+        }
+        // Always load REAL LIVE market quotes from our Cloudflare Proxy (zero API key needed!)
+        try {
+          const settled = await Promise.allSettled(
+            HEATMAP_SYMBOLS.map(async (item) => {
+              const r = await fetch(`${CF_PROXY}/api/stock-price?symbol=${encodeURIComponent(item.yahoo)}`, { signal: AbortSignal.timeout(7000) });
+              if (!r.ok) return null;
+              const j = await r.json();
+              const chg = Number(j?.dayChangePercent ?? 0);
+              return {
+                name: item.label,
+                symbol: item.yahoo,
+                change: Number.isFinite(chg) ? chg : 0,
+                value: Math.max(25, Math.abs(chg) * 22 + 30),
+              };
+            })
+          );
+          const liveRows = settled
+            .map((x) => (x.status === 'fulfilled' ? x.value : null))
+            .filter(Boolean) as any[];
+          setHeatmapData(liveRows);
+          setDataBadge(`Live · ${liveRows.length}/${HEATMAP_SYMBOLS.length} Markets`);
+          setIsMock(false);
+        } catch (err: any) {
+          setHeatmapData([]);
+          setErrorMsg(`Market Heatmap Error: ${err.message}`);
         }
       }
 
       else if (activeTab === 'pnl') {
-        if (!isConnected) {
-          setPlData(generateMockPLData());
-          setIsMock(true);
-        } else {
+        if (isConnected) {
           try {
-            const res = await upstoxApi.getTradePnl(token, 'EQ', '2425');
-            const trades = res?.data?.trades_count > 0 ? res.data : null;
-            if (trades) {
-              // Group realized P&L by month
+            const res = await upstoxApi.getTradePnl(token, 'EQ', '2526');
+            const list = res?.data?.trade_wise_profit_and_loss || [];
+            if (list.length > 0) {
               const monthly: Record<string, number> = {};
-              (res.data?.trade_wise_profit_and_loss || []).forEach((t: any) => {
+              list.forEach((t: any) => {
                 const month = t.scrip_open_date?.substring(0, 7) || 'Unknown';
                 monthly[month] = (monthly[month] || 0) + (t.realized_pnl || 0);
               });
-              const plArr = Object.entries(monthly).map(([date, realized]) => ({ date, realized }));
-              setPlData(plArr);
-            } else {
-              setPlData([]);
+              setPlData(Object.entries(monthly).map(([date, realized]) => ({ date, realized, unrealized: 0 })));
+              setDataBadge('Live · Upstox Trade P&L');
+              setIsMock(false);
+              return;
             }
-            setIsMock(false);
           } catch (err: any) {
-            setPlData([]);
-            setIsMock(false);
             setErrorMsg(`Trade P&L Error: ${err.message}`);
-            console.error('Trade P&L Error:', err.message);
           }
         }
+        // Fallback: compute REAL Unrealized P&L from InvestMant Holdings
+        if (holdings && holdings.length > 0) {
+          const byAsset: Record<string, number> = {};
+          holdings.forEach((h) => {
+            const lp = (h.symbol && livePrices?.[h.symbol]?.currentPrice) || h.buyPrice || 0;
+            const pnl = (Number(lp) - Number(h.buyPrice || 0)) * Number(h.quantity || 0);
+            const bucket = h.buyDate ? h.buyDate.slice(0, 7) : (h.assetClass || 'Holdings');
+            byAsset[bucket] = (byAsset[bucket] || 0) + pnl;
+          });
+          setPlData(Object.entries(byAsset).sort().map(([date, unrealized]) => ({ date, realized: 0, unrealized })));
+          setDataBadge('Live · Holdings Unrealized P&L');
+          setIsMock(false);
+        } else {
+          setPlData([]);
+          setDataBadge('No Trades / Holdings Yet');
+          setIsMock(false);
+        }
+      } else {
+        setDataBadge(activeTab === 'fundamentals' || activeTab === 'calendar' || activeTab === 'news' ? 'Live' : '');
       }
     } finally {
       setIsLoading(false);
     }
-  }, [activeTab, instrumentKey, interval, token, expiryDate, isConnected]);
+  }, [activeTab, instrumentKey, interval, token, expiryDate, isConnected, holdings, livePrices]);
 
   useEffect(() => {
     fetchData();
@@ -523,11 +629,11 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
           <div className="flex items-center gap-2 text-amber-800">
             <AlertTriangle size={15} className="shrink-0 text-amber-500" />
             <span className="text-xs font-semibold">
-              Not connected to Upstox — Showing demo data.
+              Not connected to Upstox — Using free live market data &amp; saved holdings. Connect for live broker OI/orders.
             </span>
           </div>
           <a
-            href="/brokers"
+            href="#/brokers"
             className="shrink-0 flex items-center gap-1 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white text-xs font-medium px-3 py-1.5 rounded-xl transition-all shadow-xs"
           >
             <ExternalLink size={11} /> Connect Upstox
@@ -663,7 +769,20 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                   {(activeTab === 'options' || activeTab === 'fundamentals') && (
                     <span className="text-xs text-slate-900 font-mono tabular-nums font-medium">{stockLabel}</span>
                   )}
+                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 hidden sm:inline">
+                    {dataBadge || 'Ready'}
+                  </span>
                 </h3>
+                {activeTab === 'heatmap' && (
+                  <button
+                    type="button"
+                    onClick={fetchData}
+                    className="p-1.5 bg-white border border-slate-200 rounded-lg text-slate-900 hover:bg-slate-100 cursor-pointer"
+                    title="Refresh Live Heatmap"
+                  >
+                    <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
+                  </button>
+                )}
                 {isConnected && (
                   <button 
                     onClick={() => { localStorage.removeItem('upstox_access_token'); window.location.reload(); }} 
@@ -765,7 +884,8 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             <div className="flex-1 flex w-full h-full relative">
                 <button 
                   onClick={() => setActiveTab('dashboard')} 
-                  className="absolute bottom-[90px] right-2 sm:bottom-4 sm:right-auto sm:left-2 z-[110] p-1.5 sm:p-2 bg-white/90 hover:bg-white rounded-xl shadow-xs border border-slate-200 text-slate-900 transition-all flex items-center justify-center cursor-pointer"
+                  style={{ bottom: '104px' }}
+                  className="fixed right-2 sm:bottom-4 sm:right-auto sm:left-2 z-[110] p-1.5 sm:p-2 bg-white/90 hover:bg-white rounded-xl shadow-xs border border-slate-200 text-slate-900 transition-all flex items-center justify-center cursor-pointer"
                   title="Back to Dashboard"
                 >
                   <ArrowLeft size={16} />
@@ -773,7 +893,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 {/* Exact MWS Charts App */}
                 <div className="flex-1 flex flex-col h-full bg-[#0f0f0f] overflow-hidden relative">
                   <iframe
-                    src="/mws-charts/index.html?v=9"
+                    src="/mws-charts/index.html?v=10"
                     title="MWS Charts"
                     className="w-full h-full border-0 block"
                     allow="fullscreen"
@@ -796,7 +916,22 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                   <p className="text-xs text-slate-900 mt-1 max-w-sm">Please ensure the selected date ({expiryDate}) is a valid expiry day for this symbol. Options only expire on specific days (like Thursdays for Nifty).</p>
                 </div>
               ) : (
-                <OptionChainChart data={optionChainData} theme="light" />
+                <>
+                  {isMock && (
+                    <div className="mx-2 mb-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center justify-between gap-2">
+                      <span>Showing reference strikes around live spot ({dataBadge}). Connect Upstox for live OI/LTP.</span>
+                      <a href="#/brokers" className="shrink-0 px-2.5 py-1 bg-slate-900 text-white rounded-lg font-medium">Connect</a>
+                    </div>
+                  )}
+                  <OptionChainChart
+                    data={optionChainData}
+                    theme="light"
+                    onSelectOrder={(side, strike) => {
+                      setOrderPrefill(`${stockLabel} ${strike} ${side}`);
+                      setActiveTab('order');
+                    }}
+                  />
+                </>
               )}
             </div>
           )}
@@ -804,7 +939,14 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             <PortfolioDonutChart holdings={portfolioData} theme="light" />
           )}
           {activeTab === 'heatmap' && (
-            <MarketHeatmap stocks={heatmapData} title="NSE Top Movers" theme="light" />
+            isLoading && heatmapData.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-64 gap-2 text-slate-700 text-xs">
+                <RefreshCw size={22} className="animate-spin" />
+                Loading live market quotes for 18 global & Indian assets...
+              </div>
+            ) : (
+              <MarketHeatmap stocks={heatmapData} title="Live Global & NSE Market Heatmap" theme="light" />
+            )
           )}
           {activeTab === 'pnl' && (
             <PLChart data={plData} theme="light" />
@@ -826,8 +968,8 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
              </div>
           )}
           {activeTab === 'order' && (
-             <div className="flex justify-center items-center w-full min-h-[500px] py-12">
-                <UpstoxOrderTicket initialSymbol={instrumentKey} />
+             <div className="flex justify-center items-center w-full min-h-[500px] py-6 px-2">
+                <UpstoxOrderTicket initialSymbol={orderPrefill || instrumentKey} />
              </div>
           )}
         </div>

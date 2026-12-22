@@ -46,9 +46,9 @@ const PortfolioDonutChart: React.FC<PortfolioDonutChartProps> = ({ holdings, the
         }
       },
       legend: {
-        orient: 'vertical',
-        right: '5%',
-        top: 'center',
+        orient: 'horizontal',
+        bottom: 4,
+        left: 'center',
         textStyle: { color: subTextColor, fontSize: 11, fontWeight: 'bold' },
         itemWidth: 10,
         itemHeight: 10
@@ -57,19 +57,19 @@ const PortfolioDonutChart: React.FC<PortfolioDonutChartProps> = ({ holdings, the
         {
           type: 'text',
           left: 'center',
-          top: '44%',
+          top: '36%',
           style: {
-            text: `₹${(total / 100000).toFixed(1)}L`,
+            text: total >= 100000 ? `₹${(total / 100000).toFixed(2)}L` : `₹${Math.round(total).toLocaleString('en-IN')}`,
             textAlign: 'center',
             fill: textColor,
-            fontSize: 18,
+            fontSize: 17,
             fontWeight: 'bold'
           }
         },
         {
           type: 'text',
           left: 'center',
-          top: '53%',
+          top: '46%',
           style: {
             text: 'Portfolio Value',
             textAlign: 'center',
@@ -82,8 +82,8 @@ const PortfolioDonutChart: React.FC<PortfolioDonutChartProps> = ({ holdings, the
         {
           name: 'Portfolio',
           type: 'pie',
-          radius: ['50%', '75%'],
-          center: ['35%', '50%'],
+          radius: ['48%', '70%'],
+          center: ['50%', '41%'],
           avoidLabelOverlap: false,
           itemStyle: { borderRadius: 6, borderColor: theme === 'dark' ? '#1e293b' : '#f8fafc', borderWidth: 2 },
           label: { show: false },
@@ -102,11 +102,33 @@ const PortfolioDonutChart: React.FC<PortfolioDonutChartProps> = ({ holdings, the
   }
 
   return (
-    <ReactEChartsCore
-      echarts={echarts}
-      option={options}
-      style={{ height: '280px', width: '100%' }}
-    />
+    <div className="w-full space-y-3 p-2">
+      <ReactEChartsCore
+        echarts={echarts}
+        option={options}
+        style={{ height: '300px', width: '100%' }}
+      />
+      <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+        <table className="w-full text-xs">
+          <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+            <tr>
+              <th className="text-left px-3 py-2 font-semibold">Holding</th>
+              <th className="text-left px-3 py-2 font-semibold">Category</th>
+              <th className="text-right px-3 py-2 font-semibold">Value</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {holdings.map((h, i) => (
+              <tr key={i} className="hover:bg-slate-50">
+                <td className="px-3 py-2 font-semibold text-slate-900">{h.name}</td>
+                <td className="px-3 py-2 text-slate-600">{h.type || 'Equity'}</td>
+                <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-900">₹{Math.round(h.currentValue || 0).toLocaleString('en-IN')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 };
 

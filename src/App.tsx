@@ -1913,7 +1913,7 @@ export default function App() {
               <Route path="/contact" element={<ContactUs />} />
             </Route>
           )}
-          <Route path="/market" element={<div className="h-screen w-screen overflow-hidden"><ResearchTerminal livePrices={livePrices} userSettings={userSettings} onUpdateSettings={handleUpdateSmartApiSettings} /></div>} />
+          <Route path="/market" element={<div className="h-screen w-screen overflow-hidden"><ResearchTerminal livePrices={livePrices} holdings={holdings} userSettings={userSettings} onUpdateSettings={handleUpdateSmartApiSettings} /></div>} />
           <Route path="/terminal" element={<div className="min-h-screen bg-slate-100 p-2 sm:p-4"><StockTerminal /></div>} />
           <Route path="/login" element={
             <LoginScreen
@@ -2155,7 +2155,7 @@ export default function App() {
                 />} />
 
                 <Route path="/market-data" element={<MarketView />} />
-                <Route path="/market" element={<ResearchTerminal livePrices={livePrices} userSettings={userSettings} onUpdateSettings={handleUpdateSmartApiSettings} />} />
+                <Route path="/market" element={<ResearchTerminal livePrices={livePrices} holdings={holdings} userSettings={userSettings} onUpdateSettings={handleUpdateSmartApiSettings} />} />
                 <Route path="/terminal" element={<StockTerminal />} />
 
                 <Route path="/sips" element={<SipTracker

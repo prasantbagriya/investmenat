@@ -4,9 +4,10 @@ import { BarChart2, Table as TableIcon } from 'lucide-react';
 interface OptionChainChartProps {
   data: any[];
   theme?: 'dark' | 'light';
+  onSelectOrder?: (side: 'CE' | 'PE', strike: number, ltp: number) => void;
 }
 
-const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'light' }) => {
+const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'light', onSelectOrder }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<'table' | 'analytics'>('table');
 
@@ -151,7 +152,8 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
       </div>
 
       {view === 'table' && (
-        <>
+        <div className="flex-1 overflow-auto">
+          <div className="min-w-[540px]">
           {/* Header */}
           <div className="flex bg-slate-900 text-white text-xs font-medium capitalize sticky top-0 z-20 shadow-xs">
             <div className="flex-1 flex justify-between items-center px-4 py-2.5 border-r border-slate-700 bg-rose-950/20">
@@ -202,8 +204,12 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
                     />
                     <div className="w-20 text-left z-10 font-mono tabular-nums text-xs text-slate-900">{formatNum(callOI)}</div>
                     <div className="w-16 text-right z-10 font-mono tabular-nums font-medium text-slate-900">{callLTP > 0 ? callLTP.toFixed(2) : '-'}</div>
-                    <div className="w-24 text-right z-10 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button className="px-3 py-1 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white rounded-xl text-xs font-medium shadow-sm transition-all transform hover:scale-105">
+                    <div className="w-24 text-right z-10 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        onClick={() => onSelectOrder?.('CE', row.strike_price, callLTP)}
+                        className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-semibold cursor-pointer"
+                      >
                         BUY CE
                       </button>
                     </div>
@@ -221,8 +227,12 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
                       className="absolute right-0 top-0 bottom-0 bg-emerald-100/50 z-0 transition-all duration-500 rounded-l" 
                       style={{ width: `${putOiPercent}%` }}
                     />
-                    <div className="w-24 text-left z-10 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white rounded-xl text-xs font-medium shadow-xs transition-all transform hover:scale-105">
+                    <div className="w-24 text-left z-10 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        onClick={() => onSelectOrder?.('PE', row.strike_price, putLTP)}
+                        className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold cursor-pointer"
+                      >
                         BUY PE
                       </button>
                     </div>
@@ -233,7 +243,8 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
               );
             })}
           </div>
-        </>
+          </div>
+        </div>
       )}
 
       {view === 'analytics' && (

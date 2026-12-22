@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Send, AlertCircle, TrendingUp, TrendingDown, Info, Tag, Layers, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { upstoxApi } from '../services/upstoxApi';
@@ -33,6 +33,16 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
   const [validity, setValidity] = useState<'DAY' | 'IOC'>('DAY');
   
   const [isLoading, setIsLoading] = useState(false);
+  const upstoxToken = localStorage.getItem('upstox_access_token') || '';
+  const isUpstoxConnected = upstoxToken.length > 10;
+
+  useEffect(() => {
+    if (initialSymbol) {
+      setSymbol(initialSymbol);
+      const match = POPULAR_STOCKS.find((s) => s.key === initialSymbol);
+      setDisplaySymbol(match ? match.label : initialSymbol);
+    }
+  }, [initialSymbol]);
 
   const handlePlaceOrder = async () => {
     const token = localStorage.getItem('upstox_access_token');
@@ -85,6 +95,12 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
       </div>
 
       <div className="p-6 space-y-6">
+        {!isUpstoxConnected && (
+          <div className="flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900">
+            <span><b>Upstox not connected</b> — live orders require login.</span>
+            <a href="#/brokers" className="shrink-0 px-2.5 py-1 bg-slate-900 text-white rounded-lg font-medium">Connect</a>
+          </div>
+        )}
         {/* Toggle BUY / SELL */}
         <div className="flex bg-slate-100 p-1 rounded-xl">
           <button

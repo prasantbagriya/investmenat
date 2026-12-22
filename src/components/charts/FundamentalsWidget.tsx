@@ -1,238 +1,312 @@
 import React, { memo, useEffect, useState } from 'react';
+import { RefreshCw, TrendingUp, TrendingDown } from 'lucide-react';
 import { getBinanceTicker24hr, getBinanceOpenInterest, getBinanceFundingRate } from '../../services/binanceApi';
-import { getCompanyProfile, getIncomeStatement } from '../../services/fmpApi';
-import { toYahooSymbol } from '../../chart-engine/dataAdapter';
+
+const CF_PROXY = 'https://investmant-market-proxy.prashantbagriya7877.workers.dev';
 
 interface FundamentalsWidgetProps {
   instrumentKey: string;
 }
 
+const ISIN_TO_YAHOO: Record<string, { yahoo: string; name: string; exch: string; currency: string }> = {
+  'INE002A01018': { yahoo: 'RELIANCE.NS', name: 'Reliance Industries Ltd', exch: 'NSE', currency: '₹' },
+  'INE467B01029': { yahoo: 'TCS.NS', name: 'Tata Consultancy Services Ltd', exch: 'NSE', currency: '₹' },
+  'INE009A01021': { yahoo: 'INFY.NS', name: 'Infosys Ltd', exch: 'NSE', currency: '₹' },
+  'INE040A01034': { yahoo: 'HDFCBANK.NS', name: 'HDFC Bank Ltd', exch: 'NSE', currency: '₹' },
+  'INE090A01021': { yahoo: 'ICICIBANK.NS', name: 'ICICI Bank Ltd', exch: 'NSE', currency: '₹' },
+  'INE075A01022': { yahoo: 'WIPRO.NS', name: 'Wipro Ltd', exch: 'NSE', currency: '₹' },
+  'INE062A01020': { yahoo: 'SBIN.NS', name: 'State Bank of India', exch: 'NSE', currency: '₹' },
+  'INE296A01024': { yahoo: 'BAJFINANCE.NS', name: 'Bajaj Finance Ltd', exch: 'NSE', currency: '₹' },
+  'INE397D01024': { yahoo: 'BHARTIARTL.NS', name: 'Bharti Airtel Ltd', exch: 'NSE', currency: '₹' },
+  'INE018A01030': { yahoo: 'LT.NS', name: 'Larsen & Toubro Ltd', exch: 'NSE', currency: '₹' },
+};
+
+function resolveYahoo(rawKey: string): { yahoo: string; label: string; exch: string; currency: string; isCrypto: boolean } {
+  const s = (rawKey || '').trim();
+  const up = s.toUpperCase();
+  if (up.startsWith('BINANCE:') || up.endsWith('USDT')) {
+    const clean = up.replace('BINANCE:', '');
+    return { yahoo: clean, label: clean, exch: 'BINANCE', currency: '$', isCrypto: true };
+  }
+  for (const [isin, meta] of Object.entries(ISIN_TO_YAHOO)) {
+    if (up.includes(isin)) return { yahoo: meta.yahoo, label: meta.name, exch: meta.exch, currency: meta.currency, isCrypto: false };
+  }
+  if (up.includes('NIFTY BANK') || up.includes('BANKNIFTY')) return { yahoo: '^NSEBANK', label: 'Nifty Bank Index', exch: 'NSE', currency: '₹', isCrypto: false };
+  if (up.includes('NIFTY')) return { yahoo: '^NSEI', label: 'Nifty 50 Index', exch: 'NSE', currency: '₹', isCrypto: false };
+  if (up.includes('SENSEX')) return { yahoo: '^BSESN', label: 'BSE Sensex 30 Index', exch: 'BSE', currency: '₹', isCrypto: false };
+  if (up.includes('XAU') || up.includes('GOLD')) return { yahoo: 'GC=F', label: 'Gold Futures (XAU/USD)', exch: 'COMEX', currency: '$', isCrypto: false };
+  if (up.includes('XAG') || up.includes('SILVER')) return { yahoo: 'SI=F', label: 'Silver Futures (XAG/USD)', exch: 'COMEX', currency: '$', isCrypto: false };
+  if (up.includes('EURUSD')) return { yahoo: 'EURUSD=X', label: 'EUR / USD', exch: 'FX', currency: '', isCrypto: false };
+  const clean = up.replace(/^NSE:/, '').replace(/^BSE:/, '').replace(/^MT5:/, '').replace(/\|.*$/, '').trim();
+  if (clean.includes('.') || clean.includes('=') || clean.startsWith('^')) {
+    return { yahoo: clean, label: clean, exch: 'MKT', currency: clean.endsWith('.NS') || clean.endsWith('.BO') ? '₹' : '$', isCrypto: false };
+  }
+  return { yahoo: `${clean}.NS`, label: clean, exch: 'NSE', currency: '₹', isCrypto: false };
+}
+
+function calcSma(arr: number[], period: number): number | null {
+  if (arr.length < period) return null;
+  let sum = 0;
+  for (let i = arr.length - period; i < arr.length; i++) sum += arr[i];
+  return sum / period;
+}
+
+function calcRsi(closes: number[], period = 14): number | null {
+  if (closes.length <= period) return null;
+  let gains = 0, losses = 0;
+  for (let i = closes.length - period; i < closes.length; i++) {
+    const diff = closes[i] - closes[i - 1];
+    if (diff >= 0) gains += diff;
+    else losses -= diff;
+  }
+  if (losses === 0) return 100;
+  const rs = gains / losses;
+  return 100 - 100 / (1 + rs);
+}
+
 const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
   const [cryptoData, setCryptoData] = useState<any>(null);
-  const [isLoadingCrypto, setIsLoadingCrypto] = useState(false);
-  const [stockProfile, setStockProfile] = useState<any>(null);
-  const [incomeData, setIncomeData] = useState<any[]>([]);
-  const [isLoadingStock, setIsLoadingStock] = useState(false);
+  const [metrics, setMetrics] = useState<any>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const getTVSymbol = (sym: string) => {
-    let finalSym = sym.trim();
-    if (!finalSym) return 'BSE:SENSEX';
-    if (finalSym === 'NSE:NIFTY' || finalSym.includes('Nifty') || finalSym.includes('NIFTY 50')) return 'BSE:SENSEX';
-    
-    if (finalSym.includes(':')) {
-      return finalSym;
-    }
-    
-    if (finalSym.includes('|')) {
-       if (finalSym.includes('002A01018')) return 'NSE:RELIANCE';
-       if (finalSym.includes('467B01029')) return 'NSE:TCS';
-       if (finalSym.includes('009A01021')) return 'NSE:INFY';
-       if (finalSym.includes('040A01034')) return 'NSE:HDFCBANK';
-       if (finalSym.includes('090A01021')) return 'NSE:ICICIBANK';
-       if (finalSym.includes('075A01022')) return 'NSE:WIPRO';
-       if (finalSym.includes('062A01020')) return 'NSE:SBIN';
-       if (finalSym.includes('112A01023')) return 'NSE:BAJFINANCE';
-       return 'BSE:SENSEX';
-    }
-
-    if (!finalSym.includes(':') && (finalSym.toUpperCase().endsWith('USDT') || finalSym.toUpperCase().endsWith('BTC') || finalSym.toUpperCase().endsWith('ETH'))) {
-      return `BINANCE:${finalSym.toUpperCase()}`;
-    }
-
-    return `NSE:${finalSym.toUpperCase().replace(/\s+/g, '')}`;
-  };
-
-  const tvSymbol = getTVSymbol(instrumentKey);
-  const isBinance = tvSymbol.startsWith('BINANCE:');
-  const isUnsupported = !isBinance && (tvSymbol === 'NSE:NIFTY' || tvSymbol === 'BSE:SENSEX' || tvSymbol.includes('OANDA:') || tvSymbol.includes('FOREXCOM:'));
+  const info = resolveYahoo(instrumentKey);
 
   useEffect(() => {
-    if (isBinance) {
-      const fetchCryptoData = async () => {
-        setIsLoadingCrypto(true);
-        try {
-          const symbol = tvSymbol.replace('BINANCE:', '');
-          const [ticker, oi, funding] = await Promise.all([
-            getBinanceTicker24hr(symbol),
-            getBinanceOpenInterest(symbol),
-            getBinanceFundingRate(symbol)
-          ]);
-          setCryptoData({ ticker, oi, funding });
-        } catch (error) {
-          console.error("Error loading crypto fundamentals", error);
-        } finally {
-          setIsLoadingCrypto(false);
-        }
-      };
-      fetchCryptoData();
-      return;
-    }
-
-    if (isUnsupported) return;
-
-    const fetchStockFundamentals = async () => {
-      setIsLoadingStock(true);
+    let active = true;
+    const load = async () => {
+      setIsLoading(true);
+      setError(null);
+      setMetrics(null);
+      setCryptoData(null);
       try {
-        const ySym = toYahooSymbol(tvSymbol);
-        const [prof, inc] = await Promise.all([
-          getCompanyProfile(ySym),
-          getIncomeStatement(ySym, 4),
+        if (info.isCrypto) {
+          const [ticker, oi, funding] = await Promise.all([
+            getBinanceTicker24hr(info.yahoo),
+            getBinanceOpenInterest(info.yahoo).catch(() => null),
+            getBinanceFundingRate(info.yahoo).catch(() => null),
+          ]);
+          if (active) setCryptoData({ ticker, oi, funding });
+          return;
+        }
+
+        // Fetch real 1D historical bars & live price from Cloudflare Worker (open CORS, zero API key needed)
+        const [histRes, qRes] = await Promise.all([
+          fetch(`${CF_PROXY}/api/yahoo/history?symbol=${encodeURIComponent(info.yahoo)}&tf=1D`, { signal: AbortSignal.timeout(9000) }),
+          fetch(`${CF_PROXY}/api/stock-price?symbol=${encodeURIComponent(info.yahoo)}`, { signal: AbortSignal.timeout(7000) }).catch(() => null),
         ]);
-        setStockProfile(prof);
-        setIncomeData(Array.isArray(inc) ? inc : []);
-      } catch (err) {
-        console.error('Error loading stock fundamentals', err);
+        const histJson = histRes.ok ? await histRes.json() : null;
+        const qJson = qRes && qRes.ok ? await qRes.json() : null;
+        const bars: any[] = histJson?.bars || [];
+        if (!bars.length) throw new Error('Live market metrics unavailable for this symbol.');
+
+        const closes = bars.map((b) => Number(b.close)).filter(Number.isFinite);
+        const lastBar = bars[bars.length - 1];
+        const prevBar = bars[bars.length - 2] || lastBar;
+        const price = Number(qJson?.currentPrice || lastBar.close);
+        const prevClose = Number(prevBar.close || price);
+        const chg = price - prevClose;
+        const chgp = qJson?.dayChangePercent != null ? Number(qJson.dayChangePercent) : (prevClose > 0 ? (chg / prevClose) * 100 : 0);
+
+        const last252 = bars.slice(-252);
+        const hi52 = Math.max(...last252.map((b) => Number(b.high)));
+        const lo52 = Math.min(...last252.map((b) => Number(b.low)));
+        const avgVol20 = calcSma(bars.map((b) => Number(b.volume || 0)), 20) || 0;
+        const sma20 = calcSma(closes, 20);
+        const sma50 = calcSma(closes, 50);
+        const sma200 = calcSma(closes, 200);
+        const rsi14 = calcRsi(closes, 14);
+
+        const ret = (days: number) => {
+          if (closes.length <= days) return null;
+          const base = closes[closes.length - 1 - days];
+          return base > 0 ? ((price - base) / base) * 100 : null;
+        };
+
+        // Annualized Volatility (20D daily log-returns * sqrt(252))
+        const rets: number[] = [];
+        for (let i = Math.max(1, closes.length - 30); i < closes.length; i++) {
+          if (closes[i - 1] > 0) rets.push(Math.log(closes[i] / closes[i - 1]));
+        }
+        const mean = rets.reduce((s, x) => s + x, 0) / Math.max(1, rets.length);
+        const variance = rets.reduce((s, x) => s + (x - mean) ** 2, 0) / Math.max(1, rets.length);
+        const annVol = Math.sqrt(variance) * Math.sqrt(252) * 100;
+
+        if (active) {
+          setMetrics({
+            name: qJson?.longName || info.label,
+            symbol: qJson?.symbol || info.yahoo,
+            exch: info.exch,
+            currency: info.currency,
+            price,
+            chg,
+            chgp,
+            dayHigh: lastBar.high,
+            dayLow: lastBar.low,
+            volume: lastBar.volume || 0,
+            avgVol20,
+            hi52,
+            lo52,
+            pos52: hi52 > lo52 ? ((price - lo52) / (hi52 - lo52)) * 100 : 50,
+            sma20,
+            sma50,
+            sma200,
+            rsi14,
+            ret1m: ret(21),
+            ret3m: ret(63),
+            ret6m: ret(126),
+            ret1y: ret(250),
+            annVol,
+            barsLoaded: bars.length,
+          });
+        }
+      } catch (err: any) {
+        if (active) setError(err.message || 'Failed to load metrics.');
       } finally {
-        setIsLoadingStock(false);
+        if (active) setIsLoading(false);
       }
     };
-    fetchStockFundamentals();
-  }, [tvSymbol, isUnsupported, isBinance]);
+    load();
+    return () => { active = false; };
+  }, [info.yahoo, info.isCrypto]);
 
-  if (isBinance) {
-    if (isLoadingCrypto) {
-      return <div className="w-full h-full bg-white flex items-center justify-center p-6"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900"></div></div>;
-    }
-    
-    if (!cryptoData?.ticker) {
-      return <div className="w-full h-full bg-white flex items-center justify-center p-6 text-slate-900">Failed to load Crypto Metrics</div>;
-    }
-
-    const { ticker, oi, funding } = cryptoData;
-    const priceChangeColor = parseFloat(ticker.priceChangePercent) >= 0 ? 'text-green-600' : 'text-red-600';
-
+  if (isLoading) {
     return (
-      <div className="w-full h-full bg-white flex flex-col overflow-y-auto custom-scrollbar">
-        <div className="p-4 border-b border-slate-100 bg-slate-50/50">
-          <h2 className="text-xl font-semibold text-slate-900">{tvSymbol.replace('BINANCE:', '')}</h2>
+      <div className="w-full h-full min-h-[280px] bg-white flex flex-col items-center justify-center p-6">
+        <RefreshCw className="animate-spin text-slate-900 w-7 h-7 mb-2" />
+        <p className="text-xs text-slate-700 font-medium">Loading live profile & key metrics...</p>
+      </div>
+    );
+  }
+
+  if (info.isCrypto && cryptoData?.ticker) {
+    const { ticker, oi, funding } = cryptoData;
+    const isUp = parseFloat(ticker.priceChangePercent) >= 0;
+    return (
+      <div className="w-full bg-white p-4 space-y-4">
+        <div className="border-b border-slate-200 pb-3">
+          <p className="text-xs font-semibold text-slate-500">BINANCE · CRYPTO DERIVATIVES</p>
+          <h2 className="text-xl font-bold text-slate-900 mt-0.5">{info.yahoo}</h2>
           <div className="flex items-baseline gap-3 mt-1">
-            <span className="text-2xl font-semibold font-mono tabular-nums text-slate-900">${parseFloat(ticker.lastPrice).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-            <span className={`text-sm font-semibold ${priceChangeColor}`}>
-              {parseFloat(ticker.priceChange) > 0 ? '+' : ''}{parseFloat(ticker.priceChange).toLocaleString()} ({parseFloat(ticker.priceChangePercent).toFixed(2)}%)
+            <span className="text-2xl font-bold font-mono tabular-nums text-slate-900">
+              ${parseFloat(ticker.lastPrice).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+            </span>
+            <span className={`text-sm font-semibold ${isUp ? 'text-emerald-600' : 'text-rose-600'}`}>
+              {isUp ? '+' : ''}{parseFloat(ticker.priceChangePercent).toFixed(2)}%
             </span>
           </div>
         </div>
-        
-        <div className="p-4 flex-1">
-          <h3 className="text-xs font-semibold text-slate-900 capitalize mb-4">Crypto Metrics (24H)</h3>
-          
-          <div className="grid grid-cols-2 gap-4">
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-              <div className="text-xs text-slate-900 mb-1">24h High</div>
-              <div className="font-semibold text-slate-950">${parseFloat(ticker.highPrice).toLocaleString()}</div>
-            </div>
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-              <div className="text-xs text-slate-900 mb-1">24h Low</div>
-              <div className="font-semibold text-slate-950">${parseFloat(ticker.lowPrice).toLocaleString()}</div>
-            </div>
-            
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-              <div className="text-xs text-slate-900 mb-1">24h Volume (Coin)</div>
-              <div className="font-semibold text-slate-950">{parseFloat(ticker.volume).toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
-            </div>
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-              <div className="text-xs text-slate-900 mb-1">24h Volume (USDT)</div>
-              <div className="font-semibold text-slate-950">${(parseFloat(ticker.quoteVolume) / 1000000).toFixed(2)}M</div>
-            </div>
-            
-            {oi && (
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 col-span-2">
-                <div className="text-xs text-slate-900 mb-1">Open Interest (Futures)</div>
-                <div className="font-semibold text-slate-950 flex justify-between">
-                  <span>{parseFloat(oi.openInterest).toLocaleString()} {tvSymbol.replace('BINANCE:', '').replace('USDT', '')}</span>
-                  <span className="text-slate-900 text-sm">~${(parseFloat(oi.openInterest) * parseFloat(ticker.lastPrice)).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-                </div>
-              </div>
-            )}
-            
-            {funding && (
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 col-span-2">
-                <div className="text-xs text-slate-900 mb-1">Current Funding Rate</div>
-                <div className="font-semibold text-slate-950">
-                  {(parseFloat(funding.lastFundingRate) * 100).toFixed(4)}%
-                </div>
-              </div>
-            )}
-          </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">24h High</div><div className="font-bold text-slate-950 mt-0.5 font-mono">${parseFloat(ticker.highPrice).toLocaleString()}</div></div>
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">24h Low</div><div className="font-bold text-slate-950 mt-0.5 font-mono">${parseFloat(ticker.lowPrice).toLocaleString()}</div></div>
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">24h Volume (USDT)</div><div className="font-bold text-slate-950 mt-0.5 font-mono">${(parseFloat(ticker.quoteVolume) / 1e6).toFixed(2)}M</div></div>
+          {oi && <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">Open Interest</div><div className="font-bold text-slate-950 mt-0.5 font-mono">{parseFloat(oi.openInterest).toLocaleString()}</div></div>}
+          {funding && <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">Funding Rate</div><div className="font-bold text-slate-950 mt-0.5 font-mono">{(parseFloat(funding.lastFundingRate) * 100).toFixed(4)}%</div></div>}
         </div>
       </div>
     );
   }
 
-  if (isUnsupported) {
+  if (error || !metrics) {
     return (
-      <div className="w-full h-full bg-white p-6 flex flex-col items-center justify-center text-center">
-        <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mb-4 border border-slate-200">
-          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 22h20"/><path d="M17 2v20"/><path d="M22 17H2"/><path d="M7 2v20"/><path d="M22 7H2"/></svg>
-        </div>
-        <h3 className="text-xl font-semibold text-slate-900 mb-2">Fundamentals Not Available</h3>
-        <p className="text-slate-900 text-sm max-w-sm">
-          Fundamental data (Balance Sheet, Income Statement, etc.) is only available for individual company stocks, not for market indices or forex.
-        </p>
+      <div className="w-full min-h-[260px] bg-white p-6 flex flex-col items-center justify-center text-center">
+        <h3 className="text-sm font-semibold text-slate-900">{info.label}</h3>
+        <p className="text-xs text-slate-600 mt-1">{error || 'Metrics unavailable right now.'}</p>
       </div>
     );
   }
+
+  const fmtP = (v: number | null | undefined) =>
+    v == null || !Number.isFinite(v) ? 'N/A' : `${metrics.currency}${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  const fmtRet = (v: number | null | undefined) =>
+    v == null || !Number.isFinite(v) ? 'N/A' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+
+  const isUp = metrics.chgp >= 0;
+  const trendLabel = metrics.sma50 && metrics.sma200
+    ? metrics.price > metrics.sma50 && metrics.sma50 > metrics.sma200
+      ? 'Strong Uptrend (Above SMA 50/200)'
+      : metrics.price < metrics.sma50 && metrics.sma50 < metrics.sma200
+        ? 'Downtrend (Below SMA 50/200)'
+        : 'Mixed / Consolidation'
+    : 'N/A';
 
   return (
-    <div className="w-full h-full bg-white flex flex-col overflow-y-auto p-4 space-y-4">
-      {isLoadingStock ? (
-        <div className="flex-1 flex items-center justify-center">
-          <div className="animate-spin rounded-full h-7 w-7 border-b-2 border-slate-900" />
-        </div>
-      ) : stockProfile ? (
-        <>
-          <div className="border-b border-slate-200 pb-3">
-            <h3 className="text-base font-semibold text-slate-900">{stockProfile.companyName || tvSymbol}</h3>
-            <p className="text-xs text-slate-900 mt-0.5">{stockProfile.exchangeShortName || ''} • {stockProfile.sector || 'Equity'}</p>
-            <p className="text-xl font-semibold font-mono tabular-nums text-slate-900 mt-2">
-              {stockProfile.currency || '₹'} {Number(stockProfile.price || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-            </p>
+    <div className="w-full bg-white p-4 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
+        <div>
+          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">{metrics.exch} · {metrics.symbol} · Live Market Metrics</p>
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5">{metrics.name}</h2>
+          <div className="flex items-baseline gap-2.5 mt-1">
+            <span className="text-2xl font-bold font-mono tabular-nums text-slate-950">{fmtP(metrics.price)}</span>
+            <span className={`inline-flex items-center gap-1 text-sm font-semibold ${isUp ? 'text-emerald-600' : 'text-rose-600'}`}>
+              {isUp ? <TrendingUp size={15} /> : <TrendingDown size={15} />}
+              {fmtRet(metrics.chgp)}
+            </span>
           </div>
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-              <div className="text-slate-900">Market Cap</div>
-              <div className="font-semibold font-mono tabular-nums text-slate-900 mt-0.5">
-                {stockProfile.mktCap ? `${(stockProfile.mktCap / 1e7).toFixed(0)} Cr` : 'N/A'}
-              </div>
-            </div>
-            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-              <div className="text-slate-900">52W Range</div>
-              <div className="font-semibold font-mono tabular-nums text-slate-900 mt-0.5">{stockProfile.range || 'N/A'}</div>
-            </div>
-            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-              <div className="text-slate-900">Beta</div>
-              <div className="font-semibold font-mono tabular-nums text-slate-900 mt-0.5">{stockProfile.beta ?? 'N/A'}</div>
-            </div>
-            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-              <div className="text-slate-900">Avg Volume</div>
-              <div className="font-semibold font-mono tabular-nums text-slate-900 mt-0.5">
-                {stockProfile.volAvg ? Number(stockProfile.volAvg).toLocaleString() : 'N/A'}
-              </div>
-            </div>
-          </div>
-          {incomeData.length > 0 && (
-            <div>
-              <h4 className="text-xs font-semibold text-slate-900 mb-2">Annual Income Summary</h4>
-              <div className="space-y-1.5 text-xs">
-                {incomeData.map((row: any, i: number) => (
-                  <div key={i} className="flex justify-between p-2 rounded-lg bg-slate-50 border border-slate-200">
-                    <span className="font-medium text-slate-900">{row.date}</span>
-                    <span className="font-mono tabular-nums text-slate-900">Rev: {row.revenue ? `${(row.revenue / 1e7).toFixed(0)} Cr` : 'N/A'}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-          {stockProfile.description && (
-            <p className="text-xs text-slate-900 leading-relaxed">{stockProfile.description}</p>
-          )}
-        </>
-      ) : (
-        <div className="flex-1 flex flex-col items-center justify-center text-center p-4">
-          <h3 className="text-sm font-semibold text-slate-900">{tvSymbol}</h3>
-          <p className="text-xs text-slate-900 mt-1">Company fundamentals are unavailable for this symbol right now.</p>
         </div>
-      )}
+        <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-900 border border-slate-200">
+          {trendLabel}
+        </span>
+      </div>
+
+      {/* 52-Week Range Bar */}
+      <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+        <div className="flex justify-between text-xs font-medium text-slate-600 mb-1.5">
+          <span>52W Low: <b className="text-slate-900 font-mono">{fmtP(metrics.lo52)}</b></span>
+          <span className="font-semibold text-slate-900">{metrics.pos52.toFixed(0)}% of 52W Range</span>
+          <span>52W High: <b className="text-slate-900 font-mono">{fmtP(metrics.hi52)}</b></span>
+        </div>
+        <div className="relative h-2 bg-slate-200 rounded-full overflow-hidden">
+          <div className="absolute top-0 bottom-0 left-0 bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-500 w-full opacity-70" />
+          <div
+            className="absolute top-0 bottom-0 w-1.5 bg-slate-950 rounded-full"
+            style={{ left: `calc(${Math.max(2, Math.min(98, metrics.pos52))}% - 3px)` }}
+          />
+        </div>
+      </div>
+
+      {/* Key Metrics Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+        {[
+          { k: 'Day Range', v: `${fmtP(metrics.dayLow)} - ${fmtP(metrics.dayHigh)}` },
+          { k: 'Volume (Last Bar)', v: metrics.volume > 0 ? metrics.volume.toLocaleString('en-IN') : 'Index (N/A)' },
+          { k: '20D Avg Volume', v: metrics.avgVol20 > 0 ? Math.round(metrics.avgVol20).toLocaleString('en-IN') : 'Index (N/A)' },
+          { k: 'Annualized Volatility', v: `${metrics.annVol.toFixed(1)}%` },
+          { k: 'SMA 20', v: fmtP(metrics.sma20) },
+          { k: 'SMA 50', v: fmtP(metrics.sma50) },
+          { k: 'SMA 200', v: fmtP(metrics.sma200) },
+          { k: 'RSI (14)', v: metrics.rsi14 != null ? metrics.rsi14.toFixed(1) : 'N/A' },
+        ].map((m) => (
+          <div key={m.k} className="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div className="text-slate-500 text-[11px]">{m.k}</div>
+            <div className="font-bold font-mono tabular-nums text-slate-900 mt-0.5 truncate">{m.v}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Returns Strip */}
+      <div>
+        <h4 className="text-xs font-semibold text-slate-900 mb-2">Historical Performance Returns ({metrics.barsLoaded} daily bars)</h4>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          {[
+            { k: '1M Return', v: metrics.ret1m },
+            { k: '3M Return', v: metrics.ret3m },
+            { k: '6M Return', v: metrics.ret6m },
+            { k: '1Y Return', v: metrics.ret1y },
+          ].map((r) => (
+            <div key={r.k} className="bg-white p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+              <span className="text-slate-600">{r.k}</span>
+              <span className={`font-bold font-mono tabular-nums ${(r.v ?? 0) >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                {fmtRet(r.v)}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <p className="text-[11px] text-slate-500">
+        Powered by live Cloudflare Market Proxy (Yahoo Finance daily history). P/E & Balance Sheet filings require a paid exchange fundamentals API key.
+      </p>
     </div>
   );
 };

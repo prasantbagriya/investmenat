@@ -156,3 +156,40 @@ export function startRedFolderWatcher() {
   setTimeout(() => { checkRedFolderAlerts().catch(() => {}); }, 3500);
   _ffWatcher = setInterval(() => { checkRedFolderAlerts().catch(() => {}); }, 5 * 60 * 1000);
 }
+
+// ---------- AI Trade Watchlist (auto re-scan & alert when a watched symbol forms BUY/SELL)
+const AI_WL_KEY = 'investmant_ai_watchlist_v1';
+
+export function getAiWatchlist() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(AI_WL_KEY) || '[]');
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveAiWatchlist(list) {
+  try {
+    localStorage.setItem(AI_WL_KEY, JSON.stringify(list));
+  } catch {}
+}
+
+export function isAiWatched(key, tf) {
+  return getAiWatchlist().some((x) => x.key === key && x.tf === tf);
+}
+
+export function toggleAiWatch({ key, display, tf, action = 'WAIT', score = 50 }) {
+  const list = getAiWatchlist();
+  const idx = list.findIndex((x) => x.key === key && x.tf === tf);
+  if (idx >= 0) {
+    list.splice(idx, 1);
+    saveAiWatchlist(list);
+    toast(`Removed ${display || key} (${tf}) from AI Watchlist`, 'ok');
+    return false;
+  }
+  list.unshift({ key, display: display || key, tf, lastAction: action, lastScore: score, addedAt: new Date().toISOString(), checkedAt: new Date().toISOString() });
+  saveAiWatchlist(list.slice(0, 20));
+  toast(`Watching ${display || key} (${tf}) — alert milega jab trade bane!`, 'ok');
+  return true;
+}

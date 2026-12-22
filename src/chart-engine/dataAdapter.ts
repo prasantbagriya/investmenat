@@ -334,7 +334,52 @@ export async function loadMwsBars(
       }
     }
 
-    // All Forex data strictly comes from MT5 (MWS_Feed or MetaApi)
+    // 3. BiQuote free MT5 fallback (works on mobile/APK/Firebase without local MT5)
+    try {
+      const cleanSym = symbol.replace(/^(MT5|FX):/i, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      const ivMap: Record<string, string> = { '1m': '1m', '3m': '5m', '5m': '5m', '10m': '15m', '15m': '15m', '30m': '30m', '1h': '1h', '1H': '1h', '4h': '4h', '4H': '4h', '1W': '1w', 'W': '1w', '1M': '1M', 'M': '1M' };
+      const iv = ivMap[timeframe] || '1d';
+      const r = await fetch(`https://biquote.io/api/${encodeURIComponent(cleanSym)}/ohlc?interval=${encodeURIComponent(iv)}&limit=500`);
+      if (r.ok) {
+        const d = await r.json();
+        const rows = Array.isArray(d?.bars) ? d.bars : [];
+        const candles = rows
+          .map((b: any) => ({
+            timestamp: new Date(b.openTime).getTime(),
+            open: Number(b.open),
+            high: Number(b.high),
+            low: Number(b.low),
+            close: Number(b.close),
+            volume: Number(b.tickVolume || b.volume || 0),
+          }))
+          .filter((c: any) => Number.isFinite(c.timestamp) && c.close > 0)
+          .sort((a: any, b: any) => a.timestamp - b.timestamp);
+        if (candles.length > 0) {
+          let unsubscribe: (() => void) | null = null;
+          if (onTick) {
+            const poll = setInterval(async () => {
+              try {
+                const qr = await fetch(`https://biquote.io/api/${encodeURIComponent(cleanSym)}`);
+                if (!qr.ok) return;
+                const qd = await qr.json();
+                const ltp = Number(qd?.bid || qd?.mid || qd?.ask || 0);
+                if (ltp > 0) {
+                  const tSec = Math.floor(Date.now() / 1000);
+                  const bt = Math.floor(tSec / meta.tfSec) * meta.tfSec;
+                  onTick({ time: bt, open: ltp, high: ltp, low: ltp, close: ltp, volume: 0 });
+                }
+              } catch {}
+            }, 2000);
+            unsubscribe = () => clearInterval(poll);
+          }
+          return { bars: candlesToMwsBars(candles), meta, unsubscribe, source: 'BiQuote MT5 Live' };
+        }
+      }
+    } catch {
+      // BiQuote fallback failed
+    }
+
+    // All Forex data strictly comes from MT5 (MWS_Feed, MetaApi, or BiQuote MT5)
     return {
       bars: candlesToMwsBars([]),
       meta,

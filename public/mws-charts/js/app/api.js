@@ -462,6 +462,83 @@ async function getMetaApiRegion(token, accountId) {
   return 'london';
 }
 
+function toBiquoteSym(symbol) {
+  return String(symbol || '').replace(/^(MT5|FX):/i, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+}
+
+function mapBiquoteTf(tf) {
+  if (tf === '1m') return '1m';
+  if (tf === '3m' || tf === '5m') return '5m';
+  if (tf === '10m' || tf === '15m') return '15m';
+  if (tf === '30m') return '30m';
+  if (tf === '1H' || tf === '1h') return '1h';
+  if (tf === '4H' || tf === '4h') return '4h';
+  if (tf === '1W' || tf === 'W') return '1w';
+  if (tf === '1M' || tf === 'M') return '1M';
+  return '1d';
+}
+
+async function fetchBiquoteQuote(symbol) {
+  const sym = toBiquoteSym(symbol);
+  if (!sym) return null;
+  try {
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), 3500);
+    const r = await fetch(`https://biquote.io/api/${encodeURIComponent(sym)}`, { signal: ctrl.signal });
+    clearTimeout(tm);
+    if (!r.ok) return null;
+    const d = await r.json();
+    const ltp = Number(d?.bid || d?.mid || d?.ask || 0);
+    if (!ltp) return null;
+    const chgp = Number(d?.dayDiffPercent || 0);
+    const prev = chgp ? ltp / (1 + chgp / 100) : ltp;
+    const chg = ltp - prev;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const t = d?.timestamp ? Math.floor(new Date(d.timestamp).getTime() / 1000) : nowSec;
+    return {
+      ltp,
+      bid: Number(d.bid || ltp),
+      ask: Number(d.ask || ltp),
+      open: prev,
+      high: Number(d.high || ltp),
+      low: Number(d.low || ltp),
+      close: prev,
+      chg,
+      chgp,
+      vol: Number(d.volume || 0),
+      t: Math.abs(nowSec - t) > 120 ? nowSec : t,
+      rx: nowSec,
+      src: 'biquote',
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchBiquoteBars(symbol, tf) {
+  const sym = toBiquoteSym(symbol);
+  if (!sym) return null;
+  const iv = mapBiquoteTf(tf);
+  try {
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), 5000);
+    const r = await fetch(`https://biquote.io/api/${encodeURIComponent(sym)}/ohlc?interval=${encodeURIComponent(iv)}&limit=500`, { signal: ctrl.signal });
+    clearTimeout(tm);
+    if (!r.ok) return null;
+    const d = await r.json();
+    const rows = Array.isArray(d?.bars) ? d.bars : [];
+    if (!rows.length) return null;
+    const bars = rows
+      .map((b) => [Math.floor(new Date(b.openTime).getTime() / 1000), +b.open, +b.high, +b.low, +b.close, +(b.tickVolume || b.volume || 0)])
+      .filter((b) => Number.isFinite(b[0]) && b[4] > 0)
+      .sort((a, b) => a[0] - b[0]);
+    if (!bars.length) return null;
+    return { bars, source: 'BiQuote MT5 Live', src: 'biquote', native: tf, aggregated: false };
+  } catch {
+    return null;
+  }
+}
+
 async function fetchMt5MetaApiBars(symbol, tf) {
   const localMt5 = await fetchLocalMt5Bars(symbol, tf);
   if (localMt5) return localMt5;
@@ -980,8 +1057,12 @@ async function fetchLiveBars(key, tf) {
     if (upxRes) return upxRes;
   }
   if (ins.exch === 'MT5' || ins.exch === 'FX') {
+    const localMt5 = await fetchLocalMt5Bars(ins.symbol, tf);
+    if (localMt5) return localMt5;
     const mt5Res = await fetchMt5MetaApiBars(ins.symbol, tf);
     if (mt5Res) return mt5Res;
+    const bqRes = await fetchBiquoteBars(ins.symbol, tf);
+    if (bqRes) return bqRes;
     return { bars: [], source: 'MT5 (Not Connected)', src: 'mt5', native: tf, aggregated: false };
   }
   if (ins.exch === 'BINANCE') {
@@ -1154,6 +1235,11 @@ async function fetchLiveQuotes(keysCsv) {
           t: match.ms ? Math.floor(match.ms / 1000) - off : Math.floor(Date.now() / 1000),
           src: 'mt5',
         };
+        return;
+      }
+      const bq = await fetchBiquoteQuote(ins.symbol);
+      if (bq) {
+        quotes[k] = bq;
         return;
       }
       return;
@@ -1619,6 +1705,14 @@ class Live extends Emitter {
             this.ticks.set(k, tick);
             this.emit('tick:' + k, tick);
             this.emit('ticks', { [k]: tick });
+            return;
+          }
+          const bq = await fetchBiquoteQuote(ins.symbol);
+          if (bq) {
+            this.lastMsg = Date.now();
+            this.ticks.set(k, bq);
+            this.emit('tick:' + k, bq);
+            this.emit('ticks', { [k]: bq });
           }
         } catch {
           // ignore

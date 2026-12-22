@@ -1487,44 +1487,47 @@ If the input is for Trading (e.g., deposits to a Brokerage/Prop Firm), tag it as
     try {
       const symbol = String(req.query.symbol || "").trim();
       const tf = String(req.query.tf || "1D").trim();
+      const startSec = req.query.start ? Math.floor(Number(req.query.start)) : null;
+      const endSec = req.query.end ? Math.floor(Number(req.query.end)) : null;
       if (!symbol) return res.status(400).json({ error: "symbol is required" });
       let interval = "1d";
-      let range = "5y";
+      let range = "10y";
       if (tf === "1m") {
         interval = "1m";
         range = "7d";
       } else if (tf === "3m" || tf === "5m") {
         interval = "5m";
-        range = "1mo";
+        range = "60d";
       } else if (tf === "15m") {
         interval = "15m";
-        range = "1mo";
+        range = "60d";
       } else if (tf === "30m") {
         interval = "30m";
-        range = "1mo";
+        range = "60d";
       } else if (tf === "1h" || tf === "1H") {
         interval = "1h";
-        range = "6mo";
+        range = "730d";
       } else if (tf === "1D" || tf === "D" || tf === "1d") {
         interval = "1d";
-        range = "5y";
+        range = "10y";
       } else if (tf === "1W" || tf === "W" || tf === "1w") {
         interval = "1wk";
-        range = "10y";
+        range = "max";
       } else if (tf === "1M" || tf === "M") {
         interval = "1mo";
         range = "max";
       }
+      const qs = startSec && endSec && endSec > startSec ? `interval=${interval}&period1=${startSec}&period2=${endSec}` : `interval=${interval}&range=${range}`;
       const headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
       };
       let apiResp = await fetch(
-        `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}`,
+        `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?${qs}`,
         { headers }
       );
       if (!apiResp.ok) {
         apiResp = await fetch(
-          `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&range=${range}`,
+          `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?${qs}`,
           { headers }
         );
       }

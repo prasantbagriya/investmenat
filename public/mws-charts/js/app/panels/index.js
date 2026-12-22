@@ -18,6 +18,7 @@ export const PANELS = [
   P('broker', 'Broker account', 'bottom', ICON.trade, () => import('./broker.js')),
   P('options', 'Options', 'bottom', ICON.candles, () => import('./options.js')),
   P('heatmap', 'Heatmap', 'bottom', ICON.layout, () => import('./heatmap.js')),
+  P('calc', 'Risk & Size Calc', 'bottom', ICON.calc, () => import('./calculator.js')),
   P('script', 'Script editor', 'bottom', ICON.console, () => import('./script.js')),
   P('journal', 'Journal', 'bottom', ICON.paper, () => import('./journal.js')),
   P('portfolio', 'Portfolio', 'bottom', ICON.paper, () => import('./portfolio.js')),

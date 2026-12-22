@@ -25,6 +25,7 @@ export class Cell extends Emitter {
     this._pendingIndicators = state.indicators || [];
     this._pendingCompares = state.compares || [];
     this.feed.on('loading', v => this.loadingEl.classList.toggle('hidden', !v));
+    this.feed.on('historyStatus', () => app.renderStatus?.());
     this.feed.on('reconciled', () => { this.chart._needRebuild = true; this.chart.invalidate(); });
     this.feed.on('bar', b => { this.chart.upsertBar(b); this.emit('bar', b); app.emit('bar', this, b); });
     this.feed.on('tick', t => {

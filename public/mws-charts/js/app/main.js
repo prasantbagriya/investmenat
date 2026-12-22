@@ -25,8 +25,8 @@ import { scrollArrows } from './scroll-arrows.js';
 import { startRedFolderWatcher } from './notifyEngine.js';
 const FS_EXIT = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
 const BRAND = { name: 'InvestMant', handle: 'Real-Time Charts' };
-const brandIcon = () => `<img class="brand-ic th-light" src="/mws-charts/img/logo-icon-light.png" alt="${BRAND.name}" width="35" height="29"><img class="brand-ic th-dark" src="/mws-charts/img/logo-icon-dark.png" alt="${BRAND.name}" width="35" height="29">`;
-const brandText = () => `<span class="brand-txt"><b>${BRAND.name}</b><small>${BRAND.handle}</small></span>`;
+const brandIcon = () => `<img class="brand-ic" src="/mws-charts/img/investmant-mark.png?v=12" alt="${BRAND.name}" width="28" height="28">`;
+const brandText = () => ``;
 
 import { LAYOUT_ROWS, parseLayout, layoutIcon, isLayout } from './layouts.js';
 const DEFAULT_WS = { layout: '1', cells: [{ key: 'NSE:99926000', tf: '1D', settings: { type: 'candles' }, indicators: [{ def: 'ema', inputs: { length: 20 } }] }],
@@ -49,7 +49,7 @@ class App extends Emitter {
   /** favicon follows the theme: dark-ink logo on light, white-ink logo on dark */
   applyBrand() {
     let l = document.querySelector('link[rel="icon"]'); if (!l) { l = document.createElement('link'); l.rel = 'icon'; document.head.append(l); }
-    l.type = 'image/png'; l.href = `/mws-charts/img/favicon-${this.theme === 'light' ? 'light' : 'dark'}.png`;
+    l.type = 'image/png'; l.href = `/mws-charts/img/investmant-mark.png?v=12`;
   }
   active() { return this.activeCell; }
   charges(side, qty, price, seg) { return chargeLeg(side, qty, price, seg); }
@@ -141,7 +141,7 @@ class App extends Emitter {
     const tb = document.getElementById('topbar');
     const scrollX = tb.querySelector('.tb-scroll')?.scrollLeft || 0, fs = !!document.fullscreenElement;
     const typeIcon = { line: ICON.tLine, area: ICON.tArea, bars: ICON.tBars, hlc: ICON.tBars, baseline: ICON.tArea, heikinashi: ICON.candles }[s?.type] || ICON.candles;
-    tb.innerHTML = `<div class="tb-brand" data-a="user" title="${esc(BRAND.name)} · ${esc(this.user.email)}">${brandIcon()}${brandText()}</div><div class="tb-scroll">
+    tb.innerHTML = `<div class="tb-brand" data-a="user" title="${esc(BRAND.name)} · ${esc(this.user.email)}">${brandIcon()}</div><div class="tb-scroll">
       <button class="tb-btn pill" data-a="symbol" title="Symbol search">${ICON.search}<span>${esc(c?.ins?.display || 'Symbol')}</span></button>
       <button class="tb-btn round" data-a="addsym" title="Compare or add symbol">${ICON.plusCircle}</button><div class="tb-sep"></div>
       ${favT.map(tf => `<button class="tb-btn tf${c?.tf === tf ? ' on' : ''}" data-tf="${tf}" title="${tfLabel(tf)}">${tfShort(tf)}</button>`).join('')}
@@ -411,6 +411,11 @@ class App extends Emitter {
     await this.mountPanel(p, document.getElementById('right-body'));
     for (const c of this.cells) c.chart.resize();
   }
+  async openCalculator(prefill) {
+    if (innerWidth <= 760) this.openRight(null);
+    await this.openBottom('calc');
+    if (prefill && typeof this._calcApplyPrefill === 'function') this._calcApplyPrefill(prefill);
+  }
   async openBottom(id) {
     const b = document.getElementById('bottom');
     if (this.bottomOpen && this.bottomOpen !== id) this.panels[this.bottomOpen]?.hooks?.hide?.();
@@ -517,7 +522,7 @@ class App extends Emitter {
   }
   cellMarket(c) {
     const ex = c.ins?.exch; if (!ex) return null;
-    if (ex === 'BINANCE' || ex === 'KRAKEN') return 'open';
+    if (ex === 'BINANCE' || ex === 'KRAKEN' || ex === 'MUDREX') return 'open';
     if (ex === 'MT5' || ex === 'FX') { const d = new Date(), wd = d.getUTCDay(), h = d.getUTCHours(); return wd === 6 || (wd === 0 && h < 21) || (wd === 5 && h >= 21) ? 'closed' : 'open'; }
     const now = new Date(Date.now() + 19800e3), d = now.getUTCDay(), m = now.getUTCHours() * 60 + now.getUTCMinutes();
     if (d === 0 || d === 6) return 'closed';
@@ -534,14 +539,14 @@ class App extends Emitter {
     el.innerHTML = `<span><span class="dot ${st === 'connected' ? 'ok' : st === 'connecting' ? 'mid' : 'bad'}"></span>Server ${esc(st)}</span>
       <span><span class="dot ${f === 'live' ? (stale ? 'mid' : 'ok') : 'bad'}"></span>${free ? 'Free data (delayed)' : 'Angel One feed'}: ${esc(f || 'n/a')}${lt != null ? ` · last tick ${lt}s ago` : ''}${stale ? ' · STALE' : ''}</span>
       <span><span class="dot ${mc}"></span>NSE ${esc(ms)}</span><span>IST ${ist}</span>
-      <span style="flex:1"></span><span>${esc(this.activeCell?.feed.info?.source || '')}${this.activeCell?.feed.info?.aggregated ? ' · built from ' + esc(this.activeCell.feed.info.native) + ' bars' : ''}</span>
+      <span style="flex:1"></span><span>${esc(this.activeCell?.feed.historyStatus || '')}</span><span>${esc(this.activeCell?.feed.info?.source || '')}${this.activeCell?.feed.info?.aggregated ? ' · built from ' + esc(this.activeCell.feed.info.native) + ' bars' : ''}</span>
       <span>${esc(this.user?.name || '')}</span>`;
     const clk = document.getElementById('rb-clock'); if (clk) clk.textContent = `${ist} UTC+5:30`;
     const rs = document.getElementById('rb-status');
     if (rs) rs.innerHTML = `<span title="Server connection"><span class="dot ${st === 'connected' ? 'ok' : st === 'connecting' ? 'mid' : 'bad'}"></span>${st === 'connected' ? 'Connected' : esc(st)}</span>
       ${free ? `<span title="Free, delayed prices from Yahoo Finance. Live prices: Broker account → Connection → Angel One API"><span class="dot ${f === 'live' ? 'ok' : 'bad'}"></span>Free data · delayed</span>`
         : `<span title="Angel One live feed${lt != null ? ' · last tick ' + lt + ' s ago' : ''}"><span class="dot ${f === 'live' ? (stale ? 'mid' : 'ok') : 'bad'}"></span>Angel One ${f === 'live' ? (stale ? 'stale' : 'live') : esc(f || 'off')}</span>`}
-      <span><span class="dot ${mc}"></span>NSE ${esc(ms)}</span>`;
+      <span><span class="dot ${mc}"></span>NSE ${esc(ms)}</span>${this.activeCell?.feed.historyStatus ? `<span title="IndexedDB immutable history cache">${esc(this.activeCell.feed.historyStatus)}</span>` : ''}`;
     for (const c of this.cells) { const m = this.cellMarket(c); if (c.chart.meta.mstatus !== m) { c.chart.meta.mstatus = m; c.chart._legend(); } }
   }
 

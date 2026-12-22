@@ -3,7 +3,7 @@
 // and auto-labels past BUY/SELL verdicts as WIN / LOSS when future candles hit TP1 or SL.
 
 const DB_NAME = 'investmant_training_db';
-const DB_VER = 1;
+const DB_VER = 2;
 
 let _dbPromise = null;
 
@@ -25,6 +25,9 @@ function openDb() {
       }
       if (!db.objectStoreNames.contains('ai_qa')) {
         db.createObjectStore('ai_qa', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('history_meta')) {
+        db.createObjectStore('history_meta', { keyPath: 'symTf' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -78,33 +81,151 @@ function getByIndex(db, name, indexName, value) {
 }
 
 /**
- * Save loaded OHLCV candles (latest up to maxSave bars per scan, deduplicated by symbol|tf|time).
+ * Load all immutably cached OHLCV candles for a symbol + timeframe, sorted ascending by timestamp.
  */
-export async function saveBars(symbol, tf, bars, maxSave = 300) {
-  if (!symbol || !tf || !bars?.time?.length) return 0;
+export async function loadCachedBars(symbol, tf) {
+  if (!symbol || !tf) return { rows: [], meta: null };
+  try {
+    const db = await openDb();
+    const symTf = `${symbol}|${tf}`;
+    const [items, meta] = await Promise.all([
+      getByIndex(db, 'bars', 'symTf', symTf),
+      new Promise((resolve) => {
+        try {
+          const req = db.transaction('history_meta', 'readonly').objectStore('history_meta').get(symTf);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        } catch { resolve(null); }
+      }),
+    ]);
+    if (!items.length) return { rows: [], meta };
+    items.sort((a, b) => a.t - b.t);
+    const rows = [];
+    for (const x of items) {
+      if (!Number.isFinite(x.t)) continue;
+      const r = [x.t, x.o, x.h, x.l, x.c, x.v || 0];
+      if (rows.length && rows[rows.length - 1][0] === x.t) rows[rows.length - 1] = r;
+      else rows.push(r);
+    }
+    return { rows, meta };
+  } catch {
+    return { rows: [], meta: null };
+  }
+}
+
+export async function getHistoryMeta(symbol, tf) {
+  if (!symbol || !tf) return null;
+  try {
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      try {
+        const req = db.transaction('history_meta', 'readonly').objectStore('history_meta').get(`${symbol}|${tf}`);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      } catch { resolve(null); }
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function markHistoryExhausted(symbol, tf, exhaustBack = true) {
+  if (!symbol || !tf) return;
+  try {
+    const db = await openDb();
+    const symTf = `${symbol}|${tf}`;
+    const tx = db.transaction('history_meta', 'readwrite');
+    const st = tx.objectStore('history_meta');
+    const cur = await new Promise((res) => {
+      const r = st.get(symTf);
+      r.onsuccess = () => res(r.result || { symTf, symbol, tf });
+      r.onerror = () => res({ symTf, symbol, tf });
+    });
+    st.put({ ...cur, symTf, symbol, tf, exhaustBack, lastSync: Date.now() });
+    await txDone(tx);
+  } catch { /* ignore */ }
+}
+
+function normalizeBarList(bars) {
+  if (!bars) return [];
+  if (Array.isArray(bars)) return bars;
+  if (!bars.time?.length) return [];
+  const out = new Array(bars.time.length);
+  for (let i = 0; i < bars.time.length; i++) {
+    out[i] = [bars.time[i], bars.open[i], bars.high[i], bars.low[i], bars.close[i], bars.volume?.[i] || 0];
+  }
+  return out;
+}
+
+/**
+ * Save OHLCV candles immutably into IndexedDB (deduplicated by symbol|tf|time).
+ * Pass maxSave <= 0 (default) to persist the ENTIRE history; pass >0 to cap to latest N.
+ */
+export async function saveBars(symbol, tf, bars, maxSave = 0, opts = {}) {
+  const rowsAll = normalizeBarList(bars);
+  if (!symbol || !tf || !rowsAll.length) return 0;
   const db = await openDb();
-  const n = bars.time.length;
-  const start = Math.max(0, n - maxSave);
+  const n = rowsAll.length;
+  const start = maxSave > 0 ? Math.max(0, n - maxSave) : 0;
   const symTf = `${symbol}|${tf}`;
-  const tx = db.transaction('bars', 'readwrite');
-  const store = tx.objectStore('bars');
-  for (let i = start; i < n; i++) {
-    const t = bars.time[i];
-    if (!Number.isFinite(t)) continue;
-    store.put({
-      id: `${symTf}|${t}`,
+
+  let minT = Infinity;
+  let maxT = -Infinity;
+  const CHUNK = 1500;
+  for (let idx = start; idx < n; idx += CHUNK) {
+    const end = Math.min(n, idx + CHUNK);
+    const tx = db.transaction('bars', 'readwrite');
+    const store = tx.objectStore('bars');
+    for (let i = idx; i < end; i++) {
+      const r = rowsAll[i];
+      const t = r[0];
+      if (!Number.isFinite(t)) continue;
+      if (t < minT) minT = t;
+      if (t > maxT) maxT = t;
+      store.put({
+        id: `${symTf}|${t}`,
+        symTf,
+        symbol,
+        tf,
+        t,
+        o: r[1],
+        h: r[2],
+        l: r[3],
+        c: r[4],
+        v: r[5] || 0,
+      });
+    }
+    await txDone(tx);
+  }
+
+  try {
+    const count = await new Promise((resolve) => {
+      try {
+        const req = db.transaction('bars', 'readonly').objectStore('bars').index('symTf').count(symTf);
+        req.onsuccess = () => resolve(req.result || 0);
+        req.onerror = () => resolve(0);
+      } catch { resolve(0); }
+    });
+    const tx = db.transaction('history_meta', 'readwrite');
+    const st = tx.objectStore('history_meta');
+    const prev = await new Promise((res) => {
+      const r = st.get(symTf);
+      r.onsuccess = () => res(r.result || null);
+      r.onerror = () => res(null);
+    });
+    st.put({
       symTf,
       symbol,
       tf,
-      t,
-      o: bars.open[i],
-      h: bars.high[i],
-      l: bars.low[i],
-      c: bars.close[i],
-      v: bars.volume?.[i] || 0,
+      oldestT: Number.isFinite(prev?.oldestT) ? Math.min(prev.oldestT, minT) : (Number.isFinite(minT) ? minT : null),
+      newestT: Number.isFinite(prev?.newestT) ? Math.max(prev.newestT, maxT) : (Number.isFinite(maxT) ? maxT : null),
+      count,
+      exhaustBack: opts.exhaustBack != null ? !!opts.exhaustBack : !!prev?.exhaustBack,
+      lastSync: Date.now(),
     });
-  }
-  await txDone(tx);
+    await txDone(tx);
+  } catch { /* ignore meta update errors */ }
+
   return n - start;
 }
 

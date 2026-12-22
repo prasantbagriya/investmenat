@@ -8,6 +8,7 @@ import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPa
 import { retrievePlaybook, formatPlaybookContext } from '../../quant/knowledge.js';
 import { saveBars, saveVerdict, evaluateOutcomes, saveAiQa, getTrainingStats, exportTrainingJsonl } from '../../quant/trainerStore.js';
 import { runMtfBrain, analyzeSingleTf } from '../../quant/mtfBrain.js';
+import { quickSizeSummary } from '../../quant/positionCalc.js';
 import { fetchLiveForexFactoryEvents, getAiWatchlist, isAiWatched, toggleAiWatch, saveAiWatchlist, notifyConfluenceSetup } from '../notifyEngine.js';
 import { toF64Bars } from '../../quant/rules.js';
 import { rowsToBars } from '../../quant/mtf.js';
@@ -727,27 +728,30 @@ export default {
 
         // 2. Plan OR Wait trigger (ONE clear action — never ambiguous)
         verdict.plan
-          ? [
-            h('div', { class: 'ai-setup' }, [
-              h('span', { class: 'muted', text: `${verdict.plan.side} Entry` }),
-              h('b', { text: fmt.px(verdict.plan.entry) }),
-              h('span', { class: 'down', text: `SL: ${fmt.px(verdict.plan.sl)}` }),
-              h('span', { class: 'up', text: `TP1: ${fmt.px(verdict.plan.tp1)}` }),
-              h('span', { text: `R:R 1:${verdict.plan.rr.toFixed(2)} (BE ${verdict.plan.beWr}%)` }),
-              verdict.plan.qty1Pct ? h('span', { class: 'muted', text: `1%/100k ≈ ${verdict.plan.qty1Pct} qty` }) : null,
-            ]),
-            h('div', { class: 'ai-rrbar' },
-              h('div', { class: 'ai-rrbar-track' },
-                h('div', { class: 'ai-rrbar-risk', style: `width:${Math.round(100 / (1 + verdict.plan.rr))}%` }),
-                h('div', { class: 'ai-rrbar-rew', style: `width:${Math.round((verdict.plan.rr * 100) / (1 + verdict.plan.rr))}%` }),
+          ? (() => {
+            const qsz = quickSizeSummary(snap.ins?.key || snap.ins?.symbol, verdict.plan);
+            return [
+              h('div', { class: 'ai-setup' }, [
+                h('span', { class: 'muted', text: `${verdict.plan.side} Entry` }),
+                h('b', { text: fmt.px(verdict.plan.entry) }),
+                h('span', { class: 'down', text: `SL: ${fmt.px(verdict.plan.sl)}` }),
+                h('span', { class: 'up', text: `TP1: ${fmt.px(verdict.plan.tp1)}` }),
+                h('span', { text: `R:R 1:${verdict.plan.rr.toFixed(2)} (BE ${verdict.plan.beWr}%)` }),
+                qsz ? h('span', { class: qsz.res.levAnalysis?.safety === 'DANGER' ? 'down' : 'up', style: 'grid-column:1 / -1;font-size:10.5px', text: qsz.text }) : (verdict.plan.qty1Pct ? h('span', { class: 'muted', text: `1%/100k ≈ ${verdict.plan.qty1Pct} qty` }) : null),
+              ]),
+              h('div', { class: 'ai-rrbar' },
+                h('div', { class: 'ai-rrbar-track' },
+                  h('div', { class: 'ai-rrbar-risk', style: `width:${Math.round(100 / (1 + verdict.plan.rr))}%` }),
+                  h('div', { class: 'ai-rrbar-rew', style: `width:${Math.round((verdict.plan.rr * 100) / (1 + verdict.plan.rr))}%` }),
+                ),
+                h('div', { class: 'ai-rrbar-lbls' },
+                  h('span', { class: 'down', text: `Risk 1` }),
+                  h('span', { text: `BE ${verdict.plan.beWr}%` }),
+                  h('span', { class: 'up', text: `Reward ${verdict.plan.rr.toFixed(2)}` }),
+                ),
               ),
-              h('div', { class: 'ai-rrbar-lbls' },
-                h('span', { class: 'down', text: `Risk 1` }),
-                h('span', { text: `BE ${verdict.plan.beWr}%` }),
-                h('span', { class: 'up', text: `Reward ${verdict.plan.rr.toFixed(2)}` }),
-              ),
-            ),
-          ]
+            ];
+          })()
           : h('div', { class: 'ai-waitbox' },
             h('b', { text: 'Kya Wait Karein? ' }),
             verdict.waitFor,
@@ -766,6 +770,19 @@ export default {
         h('div', { class: 'row', style: 'gap:6px;margin-top:8px;flex-wrap:wrap' }, [
           h('button', { class: 'btn primary sm', style: 'margin-top:0', text: 'Why? (Ask AI)', onclick: () => askAi('Short, clear Hinglish verdict: BUY, SELL ya WAIT? Sirf Top 3 solid reasons (kyu ho sakta hai), 1 trap warning, aur exact entry/SL/TP ya wait trigger batao. Confusion mat karo.') }),
           h('button', { class: 'btn sm', style: 'margin-top:0', text: 'Draw Solid', onclick: () => drawSolidLevels(snap) }),
+          h('button', {
+            class: 'btn sm',
+            style: 'margin-top:0',
+            text: 'Calc Size',
+            title: 'Open multi-asset Position Size & Safe Leverage calculator',
+            onclick: () => app.openCalculator?.({
+              key: snap.ins?.key || snap.ins?.symbol,
+              side: verdict.plan?.side || (conf.score >= 50 ? 'LONG' : 'SHORT'),
+              entry: verdict.plan?.entry || snap.price,
+              sl: verdict.plan?.sl || (snap.indSig?.atrPlan ? (conf.score >= 50 ? snap.price - snap.indSig.atrPlan.atr * 1.5 : snap.price + snap.indSig.atrPlan.atr * 1.5) : 0),
+              tp1: verdict.plan?.tp1 || (snap.indSig?.atrPlan ? (conf.score >= 50 ? snap.price + snap.indSig.atrPlan.atr * 3 : snap.price - snap.indSig.atrPlan.atr * 3) : 0),
+            }),
+          }),
           h('button', {
             class: `btn sm${isAiWatched(snap.ins?.key || snap.ins?.symbol, snap.tf) ? ' primary' : ''}`,
             style: 'margin-top:0',
@@ -898,17 +915,34 @@ export default {
         h('div', { class: 'ai-sub', text: 'Top-Down Conclusion (3 Reasons)' }),
         h('ul', { class: 'ai-list ai-why' }, brain.conclusion.topReasons.map((r) => h('li', { text: r }))),
         brain.conclusion.plan
-          ? h('div', { class: 'ai-setup' }, [
-            h('span', { class: 'muted', text: `${brain.conclusion.plan.side} Entry` }),
-            h('b', { text: fmt.px(brain.conclusion.plan.entry) }),
-            h('span', { class: 'down', text: `SL: ${fmt.px(brain.conclusion.plan.sl)}` }),
-            h('span', { class: 'up', text: `TP1: ${fmt.px(brain.conclusion.plan.tp1)}` }),
-            h('span', { text: `R:R 1:${brain.conclusion.plan.rr.toFixed(2)} (BE ${brain.conclusion.plan.beWr}%)` }),
-          ])
+          ? (() => {
+            const qsz = quickSizeSummary(brain.ins?.key || brain.ins?.symbol, brain.conclusion.plan);
+            return h('div', { class: 'ai-setup' }, [
+              h('span', { class: 'muted', text: `${brain.conclusion.plan.side} Entry` }),
+              h('b', { text: fmt.px(brain.conclusion.plan.entry) }),
+              h('span', { class: 'down', text: `SL: ${fmt.px(brain.conclusion.plan.sl)}` }),
+              h('span', { class: 'up', text: `TP1: ${fmt.px(brain.conclusion.plan.tp1)}` }),
+              h('span', { text: `R:R 1:${brain.conclusion.plan.rr.toFixed(2)} (BE ${brain.conclusion.plan.beWr}%)` }),
+              qsz ? h('span', { class: qsz.res.levAnalysis?.safety === 'DANGER' ? 'down' : 'up', style: 'grid-column:1 / -1;font-size:10.5px', text: qsz.text }) : null,
+            ]);
+          })()
           : h('div', { class: 'ai-waitbox' }, h('b', { text: 'Action: ' }), brain.conclusion.waitFor || 'WAIT for confirmation.'),
         h('div', { class: 'row', style: 'gap:6px;margin-top:8px;flex-wrap:wrap' }, [
           h('button', { class: 'btn primary sm', style: 'margin-top:0', text: 'Ask AI (Funnel Verdict)', onclick: () => askAi('Use the full Multi-TF PA/SMC + EMA/RSI + SMT + Sentiment + News Brain Funnel reports above. Cross-check conflicts and give ONE crystal-clear Hinglish final decision (BUY/SELL/WAIT), top 3 reasons, 1 trap, and exact action.') }),
           h('button', { class: 'btn sm', style: 'margin-top:0', text: 'Draw Solid', onclick: () => drawSolidLevels(lastSnapshot) }),
+          h('button', {
+            class: 'btn sm',
+            style: 'margin-top:0',
+            text: 'Calc Size',
+            title: 'Open multi-asset Position Size & Safe Leverage calculator',
+            onclick: () => app.openCalculator?.({
+              key: brain.ins?.key || brain.ins?.symbol,
+              side: brain.conclusion.plan?.side || (brain.conclusion.finalScore >= 50 ? 'LONG' : 'SHORT'),
+              entry: brain.conclusion.plan?.entry || lastSnapshot?.price || 0,
+              sl: brain.conclusion.plan?.sl || 0,
+              tp1: brain.conclusion.plan?.tp1 || 0,
+            }),
+          }),
           h('button', {
             class: `btn sm${isAiWatched(brain.ins?.key || brain.ins?.symbol, '1D') ? ' primary' : ''}`,
             style: 'margin-top:0',

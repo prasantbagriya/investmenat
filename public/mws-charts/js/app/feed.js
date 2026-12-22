@@ -2,6 +2,7 @@
 // lazy loading of older history; seconds bars: Binance 1-second klines, else recorded live ticks + live ticks.
 import { get, live, logLine } from './api.js';
 import { Emitter } from '../core/util.js';
+import { loadCachedBars, saveBars, markHistoryExhausted } from '../quant/trainerStore.js';
 
 export const TF_LIST = ['1s', '5s', '10s', '15s', '30s', '45s', '1m', '2m', '3m', '5m', '10m', '15m', '20m', '30m', '45m', '1H', '2H', '3H', '4H', '6H', '8H', '12H', '1D', '2D', '3D', '1W', '2W', '3W', '1M', '3M', '6M', '12M'];
 const UNIT = { s: 1, m: 60, H: 3600, D: 86400, W: 604800, M: 2592000 };
@@ -10,7 +11,7 @@ export function tfLabel(tf) { const n = parseInt(tf), u = tf.slice(-1); return {
 const IST = 19800;
 const SESSION = { NSE: 555, BSE: 555, NFO: 555, BFO: 555, MCX: 540, CDS: 540 }; // minutes after midnight IST
 
-export const GLOBAL = ['BINANCE', 'KRAKEN', 'MT5', 'FX'];
+export const GLOBAL = ['BINANCE', 'KRAKEN', 'MT5', 'FX', 'MUDREX'];
 export function bucket(t, tf, exch = 'NSE', tzoff = 0) {
   const n = parseInt(tf), u = tf.slice(-1);
   if (u === 's') return Math.floor(t / n) * n;
@@ -40,26 +41,58 @@ export function bucket(t, tf, exch = 'NSE', tzoff = 0) {
 }
 
 export class Feed extends Emitter {
-  constructor() { super(); this.key = null; this.tf = null; this.bars = null; this.loading = false; this.noMore = false; this.lastVol = null; }
+  constructor() { super(); this.key = null; this.tf = null; this.bars = null; this.loading = false; this.noMore = false; this.lastVol = null; this.historyStatus = ''; this._bfToken = 0; }
 
   async load(instrument, tf) {
     this.detach();
-    this.ins = instrument; this.key = instrument.key; this.tf = tf; this.noMore = false; this.lastVol = null; this.barStartVol = null;
+    this._bfToken = (this._bfToken || 0) + 1;
+    const bfToken = this._bfToken;
+    this.ins = instrument; this.key = instrument.key; this.tf = tf; this.noMore = false; this.lastVol = null; this.barStartVol = null; this.historyStatus = '';
     this.tfSec = tfSeconds(tf);
-    // seconds: Binance has real 1-second klines; Angel One / MT5 / others have no seconds history, so the server builds
-    // it from the live ticks it has recorded (server/ticks.py) and the live candles are built here from ticks
     const recorded = tf.endsWith('s') && instrument.exch !== 'BINANCE';
     this.tzoff = 0;
     this.loading = true; this.emit('loading', true);
+    let cachedRows = [];
+    let cachedMeta = null;
     try {
+      // 1. Load immutable saved history from IndexedDB immediately so older bars appear instantaneously
+      const cached = await loadCachedBars(this.key, tf);
+      if (this.key !== instrument.key || this.tf !== tf) return;
+      cachedRows = cached.rows || [];
+      cachedMeta = cached.meta || null;
+      if (cachedRows.length > 0) {
+        this.bars = toArrays(cachedRows);
+        this.historyStatus = `Cached ${cachedRows.length.toLocaleString()} bars`;
+        this.emit('data', this.bars, true);
+        this.emit('historyStatus', this.historyStatus);
+      }
+
+      // 2. Fetch fresh bars from live source & merge with immutable cached history
       let r;
       try { r = await get(`/api/history?key=${encodeURIComponent(this.key)}&tf=${tf}`); }
-      catch (e) { if (!recorded || e.status === 429) throw e; r = { bars: [], source: 'Seconds bars built from live ticks (no recorded history)', recorded_since: null }; }
+      catch (e) {
+        if (cachedRows.length > 0) {
+          this.info = { source: 'IndexedDB Cache (offline)', src: 'cache', native: tf, aggregated: false };
+          return this.bars;
+        }
+        if (!recorded || e.status === 429) throw e;
+        r = { bars: [], source: 'Seconds bars built from live ticks (no recorded history)', recorded_since: null };
+      }
       if (this.key !== instrument.key || this.tf !== tf) return; // superseded
-      this.bars = toArrays(r.bars);
+
+      const merged = mergeBarRows(cachedRows, r.bars || []);
+      this.bars = toArrays(merged);
       this.tzoff = r.tz_offset || 0;
-      this.info = { source: r.source, src: r.src, native: r.native, aggregated: r.aggregated && !recorded, from: r.from, recordedSince: r.recorded_since ?? null, note: recorded ? r.source : null };
-      logLine('info', `${instrument.display} ${tf}: ${r.bars.length} bars (${r.aggregated ? 'built from ' + r.native : 'native'})`);
+      this.info = { source: r.source, src: r.src, native: r.native, aggregated: r.aggregated && !recorded, from: r.from, recordedSince: r.recorded_since ?? null, note: recorded ? r.source : null, pageable: r.pageable !== false };
+      if (cachedMeta?.exhaustBack && r.src !== 'binance' && r.src !== 'mudrex') this.noMore = true;
+
+      // 3. Persist merged FULL history immutably into IndexedDB (no 300-bar cap!)
+      if (merged.length > 0 && !recorded) {
+        saveBars(this.key, tf, merged, 0).catch(() => {});
+        this.historyStatus = `Saved ${merged.length.toLocaleString()} bars`;
+        this.emit('historyStatus', this.historyStatus);
+      }
+      logLine('info', `${instrument.display} ${tf}: ${merged.length} bars (fresh ${r.bars.length}, cache ${cachedRows.length})`);
     } finally { this.loading = false; this.emit('loading', false); }
     if (this.key !== instrument.key || this.tf !== tf) return;      // superseded while history was loading
     const myKey = this.key;
@@ -68,32 +101,75 @@ export class Feed extends Emitter {
     live.sub([myKey]);
     const t0 = live.ticks.get(this.key); if (t0) this.onTick(t0, true);
     this.emit('data', this.bars, true);
+
+    // 4. After chart renders, automatically backfill older immutable candles in background
+    if (!recorded && this.bars?.time?.length && !cachedMeta?.exhaustBack) {
+      setTimeout(() => this.backfillHistory(myKey, tf, bfToken), 500);
+    }
     return this.bars;
   }
 
-  async loadMore() {
+  /** Automatically paginate backwards after initial chart load & save closed candles immutably. */
+  async backfillHistory(key, tf, bfToken) {
+    if (this.key !== key || this.tf !== tf || this._bfToken !== bfToken) return;
+    if (this.noMore || !this.bars?.time?.length) return;
+    const isPagedLive = this.ins?.exch === 'BINANCE' || this.ins?.exch === 'MUDREX';
+    const isBroker = ['angel', 'upstox'].includes(this.info?.src);
+    const maxChunks = isPagedLive ? 8 : isBroker ? 4 : 1; // polite cap per load to avoid 429s
+    let totalAdded = 0;
+
+    for (let i = 0; i < maxChunks; i++) {
+      if (this.key !== key || this.tf !== tf || this._bfToken !== bfToken || this.noMore) return;
+      if (this.loading) { await new Promise((res) => setTimeout(res, 400)); continue; }
+      this.historyStatus = `Backfilling history (${this.bars.time.length.toLocaleString()} bars)…`;
+      this.emit('historyStatus', this.historyStatus);
+      const added = await this.loadMore({ quiet: true, maxWiden: isPagedLive ? 1 : 3 });
+      if (added <= 0) break;
+      totalAdded += added;
+      this.historyStatus = `Saved ${this.bars.time.length.toLocaleString()} bars (+${totalAdded.toLocaleString()} older)`;
+      this.emit('historyStatus', this.historyStatus);
+      await new Promise((res) => setTimeout(res, isPagedLive ? 260 : 420));
+    }
+
+    if (this.key === key && this.tf === tf && this._bfToken === bfToken) {
+      this.historyStatus = `Saved ${this.bars.time.length.toLocaleString()} bars${this.noMore ? ' · full history' : ''}`;
+      this.emit('historyStatus', this.historyStatus);
+    }
+  }
+
+  async loadMore(opts = {}) {
     if (this.loading || this.noMore || !this.bars?.time.length) return 0;
     if (this.info?.note && (this.info.recordedSince == null || this.bars.time[0] <= this.info.recordedSince + 1)) { this.noMore = true; return 0; }   // recorded seconds: nothing before recording began
     if (Date.now() < (this._retryAt || 0)) return 0;          // last attempt failed: wait before asking again
     this.loading = true;
     const key = this.key, tf = this.tf;
     try {
-      // one broker request per scroll: the largest range Angel One returns per call for this interval
       const s = this.tfSec, days = s < 60 ? (this.info?.note ? 15 : 1) : s <= 60 ? 30 : s <= 180 ? 60 : s <= 600 ? 100 : s <= 1800 ? 200 : s < 86400 ? 400 : 2000;
       const first = this.bars.time[0];
-      for (let widen = 1; widen <= 9; widen *= 3) {             // a long holiday/suspension gap: look further back before giving up
+      const maxWiden = opts.maxWiden || 9;
+      for (let widen = 1; widen <= maxWiden; widen *= 3) {             // a long holiday/suspension gap: look further back before giving up
         const span = days * 86400 * widen;
         const r = await get(`/api/history?key=${encodeURIComponent(key)}&tf=${tf}&start=${first - span}&end=${first - 1}`);
         if (this.key !== key || this.tf !== tf) return 0;       // symbol changed meanwhile
-        const older = r.bars.filter(b => b[0] < first);
-        if (!older.length) continue;
-        const o = toArrays(older);
+        const older = (r.bars || []).filter(b => b[0] < first);
+        if (!older.length) {
+          if (r.pageable === false) break; // source returned max range and cannot page older
+          continue;
+        }
+        const mergedOlder = mergeBarRows([], older);
+        const o = toArrays(mergedOlder);
         for (const k of Object.keys(this.bars)) this.bars[k] = o[k].concat(this.bars[k]);
         this.fails = 0;
-        this.emit('data', this.bars, false, older.length);
-        return older.length;
+        // Persist newly fetched older bars immutably in IndexedDB!
+        saveBars(key, tf, mergedOlder, 0).catch(() => {});
+        this.emit('data', this.bars, false, mergedOlder.length);
+        return mergedOlder.length;
       }
-      this.noMore = true; return 0;                             // nothing in ~3x the range: start of the data
+      this.noMore = true;
+      if (['binance', 'mudrex', 'angel', 'upstox'].includes(this.info?.src)) {
+        markHistoryExhausted(key, tf, true).catch(() => {});
+      }
+      return 0;
     } catch (e) {
       this.fails = (this.fails || 0) + 1;                       // rate limit / network: retry later, never give up for good
       this._retryAt = Date.now() + Math.min(30000, 3000 * this.fails);
@@ -176,6 +252,16 @@ export function inSession(t, exch) {
 }
 function push(B, b) { for (const k of ['time', 'open', 'high', 'low', 'close', 'volume']) B[k].push(b[k]); }
 function last(B) { const i = B.time.length - 1; return { time: B.time[i], open: B.open[i], high: B.high[i], low: B.low[i], close: B.close[i], volume: B.volume[i] }; }
+function mergeBarRows(cachedRows, freshRows) {
+  const byT = new Map();
+  for (const r of cachedRows || []) {
+    if (r && Number.isFinite(r[0])) byT.set(r[0], r);
+  }
+  for (const r of freshRows || []) {
+    if (r && Number.isFinite(r[0])) byT.set(r[0], r);
+  }
+  return [...byT.values()].sort((a, b) => a[0] - b[0]);
+}
 export function toArrays(rows) {
   const o = { time: [], open: [], high: [], low: [], close: [], volume: [] };
   for (const r of rows) { o.time.push(r[0]); o.open.push(r[1]); o.high.push(r[2]); o.low.push(r[3]); o.close.push(r[4]); o.volume.push(r[5]); }

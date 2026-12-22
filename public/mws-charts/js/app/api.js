@@ -49,6 +49,20 @@ const INSTRUMENTS = [
   { key: 'BINANCE:SOLUSDT', symbol: 'SOLUSDT', display: 'SOLUSDT', name: 'Solana / TetherUS', exch: 'BINANCE', type: 'CRYPTO', tick: 0.01, lot: 1 },
   { key: 'BINANCE:BNBUSDT', symbol: 'BNBUSDT', display: 'BNBUSDT', name: 'BNB / TetherUS', exch: 'BINANCE', type: 'CRYPTO', tick: 0.01, lot: 1 },
   { key: 'BINANCE:XRPUSDT', symbol: 'XRPUSDT', display: 'XRPUSDT', name: 'XRP / TetherUS', exch: 'BINANCE', type: 'CRYPTO', tick: 0.0001, lot: 1 },
+  // Mudrex Perpetual Futures (Live 24/7 Public REST + WebSocket — zero API key, CORS *)
+  { key: 'MUDREX:BTCUSDT', symbol: 'BTCUSDT', display: 'BTCUSDT.P', name: 'Mudrex BTC/USDT Perpetual Futures', exch: 'MUDREX', type: 'FUTURES', tick: 0.1, lot: 0.001 },
+  { key: 'MUDREX:ETHUSDT', symbol: 'ETHUSDT', display: 'ETHUSDT.P', name: 'Mudrex ETH/USDT Perpetual Futures', exch: 'MUDREX', type: 'FUTURES', tick: 0.01, lot: 0.01 },
+  { key: 'MUDREX:SOLUSDT', symbol: 'SOLUSDT', display: 'SOLUSDT.P', name: 'Mudrex SOL/USDT Perpetual Futures', exch: 'MUDREX', type: 'FUTURES', tick: 0.01, lot: 0.1 },
+  { key: 'MUDREX:BNBUSDT', symbol: 'BNBUSDT', display: 'BNBUSDT.P', name: 'Mudrex BNB/USDT Perpetual Futures', exch: 'MUDREX', type: 'FUTURES', tick: 0.01, lot: 0.01 },
+  { key: 'MUDREX:XRPUSDT', symbol: 'XRPUSDT', display: 'XRPUSDT.P', name: 'Mudrex XRP/USDT Perpetual Futures', exch: 'MUDREX', type: 'FUTURES', tick: 0.0001, lot: 1 },
+  { key: 'MUDREX:DOGEUSDT', symbol: 'DOGEUSDT', display: 'DOGEUSDT.P', name: 'Mudrex DOGE/USDT Perpetual Futures', exch: 'MUDREX', type: 'FUTURES', tick: 0.00001, lot: 1 },
+  { key: 'MUDREX:SUIUSDT', symbol: 'SUIUSDT', display: 'SUIUSDT.P', name: 'Mudrex SUI/USDT Perpetual Futures', exch: 'MUDREX', type: 'FUTURES', tick: 0.0001, lot: 1 },
+  { key: 'MUDREX:XAUUSDT', symbol: 'XAUUSDT', display: 'XAUUSDT.P', name: 'Mudrex Gold (XAU/USDT) Perpetual Futures', exch: 'MUDREX', type: 'FUTURES', tick: 0.01, lot: 0.01 },
+  { key: 'MUDREX:XAGUSDT', symbol: 'XAGUSDT', display: 'XAGUSDT.P', name: 'Mudrex Silver (XAG/USDT) Perpetual Futures', exch: 'MUDREX', type: 'FUTURES', tick: 0.001, lot: 0.1 },
+  { key: 'MUDREX:PAXGUSDT', symbol: 'PAXGUSDT', display: 'PAXGUSDT.P', name: 'Mudrex PAX Gold (PAXG/USDT) Futures', exch: 'MUDREX', type: 'FUTURES', tick: 0.01, lot: 0.01 },
+  { key: 'MUDREX:NVDAUSDT', symbol: 'NVDAUSDT', display: 'NVDA.P', name: 'Mudrex NVIDIA Futures (NVDA/USDT)', exch: 'MUDREX', type: 'FUTURES', tick: 0.01, lot: 0.01 },
+  { key: 'MUDREX:TSLAUSDT', symbol: 'TSLAUSDT', display: 'TSLA.P', name: 'Mudrex Tesla Futures (TSLA/USDT)', exch: 'MUDREX', type: 'FUTURES', tick: 0.01, lot: 0.01 },
+  { key: 'MUDREX:AAPLUSDT', symbol: 'AAPLUSDT', display: 'AAPL.P', name: 'Mudrex Apple Futures (AAPL/USDT)', exch: 'MUDREX', type: 'FUTURES', tick: 0.01, lot: 0.01 },
   { key: 'TVC:GOLD', symbol: 'GOLD', display: 'GOLD', name: 'Gold Futures', exch: 'TVC', type: 'COMMODITY', tick: 0.1, lot: 1, yahoo: 'GC=F' },
   { key: 'OANDA:EURUSD', symbol: 'EURUSD', display: 'EURUSD', name: 'Euro / US Dollar', exch: 'FX', type: 'FOREX', tick: 0.0001, lot: 1, yahoo: 'EURUSD=X' },
   { key: 'MT5:EURUSD', symbol: 'EURUSD', display: 'EURUSD', name: 'MT5 Euro / US Dollar', exch: 'MT5', type: 'FOREX', tick: 0.00001, lot: 0.01, yahoo: 'EURUSD=X' },
@@ -136,6 +150,20 @@ function findInstrument(key) {
   if (exact) return exact;
   const [ex, rawSym] = k.includes(':') ? k.split(':') : ['', k];
   const sym = rawSym || k;
+  if (ex === 'MUDREX') {
+    const mSym = normalizeBinanceSym(sym);
+    return {
+      key: `MUDREX:${mSym}`,
+      symbol: mSym,
+      display: `${mSym}.P`,
+      name: `Mudrex ${mSym} Futures`,
+      exch: 'MUDREX',
+      type: 'FUTURES',
+      seg: 'FUTURES',
+      tick: 0.01,
+      lot: 0.01,
+    };
+  }
   const isCrypto =
     ex === 'BINANCE' ||
     ex === 'CRYPTO' ||
@@ -686,7 +714,7 @@ function aggregateUpstoxBars(bars, bucketSec) {
   return out;
 }
 
-async function fetchUpstoxBars(key, tf) {
+async function fetchUpstoxBars(key, tf, opts = {}) {
   const token = localStorage.getItem('upstox_access_token') || '';
   const uKey = toUpstoxKey(key);
   if (!token || !uKey) return null;
@@ -704,14 +732,16 @@ async function fetchUpstoxBars(key, tf) {
   else if (tf === '1W' || tf === 'W') { interval = 'week'; daysBack = 1825; }
   else if (tf === '1M' || tf === 'M') { interval = 'month'; daysBack = 3650; }
 
-  const toDate = new Date().toISOString().slice(0, 10);
-  const fromDate = new Date(Date.now() - daysBack * 86400 * 1000).toISOString().slice(0, 10);
+  const endMs = opts.endSec ? opts.endSec * 1000 : Date.now();
+  const startMs = opts.startSec ? opts.startSec * 1000 : (endMs - daysBack * 86400 * 1000);
+  const toDate = new Date(endMs).toISOString().slice(0, 10);
+  const fromDate = new Date(startMs).toISOString().slice(0, 10);
   const headers = { 'Api-Version': '2.0', Authorization: `Bearer ${token}`, Accept: 'application/json' };
 
   try {
     const histUrl = `https://api.upstox.com/v2/historical-candle/${encodeURIComponent(uKey)}/${interval}/${toDate}/${fromDate}`;
     const reqs = [fetch(histUrl, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null)];
-    if (interval === '1minute' || interval === '30minute') {
+    if (!opts.endSec && (interval === '1minute' || interval === '30minute')) {
       const intraUrl = `https://api.upstox.com/v2/historical-candle/intraday/${encodeURIComponent(uKey)}/${interval}`;
       reqs.push(fetch(intraUrl, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
     }
@@ -846,7 +876,7 @@ async function toAngelInstrument(key) {
   return null;
 }
 
-async function fetchAngelBars(key, tf) {
+async function fetchAngelBars(key, tf, opts = {}) {
   const jwt = localStorage.getItem('angel_access_token') || '';
   const apiKey = localStorage.getItem('angel_api_key') || '';
   if (!jwt || !apiKey) return null;
@@ -863,8 +893,10 @@ async function fetchAngelBars(key, tf) {
   else if (tf === '30m') { interval = 'THIRTY_MINUTE'; daysBack = 180; }
   else if (tf === '1H' || tf === '1h') { interval = 'ONE_HOUR'; daysBack = 365; }
 
-  const toDate = new Date();
-  const fromDate = new Date(Date.now() - daysBack * 86400 * 1000);
+  const endMs = opts.endSec ? opts.endSec * 1000 : Date.now();
+  const startMs = opts.startSec ? opts.startSec * 1000 : (endMs - daysBack * 86400 * 1000);
+  const toDate = new Date(endMs);
+  const fromDate = new Date(startMs);
   const pad = (n) => String(n).padStart(2, '0');
   const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
@@ -1047,42 +1079,196 @@ async function fetchAngelQuote(key) {
   return null;
 }
 
-async function fetchLiveBars(key, tf) {
+// ------------------------------------------------------------------ Mudrex Public Futures Feed (REST + WS)
+function toMudrexPair(symbol) {
+  const s = String(symbol || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (s.endsWith('USDT')) return `${s.slice(0, -4)}/USDT`;
+  if (s.endsWith('USD')) return `${s.slice(0, -3)}/USDT`;
+  return `${s}/USDT`;
+}
+
+function mapMudrexTf(tf) {
+  const t = String(tf || '1D');
+  if (t === '1m') return { agg: '1m', stepSec: 60, targetSec: 0, spanDays: 1 };
+  if (t === '3m') return { agg: '3t', stepSec: 180, targetSec: 0, spanDays: 3 };
+  if (t === '5m') return { agg: '5t', stepSec: 300, targetSec: 0, spanDays: 5 };
+  if (t === '10m') return { agg: '5t', stepSec: 300, targetSec: 600, spanDays: 5 };
+  if (t === '15m') return { agg: '15t', stepSec: 900, targetSec: 0, spanDays: 15 };
+  if (t === '30m') return { agg: '30t', stepSec: 1800, targetSec: 0, spanDays: 30 };
+  if (t === '1H' || t === '1h') return { agg: '1h', stepSec: 3600, targetSec: 0, spanDays: 60 };
+  if (t === '2H') return { agg: '1h', stepSec: 3600, targetSec: 7200, spanDays: 60 };
+  if (t === '3H') return { agg: '1h', stepSec: 3600, targetSec: 10800, spanDays: 60 };
+  if (t === '4H' || t === '4h') return { agg: '4h', stepSec: 14400, targetSec: 0, spanDays: 240 };
+  if (t === '6H') return { agg: '1h', stepSec: 3600, targetSec: 21600, spanDays: 60 };
+  if (t === '8H') return { agg: '4h', stepSec: 14400, targetSec: 28800, spanDays: 240 };
+  if (t === '12H') return { agg: '4h', stepSec: 14400, targetSec: 43200, spanDays: 240 };
+  if (t === '1W' || t === 'W' || t === '1w') return { agg: '1w', stepSec: 604800, targetSec: 0, spanDays: 3650 };
+  if (t === '1M' || t === 'M') return { agg: '1d', stepSec: 86400, targetSec: 2592000, spanDays: 1400 };
+  return { agg: '1d', stepSec: 86400, targetSec: 0, spanDays: 1400 };
+}
+
+function aggregateMudrexBars(rows, bucketSec) {
+  if (!rows.length || !bucketSec) return rows;
+  const out = [];
+  for (const r of rows) {
+    const bt = bucketSec === 2592000
+      ? (() => { const d = new Date(r[0] * 1000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000; })()
+      : Math.floor(r[0] / bucketSec) * bucketSec;
+    const last = out[out.length - 1];
+    if (last && last[0] === bt) {
+      last[2] = Math.max(last[2], r[2]);
+      last[3] = Math.min(last[3], r[3]);
+      last[4] = r[4];
+      last[5] += r[5] || 0;
+    } else {
+      out.push([bt, r[1], r[2], r[3], r[4], r[5] || 0]);
+    }
+  }
+  return out;
+}
+
+async function fetchMudrexBars(symbol, tf, { startSec, endSec } = {}) {
+  const pair = toMudrexPair(symbol);
+  const pairKey = pair.toLowerCase();
+  const cfg = mapMudrexTf(tf);
+  const end = endSec || Math.floor(Date.now() / 1000);
+  const start = startSec || (end - cfg.spanDays * 86400);
+  try {
+    const qs = new URLSearchParams({
+      assets: pair,
+      aggregation: cfg.agg,
+      start_time: String(Math.max(1500000000, Math.floor(start))),
+      end_time: String(Math.floor(end)),
+    });
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), 7000);
+    const r = await fetch(`https://trade.mudrex.com/fapi/v1/price/kline?${qs.toString()}`, { signal: ctrl.signal });
+    clearTimeout(tm);
+    if (!r.ok) return null;
+    const j = await r.json();
+    const raw = j?.data?.asset_ticks?.[pairKey];
+    if (!Array.isArray(raw)) return null;
+    const mapped = raw
+      .filter((x) => Array.isArray(x) && x.length >= 5)
+      .map((x) => [Number(x[0]), +x[1], +x[2], +x[3], +x[4], +(x[5] || 0)])
+      .sort((a, b) => a[0] - b[0]);
+    const finalBars = cfg.targetSec ? aggregateMudrexBars(mapped, cfg.targetSec) : mapped;
+    return {
+      bars: finalBars,
+      source: 'Mudrex Futures Live',
+      src: 'mudrex',
+      native: cfg.agg,
+      aggregated: !!cfg.targetSec,
+      pageable: mapped.length >= 100,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchMudrexQuotes(keys) {
+  const out = {};
+  if (!keys.length) return out;
+  const end = Math.floor(Date.now() / 1000);
+  const start = end - 4 * 86400;
+  // Mudrex supports up to 25 assets per call
+  for (let i = 0; i < keys.length; i += 25) {
+    const batch = keys.slice(i, i + 25);
+    const pairMap = new Map();
+    for (const k of batch) {
+      const ins = findInstrument(k);
+      const p = toMudrexPair(ins.symbol);
+      pairMap.set(p.toLowerCase(), k);
+    }
+    try {
+      const qs = new URLSearchParams({
+        assets: [...pairMap.keys()].map((s) => s.toUpperCase()).join(','),
+        aggregation: '1d',
+        start_time: String(start),
+        end_time: String(end),
+      });
+      const r = await fetch(`https://trade.mudrex.com/fapi/v1/price/kline?${qs.toString()}`);
+      if (!r.ok) continue;
+      const j = await r.json();
+      const ticks = j?.data?.asset_ticks || {};
+      for (const [pk, rows] of Object.entries(ticks)) {
+        const key = pairMap.get(pk.toLowerCase());
+        if (!key || !Array.isArray(rows) || !rows.length) continue;
+        const last = rows[rows.length - 1];
+        const prev = rows.length > 1 ? rows[rows.length - 2] : last;
+        const ltp = +last[4];
+        const prevClose = +prev[4];
+        const chg = ltp - prevClose;
+        const chgp = prevClose ? (chg / prevClose) * 100 : 0;
+        out[key] = {
+          ltp,
+          open: +last[1],
+          high: +last[2],
+          low: +last[3],
+          close: prevClose,
+          chg,
+          chgp,
+          vol: +(last[5] || 0),
+          t: Math.floor(Date.now() / 1000),
+          src: 'mudrex',
+        };
+      }
+    } catch { /* ignore */ }
+  }
+  return out;
+}
+
+async function fetchLiveBars(key, tf, opts = {}) {
   const ins = findInstrument(key);
+  const startSec = Number.isFinite(Number(opts.start)) && Number(opts.start) > 0 ? Math.floor(Number(opts.start)) : null;
+  const endSec = Number.isFinite(Number(opts.end)) && Number(opts.end) > 0 ? Math.floor(Number(opts.end)) : null;
+  const hasRange = startSec != null || endSec != null;
+
   // Angel One Live first (when connected), then Upstox Live for Indian markets
   if (['NSE', 'BSE', 'NFO', 'BFO', 'MCX', 'CDS'].includes(ins.exch)) {
-    const angRes = await fetchAngelBars(ins.key, tf);
+    const angRes = await fetchAngelBars(ins.key, tf, { startSec, endSec });
     if (angRes) return angRes;
-    const upxRes = await fetchUpstoxBars(ins.key, tf);
+    const upxRes = await fetchUpstoxBars(ins.key, tf, { startSec, endSec });
     if (upxRes) return upxRes;
   }
   if (ins.exch === 'MT5' || ins.exch === 'FX') {
-    const localMt5 = await fetchLocalMt5Bars(ins.symbol, tf);
-    if (localMt5) return localMt5;
-    const mt5Res = await fetchMt5MetaApiBars(ins.symbol, tf);
-    if (mt5Res) return mt5Res;
-    const bqRes = await fetchBiquoteBars(ins.symbol, tf);
-    if (bqRes) return bqRes;
-    return { bars: [], source: 'MT5 (Not Connected)', src: 'mt5', native: tf, aggregated: false };
+    if (!hasRange) {
+      const localMt5 = await fetchLocalMt5Bars(ins.symbol, tf);
+      if (localMt5) return localMt5;
+      const mt5Res = await fetchMt5MetaApiBars(ins.symbol, tf);
+      if (mt5Res) return mt5Res;
+      const bqRes = await fetchBiquoteBars(ins.symbol, tf);
+      if (bqRes) return bqRes;
+    }
+    return { bars: [], source: 'MT5 (Not Connected)', src: 'mt5', native: tf, aggregated: false, pageable: false };
+  }
+  if (ins.exch === 'MUDREX') {
+    const mx = await fetchMudrexBars(ins.symbol, tf, { startSec, endSec });
+    if (mx) return mx;
+    return { bars: [], source: 'Mudrex Futures Live', src: 'mudrex', native: tf, aggregated: false, pageable: false };
   }
   if (ins.exch === 'BINANCE') {
     const interval = mapBinanceTf(tf);
+    const qs = new URLSearchParams({ symbol: ins.symbol, interval, limit: '1000' });
+    if (startSec != null) qs.set('startTime', String(startSec * 1000));
+    if (endSec != null) qs.set('endTime', String(endSec * 1000));
     const urls = [
-      `https://api.binance.com/api/v3/klines?symbol=${ins.symbol}&interval=${interval}&limit=1000`,
-      `https://api1.binance.com/api/v3/klines?symbol=${ins.symbol}&interval=${interval}&limit=1000`,
+      `https://api.binance.com/api/v3/klines?${qs.toString()}`,
+      `https://api1.binance.com/api/v3/klines?${qs.toString()}`,
     ];
     for (const u of urls) {
       try {
         const r = await fetch(u);
         if (!r.ok) continue;
         const rows = await r.json();
-        if (Array.isArray(rows) && rows.length > 0) {
+        if (Array.isArray(rows)) {
           return {
             bars: rows.map((x) => [Math.floor(x[0] / 1000), +x[1], +x[2], +x[3], +x[4], +x[5]]),
             source: 'Binance Live',
             src: 'binance',
             native: tf,
             aggregated: false,
+            pageable: rows.length >= 200,
           };
         }
       } catch {
@@ -1092,28 +1278,37 @@ async function fetchLiveBars(key, tf) {
   }
 
   const ySym = toYahooSym(key);
+  const rangeQs = `${startSec != null ? `&start=${startSec}` : ''}${endSec != null ? `&end=${endSec}` : ''}`;
   // 1. Try Cloudflare Worker / local Express proxy
   for (const base of getMarketQuoteBases()) {
     try {
       const ctrl = new AbortController();
       const tm = setTimeout(() => ctrl.abort(), base === CF_MARKET_PROXY ? 5500 : 1800);
-      const r = await fetch(`${base}/api/yahoo/history?symbol=${encodeURIComponent(ySym)}&tf=${encodeURIComponent(tf)}`, { signal: ctrl.signal });
+      const r = await fetch(`${base}/api/yahoo/history?symbol=${encodeURIComponent(ySym)}&tf=${encodeURIComponent(tf)}${rangeQs}`, { signal: ctrl.signal });
       clearTimeout(tm);
       if (r.ok) {
         const j = await r.json();
         if (Array.isArray(j?.bars) && j.bars.length > 0) {
+          const bars = j.bars.map((b) => [b.timestamp > 1e12 ? Math.floor(b.timestamp / 1000) : b.timestamp, b.open, b.high, b.low, b.close, b.volume || 0]);
+          const olderFound = endSec == null ? true : bars.some((b) => b[0] < endSec);
           return {
-            bars: j.bars.map((b) => [b.timestamp > 1e12 ? Math.floor(b.timestamp / 1000) : b.timestamp, b.open, b.high, b.low, b.close, b.volume || 0]),
+            bars: endSec != null ? bars.filter((b) => b[0] <= endSec && (startSec == null || b[0] >= startSec)) : bars,
             source: 'Yahoo Finance · delayed',
             src: 'free',
             native: tf,
             aggregated: false,
+            pageable: endSec == null ? true : olderFound,
           };
         }
       }
     } catch {
       // try next
     }
+  }
+
+  // If caller asked for an older range that proxy couldn't supply, stop cleanly (don't fake latest bars as old bars)
+  if (hasRange) {
+    return { bars: [], source: 'Yahoo Finance · delayed', src: 'free', native: tf, aggregated: false, pageable: false };
   }
 
   // 2. CORS-safe Yahoo Finance fallback for static Firebase Hosting
@@ -1148,7 +1343,7 @@ async function fetchLiveBars(key, tf) {
         }
       }
       if (bars.length > 0) {
-        return { bars, source: 'Yahoo Finance · delayed', src: 'free', native: tf, aggregated: false };
+        return { bars, source: 'Yahoo Finance · delayed', src: 'free', native: tf, aggregated: false, pageable: false };
       }
     } catch {
       // next proxy
@@ -1186,9 +1381,19 @@ async function fetchLiveQuotes(keysCsv) {
       await fetchTradingViewIndiaQuotes(indianKeys);
     }
   }
+  const mudrexKeys = keys.filter((k) => findInstrument(k).exch === 'MUDREX');
+  if (mudrexKeys.length > 0) {
+    Object.assign(quotes, await fetchMudrexQuotes(mudrexKeys));
+  }
   await Promise.all(keys.map(async (k) => {
+    if (quotes[k]) return;
     const ins = findInstrument(k);
-    if (ins.exch === 'BINANCE') {
+    if (ins.exch === 'MUDREX') {
+    const mx = await fetchMudrexBars(ins.symbol, tf, { startSec, endSec });
+    if (mx) return mx;
+    return { bars: [], source: 'Mudrex Futures Live', src: 'mudrex', native: tf, aggregated: false, pageable: false };
+  }
+  if (ins.exch === 'BINANCE') {
       try {
         const r = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${ins.symbol}`);
         if (r.ok) {
@@ -1462,7 +1667,10 @@ async function handleLocalApi(rawPath, opts = {}) {
 
   // History & Quote
   if (p === '/api/history') {
-    return await fetchLiveBars(q.get('key') || 'NSE:99926000', q.get('tf') || '1D');
+    return await fetchLiveBars(q.get('key') || 'NSE:99926000', q.get('tf') || '1D', {
+      start: q.get('start'),
+      end: q.get('end'),
+    });
   }
   if (p === '/api/quote') {
     return await fetchLiveQuotes(q.get('keys') || '');
@@ -1475,6 +1683,7 @@ async function handleLocalApi(rawPath, opts = {}) {
       { name: 'bluechip', label: 'NSE Bluechips', group: 'Sectors', items: ['NSE:RELIANCE', 'NSE:HDFCBANK', 'NSE:ICICIBANK', 'NSE:INFY', 'NSE:TCS', 'NSE:SBIN'] },
       { name: 'forex', label: 'Forex (MT5)', group: 'Indices', items: ['MT5:EURUSD', 'MT5:GBPUSD', 'MT5:USDJPY', 'MT5:XAUUSD', 'MT5:XAGUSD', 'MT5:AUDUSD', 'MT5:GBPJPY'] },
       { name: 'crypto', label: 'Crypto Live (Binance)', group: 'Sectors', items: ['BINANCE:BTCUSDT', 'BINANCE:ETHUSDT', 'BINANCE:SOLUSDT', 'BINANCE:BNBUSDT', 'BINANCE:XRPUSDT'] },
+      { name: 'mudrex', label: 'Mudrex Futures (Live)', group: 'Indices', items: ['MUDREX:BTCUSDT', 'MUDREX:ETHUSDT', 'MUDREX:SOLUSDT', 'MUDREX:XAUUSDT', 'MUDREX:XAGUSDT', 'MUDREX:XRPUSDT', 'MUDREX:NVDAUSDT', 'MUDREX:TSLAUSDT'] },
     ];
     const sub = p.slice('/api/watchlists/presets'.length).replace(/^\//, '');
     if (sub) {
@@ -1719,6 +1928,70 @@ class Live extends Emitter {
         }
       }, 500);
       this._sockets.set(k, { close: () => clearInterval(timer) });
+      return;
+    }
+    if (ins.exch === 'MUDREX') {
+      const mSym = ins.symbol.toLowerCase();
+      let closed = false;
+      let ws = null;
+      let reconnTimer = null;
+      let pingTimer = null;
+      const connect = () => {
+        if (closed) return;
+        try {
+          ws = new WebSocket('wss://trade.mudrex.com/fapi/v1/price/ws/linear');
+          ws.onopen = () => {
+            ws.send(JSON.stringify({ id: 1, method: 'SUBSCRIBE', params: ['ticker@1s'], assets: [mSym] }));
+            clearInterval(pingTimer);
+            pingTimer = setInterval(() => {
+              try { if (ws?.readyState === 1) ws.send(JSON.stringify({ method: 'PING' })); } catch {}
+            }, 20000);
+          };
+          ws.onmessage = (ev) => {
+            try {
+              const msg = JSON.parse(ev.data);
+              if (msg?.stream !== 'ticker@1s' || !Array.isArray(msg.data)) return;
+              const hit = msg.data.find((x) => String(x?.s || '').toLowerCase() === mSym);
+              const ltp = Number(hit?.p);
+              if (!Number.isFinite(ltp) || ltp <= 0) return;
+              const nowSec = Math.floor(Date.now() / 1000);
+              const prev = this.ticks.get(k);
+              const tick = {
+                ltp,
+                mark: Number(hit?.mp) || ltp,
+                open: prev?.open || ltp,
+                high: prev?.high ? Math.max(prev.high, ltp) : ltp,
+                low: prev?.low ? Math.min(prev.low, ltp) : ltp,
+                close: prev?.close || ltp,
+                vol: prev?.vol || 0,
+                t: nowSec,
+                rx: nowSec,
+                src: 'mudrex',
+              };
+              this.lastMsg = Date.now();
+              this.ticks.set(k, tick);
+              this.emit('tick:' + k, tick);
+              this.emit('ticks', { [k]: tick });
+            } catch { /* ignore */ }
+          };
+          ws.onclose = () => {
+            clearInterval(pingTimer);
+            if (!closed) reconnTimer = setTimeout(connect, 2500);
+          };
+          ws.onerror = () => { try { ws.close(); } catch {} };
+        } catch {
+          if (!closed) reconnTimer = setTimeout(connect, 2500);
+        }
+      };
+      connect();
+      this._sockets.set(k, {
+        close: () => {
+          closed = true;
+          clearTimeout(reconnTimer);
+          clearInterval(pingTimer);
+          try { ws?.close(); } catch {}
+        },
+      });
       return;
     }
     if (ins.exch !== 'BINANCE') return;

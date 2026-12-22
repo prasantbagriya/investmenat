@@ -4,7 +4,8 @@
 // and Gemini AI synthesis.
 import { h, put, sel, numIn, fmt, QI } from '../../quant/ui.js';
 import { trend, supportResistance, divergences, breakouts, marketStructure, patternMatch, riskReward, chartPatterns, trendlines, routeQuestion, parseIndicatorReadme, findIndicators, ANALYZERS } from '../../quant/analysis.js';
-import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist } from '../../quant/smc.js';
+import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals } from '../../quant/smc.js';
+import { retrievePlaybook, formatPlaybookContext } from '../../quant/knowledge.js';
 import { toF64Bars } from '../../quant/rules.js';
 import { rowsToBars } from '../../quant/mtf.js';
 
@@ -183,6 +184,8 @@ export default {
       ['full', 'Full System', () => runFullScan(false)],
       ['smc', 'SMC / ICT', () => runKeys(['smc'], 'SMC / ICT')],
       ['ifvg', 'IFVG / BPR', () => runKeys(['ifvg'], 'IFVG, BPR & Breakers')],
+      ['ind', 'BB / MACD / ATR', () => runKeys(['indicators'], 'Bollinger, MACD & ATR')],
+      ['riskmath', 'Risk / Kelly', () => runKeys(['riskmath'], 'ATR Sizing & Risk Math')],
       ['smt', 'SMT Div', () => runKeys(['smt'], 'SMT Divergence')],
       ['news', 'FF News', () => runKeys(['news'], 'Forex Factory & News')],
     ];
@@ -466,6 +469,7 @@ export default {
       const brkData = breakerBlocks(b);
       const idms = inducementPoints(b, ob.active || []);
       const candle = candlestickTrigger(b);
+      const indSig = indicatorSignals(b);
       const kz = sessionKillzone(c.ins);
 
       // Correlated pair SMT divergence + live macro news in parallel
@@ -490,7 +494,7 @@ export default {
       });
       const checklist = dipprofitChecklist({ tr, rng, liq, ms, fvg, ob, ifvgData, brkData, idms, candle, conf });
 
-      const snap = { ins: c.ins, tf: c.tf, barsCount: b.close.length, price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, kz, checklist, smt: corrRes, events: relEvents, news, conf };
+      const snap = { ins: c.ins, tf: c.tf, barsCount: b.close.length, price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, kz, checklist, smt: corrRes, events: relEvents, news, conf };
       lastSnapshot = snap;
       return snap;
     }
@@ -536,6 +540,7 @@ export default {
           rng?.available ? h('div', { text: `Range: ${rng.zone} (${rng.pct.toFixed(0)}%) · EQ 50%: ${fmt.px(rng.eq)} · OTE: ${fmt.px(rng.oteBull.bot)}-${fmt.px(rng.oteBull.top)}` }) : null,
           h('div', { text: `SMC: ${ob.active.length} OB · ${fvg.active.length} FVG · ${ifvgData?.ifvgs?.length || 0} IFVG · ${ifvgData?.bprs?.length || 0} BPR · ${brkData?.blocks?.length || 0} Breaker · ${idms?.length || 0} IDM` }),
           h('div', { text: `Trigger: ${candle?.signal || 'None'} · Sweep: ${liq.sweeps.length} · ${smt.signals?.length ? smt.signals[0].label : (smt.available ? 'No SMT div' : smt.reason)}` }),
+          snap.indSig?.available ? h('div', { text: `BB: ${snap.indSig.bb ? (snap.indSig.bb.squeeze ? `SQUEEZE (${snap.indSig.bb.bwPercentile}p)` : snap.indSig.bb.bandWalk !== 'none' ? `Walk-${snap.indSig.bb.bandWalk}` : `${snap.indSig.bb.pctB.toFixed(0)}%B`) : 'n/a'} · MACD: ${snap.indSig.macd ? `${snap.indSig.macd.histMomentum.replace('_', ' ')}${snap.indSig.macd.cross !== 'none' ? ` (${snap.indSig.macd.cross.toUpperCase()} X)` : ''}` : 'n/a'} · ATR14: ${fmt.px(snap.indSig.atrPlan.atr)} (${snap.indSig.atrPlan.atrPct.toFixed(2)}%)` }) : null,
           conf.newsRisk === 'HIGH' ? h('div', { class: 'down', text: `⚠ News Risk HIGH: ${events.find((e) => /high/i.test(e.impact))?.title || 'High-impact event soon'}` }) : null,
         ]),
         setupEl,
@@ -571,8 +576,10 @@ export default {
       );
     }
 
-    function buildAiChartContext(snap) {
+    function buildAiChartContext(snap, question = '') {
       const { ins, tf, barsCount, price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, smt, events, news, conf } = snap;
+      const playbookMods = retrievePlaybook(question, snap, 4);
+      const playbookText = formatPlaybookContext(playbookMods);
       const b = barsOf(cell());
       const recentBars = [];
       if (b) {
@@ -599,7 +606,9 @@ export default {
         `SMC STRUCTURE: ${ms.bias} | Events: ${ms.events.slice(-3).map((e) => `${e.kind} ${e.dir} ${fmt.px(e.level)}`).join(', ') || 'none'}`,
         snap.kz ? `SESSION / KILLZONE: ${snap.kz.name} (${snap.kz.active ? 'ACTIVE' : 'OFF'}) — ${snap.kz.note}` : '',
         snap.candle ? `CANDLESTICK TRIGGER: ${snap.candle.signal} (${snap.candle.bias})` : '',
+        snap.indSig?.available ? `VOLATILITY & MOMENTUM: ${snap.indSig.bb ? `BB(20,2) bw=${snap.indSig.bb.bandwidthPct.toFixed(2)}% (${snap.indSig.bb.bwPercentile}th pct)${snap.indSig.bb.squeeze ? ' [SQUEEZE]' : ''} %B=${snap.indSig.bb.pctB.toFixed(0)} walk=${snap.indSig.bb.bandWalk}` : ''} | ${snap.indSig.macd ? `MACD hist=${snap.indSig.macd.hist.toFixed(3)} (${snap.indSig.macd.histMomentum}, ${snap.indSig.macd.zeroSide} zero, cross=${snap.indSig.macd.cross})` : ''} | ATR14=${fmt.px(snap.indSig.atrPlan.atr)} (${snap.indSig.atrPlan.atrPct.toFixed(2)}%) ChandelierLong=${fmt.px(snap.indSig.atrPlan.chandelierLong)} ChandelierShort=${fmt.px(snap.indSig.atrPlan.chandelierShort)} SL1.5xLong=${fmt.px(snap.indSig.atrPlan.slLong15)} SL2xLong=${fmt.px(snap.indSig.atrPlan.slLong20)}` : '',
         snap.checklist ? `DIPPROFIT 9-STEP CHECKLIST (${snap.checklist.passed}/${snap.checklist.total}): ${snap.checklist.steps.map((s) => `${s.ok ? '[PASS]' : '[MISS]'} ${s.label}: ${s.val}`).join(' | ')}` : '',
+        playbookText,
         ob?.active?.length ? `ACTIVE ORDER BLOCKS: ${ob.active.map((x) => `${x.type.toUpperCase()} OB ${fmt.px(x.bot)}-${fmt.px(x.top)}${x.tested ? ' (tested)' : ' (fresh)'}`).join(' | ')}` : '',
         fvg?.active?.length ? `ACTIVE FVGs: ${fvg.active.map((g) => `${g.type.toUpperCase()} FVG ${fmt.px(g.bot)}-${fmt.px(g.top)}`).join(' | ')}` : '',
         snap.ifvgData?.ifvgs?.length ? `INVERSE FVGs (IFVG - candle-close flipped): ${snap.ifvgData.ifvgs.map((g) => `${g.label} ${fmt.px(g.bot)}-${fmt.px(g.top)}${g.retested ? ' (retested)' : ' (fresh flip)'}`).join(' | ')}` : '',
@@ -672,7 +681,7 @@ export default {
           h('div', { class: 'muted', text: 'Synthesizing all 6 pillars…' }),
         );
         put(out, h('div', { class: 'ai-asked muted', text: `Q: ${text}` }), scoreCard, aiCard);
-        const reply = await askParentAi(text, buildAiChartContext(snap));
+        const reply = await askParentAi(text, buildAiChartContext(snap, text));
         aiCard.replaceChildren(h('div', { class: 'ai-title', text: 'AI Master Synthesis (Gemini)' }), renderMarkdown(reply));
       } catch (err) {
         loadingCard.replaceWith(na('AI Analysis', err?.message || String(err)));
@@ -697,6 +706,35 @@ export default {
 
     // ---------------------------------------------------------------- individual analyzers -> DOM
     const analyzers = {
+      indicators(c, b) {
+        const s = indicatorSignals(b);
+        const cd = candlestickTrigger(b);
+        if (!s.available) return na('Indicators', s.reason);
+        const list = [
+          `Candlestick Trigger: ${cd.signal} (${cd.bias})`,
+          s.bb ? `Bollinger Bands (20,2): ${fmt.px(s.bb.lower)} | Mid ${fmt.px(s.bb.mid)} | ${fmt.px(s.bb.upper)} · BW ${s.bb.bandwidthPct.toFixed(2)}% (${s.bb.bwPercentile}th pct) · ${s.bb.squeeze ? 'SQUEEZE ACTIVE' : s.bb.bandWalk !== 'none' ? `Band-Walk ${s.bb.bandWalk.toUpperCase()}` : `${s.bb.pctB.toFixed(0)}%B`}` : 'BB n/a',
+          s.macd ? `MACD (12,26,9): ${s.macd.macd.toFixed(3)} / Sig ${s.macd.signal.toFixed(3)} / Hist ${s.macd.hist.toFixed(3)} · ${s.macd.histMomentum.replace('_', ' ')} (${s.macd.zeroSide} 0)${s.macd.cross !== 'none' ? ` · ${s.macd.cross.toUpperCase()} CROSS` : ''}` : 'MACD n/a',
+          `ATR (14): ${fmt.px(s.atrPlan.atr)} (${s.atrPlan.atrPct.toFixed(2)}%)`,
+          `Chandelier Exit (22, 3x ATR): Long ${fmt.px(s.atrPlan.chandelierLong)} · Short ${fmt.px(s.atrPlan.chandelierShort)}`,
+        ];
+        return section('Bollinger, MACD, ATR & Candle Trigger', list,
+          'Band touch is NOT a reversal signal — price can walk the band. BB Squeeze signals volatility compression, not direction; wait for close outside band + MACD histogram & SMC alignment.');
+      },
+      riskmath(c, b) {
+        const s = indicatorSignals(b);
+        if (!s.available) return na('Risk Math', s.reason);
+        const a = s.atrPlan;
+        const list = [
+          `1.5x ATR Stop (Intraday): Long SL ${fmt.px(a.slLong15)} · Short SL ${fmt.px(a.slShort15)} (1% risk per 100k ≈ ${a.qty1PctPer100k15} units)`,
+          `2.0x ATR Stop (Swing): Long SL ${fmt.px(a.slLong20)} · Short SL ${fmt.px(a.slShort20)} (1% risk per 100k ≈ ${a.qty1PctPer100k20} units)`,
+          `Chandelier Trailing Exit: Long ${fmt.px(a.chandelierLong)} · Short ${fmt.px(a.chandelierShort)}`,
+          `Breakeven Win Rate: 1:1 = 50% · 1:1.5 = 40% · 1:2 = 33.3% · 1:3 = 25%`,
+          `Half Kelly Cap: f* = (b*p - q)/b; use <= 0.5x f* (or cap at 1% equity/trade). Daily loss limit: 2%-3%.`,
+          `Drawdown Recovery: -10% needs +11.1% · -25% needs +33.3% · -50% needs +100%`,
+        ];
+        return section('ATR Sizing, Breakeven WR & Half Kelly (Dipprofit PDF)', list,
+          'Never place tight stops inside noise or force Full Kelly sizing. Anchor SL outside OB/IFVG + ATR buffer, then shrink quantity to hold risk constant.');
+      },
       ifvg(c, b) {
         const ig = inverseFvgAndBpr(b), bk = breakerBlocks(b), idms = inducementPoints(b, orderBlocks(b).active || []);
         const list = [

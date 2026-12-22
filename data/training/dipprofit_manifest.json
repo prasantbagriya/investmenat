@@ -1,0 +1,138 @@
+{
+  "generated_at": "2026-12-22T07:43:22.820032+00:00",
+  "source_site": "https://www.dipprofit.com/",
+  "robots_policy": "Allows GPTBot, ClaudeBot, PerplexityBot, CCBot (wp-admin disallowed)",
+  "counts": {
+    "pdfs_downloaded": 17,
+    "pdf_pages_total": 580,
+    "pdf_chars_total": 561136,
+    "articles_kept": 159,
+    "evergreen_articles": 142,
+    "articles_skipped_noise_or_listicle": 32,
+    "article_chars_total": 2481702,
+    "rag_chunks_total": 2050,
+    "sft_examples_total": 2019
+  },
+  "chunks_by_topic": {
+    "general_trading": 599,
+    "smc_ict": 259,
+    "indicators": 221,
+    "styles_execution": 210,
+    "risk_math": 200,
+    "crypto_micro": 194,
+    "candlesticks": 152,
+    "chart_patterns": 129,
+    "macro_news": 86
+  },
+  "pdfs": [
+    {
+      "filename": "10-best-Trading-Chart-Patterns-PDF-Guide.pdf",
+      "pages": 43,
+      "topic": "general_trading",
+      "chars": 39883
+    },
+    {
+      "filename": "24-most-powerful-candlestick-patterns-pdf-guide.pdf",
+      "pages": 65,
+      "topic": "candlesticks",
+      "chars": 87259
+    },
+    {
+      "filename": "Beginners-Guide-to-Price-Action-Trading-PDF.pdf",
+      "pages": 22,
+      "topic": "general_trading",
+      "chars": 25338
+    },
+    {
+      "filename": "Candlestick-Patterns.pdf",
+      "pages": 20,
+      "topic": "candlesticks",
+      "chars": 20216
+    },
+    {
+      "filename": "Forex-Hedging-Strategy-PDF-download-for-Beginners.pdf",
+      "pages": 19,
+      "topic": "risk_math",
+      "chars": 21346
+    },
+    {
+      "filename": "Forex-Risk-Management-Strategy.pdf",
+      "pages": 29,
+      "topic": "general_trading",
+      "chars": 34245
+    },
+    {
+      "filename": "Forex-Trading-for-Beginners-PDF-Guide.pdf",
+      "pages": 16,
+      "topic": "general_trading",
+      "chars": 17914
+    },
+    {
+      "filename": "ICT-Trading.pdf",
+      "pages": 91,
+      "topic": "smc_ict",
+      "chars": 58330
+    },
+    {
+      "filename": "Moving-average.pdf",
+      "pages": 25,
+      "topic": "general_trading",
+      "chars": 27949
+    },
+    {
+      "filename": "Price-Action-Trading-PDF-Guide-for-Beginners.pdf",
+      "pages": 35,
+      "topic": "general_trading",
+      "chars": 28047
+    },
+    {
+      "filename": "Scalping-Strategy.pdf",
+      "pages": 21,
+      "topic": "styles_execution",
+      "chars": 22656
+    },
+    {
+      "filename": "Smart-Money-Concept-Trading-PDF.pdf",
+      "pages": 50,
+      "topic": "general_trading",
+      "chars": 32769
+    },
+    {
+      "filename": "Smc-Trading-Strategy.pdf",
+      "pages": 27,
+      "topic": "smc_ict",
+      "chars": 24813
+    },
+    {
+      "filename": "Supply-and-Demand-Trading-Strategy.pdf",
+      "pages": 35,
+      "topic": "general_trading",
+      "chars": 23532
+    },
+    {
+      "filename": "Technical-analysis-of-the-financial-markets.pdf",
+      "pages": 26,
+      "topic": "general_trading",
+      "chars": 32531
+    },
+    {
+      "filename": "The-Best-Trading-Indicators.pdf",
+      "pages": 28,
+      "topic": "indicators",
+      "chars": 29286
+    },
+    {
+      "filename": "The-Ultimate-Day-Trading-Strategy-PDF-Guide.pdf",
+      "pages": 28,
+      "topic": "general_trading",
+      "chars": 35022
+    }
+  ],
+  "local_raw_dir": "data/dipprofit_raw/ (gitignored)",
+  "training_outputs": [
+    "data/dipprofit_raw/training/gemini_sft_full.jsonl",
+    "data/dipprofit_raw/training/chatml_sft_full.jsonl",
+    "data/dipprofit_raw/dipprofit_rag_chunks.jsonl",
+    "data/training/investmant_distilled_rules_sft.jsonl (committed original distilled rules)"
+  ]
+}

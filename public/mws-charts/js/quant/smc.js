@@ -1,7 +1,7 @@
 // Smart Money Concepts (SMC), SMT Divergence, Macro News Filtering, and 6-Pillar Confluence Engine.
 // Pure deterministic calculations over bars ({ time, open, high, low, close, volume }).
 
-import { atr as atrLib } from '../indicators/lib.js';
+import { atr as atrLib, sma, ema, stdev, highest, lowest } from '../indicators/lib.js';
 import { toF64Bars } from './rules.js';
 import { pivots } from './analysis.js';
 
@@ -634,55 +634,172 @@ export function breakerBlocks(barsIn, { lookback = 180, dispAtr = 1.15, maxItems
  */
 export function inducementPoints(barsIn, activeObs = []) {
   const b = toF64Bars(barsIn);
-  const { time, high, low } = b;
-  const n = b.close.length;
+  const { time, high, low, close } = b;
+  const n = close.length;
   if (n < 20 || !activeObs.length) return [];
   const minor = pivots(b, 2, 2).filter((p) => p.i >= n - 60);
+  const atrVal = lastAtr(b, 14) || close[n - 1] * 0.002;
   const out = [];
   for (const ob of activeObs) {
     if (ob.type === 'bull') {
       const idm = minor.filter((p) => p.kind === 'low' && p.i > ob.i && p.price > ob.top).pop();
-      if (idm) out.push({ type: 'bull', label: 'IDM (Buy-side lure)', level: idm.price, time: time[idm.i], swept: low.slice(idm.i + 1).some((l) => l < idm.price) });
+      if (idm && !out.some((x) => x.type === 'bull' && Math.abs(x.level - idm.price) <= atrVal * 0.12)) {
+        out.push({ type: 'bull', label: 'IDM (Buy-side lure)', level: idm.price, time: time[idm.i], swept: low.slice(idm.i + 1).some((l) => l < idm.price) });
+      }
     } else {
       const idm = minor.filter((p) => p.kind === 'high' && p.i > ob.i && p.price < ob.bot).pop();
-      if (idm) out.push({ type: 'bear', label: 'IDM (Sell-side lure)', level: idm.price, time: time[idm.i], swept: high.slice(idm.i + 1).some((h) => h > idm.price) });
+      if (idm && !out.some((x) => x.type === 'bear' && Math.abs(x.level - idm.price) <= atrVal * 0.12)) {
+        out.push({ type: 'bear', label: 'IDM (Sell-side lure)', level: idm.price, time: time[idm.i], swept: high.slice(idm.i + 1).some((h) => h > idm.price) });
+      }
     }
   }
   return out.slice(0, 2);
 }
 
 /**
- * Latest Candlestick Entry Confirmation Trigger (Engulfing, Hammer/Pin Bar, Shooting Star, Doji).
+ * Latest Candlestick Entry Confirmation Trigger (24-pattern distilled essentials).
+ * Detects Engulfing, Hammer/Pin Bar, Shooting Star, Morning/Evening Star,
+ * Piercing Line, Dark Cloud Cover, Marubozu, Inside Bar, and Doji.
  */
 export function candlestickTrigger(barsIn) {
   const b = toF64Bars(barsIn);
   const { open, high, low, close } = b;
   const n = close.length;
-  if (n < 3) return { signal: 'None', bias: 'neutral' };
-  const i = n - 1, p = n - 2;
+  if (n < 4) return { signal: 'None', bias: 'neutral' };
+  const i = n - 1, p = n - 2, p2 = n - 3;
   const body = Math.abs(close[i] - open[i]);
   const span = Math.max(1e-9, high[i] - low[i]);
+  const pBody = Math.abs(close[p] - open[p]);
+  const pSpan = Math.max(1e-9, high[p] - low[p]);
+  const p2Body = Math.abs(close[p2] - open[p2]);
+  const p2Span = Math.max(1e-9, high[p2] - low[p2]);
   const upperWick = high[i] - Math.max(open[i], close[i]);
   const lowerWick = Math.min(open[i], close[i]) - low[i];
   const pBull = close[p] > open[p], pBear = close[p] < open[p];
+  const p2Bull = close[p2] > open[p2], p2Bear = close[p2] < open[p2];
   const cBull = close[i] > open[i], cBear = close[i] < open[i];
 
+  // 3-bar Morning Star / Evening Star
+  if (p2Bear && p2Body > p2Span * 0.5 && pBody < p2Body * 0.45 && cBull && close[i] > (open[p2] + close[p2]) / 2) {
+    return { signal: 'Morning Star (3-bar)', bias: 'bull' };
+  }
+  if (p2Bull && p2Body > p2Span * 0.5 && pBody < p2Body * 0.45 && cBear && close[i] < (open[p2] + close[p2]) / 2) {
+    return { signal: 'Evening Star (3-bar)', bias: 'bear' };
+  }
+  // Engulfing
   if (cBull && pBear && close[i] >= open[p] && open[i] <= close[p] && body > span * 0.45) {
     return { signal: 'Bullish Engulfing', bias: 'bull' };
   }
   if (cBear && pBull && close[i] <= open[p] && open[i] >= close[p] && body > span * 0.45) {
     return { signal: 'Bearish Engulfing', bias: 'bear' };
   }
+  // Piercing Line / Dark Cloud Cover
+  const pMid = (open[p] + close[p]) / 2;
+  if (pBear && pBody > pSpan * 0.5 && cBull && open[i] <= close[p] && close[i] > pMid && close[i] < open[p]) {
+    return { signal: 'Piercing Line', bias: 'bull' };
+  }
+  if (pBull && pBody > pSpan * 0.5 && cBear && open[i] >= close[p] && close[i] < pMid && close[i] > open[p]) {
+    return { signal: 'Dark Cloud Cover', bias: 'bear' };
+  }
+  // Pin Bar / Hammer / Shooting Star
   if (lowerWick >= body * 2.1 && upperWick <= span * 0.25) {
     return { signal: 'Bullish Pin Bar / Hammer', bias: 'bull' };
   }
   if (upperWick >= body * 2.1 && lowerWick <= span * 0.25) {
     return { signal: 'Bearish Shooting Star', bias: 'bear' };
   }
+  // Marubozu momentum close
+  if (body >= span * 0.85 && span > 0) {
+    return { signal: cBull ? 'Bullish Marubozu' : 'Bearish Marubozu', bias: cBull ? 'bull' : 'bear' };
+  }
+  // Inside Bar compression
+  if (high[i] <= high[p] && low[i] >= low[p]) {
+    return { signal: 'Inside Bar (Compression)', bias: 'neutral' };
+  }
   if (body <= span * 0.12) {
     return { signal: 'Doji (Indecision)', bias: 'neutral' };
   }
   return { signal: cBull ? 'Bullish Close' : cBear ? 'Bearish Close' : 'Flat', bias: 'neutral' };
+}
+
+/**
+ * Deterministic Bollinger Bands Squeeze/Walk, MACD Histogram Momentum,
+ * ATR Stop-Loss Distances & Chandelier Trailing Exits (from Dipprofit PDF guides).
+ */
+export function indicatorSignals(barsIn) {
+  const b = toF64Bars(barsIn);
+  const { close, high, low } = b;
+  const n = close.length;
+  if (n < 35) return { available: false, reason: 'Need at least 35 bars' };
+  const px = close[n - 1];
+  const atrVal = lastAtr(b, 14) || px * 0.005;
+
+  // Bollinger Bands (20, 2)
+  const bbMidS = sma(close, 20);
+  const bbSdS = stdev(close, 20);
+  const mid = bbMidS[n - 1];
+  const sd = bbSdS[n - 1];
+  let bb = null;
+  if (fin(mid) && fin(sd) && mid > 0) {
+    const upper = mid + 2 * sd;
+    const lower = mid - 2 * sd;
+    const bw = ((upper - lower) / mid) * 100;
+    const bws = [];
+    for (let k = Math.max(19, n - 100); k < n; k++) {
+      if (fin(bbMidS[k]) && fin(bbSdS[k]) && bbMidS[k] > 0) {
+        bws.push(((4 * bbSdS[k]) / bbMidS[k]) * 100);
+      }
+    }
+    const lowerCount = bws.filter((w) => w <= bw).length;
+    const bwPct = bws.length ? Math.round((lowerCount / bws.length) * 100) : 50;
+    const pctB = upper > lower ? ((px - lower) / (upper - lower)) * 100 : 50;
+    const prevUpper = fin(bbMidS[n - 2]) && fin(bbSdS[n - 2]) ? bbMidS[n - 2] + 2 * bbSdS[n - 2] : upper;
+    const prevLower = fin(bbMidS[n - 2]) && fin(bbSdS[n - 2]) ? bbMidS[n - 2] - 2 * bbSdS[n - 2] : lower;
+    const bandWalk = (px >= upper * 0.996 && close[n - 2] >= prevUpper * 0.996) ? 'bull'
+      : (px <= lower * 1.004 && close[n - 2] <= prevLower * 1.004) ? 'bear' : 'none';
+    bb = { upper, mid, lower, bandwidthPct: bw, bwPercentile: bwPct, squeeze: bwPct <= 20, pctB, bandWalk };
+  }
+
+  // MACD (12, 26, 9)
+  const e12 = ema(close, 12);
+  const e26 = ema(close, 26);
+  const macdLine = new Float64Array(n).fill(NaN);
+  for (let i = 0; i < n; i++) {
+    if (fin(e12[i]) && fin(e26[i])) macdLine[i] = e12[i] - e26[i];
+  }
+  const sigLine = ema(macdLine, 9);
+  let macd = null;
+  const mNow = macdLine[n - 1], sNow = sigLine[n - 1];
+  const mPrev = macdLine[n - 2], sPrev = sigLine[n - 2];
+  if (fin(mNow) && fin(sNow) && fin(mPrev) && fin(sPrev)) {
+    const hist = mNow - sNow;
+    const prevHist = mPrev - sPrev;
+    const cross = mPrev <= sPrev && mNow > sNow ? 'bull' : mPrev >= sPrev && mNow < sNow ? 'bear' : 'none';
+    const histMomentum = hist >= 0
+      ? (hist >= prevHist ? 'expanding_bull' : 'fading_bull')
+      : (hist <= prevHist ? 'expanding_bear' : 'fading_bear');
+    macd = { macd: mNow, signal: sNow, hist, prevHist, cross, histMomentum, zeroSide: mNow >= 0 ? 'above' : 'below' };
+  }
+
+  // ATR (14) Stop Loss & Chandelier Exit (22, 3x ATR)
+  const hh22 = highest(high, 22)[n - 1];
+  const ll22 = lowest(low, 22)[n - 1];
+  const risk15 = atrVal * 1.5;
+  const risk20 = atrVal * 2.0;
+  const atrPlan = {
+    atr: atrVal,
+    atrPct: px > 0 ? (atrVal / px) * 100 : 0,
+    slLong15: px - risk15,
+    slLong20: px - risk20,
+    slShort15: px + risk15,
+    slShort20: px + risk20,
+    chandelierLong: fin(hh22) ? hh22 - 3 * atrVal : px - 3 * atrVal,
+    chandelierShort: fin(ll22) ? ll22 + 3 * atrVal : px + 3 * atrVal,
+    qty1PctPer100k15: risk15 > 0 ? Math.floor(1000 / risk15) : 0,
+    qty1PctPer100k20: risk20 > 0 ? Math.floor(1000 / risk20) : 0,
+  };
+
+  return { available: true, bb, macd, atrPlan };
 }
 
 /**

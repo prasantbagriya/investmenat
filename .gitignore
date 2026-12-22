@@ -33,3 +33,6 @@ jdk-17.0.2/
 shopledger/
 
 .firebase/
+# Local scraped third-party corpus & raw PDFs (keep out of git)
+data/dipprofit_raw/
+

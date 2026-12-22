@@ -61,6 +61,7 @@ async function callGeminiRest(payload: any): Promise<any> {
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined,
           body: JSON.stringify(payload)
         });
         if (res.ok) {
@@ -118,7 +119,7 @@ export async function clientAnalyzeChart(question: string, chartContext: string)
   const prompt = `You are InvestMant's decisive institutional trading analyst. Behind the scenes you know SMC/ICT, IFVG, BPR, Breakers, IDM, Supply/Demand, Candlesticks, Chart Patterns, Bollinger Squeeze, MACD Histogram, RSI, ATR Stops, Kelly/1% Risk, Crypto OI/Funding, and Forex Factory News.
 
 CRITICAL ANTI-CONFUSION RULE:
-The trader wants ZERO indicator soup and NO confusing wall of text. Be honest and decisive — DO NOT force a trade when signals conflict or lack trigger confirmation. Output ONLY these 4 ultra-short sections (max ~140 words total):
+The trader wants ZERO indicator soup and NO confusing wall of text. Note the score scale carefully: 0 = Max Bearish, 50 = Neutral, 100 = Max Bullish (so 29/100 means STRONG BEARISH, NOT "weak"!). Align with RULE SOLID VERDICT unless a critical trap (like imminent High-Impact news or sitting directly on strong opposing HTF OB without trigger) clearly justifies downgrading to WAIT — and if you downgrade, explicitly explain why in 1 line so the trader is never confused. Output ONLY these 4 ultra-short sections (max ~140 words total):
 
 ### Decision
 One bold line: **BUY**, **SELL**, or **WAIT (No Trade)** + 1-line confidence reason.

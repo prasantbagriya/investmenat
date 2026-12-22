@@ -694,7 +694,8 @@ export default {
 
       return [
         `ASSET: ${ins?.display || ins?.symbol || ins?.key} (${ins?.exch || ''}) | TF: ${tf} | Bars: ${barsCount} | Price: ${fmt.px(price)}`,
-        `CONFLUENCE SCORE: ${conf.score}/100 | Overall Rule Bias: ${conf.bias} | News Risk: ${conf.newsRisk}`,
+        `CONFLUENCE SCORE: ${conf.score}/100 (SCALE: 0=Max Bearish, 50=Neutral, 100=Max Bullish — so <=36 is STRONG BEARISH, >=64 is STRONG BULLISH!) | Overall Rule Bias: ${conf.bias} | News Risk: ${conf.newsRisk}`,
+        snap.verdict ? `RULE SOLID VERDICT: ${snap.verdict.action} (${snap.verdict.headline}) | Top Reasons: ${snap.verdict.reasons.join('; ')}${snap.verdict.blockers.length ? ` | Blockers: ${snap.verdict.blockers.join('; ')}` : ''}` : '',
         `PILLARS:\n${conf.pillars.map((p) => `- ${p.name}: ${p.note} (score ${p.score})`).join('\n')}`,
         conf.setup ? `RULE SETUP: ${conf.setup.side} Entry=${fmt.px(conf.setup.entry)} SL=${fmt.px(conf.setup.sl)} TP1=${fmt.px(conf.setup.tp1)} TP2=${fmt.px(conf.setup.tp2)} R:R=1:${conf.setup.rr.toFixed(2)}` : 'RULE SETUP: Neutral / Wait',
         tr?.available ? `TREND: ${tr.bias} (score ${tr.score}), EMA20=${fmt.px(tr.ema20)}, EMA50=${fmt.px(tr.ema50)}, EMA200=${Number.isFinite(tr.ema200) ? fmt.px(tr.ema200) : 'n/a'}, ADX14=${fmt.num(tr.adx, 1)} (${tr.strength})` : '',

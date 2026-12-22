@@ -115,11 +115,21 @@ Provide a concise, highly analytical, and tailored response. Use clear markdown 
 }
 
 export async function clientAnalyzeChart(question: string, chartContext: string): Promise<{ reply: string }> {
-  const prompt = `You are InvestMant's expert Quantitative & Technical Chart Analyst.
-Analyze the live chart data and market metrics below to answer the user's question concisely and clearly.
-Include key price levels, trend bias, support/resistance, momentum/volume observations, and risk notes (not financial advice).
+  const prompt = `You are InvestMant's Institutional Multi-Confluence Trading System Analyst (combining Technical Analysis, Support/Resistance, Chart Patterns, SMC/ICT, SMT Divergence, and Forex Factory Macro Events).
 
-Live Chart & Market Data:
+Synthesize ALL data provided below into a crisp, honest, actionable research brief:
+- **Overall Bias & Conviction** (based on the confluence score and whether pillars agree or conflict)
+- **Key Levels & SMC Zones** (S/R, Volume POC, Order Blocks, FVGs, Liquidity Sweeps, Premium/Discount)
+- **Patterns & SMT Check** (Chart Patterns, Trendlines, Breakout status, Correlated-pair SMT divergence)
+- **Macro / Forex Factory News Risk** (upcoming high-impact events that could invalidate technicals)
+- **Trade Plan** (Entry Zone, Stop Loss, TP1, TP2, R:R, and Invalidation rule — or clearly state WAIT / NO-TRADE if confluence is mixed or high-impact news is imminent)
+
+Formatting rules:
+- Use concise headings (###) and bullet points (-). Do NOT use LaTeX ($...$); write plain Unicode symbols (>=, <=, %).
+- Respond in the same language style as the user (clear Hinglish if asked in Hinglish, otherwise crisp English).
+- End with a short risk disclaimer (educational analysis, not guaranteed financial advice).
+
+Live Multi-Pillar Chart & Market Intelligence:
 ${chartContext}
 
 User Question: ${question}`;
@@ -134,12 +144,22 @@ User Question: ${question}`;
 if (typeof window !== 'undefined') {
   window.addEventListener('message', async (ev: MessageEvent) => {
     const d = ev.data;
-    if (!d || d.type !== 'INVESTMANT_AI_CHART_ASK' || !d.requestId) return;
-    try {
-      const res = await clientAnalyzeChart(String(d.question || 'Analyze this chart'), String(d.context || ''));
-      (ev.source as Window | null)?.postMessage({ type: 'INVESTMANT_AI_CHART_REPLY', requestId: d.requestId, reply: res.reply }, '*');
-    } catch (err: any) {
-      (ev.source as Window | null)?.postMessage({ type: 'INVESTMANT_AI_CHART_REPLY', requestId: d.requestId, error: err?.message || 'AI analysis failed' }, '*');
+    if (!d || !d.requestId) return;
+    if (d.type === 'INVESTMANT_AI_CHART_ASK') {
+      try {
+        const res = await clientAnalyzeChart(String(d.question || 'Analyze this chart'), String(d.context || ''));
+        (ev.source as Window | null)?.postMessage({ type: 'INVESTMANT_AI_CHART_REPLY', requestId: d.requestId, reply: res.reply }, '*');
+      } catch (err: any) {
+        (ev.source as Window | null)?.postMessage({ type: 'INVESTMANT_AI_CHART_REPLY', requestId: d.requestId, error: err?.message || 'AI analysis failed' }, '*');
+      }
+    } else if (d.type === 'INVESTMANT_FF_CALENDAR_REQ') {
+      try {
+        const { fetchForexFactoryCalendar } = await import('./forexFactoryService');
+        const events = await fetchForexFactoryCalendar();
+        (ev.source as Window | null)?.postMessage({ type: 'INVESTMANT_FF_CALENDAR_RES', requestId: d.requestId, events }, '*');
+      } catch {
+        (ev.source as Window | null)?.postMessage({ type: 'INVESTMANT_FF_CALENDAR_RES', requestId: d.requestId, events: [] }, '*');
+      }
     }
   });
 }

@@ -1,0 +1,485 @@
+// Smart Money Concepts (SMC), SMT Divergence, Macro News Filtering, and 6-Pillar Confluence Engine.
+// Pure deterministic calculations over bars ({ time, open, high, low, close, volume }).
+
+import { atr as atrLib } from '../indicators/lib.js';
+import { toF64Bars } from './rules.js';
+import { pivots } from './analysis.js';
+
+const fin = (x) => Number.isFinite(x);
+
+function lastAtr(bars, len = 14) {
+  const a = atrLib(bars, len);
+  for (let i = a.length - 1; i >= 0; i--) {
+    if (fin(a[i]) && a[i] > 0) return a[i];
+  }
+  const n = bars.close.length;
+  if (!n) return 0;
+  let sum = 0;
+  const start = Math.max(0, n - len);
+  for (let i = start; i < n; i++) sum += Math.max(0, bars.high[i] - bars.low[i]);
+  return sum / Math.max(1, n - start);
+}
+
+/**
+ * Active (unmitigated) Fair Value Gaps (3-candle imbalances).
+ * Bullish FVG: low[i] > high[i-2]
+ * Bearish FVG: high[i] < low[i-2]
+ */
+export function fairValueGaps(barsIn, { lookback = 140, minAtr = 0.25, maxActive = 4 } = {}) {
+  const b = toF64Bars(barsIn);
+  const { time, high, low, close } = b;
+  const n = close.length;
+  if (n < 15) return { available: false, reason: 'Need at least 15 bars', active: [], recent: [] };
+
+  const atrVal = lastAtr(b, 14) || close[n - 1] * 0.002;
+  const minGap = atrVal * minAtr;
+  const start = Math.max(2, n - lookback);
+  const all = [];
+
+  for (let i = start; i < n; i++) {
+    // Bullish FVG
+    if (low[i] > high[i - 2] && (low[i] - high[i - 2]) >= minGap) {
+      const bot = high[i - 2];
+      const top = low[i];
+      let mitigated = false;
+      for (let j = i + 1; j < n; j++) {
+        if (low[j] <= bot) { mitigated = true; break; }
+      }
+      all.push({ type: 'bull', top, bot, mid: (top + bot) / 2, startTime: time[i - 1], i, size: top - bot, mitigated });
+    }
+    // Bearish FVG
+    if (high[i] < low[i - 2] && (low[i - 2] - high[i]) >= minGap) {
+      const top = low[i - 2];
+      const bot = high[i];
+      let mitigated = false;
+      for (let j = i + 1; j < n; j++) {
+        if (high[j] >= top) { mitigated = true; break; }
+      }
+      all.push({ type: 'bear', top, bot, mid: (top + bot) / 2, startTime: time[i - 1], i, size: top - bot, mitigated });
+    }
+  }
+
+  const lastClose = close[n - 1];
+  const active = all
+    .filter((g) => !g.mitigated)
+    .sort((a, b2) => Math.abs(a.mid - lastClose) - Math.abs(b2.mid - lastClose))
+    .slice(0, maxActive);
+
+  return {
+    available: true,
+    active,
+    recent: all.slice(-6).reverse(),
+    bullCount: all.filter((g) => !g.mitigated && g.type === 'bull').length,
+    bearCount: all.filter((g) => !g.mitigated && g.type === 'bear').length,
+  };
+}
+
+/**
+ * Active Order Blocks (last opposing candle prior to a displacement candle >= 1.2 * ATR).
+ */
+export function orderBlocks(barsIn, { lookback = 180, dispAtr = 1.15, maxActive = 4 } = {}) {
+  const b = toF64Bars(barsIn);
+  const { time, open, high, low, close } = b;
+  const n = close.length;
+  if (n < 20) return { available: false, reason: 'Need at least 20 bars', active: [] };
+
+  const atrVal = lastAtr(b, 14) || close[n - 1] * 0.002;
+  const start = Math.max(3, n - lookback);
+  const obs = [];
+
+  for (let i = start; i < n - 1; i++) {
+    const body = Math.abs(close[i] - open[i]);
+    if (body < atrVal * dispAtr) continue;
+
+    // Bullish displacement -> look back 1..3 bars for last bearish candle
+    if (close[i] > open[i]) {
+      let obIdx = -1;
+      for (let k = i - 1; k >= Math.max(0, i - 3); k--) {
+        if (close[k] < open[k]) { obIdx = k; break; }
+      }
+      if (obIdx < 0) continue;
+      const top = Math.max(open[obIdx], high[obIdx]);
+      const bot = low[obIdx];
+      let broken = false;
+      let tested = false;
+      for (let j = i + 1; j < n; j++) {
+        if (low[j] <= top && high[j] >= bot) tested = true;
+        if (close[j] < bot) { broken = true; break; }
+      }
+      if (!broken) {
+        obs.push({ type: 'bull', top, bot, mid: (top + bot) / 2, time: time[obIdx], i: obIdx, tested, strength: body / atrVal });
+      }
+    }
+
+    // Bearish displacement -> look back 1..3 bars for last bullish candle
+    if (close[i] < open[i]) {
+      let obIdx = -1;
+      for (let k = i - 1; k >= Math.max(0, i - 3); k--) {
+        if (close[k] > open[k]) { obIdx = k; break; }
+      }
+      if (obIdx < 0) continue;
+      const top = high[obIdx];
+      const bot = Math.min(open[obIdx], low[obIdx]);
+      let broken = false;
+      let tested = false;
+      for (let j = i + 1; j < n; j++) {
+        if (high[j] >= bot && low[j] <= top) tested = true;
+        if (close[j] > top) { broken = true; break; }
+      }
+      if (!broken) {
+        obs.push({ type: 'bear', top, bot, mid: (top + bot) / 2, time: time[obIdx], i: obIdx, tested, strength: body / atrVal });
+      }
+    }
+  }
+
+  const lastClose = close[n - 1];
+  const deduped = [];
+  for (const ob of obs.sort((a, b2) => Math.abs(a.mid - lastClose) - Math.abs(b2.mid - lastClose))) {
+    if (deduped.some((x) => x.type === ob.type && Math.abs(x.mid - ob.mid) < atrVal * 0.45)) continue;
+    deduped.push(ob);
+    if (deduped.length >= maxActive) break;
+  }
+  return { available: true, active: deduped };
+}
+
+/**
+ * Liquidity Sweeps (Stop Hunts) and Equal Highs / Equal Lows (EQH / EQL pools).
+ */
+export function liquiditySweeps(barsIn, { left = 4, right = 4, lookback = 120 } = {}) {
+  const b = toF64Bars(barsIn);
+  const { time, high, low, close } = b;
+  const n = close.length;
+  if (n < 25) return { available: false, reason: 'Need at least 25 bars', sweeps: [], pools: [] };
+
+  const atrVal = lastAtr(b, 14) || close[n - 1] * 0.002;
+  const eqTol = atrVal * 0.28;
+  const pv = pivots(b, left, right).filter((p) => p.i >= n - lookback);
+  const highs = pv.filter((p) => p.kind === 'high');
+  const lows = pv.filter((p) => p.kind === 'low');
+
+  const pools = [];
+  for (let i = Math.max(0, highs.length - 8); i < highs.length; i++) {
+    for (let j = i + 1; j < highs.length; j++) {
+      if (Math.abs(highs[i].price - highs[j].price) <= eqTol) {
+        pools.push({ kind: 'EQH', side: 'bsl', level: (highs[i].price + highs[j].price) / 2, t1: time[highs[i].i], t2: time[highs[j].i] });
+      }
+    }
+  }
+  for (let i = Math.max(0, lows.length - 8); i < lows.length; i++) {
+    for (let j = i + 1; j < lows.length; j++) {
+      if (Math.abs(lows[i].price - lows[j].price) <= eqTol) {
+        pools.push({ kind: 'EQL', side: 'ssl', level: (lows[i].price + lows[j].price) / 2, t1: time[lows[i].i], t2: time[lows[j].i] });
+      }
+    }
+  }
+
+  const sweeps = [];
+  const scanStart = Math.max(left + right, n - 25);
+  for (let i = scanStart; i < n; i++) {
+    for (const h of highs) {
+      if (h.confirmedAt >= i) continue;
+      if (high[i] > h.price && close[i] < h.price) {
+        sweeps.push({ kind: 'bear', label: 'BSL Sweep', level: h.price, wickPrice: high[i], time: time[i], barsAgo: n - 1 - i });
+        break;
+      }
+    }
+    for (const l of lows) {
+      if (l.confirmedAt >= i) continue;
+      if (low[i] < l.price && close[i] > l.price) {
+        sweeps.push({ kind: 'bull', label: 'SSL Sweep', level: l.price, wickPrice: low[i], time: time[i], barsAgo: n - 1 - i });
+        break;
+      }
+    }
+  }
+
+  return {
+    available: true,
+    sweeps: sweeps.slice(-4).reverse(),
+    pools: pools.slice(-4),
+  };
+}
+
+/**
+ * Premium / Discount / Equilibrium (50% of recent dealing range) + OTE (61.8% - 78.6%).
+ */
+export function dealingRange(barsIn, { lookback = 120 } = {}) {
+  const b = toF64Bars(barsIn);
+  const { high, low, close, time } = b;
+  const n = close.length;
+  if (n < 20) return { available: false, reason: 'Need at least 20 bars' };
+
+  const start = Math.max(0, n - lookback);
+  let rh = -Infinity, rl = Infinity, hiI = start, loI = start;
+  for (let i = start; i < n; i++) {
+    if (high[i] > rh) { rh = high[i]; hiI = i; }
+    if (low[i] < rl) { rl = low[i]; loI = i; }
+  }
+  const span = rh - rl;
+  if (!(span > 0)) return { available: false, reason: 'Flat price range' };
+
+  const eq = (rh + rl) / 2;
+  const price = close[n - 1];
+  const pct = ((price - rl) / span) * 100; // 0 = low, 50 = EQ, 100 = high
+  const zone = pct > 55 ? 'Premium' : pct < 45 ? 'Discount' : 'Equilibrium';
+  return {
+    available: true,
+    high: rh,
+    low: rl,
+    highTime: time[hiI],
+    lowTime: time[loI],
+    eq,
+    pct,
+    zone,
+    oteBull: { top: rh - span * 0.618, bot: rh - span * 0.786 },
+    oteBear: { bot: rl + span * 0.618, top: rl + span * 0.786 },
+    atr: lastAtr(b, 14),
+  };
+}
+
+/**
+ * Maps an instrument to its institutional SMT correlated asset.
+ */
+export function correlatedPairFor(ins) {
+  const k = String(ins?.key || '').toUpperCase();
+  const s = String(ins?.display || ins?.symbol || '').toUpperCase();
+  if (s === 'NIFTY' || k === 'NSE:99926000') return { key: 'NSE:99926009', label: 'BANKNIFTY' };
+  if (s === 'BANKNIFTY' || k === 'NSE:99926009') return { key: 'NSE:99926000', label: 'NIFTY' };
+  if (s === 'FINNIFTY' || k === 'NSE:99926037') return { key: 'NSE:99926009', label: 'BANKNIFTY' };
+  if (s === 'SENSEX' || k === 'BSE:99919000') return { key: 'NSE:99926000', label: 'NIFTY' };
+  if (s.includes('EURUSD')) return { key: 'MT5:GBPUSD', label: 'GBPUSD' };
+  if (s.includes('GBPUSD')) return { key: 'MT5:EURUSD', label: 'EURUSD' };
+  if (s.includes('XAUUSD')) return { key: 'MT5:XAGUSD', label: 'XAGUSD' };
+  if (s.includes('XAGUSD')) return { key: 'MT5:XAUUSD', label: 'XAUUSD' };
+  if (s.includes('BTCUSDT') || s === 'BTC') return { key: 'BINANCE:ETHUSDT', label: 'ETHUSDT' };
+  if (s.includes('ETHUSDT') || s === 'ETH') return { key: 'BINANCE:BTCUSDT', label: 'BTCUSDT' };
+  if (ins?.exch === 'NSE' || ins?.exch === 'BSE') return { key: 'NSE:99926000', label: 'NIFTY' };
+  return null;
+}
+
+/**
+ * Smart Money Technique (SMT) Divergence between primary and correlated asset bars.
+ */
+export function smtDivergence(primaryIn, corrIn, corrLabel = 'Correlated', { left = 4, right = 4 } = {}) {
+  if (!primaryIn || !corrIn || !corrIn.close?.length) {
+    return { available: false, reason: `${corrLabel} bars not available`, signals: [] };
+  }
+  const p = toF64Bars(primaryIn);
+  const c = toF64Bars(corrIn);
+  if (p.close.length < 30 || c.close.length < 30) {
+    return { available: false, reason: 'Insufficient history for SMT', signals: [] };
+  }
+
+  const pPv = pivots(p, left, right);
+  const cPv = pivots(c, left, right);
+  const pHighs = pPv.filter((x) => x.kind === 'high').slice(-2);
+  const pLows = pPv.filter((x) => x.kind === 'low').slice(-2);
+  const cHighs = cPv.filter((x) => x.kind === 'high').slice(-2);
+  const cLows = cPv.filter((x) => x.kind === 'low').slice(-2);
+
+  const signals = [];
+  if (pHighs.length === 2 && cHighs.length === 2) {
+    const pDir = pHighs[1].price > pHighs[0].price ? 'HH' : 'LH';
+    const cDir = cHighs[1].price > cHighs[0].price ? 'HH' : 'LH';
+    if (pDir !== cDir) {
+      signals.push({
+        type: 'bear',
+        label: 'Bearish SMT Divergence',
+        detail: `Primary ${pDir} (${pHighs[0].price.toFixed(2)} -> ${pHighs[1].price.toFixed(2)}) vs ${corrLabel} ${cDir} (${cHighs[0].price.toFixed(2)} -> ${cHighs[1].price.toFixed(2)})`,
+        time: p.time[pHighs[1].i],
+      });
+    }
+  }
+  if (pLows.length === 2 && cLows.length === 2) {
+    const pDir = pLows[1].price < pLows[0].price ? 'LL' : 'HL';
+    const cDir = cLows[1].price < cLows[0].price ? 'LL' : 'HL';
+    if (pDir !== cDir) {
+      signals.push({
+        type: 'bull',
+        label: 'Bullish SMT Divergence',
+        detail: `Primary ${pDir} (${pLows[0].price.toFixed(2)} -> ${pLows[1].price.toFixed(2)}) vs ${corrLabel} ${cDir} (${cLows[0].price.toFixed(2)} -> ${cLows[1].price.toFixed(2)})`,
+        time: p.time[pLows[1].i],
+      });
+    }
+  }
+
+  return {
+    available: true,
+    corrLabel,
+    signals,
+    bias: signals.some((s) => s.type === 'bull') && !signals.some((s) => s.type === 'bear')
+      ? 'bull'
+      : signals.some((s) => s.type === 'bear') && !signals.some((s) => s.type === 'bull')
+        ? 'bear'
+        : 'neutral',
+  };
+}
+
+/**
+ * Returns relevant currency codes for filtering Forex Factory calendar events.
+ */
+export function relevantCurrencies(ins) {
+  const s = String(ins?.display || ins?.symbol || '').toUpperCase();
+  const ex = String(ins?.exch || '').toUpperCase();
+  if (s.includes('EURUSD')) return ['EUR', 'USD'];
+  if (s.includes('GBPUSD')) return ['GBP', 'USD'];
+  if (s.includes('USDJPY')) return ['USD', 'JPY'];
+  if (s.includes('XAU') || s.includes('XAG') || s.includes('WTI') || s.includes('OIL')) return ['USD'];
+  if (ex === 'BINANCE' || s.includes('BTC') || s.includes('ETH')) return ['USD'];
+  if (['NSE', 'BSE', 'NFO', 'BFO', 'MCX', 'CDS'].includes(ex)) return ['INR', 'USD'];
+  return ['USD', 'EUR', 'GBP', 'INR'];
+}
+
+/**
+ * Unified 6-Pillar Confluence Engine (score 0..100, direction, reasons, and rule-based trade setup).
+ */
+export function computeConfluence({ price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, smt, events }) {
+  const pillars = [];
+  let raw = 0; // -100..+100 approx weighted
+
+  // 1. Trend & Momentum
+  let p1 = 0;
+  let p1Note = 'Neutral';
+  if (tr?.available) {
+    if (tr.bias?.includes('bull')) { p1 += tr.bias.includes('strong') ? 18 : 12; }
+    else if (tr.bias?.includes('bear')) { p1 -= tr.bias.includes('strong') ? 18 : 12; }
+    if (tr.adx >= 25) p1 *= 1.15;
+    p1Note = `${tr.bias || 'mixed'} · ADX ${Number(tr.adx || 0).toFixed(1)}`;
+  }
+  if (div?.length) {
+    const d0 = div[0];
+    if (String(d0.type).toLowerCase().includes('bull')) { p1 += 7; p1Note += ' · Bull RSI Div'; }
+    else if (String(d0.type).toLowerCase().includes('bear')) { p1 -= 7; p1Note += ' · Bear RSI Div'; }
+  }
+  pillars.push({ name: 'Trend & RSI', score: Math.round(p1), bias: p1 > 4 ? 'bull' : p1 < -4 ? 'bear' : 'neutral', note: p1Note });
+  raw += Math.max(-25, Math.min(25, p1));
+
+  // 2. Support / Resistance proximity
+  let p2 = 0;
+  let p2Note = 'Mid-range';
+  if (sr?.available && sr.levels?.length) {
+    const nearSup = sr.levels.filter((l) => l.level <= price).sort((a, b) => b.level - a.level)[0];
+    const nearRes = sr.levels.filter((l) => l.level >= price).sort((a, b) => a.level - b.level)[0];
+    const dSup = nearSup ? Math.abs((price - nearSup.level) / price) * 100 : 99;
+    const dRes = nearRes ? Math.abs((nearRes.level - price) / price) * 100 : 99;
+    if (dSup < 0.8 && dSup < dRes) { p2 = 10; p2Note = `Near Support (${dSup.toFixed(2)}%)`; }
+    else if (dRes < 0.8 && dRes < dSup) { p2 = -10; p2Note = `Near Resistance (${dRes.toFixed(2)}%)`; }
+    else if (sr.poc && price > sr.poc.price) { p2 = 4; p2Note = 'Above VP POC'; }
+    else if (sr.poc && price < sr.poc.price) { p2 = -4; p2Note = 'Below VP POC'; }
+  }
+  pillars.push({ name: 'S/R & POC', score: p2, bias: p2 > 2 ? 'bull' : p2 < -2 ? 'bear' : 'neutral', note: p2Note });
+  raw += p2;
+
+  // 3. SMC (BOS/CHoCH, OB, FVG, Sweep, Premium/Discount)
+  let p3 = 0;
+  const smcNotes = [];
+  if (ms?.bias === 'bullish') { p3 += 10; smcNotes.push('Bull MS'); }
+  else if (ms?.bias === 'bearish') { p3 -= 10; smcNotes.push('Bear MS'); }
+  if (ob?.active?.length) {
+    const bullOb = ob.active.filter((x) => x.type === 'bull' && price >= x.bot && price <= x.top * 1.008).length;
+    const bearOb = ob.active.filter((x) => x.type === 'bear' && price <= x.top && price >= x.bot * 0.992).length;
+    if (bullOb) { p3 += 7; smcNotes.push('At Bull OB'); }
+    if (bearOb) { p3 -= 7; smcNotes.push('At Bear OB'); }
+  }
+  if (fvg?.active?.length) {
+    if (fvg.bullCount > fvg.bearCount) { p3 += 4; smcNotes.push(`${fvg.bullCount} Bull FVG`); }
+    else if (fvg.bearCount > fvg.bullCount) { p3 -= 4; smcNotes.push(`${fvg.bearCount} Bear FVG`); }
+  }
+  if (liq?.sweeps?.length) {
+    const sw = liq.sweeps[0];
+    if (sw.kind === 'bull') { p3 += 8; smcNotes.push('SSL Sweep'); }
+    else { p3 -= 8; smcNotes.push('BSL Sweep'); }
+  }
+  if (rng?.available) {
+    if (rng.zone === 'Discount') { p3 += 4; smcNotes.push(`Discount ${rng.pct.toFixed(0)}%`); }
+    else if (rng.zone === 'Premium') { p3 -= 4; smcNotes.push(`Premium ${rng.pct.toFixed(0)}%`); }
+  }
+  p3 = Math.max(-30, Math.min(30, p3));
+  pillars.push({ name: 'SMC / ICT', score: p3, bias: p3 > 4 ? 'bull' : p3 < -4 ? 'bear' : 'neutral', note: smcNotes.join(' · ') || 'Neutral' });
+  raw += p3;
+
+  // 4. Chart Patterns, Trendlines & Breakouts
+  let p4 = 0;
+  const patNotes = [];
+  if (bo?.length) {
+    const b0 = bo[0];
+    if (b0.dir === 'up') { p4 += 8; patNotes.push('Breakout UP'); }
+    else { p4 -= 8; patNotes.push('Breakout DN'); }
+  }
+  if (pat?.patterns?.length) {
+    const pt = pat.patterns[0];
+    const tp = String(pt.type || '').toLowerCase();
+    if (tp.includes('bottom') || tp.includes('ascending')) { p4 += 7; patNotes.push(pt.type); }
+    else if (tp.includes('top') || tp.includes('descending')) { p4 -= 7; patNotes.push(pt.type); }
+    else patNotes.push(pt.type);
+  }
+  if (tls?.lines?.length) {
+    const supTl = tls.lines.filter((l) => l.kind === 'support').length;
+    const resTl = tls.lines.filter((l) => l.kind === 'resistance').length;
+    if (supTl > resTl) p4 += 2;
+    else if (resTl > supTl) p4 -= 2;
+  }
+  p4 = Math.max(-18, Math.min(18, p4));
+  pillars.push({ name: 'Patterns', score: p4, bias: p4 > 3 ? 'bull' : p4 < -3 ? 'bear' : 'neutral', note: patNotes.join(' · ') || 'No breakout' });
+  raw += p4;
+
+  // 5. SMT Divergence
+  let p5 = 0;
+  let p5Note = smt?.available ? `vs ${smt.corrLabel}: No div` : (smt?.reason || 'N/A');
+  if (smt?.available && smt.signals?.length) {
+    if (smt.bias === 'bull') { p5 = 12; p5Note = `Bull SMT vs ${smt.corrLabel}`; }
+    else if (smt.bias === 'bear') { p5 = -12; p5Note = `Bear SMT vs ${smt.corrLabel}`; }
+    else p5Note = `Mixed SMT vs ${smt.corrLabel}`;
+  }
+  pillars.push({ name: 'SMT Div', score: p5, bias: p5 > 0 ? 'bull' : p5 < 0 ? 'bear' : 'neutral', note: p5Note });
+  raw += p5;
+
+  // 6. Macro / Forex Factory High-Impact News Risk
+  const highEvents = (events || []).filter((e) => /high/i.test(String(e.impact || e.importance || '')));
+  const imminentHigh = highEvents.filter((e) => {
+    const ms2 = e.timeMs - Date.now();
+    return ms2 > -30 * 60 * 1000 && ms2 < 6 * 3600 * 1000;
+  });
+  const newsRisk = imminentHigh.length > 0 ? 'HIGH' : highEvents.length > 0 ? 'MEDIUM' : 'LOW';
+  pillars.push({
+    name: 'News / FF',
+    score: 0,
+    bias: newsRisk === 'HIGH' ? 'warn' : 'neutral',
+    note: imminentHigh.length ? `${imminentHigh.length} High-Impact soon` : highEvents.length ? `${highEvents.length} High-Impact ahead` : 'Clear',
+  });
+
+  // Normalize score to 0..100 (50 = neutral)
+  const score = Math.max(0, Math.min(100, Math.round(50 + raw * 0.55)));
+  const bias = score >= 68 ? 'Strong Bullish'
+    : score >= 57 ? 'Bullish'
+      : score <= 32 ? 'Strong Bearish'
+        : score <= 43 ? 'Bearish'
+          : 'Neutral / Range';
+
+  // Rule-based Trade Setup anchored to S/R, Order Blocks & ATR
+  const atr = rng?.atr || price * 0.008;
+  const side = score >= 55 ? 'long' : score <= 45 ? 'short' : null;
+  let setup = null;
+  if (side && price > 0) {
+    if (side === 'long') {
+      const bullOb = ob?.active?.find((x) => x.type === 'bull' && x.top <= price * 1.005);
+      const nearSup = sr?.levels?.filter((l) => l.level < price).sort((a, b) => b.level - a.level)[0];
+      const nextRes = sr?.levels?.filter((l) => l.level > price + atr * 0.5).sort((a, b) => a.level - b.level)[0];
+      const sl = bullOb ? bullOb.bot - atr * 0.25 : nearSup ? Math.min(nearSup.level - atr * 0.3, price - atr * 0.8) : price - atr * 1.5;
+      const risk = Math.max(atr * 0.5, price - sl);
+      const tp1 = nextRes ? Math.max(nextRes.level, price + risk * 1.5) : price + risk * 1.8;
+      const tp2 = price + risk * 2.8;
+      setup = { side: 'LONG', entry: price, sl: price - risk, tp1, tp2, rr: (tp1 - price) / risk };
+    } else {
+      const bearOb = ob?.active?.find((x) => x.type === 'bear' && x.bot >= price * 0.995);
+      const nearRes = sr?.levels?.filter((l) => l.level > price).sort((a, b) => a.level - b.level)[0];
+      const nextSup = sr?.levels?.filter((l) => l.level < price - atr * 0.5).sort((a, b) => b.level - a.level)[0];
+      const sl = bearOb ? bearOb.top + atr * 0.25 : nearRes ? Math.max(nearRes.level + atr * 0.3, price + atr * 0.8) : price + atr * 1.5;
+      const risk = Math.max(atr * 0.5, sl - price);
+      const tp1 = nextSup ? Math.min(nextSup.level, price - risk * 1.5) : price - risk * 1.8;
+      const tp2 = price - risk * 2.8;
+      setup = { side: 'SHORT', entry: price, sl: price + risk, tp1, tp2, rr: (price - tp1) / risk };
+    }
+  }
+
+  return { score, raw: Math.round(raw), bias, pillars, newsRisk, imminentHigh, setup };
+}

@@ -7,6 +7,7 @@ import { trend, supportResistance, divergences, breakouts, marketStructure, patt
 import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from '../../quant/smc.js';
 import { retrievePlaybook, formatPlaybookContext } from '../../quant/knowledge.js';
 import { saveBars, saveVerdict, evaluateOutcomes, saveAiQa, getTrainingStats, exportTrainingJsonl } from '../../quant/trainerStore.js';
+import { runMtfBrain } from '../../quant/mtfBrain.js';
 import { toF64Bars } from '../../quant/rules.js';
 import { rowsToBars } from '../../quant/mtf.js';
 
@@ -231,8 +232,25 @@ export default {
     ]);
     refreshDsStatus();
 
+    const modeTabs = h('div', { class: 'mb-tabs' }, [
+      h('button', { class: 'mb-tab on', text: 'Quick Solid', onclick: () => setMode('solid') }),
+      h('button', { class: 'mb-tab', text: 'Brain (MTF Funnel)', onclick: () => setMode('brain') }),
+    ]);
+
+    let activeMode = 'solid';
+    let lastBrain = null;
+    function setMode(m) {
+      activeMode = m;
+      const kids = [...modeTabs.children];
+      kids[0].classList.toggle('on', m === 'solid');
+      kids[1].classList.toggle('on', m === 'brain');
+      if (m === 'brain') runBrainScan();
+      else runFullScan(false);
+    }
+
     el.append(
       head,
+      modeTabs,
       h('div', { class: 'row ai-ask' },
         q,
         h('button', { class: 'btn primary sm', text: 'Ask AI', onclick: () => askAi() }),
@@ -240,7 +258,7 @@ export default {
       actionBar,
       out,
       toolsDrawer,
-      h('div', { class: 'ai-note muted', text: 'Solid Mode: sirf high-conviction trade + reason (KYU?) dikhata hai. Mixed/noisy market me WAIT bolta hai. Educational only.' }),
+      h('div', { class: 'ai-note muted', text: 'Solid + MTF Brain: har TF alg report + EMA/RSI verify + Sentiment/SMT/News -> 1 Final Conclusion.' }),
     );
 
     let lastSnapshot = null;
@@ -699,10 +717,162 @@ export default {
       );
     }
 
+    function renderBrainFunnel(brain) {
+      const cCls = brain.conclusion.action === 'BUY' ? 'buy' : brain.conclusion.action === 'SELL' ? 'sell' : 'wait';
+      const brList = Object.values(brain.branches);
+
+      const step1 = h('div', { class: 'mb-step' },
+        h('div', { class: 'mb-sh', text: '1 · Independent TF Reports (PA / SMC)' }),
+        h('div', { class: 'muted mb-note', text: brain.whyDiff }),
+        h('div', { class: 'mb-scroll' },
+          h('table', { class: 'mb-tbl' },
+            h('thead', {}, h('tr', {}, ['TF', 'Role', 'PA/SMC', 'Score', 'Key Why'].map((t) => h('th', { text: t })))),
+            h('tbody', {}, brain.tfReports.map((r) => r.available
+              ? h('tr', {},
+                h('td', {}, h('b', { text: r.tf })),
+                h('td', { class: 'muted', text: r.role }),
+                h('td', { class: r.pa.bias === 'bull' ? 'up' : r.pa.bias === 'bear' ? 'down' : 'muted', text: r.pa.label }),
+                h('td', { text: `${r.pa.score}` }),
+                h('td', { class: 'mb-why-cell', text: r.pa.why }),
+              )
+              : h('tr', {}, h('td', {}, h('b', { text: r.tf })), h('td', { colspan: 4, class: 'muted', text: r.reason })),
+            )),
+          ),
+        ),
+      );
+
+      const step2 = h('div', { class: 'mb-step' },
+        h('div', { class: 'mb-sh', text: '2 · Separate EMA + RSI Verification (Per TF)' }),
+        h('div', { class: 'mb-scroll' },
+          h('table', { class: 'mb-tbl' },
+            h('thead', {}, h('tr', {}, ['TF', 'EMA+RSI', 'RSI', 'Div', 'vs PA'].map((t) => h('th', { text: t })))),
+            h('tbody', {}, brain.tfReports.map((r) => r.available
+              ? h('tr', {},
+                h('td', {}, h('b', { text: r.tf })),
+                h('td', { class: r.emaRsi.bias === 'bull' ? 'up' : r.emaRsi.bias === 'bear' ? 'down' : 'muted', text: `${r.emaRsi.label} (${r.emaRsi.score})` }),
+                h('td', { text: Number.isFinite(r.emaRsi.rsi) ? `${r.emaRsi.rsi.toFixed(0)} ${r.emaRsi.rsiZone}` : 'n/a' }),
+                h('td', { class: 'muted', text: r.emaRsi.div ? String(r.emaRsi.div).replace('regular', 'reg') : '-' }),
+                h('td', { class: r.matchStatus === 'MATCH' ? 'up' : r.matchStatus === 'CONFLICT' ? 'down' : 'warn', text: r.matchStatus === 'MATCH' ? '✓ Match' : r.matchStatus === 'CONFLICT' ? '✗ Split' : '~ Mix' }),
+              )
+              : h('tr', {}, h('td', {}, h('b', { text: r.tf })), h('td', { colspan: 4, class: 'muted', text: 'n/a' })),
+            )),
+          ),
+        ),
+      );
+
+      const step3 = h('div', { class: 'mb-step' },
+        h('div', { class: 'mb-sh', text: '3 · Parallel Brain Branches (Before Combine)' }),
+        h('div', { class: 'mb-grid' }, brList.map((br) => h('div', { class: `mb-br ${br.bias}` },
+          h('b', { text: br.name }),
+          h('span', { class: 'mb-br-v', text: `${br.label} · ${br.score}` }),
+          h('small', { class: 'muted', text: br.note }),
+        ))),
+        h('div', { class: 'muted mb-note', style: 'margin-top:4px', text: `Sentiment breakdown: ${brain.sentiment.tfBreadth} · Watchlist: ${brain.sentiment.wlBreadth} · News: ${brain.sentiment.newsTone}` }),
+      );
+
+      const step4 = h('div', { class: 'mb-step mb-gate' },
+        h('div', { class: 'mb-sh', text: `4 · Cross-Check Gate (${brain.crossCheck.agreementPct}% align)` }),
+        h('div', { class: 'mb-gate-row' },
+          h('span', { text: `PA/SMC vs EMA+RSI: ` }),
+          h('b', { class: brain.crossCheck.paVsEmaRsi === 'MATCH' ? 'up' : brain.crossCheck.paVsEmaRsi === 'CONFLICT' ? 'down' : 'warn', text: brain.crossCheck.paVsEmaRsi }),
+          h('span', { text: ' · HTF vs LTF: ' }),
+          h('b', { class: brain.crossCheck.htfVsLtf === 'MATCH' ? 'up' : brain.crossCheck.htfVsLtf === 'CONFLICT' ? 'down' : 'warn', text: brain.crossCheck.htfVsLtf }),
+        ),
+        brain.crossCheck.conflicts.length
+          ? h('ul', { class: 'ai-list ai-why', style: 'margin-top:4px;color:var(--warn)' }, brain.crossCheck.conflicts.map((x) => h('li', { text: x })))
+          : h('div', { class: 'up', style: 'font-size:11px;margin-top:3px', text: '✓ Zero major conflicts across branches.' }),
+      );
+
+      const step5 = h('div', { class: `card ai-card ai-verdict ${cCls}` },
+        h('div', { class: 'ai-verdict-top' },
+          h('span', { class: `ai-verdict-pill ${cCls}`, text: `FINAL: ${brain.conclusion.headline}` }),
+          h('span', { class: 'ai-score-mini', text: `${brain.conclusion.finalScore}/100` }),
+        ),
+        h('div', { class: 'ai-sub', text: 'Top-Down Conclusion (3 Reasons)' }),
+        h('ul', { class: 'ai-list ai-why' }, brain.conclusion.topReasons.map((r) => h('li', { text: r }))),
+        brain.conclusion.plan
+          ? h('div', { class: 'ai-setup' }, [
+            h('span', { class: 'muted', text: `${brain.conclusion.plan.side} Entry` }),
+            h('b', { text: fmt.px(brain.conclusion.plan.entry) }),
+            h('span', { class: 'down', text: `SL: ${fmt.px(brain.conclusion.plan.sl)}` }),
+            h('span', { class: 'up', text: `TP1: ${fmt.px(brain.conclusion.plan.tp1)}` }),
+            h('span', { text: `R:R 1:${brain.conclusion.plan.rr.toFixed(2)} (BE ${brain.conclusion.plan.beWr}%)` }),
+          ])
+          : h('div', { class: 'ai-waitbox' }, h('b', { text: 'Action: ' }), brain.conclusion.waitFor || 'WAIT for confirmation.'),
+        h('div', { class: 'row', style: 'gap:6px;margin-top:8px;flex-wrap:wrap' }, [
+          h('button', { class: 'btn primary sm', style: 'margin-top:0', text: 'Ask AI (Funnel Verdict)', onclick: () => askAi('Use the full Multi-TF PA/SMC + EMA/RSI + SMT + Sentiment + News Brain Funnel reports above. Cross-check conflicts and give ONE crystal-clear Hinglish final decision (BUY/SELL/WAIT), top 3 reasons, 1 trap, and exact action.') }),
+          h('button', { class: 'btn sm', style: 'margin-top:0', text: 'Draw Solid', onclick: () => drawSolidLevels(lastSnapshot) }),
+        ]),
+      );
+
+      return h('div', { class: 'mb-flow' },
+        step1, h('div', { class: 'mb-arrow', text: '▼' }),
+        step2, h('div', { class: 'mb-arrow', text: '▼' }),
+        step3, h('div', { class: 'mb-arrow', text: '▼' }),
+        step4, h('div', { class: 'mb-arrow', text: '▼' }),
+        step5,
+      );
+    }
+
+    function formatBrainContext(brain) {
+      if (!brain) return '';
+      const tfLines = brain.tfReports.map((r) => r.available
+        ? `- ${r.tf} (${r.role}): PA/SMC=${r.pa.label}(${r.pa.score}) [${r.pa.why}] | EMA+RSI=${r.emaRsi.label}(${r.emaRsi.score}) RSI=${Number.isFinite(r.emaRsi.rsi) ? r.emaRsi.rsi.toFixed(1) : 'n/a'}(${r.emaRsi.rsiZone})${r.emaRsi.div ? ' ' + r.emaRsi.div : ''} | vsPA=${r.matchStatus}`
+        : `- ${r.tf}: unavailable (${r.reason})`).join('\n');
+      const brLines = Object.values(brain.branches).map((br) => `- ${br.name}: ${br.label} (${br.score}) — ${br.note}`).join('\n');
+      return [
+        `MULTI-TIMEFRAME FUNNEL BRAIN (SCALE: 0=Max Bearish, 50=Neutral, 100=Max Bullish):`,
+        `TF REPORTS (independent):\n${tfLines}`,
+        `PARALLEL BRANCHES:\n${brLines}`,
+        `CROSS-CHECK: PA/SMC vs EMA+RSI = ${brain.crossCheck.paVsEmaRsi} | HTF vs LTF = ${brain.crossCheck.htfVsLtf} | Agreement = ${brain.crossCheck.agreementPct}% | Conflicts = ${brain.crossCheck.conflicts.join('; ') || 'None'}`,
+        `BRAIN FINAL CONCLUSION: ${brain.conclusion.headline} (Score ${brain.conclusion.finalScore}/100)`,
+      ].join('\n\n');
+    }
+
+    async function runBrainScan() {
+      renderHead();
+      const c = cell(), b = barsOf(c);
+      if (!b) { put(out, na('Chart data', 'no bars are loaded on the active chart.')); return; }
+      put(out, h('div', { class: 'card ai-card muted', text: 'Running Top-Down Brain Funnel: fetching 1W, 1D, 1H, 15m · EMA+RSI verify · SMT · Sentiment · News…' }));
+      const baseSnap = await collectFullSnapshot(c, b);
+      const wlKeys = app.watchlistKeys ? app.watchlistKeys().slice(0, 20) : [];
+      const watchlistTicks = wlKeys.map((k) => app.live?.ticks?.get?.(k)).filter(Boolean);
+      const brain = await runMtfBrain({
+        ins: c.ins,
+        currentTf: c.tf,
+        currentBars: b,
+        fetchBarsFn: async (tf) => {
+          const r = await app.api.get(`/api/history?key=${encodeURIComponent(c.ins.key)}&tf=${encodeURIComponent(tf)}`);
+          return r?.bars?.length ? rowsToBars(r.bars) : null;
+        },
+        smt: baseSnap.smt,
+        events: baseSnap.events,
+        news: baseSnap.news,
+        watchlistTicks,
+        baseSnap,
+      });
+      lastBrain = brain;
+      put(out, renderBrainFunnel(brain));
+      // Save MTF brain verdict into IndexedDB training store
+      saveVerdict({
+        ...baseSnap,
+        tf: `BRAIN_${c.tf}`,
+        verdict: {
+          action: brain.conclusion.action,
+          score: brain.conclusion.finalScore,
+          reasons: brain.conclusion.topReasons,
+          blockers: brain.conclusion.conflicts,
+          trap: brain.conclusion.conflicts[0] || null,
+          plan: brain.conclusion.plan,
+        },
+      }, b.time[b.time.length - 1]).then(() => refreshDsStatus()).catch(() => {});
+    }
+
     function buildAiChartContext(snap, question = '') {
       const { ins, tf, barsCount, price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, smt, events, news, conf } = snap;
       const playbookMods = retrievePlaybook(question, snap, 4);
       const playbookText = formatPlaybookContext(playbookMods);
+      const brainText = activeMode === 'brain' && lastBrain && lastBrain.ins?.key === ins?.key ? formatBrainContext(lastBrain) : '';
       const b = barsOf(cell());
       const recentBars = [];
       if (b) {
@@ -732,6 +902,7 @@ export default {
         snap.candle ? `CANDLESTICK TRIGGER: ${snap.candle.signal} (${snap.candle.bias})` : '',
         snap.indSig?.available ? `VOLATILITY & MOMENTUM: ${snap.indSig.bb ? `BB(20,2) bw=${snap.indSig.bb.bandwidthPct.toFixed(2)}% (${snap.indSig.bb.bwPercentile}th pct)${snap.indSig.bb.squeeze ? ' [SQUEEZE]' : ''} %B=${snap.indSig.bb.pctB.toFixed(0)} walk=${snap.indSig.bb.bandWalk}` : ''} | ${snap.indSig.macd ? `MACD hist=${snap.indSig.macd.hist.toFixed(3)} (${snap.indSig.macd.histMomentum}, ${snap.indSig.macd.zeroSide} zero, cross=${snap.indSig.macd.cross})` : ''} | ATR14=${fmt.px(snap.indSig.atrPlan.atr)} (${snap.indSig.atrPlan.atrPct.toFixed(2)}%) ChandelierLong=${fmt.px(snap.indSig.atrPlan.chandelierLong)} ChandelierShort=${fmt.px(snap.indSig.atrPlan.chandelierShort)} SL1.5xLong=${fmt.px(snap.indSig.atrPlan.slLong15)} SL2xLong=${fmt.px(snap.indSig.atrPlan.slLong20)}` : '',
         snap.checklist ? `DIPPROFIT 9-STEP CHECKLIST (${snap.checklist.passed}/${snap.checklist.total}): ${snap.checklist.steps.map((s) => `${s.ok ? '[PASS]' : '[MISS]'} ${s.label}: ${s.val}`).join(' | ')}` : '',
+        brainText,
         playbookText,
         ob?.active?.length ? `ACTIVE ORDER BLOCKS: ${ob.active.map((x) => `${x.type.toUpperCase()} OB ${fmt.px(x.bot)}-${fmt.px(x.top)}${x.tested ? ' (tested)' : ' (fresh)'}`).join(' | ')}` : '',
         fvg?.active?.length ? `ACTIVE FVGs: ${fvg.active.map((g) => `${g.type.toUpperCase()} FVG ${fmt.px(g.bot)}-${fmt.px(g.top)}`).join(' | ')}` : '',
@@ -799,7 +970,7 @@ export default {
       put(out, h('div', { class: 'ai-asked muted', text: `Q: ${text}` }), loadingCard);
       try {
         const snap = await collectFullSnapshot(c, b);
-        const scoreCard = renderConfluenceCard(snap);
+        const scoreCard = activeMode === 'brain' && lastBrain && lastBrain.ins?.key === snap.ins?.key ? renderBrainFunnel(lastBrain) : renderConfluenceCard(snap);
         const aiCard = h('div', { class: 'card ai-card' },
           h('div', { class: 'ai-title', text: 'AI Master Synthesis (Gemini)' }),
           h('div', { class: 'muted', text: 'Synthesizing all 6 pillars…' }),

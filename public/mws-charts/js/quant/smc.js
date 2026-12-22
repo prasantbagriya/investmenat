@@ -483,3 +483,245 @@ export function computeConfluence({ price, tr, sr, div, bo, ms, pat, tls, fvg, o
 
   return { score, raw: Math.round(raw), bias, pillars, newsRisk, imminentHigh, setup };
 }
+
+/**
+ * Inverse Fair Value Gaps (IFVG), Balanced Price Range (BPR), and Volume Imbalance Gaps (VI).
+ * Dipprofit rule: IFVG requires a CANDLE CLOSE through the FVG (not a wick sweep).
+ */
+export function inverseFvgAndBpr(barsIn, { lookback = 160, minAtr = 0.25, maxItems = 3 } = {}) {
+  const b = toF64Bars(barsIn);
+  const { time, open, high, low, close } = b;
+  const n = close.length;
+  if (n < 20) return { available: false, ifvgs: [], bprs: [], volImbalances: [] };
+
+  const atrVal = lastAtr(b, 14) || close[n - 1] * 0.002;
+  const minGap = atrVal * minAtr;
+  const start = Math.max(2, n - lookback);
+  const rawFvgs = [];
+  const ifvgs = [];
+  const volImbalances = [];
+
+  for (let i = start; i < n; i++) {
+    // Volume Imbalance: gap between consecutive candle bodies (even if wicks overlap)
+    if (i >= n - 45) {
+      const prevBodyHi = Math.max(open[i - 1], close[i - 1]);
+      const prevBodyLo = Math.min(open[i - 1], close[i - 1]);
+      const curBodyHi = Math.max(open[i], close[i]);
+      const curBodyLo = Math.min(open[i], close[i]);
+      if (curBodyLo > prevBodyHi && (curBodyLo - prevBodyHi) >= atrVal * 0.15) {
+        volImbalances.push({ type: 'bull', bot: prevBodyHi, top: curBodyLo, time: time[i], i });
+      } else if (curBodyHi < prevBodyLo && (prevBodyLo - curBodyHi) >= atrVal * 0.15) {
+        volImbalances.push({ type: 'bear', bot: curBodyHi, top: prevBodyLo, time: time[i], i });
+      }
+    }
+
+    // Bullish FVG -> check if a later CANDLE CLOSE broke below bot (becomes Bearish IFVG)
+    if (low[i] > high[i - 2] && (low[i] - high[i - 2]) >= minGap) {
+      const bot = high[i - 2], top = low[i];
+      rawFvgs.push({ type: 'bull', top, bot, startTime: time[i - 1], i });
+      let flipIdx = -1;
+      for (let j = i + 1; j < n; j++) {
+        if (close[j] < bot) { flipIdx = j; break; }
+      }
+      if (flipIdx !== -1) {
+        let dead = false;
+        for (let k = flipIdx + 1; k < n; k++) {
+          if (close[k] > top) { dead = true; break; }
+        }
+        if (!dead) {
+          ifvgs.push({ type: 'bear', label: 'Bear IFVG', top, bot, mid: (top + bot) / 2, startTime: time[i - 1], flipTime: time[flipIdx], flipAgo: n - 1 - flipIdx, retested: high.slice(flipIdx + 1).some((h) => h >= bot) });
+        }
+      }
+    }
+    // Bearish FVG -> check if a later CANDLE CLOSE broke above top (becomes Bullish IFVG)
+    if (high[i] < low[i - 2] && (low[i - 2] - high[i]) >= minGap) {
+      const top = low[i - 2], bot = high[i];
+      rawFvgs.push({ type: 'bear', top, bot, startTime: time[i - 1], i });
+      let flipIdx = -1;
+      for (let j = i + 1; j < n; j++) {
+        if (close[j] > top) { flipIdx = j; break; }
+      }
+      if (flipIdx !== -1) {
+        let dead = false;
+        for (let k = flipIdx + 1; k < n; k++) {
+          if (close[k] < bot) { dead = true; break; }
+        }
+        if (!dead) {
+          ifvgs.push({ type: 'bull', label: 'Bull IFVG', top, bot, mid: (top + bot) / 2, startTime: time[i - 1], flipTime: time[flipIdx], flipAgo: n - 1 - flipIdx, retested: low.slice(flipIdx + 1).some((l) => l <= top) });
+        }
+      }
+    }
+  }
+
+  // Balanced Price Range (BPR): overlapping Bullish FVG + Bearish FVG
+  const bprs = [];
+  const bullRaw = rawFvgs.filter((g) => g.type === 'bull').slice(-18);
+  const bearRaw = rawFvgs.filter((g) => g.type === 'bear').slice(-18);
+  for (const bg of bullRaw) {
+    for (const sg of bearRaw) {
+      if (Math.abs(bg.i - sg.i) > 35) continue;
+      const oTop = Math.min(bg.top, sg.top);
+      const oBot = Math.max(bg.bot, sg.bot);
+      if (oTop - oBot >= atrVal * 0.2) {
+        bprs.push({ top: oTop, bot: oBot, mid: (oTop + oBot) / 2, startTime: Math.min(bg.startTime, sg.startTime) });
+      }
+    }
+  }
+
+  const px = close[n - 1];
+  return {
+    available: true,
+    ifvgs: ifvgs.sort((a, z) => Math.abs(a.mid - px) - Math.abs(z.mid - px)).slice(0, maxItems),
+    bprs: bprs.sort((a, z) => Math.abs(a.mid - px) - Math.abs(z.mid - px)).slice(0, 2),
+    volImbalances: volImbalances.slice(-3).reverse(),
+  };
+}
+
+/**
+ * Breaker / Mitigation Blocks: failed Order Blocks where price closed cleanly beyond the OB extreme.
+ */
+export function breakerBlocks(barsIn, { lookback = 180, dispAtr = 1.15, maxItems = 3 } = {}) {
+  const b = toF64Bars(barsIn);
+  const { time, open, high, low, close } = b;
+  const n = close.length;
+  if (n < 25) return { available: false, blocks: [] };
+
+  const atrVal = lastAtr(b, 14) || close[n - 1] * 0.002;
+  const start = Math.max(3, n - lookback);
+  const out = [];
+
+  for (let i = start; i < n - 3; i++) {
+    const body = Math.abs(close[i] - open[i]);
+    if (body < atrVal * dispAtr) continue;
+
+    // Bullish OB later broken downward -> Bearish Breaker/Mitigation
+    if (close[i] > open[i]) {
+      let obIdx = -1;
+      for (let k = i - 1; k >= Math.max(0, i - 3); k--) { if (close[k] < open[k]) { obIdx = k; break; } }
+      if (obIdx < 0) continue;
+      const top = Math.max(open[obIdx], high[obIdx]), bot = low[obIdx];
+      let brk = -1;
+      for (let j = i + 1; j < n; j++) { if (close[j] < bot) { brk = j; break; } }
+      if (brk !== -1 && brk >= n - 60) {
+        const reclaimed = close.slice(brk + 1).some((c2) => c2 > top);
+        if (!reclaimed) out.push({ type: 'bear', label: 'Bear Breaker', top, bot, mid: (top + bot) / 2, time: time[obIdx], breakTime: time[brk] });
+      }
+    }
+    // Bearish OB later broken upward -> Bullish Breaker/Mitigation
+    if (close[i] < open[i]) {
+      let obIdx = -1;
+      for (let k = i - 1; k >= Math.max(0, i - 3); k--) { if (close[k] > open[k]) { obIdx = k; break; } }
+      if (obIdx < 0) continue;
+      const top = high[obIdx], bot = Math.min(open[obIdx], low[obIdx]);
+      let brk = -1;
+      for (let j = i + 1; j < n; j++) { if (close[j] > top) { brk = j; break; } }
+      if (brk !== -1 && brk >= n - 60) {
+        const lost = close.slice(brk + 1).some((c2) => c2 < bot);
+        if (!lost) out.push({ type: 'bull', label: 'Bull Breaker', top, bot, mid: (top + bot) / 2, time: time[obIdx], breakTime: time[brk] });
+      }
+    }
+  }
+
+  const px = close[n - 1];
+  return {
+    available: true,
+    blocks: out.sort((a, z) => Math.abs(a.mid - px) - Math.abs(z.mid - px)).slice(0, maxItems),
+  };
+}
+
+/**
+ * Inducement (IDM): minor internal swing high/low sitting just in front of an active Order Block.
+ */
+export function inducementPoints(barsIn, activeObs = []) {
+  const b = toF64Bars(barsIn);
+  const { time, high, low } = b;
+  const n = b.close.length;
+  if (n < 20 || !activeObs.length) return [];
+  const minor = pivots(b, 2, 2).filter((p) => p.i >= n - 60);
+  const out = [];
+  for (const ob of activeObs) {
+    if (ob.type === 'bull') {
+      const idm = minor.filter((p) => p.kind === 'low' && p.i > ob.i && p.price > ob.top).pop();
+      if (idm) out.push({ type: 'bull', label: 'IDM (Buy-side lure)', level: idm.price, time: time[idm.i], swept: low.slice(idm.i + 1).some((l) => l < idm.price) });
+    } else {
+      const idm = minor.filter((p) => p.kind === 'high' && p.i > ob.i && p.price < ob.bot).pop();
+      if (idm) out.push({ type: 'bear', label: 'IDM (Sell-side lure)', level: idm.price, time: time[idm.i], swept: high.slice(idm.i + 1).some((h) => h > idm.price) });
+    }
+  }
+  return out.slice(0, 2);
+}
+
+/**
+ * Latest Candlestick Entry Confirmation Trigger (Engulfing, Hammer/Pin Bar, Shooting Star, Doji).
+ */
+export function candlestickTrigger(barsIn) {
+  const b = toF64Bars(barsIn);
+  const { open, high, low, close } = b;
+  const n = close.length;
+  if (n < 3) return { signal: 'None', bias: 'neutral' };
+  const i = n - 1, p = n - 2;
+  const body = Math.abs(close[i] - open[i]);
+  const span = Math.max(1e-9, high[i] - low[i]);
+  const upperWick = high[i] - Math.max(open[i], close[i]);
+  const lowerWick = Math.min(open[i], close[i]) - low[i];
+  const pBull = close[p] > open[p], pBear = close[p] < open[p];
+  const cBull = close[i] > open[i], cBear = close[i] < open[i];
+
+  if (cBull && pBear && close[i] >= open[p] && open[i] <= close[p] && body > span * 0.45) {
+    return { signal: 'Bullish Engulfing', bias: 'bull' };
+  }
+  if (cBear && pBull && close[i] <= open[p] && open[i] >= close[p] && body > span * 0.45) {
+    return { signal: 'Bearish Engulfing', bias: 'bear' };
+  }
+  if (lowerWick >= body * 2.1 && upperWick <= span * 0.25) {
+    return { signal: 'Bullish Pin Bar / Hammer', bias: 'bull' };
+  }
+  if (upperWick >= body * 2.1 && lowerWick <= span * 0.25) {
+    return { signal: 'Bearish Shooting Star', bias: 'bear' };
+  }
+  if (body <= span * 0.12) {
+    return { signal: 'Doji (Indecision)', bias: 'neutral' };
+  }
+  return { signal: cBull ? 'Bullish Close' : cBear ? 'Bearish Close' : 'Flat', bias: 'neutral' };
+}
+
+/**
+ * Live ICT Session / Killzone & Silver Bullet window detector (IST + UTC).
+ */
+export function sessionKillzone(ins, nowMs = Date.now()) {
+  const d = new Date(nowMs);
+  const utcMin = d.getUTCHours() * 60 + d.getUTCMinutes();
+  const istMin = (utcMin + 330) % 1440;
+  const ex = String(ins?.exch || '').toUpperCase();
+  if (['NSE', 'BSE', 'NFO', 'BFO', 'MCX', 'CDS'].includes(ex)) {
+    if (istMin >= 555 && istMin < 600) return { name: 'NSE Opening Power Hour', active: true, note: 'High volatility — wait for IDM/sweep' };
+    if (istMin >= 600 && istMin < 870) return { name: 'NSE Mid-Session', active: true, note: 'Trend / S-R continuation' };
+    if (istMin >= 870 && istMin <= 930) return { name: 'NSE Closing Power Hour', active: true, note: 'Institutional repositioning' };
+    return { name: 'NSE Closed (Pre/Post)', active: false, note: 'Plan levels for 09:15 IST open' };
+  }
+  if (utcMin >= 480 && utcMin < 540) return { name: 'London Silver Bullet (ICT)', active: true, note: 'Prime FVG/IFVG window' };
+  if (utcMin >= 420 && utcMin < 600) return { name: 'London Killzone', active: true, note: 'High liquidity sweep window' };
+  if (utcMin >= 840 && utcMin < 900) return { name: 'NY AM Silver Bullet (ICT)', active: true, note: 'Prime US macro/index FVG window' };
+  if (utcMin >= 720 && utcMin < 900) return { name: 'NY Killzone', active: true, note: 'Highest global volume & manipulation' };
+  if (utcMin >= 0 && utcMin < 420) return { name: 'Asian Session (Range Build)', active: true, note: 'Mark Asia High/Low as liquidity targets' };
+  return { name: 'Off-Killzone', active: false, note: 'Low-probability window; avoid forcing entries' };
+}
+
+/**
+ * Dipprofit 9-Step SMC / ICT Institutional Trade Checklist + 1% Risk Breakeven Math.
+ */
+export function dipprofitChecklist({ tr, rng, liq, ms, fvg, ob, ifvgData, brkData, idms, candle, conf }) {
+  const steps = [
+    { label: 'HTF Bias / Range Zone', ok: !!(tr?.available && rng?.available && rng.zone !== 'Equilibrium'), val: rng?.available ? `${rng.zone} (${rng.pct.toFixed(0)}%)` : 'n/a' },
+    { label: 'Liquidity Sweep (BSL/SSL)', ok: !!(liq?.sweeps?.length), val: liq?.sweeps?.length ? liq.sweeps[0].label : 'Pending' },
+    { label: 'CHoCH (Narrative Shift)', ok: !!(ms?.events?.some((e) => e.kind === 'CHoCH')), val: ms?.events?.slice(-1)[0]?.kind || 'None' },
+    { label: 'BOS (Structure Confirmed)', ok: !!(ms?.events?.some((e) => e.kind === 'BOS')), val: ms?.bias || 'Neutral' },
+    { label: 'FVG / IFVG / BPR Zone', ok: !!((fvg?.active?.length || 0) + (ifvgData?.ifvgs?.length || 0) + (ifvgData?.bprs?.length || 0)), val: `${fvg?.active?.length || 0} FVG · ${ifvgData?.ifvgs?.length || 0} IFVG · ${ifvgData?.bprs?.length || 0} BPR` },
+    { label: 'Valid OB / Breaker Block', ok: !!((ob?.active?.length || 0) + (brkData?.blocks?.length || 0)), val: `${ob?.active?.length || 0} OB · ${brkData?.blocks?.length || 0} Breaker` },
+    { label: 'Inducement (IDM)', ok: !!(idms?.some((x) => x.swept)), val: idms?.length ? (idms[0].swept ? 'Swept' : 'Active lure') : 'None' },
+    { label: 'Candlestick Entry Trigger', ok: candle?.bias === 'bull' || candle?.bias === 'bear', val: candle?.signal || 'None' },
+    { label: '1% Risk & Stop Outside Zone', ok: !!(conf?.setup && conf.setup.rr >= 1.5), val: conf?.setup ? `R:R 1:${conf.setup.rr.toFixed(2)} (BE ${(100 / (1 + conf.setup.rr)).toFixed(0)}%)` : 'WAIT' },
+  ];
+  return { steps, passed: steps.filter((s) => s.ok).length, total: steps.length };
+}
+

@@ -115,14 +115,22 @@ Provide a concise, highly analytical, and tailored response. Use clear markdown 
 }
 
 export async function clientAnalyzeChart(question: string, chartContext: string): Promise<{ reply: string }> {
-  const prompt = `You are InvestMant's Institutional Multi-Confluence Trading System Analyst (combining Technical Analysis, Support/Resistance, Chart Patterns, SMC/ICT, SMT Divergence, and Forex Factory Macro Events).
+  const prompt = `You are InvestMant's Institutional Multi-Confluence Trading System Analyst trained on Smart Money Concepts (SMC), ICT, Inverse Fair Value Gaps (IFVG), Balanced Price Range (BPR), Breaker/Mitigation Blocks, Inducement (IDM), Cross-Asset SMT Divergence, Supply/Demand Zones, Chart Patterns, and Forex Factory Macro Risk.
 
-Synthesize ALL data provided below into a crisp, honest, actionable research brief:
-- **Overall Bias & Conviction** (based on the confluence score and whether pillars agree or conflict)
-- **Key Levels & SMC Zones** (S/R, Volume POC, Order Blocks, FVGs, Liquidity Sweeps, Premium/Discount)
-- **Patterns & SMT Check** (Chart Patterns, Trendlines, Breakout status, Correlated-pair SMT divergence)
-- **Macro / Forex Factory News Risk** (upcoming high-impact events that could invalidate technicals)
-- **Trade Plan** (Entry Zone, Stop Loss, TP1, TP2, R:R, and Invalidation rule — or clearly state WAIT / NO-TRADE if confluence is mixed or high-impact news is imminent)
+Core Execution Rules (Dipprofit SMC/ICT Playbook):
+1. IFVG Flip Rule: A valid IFVG requires a CANDLE CLOSE through a prior FVG (never enter on a wick break alone). Enter on breakout close or zone retest.
+2. Stop Loss Rule: Always place stop loss STRICTLY OUTSIDE the Order Block / IFVG / Breaker zone (never inside the zone).
+3. Inducement Trap: Warn when price has NOT yet swept minor internal inducement (IDM) sitting in front of an Order Block.
+4. Mitigation / Breaker Blocks: Failed Order Blocks broken by a candle close flip polarity and become high-probability retest zones.
+5. Session / Killzone Timing: Factor in whether the market is in a Killzone / Silver Bullet / NSE Power Hour vs Off-Killzone.
+6. 1% Risk & Breakeven Math: Include R:R and breakeven win rate (1 / (1 + R:R)). Recommend WAIT / NO-TRADE if confluence is mixed, Stop is inside a zone, or High-Impact news is imminent.
+
+Synthesize ALL data below into a crisp, structured brief:
+- **Overall Bias, Killzone & 9-Step Checklist Score**
+- **Key Levels & SMC/ICT Zones** (S/R, POC, Order Blocks, FVGs, IFVGs, BPR, Breakers, IDM, Liquidity Sweeps, Premium/Discount)
+- **Patterns, Candlestick Trigger & SMT Divergence**
+- **Macro / Forex Factory News Risk**
+- **Execution Plan** (Entry Method [Close vs Retest], Stop strictly outside zone, TP1, TP2, R:R, Breakeven WR%, Invalidation — or WAIT)
 
 Formatting rules:
 - Use concise headings (###) and bullet points (-). Do NOT use LaTeX ($...$); write plain Unicode symbols (>=, <=, %).

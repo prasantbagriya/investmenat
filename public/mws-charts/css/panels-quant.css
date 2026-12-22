@@ -178,3 +178,11 @@
 .ai-md p { margin: 0; }
 .ai-md ul { margin: 2px 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; }
 .ai-md code { font-family: ui-monospace, Menlo, monospace; font-size: 11px; padding: 1px 4px; border-radius: 4px; background: var(--bg3); }
+.ai-kz { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent2); margin-bottom: 6px; }
+.ai-kz.off { background: var(--bg3); color: var(--muted); }
+.ai-chk { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
+.ai-chk-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; padding: 3px 6px; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); }
+.ai-chk-row.ok { border-color: color-mix(in srgb, var(--up) 45%, var(--border)); }
+.ai-chk-row b { font-weight: 600; }
+.ai-chk-row .st { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ai-chk-row.ok .st { color: var(--up); }

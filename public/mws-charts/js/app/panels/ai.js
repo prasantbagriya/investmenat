@@ -4,7 +4,7 @@
 // and Gemini AI synthesis.
 import { h, put, sel, numIn, fmt, QI } from '../../quant/ui.js';
 import { trend, supportResistance, divergences, breakouts, marketStructure, patternMatch, riskReward, chartPatterns, trendlines, routeQuestion, parseIndicatorReadme, findIndicators, ANALYZERS } from '../../quant/analysis.js';
-import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence } from '../../quant/smc.js';
+import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist } from '../../quant/smc.js';
 import { toF64Bars } from '../../quant/rules.js';
 import { rowsToBars } from '../../quant/mtf.js';
 
@@ -182,6 +182,7 @@ export default {
     const sysChips = [
       ['full', 'Full System', () => runFullScan(false)],
       ['smc', 'SMC / ICT', () => runKeys(['smc'], 'SMC / ICT')],
+      ['ifvg', 'IFVG / BPR', () => runKeys(['ifvg'], 'IFVG, BPR & Breakers')],
       ['smt', 'SMT Div', () => runKeys(['smt'], 'SMT Divergence')],
       ['news', 'FF News', () => runKeys(['news'], 'Forex Factory & News')],
     ];
@@ -349,6 +350,57 @@ export default {
         drawn++;
       }
 
+      // 3b. Inverse Fair Value Gaps (IFVG — candle-close flipped FVG, violet)
+      for (const ig of (snap.ifvgData?.ifvgs || []).slice(0, 2)) {
+        const col = '#a855f7';
+        addAi(store, sym, 'rect', [{ t: ig.flipTime || ig.startTime, p: ig.top }, { t: lastT, p: ig.bot }], {
+          color: col,
+          fill: col,
+          fillOpacity: 0.13,
+          width: 1,
+          dash: 'dashed',
+          extendR: true,
+        });
+        addAi(store, sym, 'text', [{ t: ig.flipTime || ig.startTime, p: ig.mid }], {
+          text: ig.label,
+          color: col,
+          fontSize: 10,
+        });
+        drawn++;
+      }
+
+      // 3c. Balanced Price Range (BPR — cyan) & Breaker Blocks (orange)
+      for (const bp of (snap.ifvgData?.bprs || []).slice(0, 1)) {
+        addAi(store, sym, 'rect', [{ t: bp.startTime, p: bp.top }, { t: lastT, p: bp.bot }], {
+          color: '#06b6d4',
+          fill: '#06b6d4',
+          fillOpacity: 0.14,
+          width: 1,
+          extendR: true,
+        });
+        addAi(store, sym, 'text', [{ t: bp.startTime, p: bp.mid }], { text: 'BPR', color: '#06b6d4', fontSize: 10 });
+        drawn++;
+      }
+      for (const bk of (snap.brkData?.blocks || []).slice(0, 2)) {
+        addAi(store, sym, 'rect', [{ t: bk.breakTime || bk.time, p: bk.top }, { t: lastT, p: bk.bot }], {
+          color: '#f97316',
+          fill: '#f97316',
+          fillOpacity: 0.12,
+          width: 1,
+          dash: 'dashed',
+          extendR: true,
+        });
+        addAi(store, sym, 'text', [{ t: bk.breakTime || bk.time, p: bk.mid }], { text: bk.label, color: '#f97316', fontSize: 10 });
+        drawn++;
+      }
+
+      // 3d. Inducement (IDM) dotted level
+      for (const idm of (snap.idms || []).slice(0, 1)) {
+        addAi(store, sym, 'hray', [{ t: idm.time, p: idm.level }], { color: '#eab308', width: 1, dash: 'dotted' });
+        addAi(store, sym, 'text', [{ t: idm.time, p: idm.level }], { text: idm.swept ? 'IDM ✓' : 'IDM', color: '#eab308', fontSize: 10 });
+        drawn++;
+      }
+
       // 4. Equilibrium 50% line
       if (snap.rng?.available) {
         addAi(store, sym, 'hline', [{ t: lastT, p: snap.rng.eq }], {
@@ -410,6 +462,11 @@ export default {
       const ob = orderBlocks(b);
       const liq = liquiditySweeps(b);
       const rng = dealingRange(b);
+      const ifvgData = inverseFvgAndBpr(b);
+      const brkData = breakerBlocks(b);
+      const idms = inducementPoints(b, ob.active || []);
+      const candle = candlestickTrigger(b);
+      const kz = sessionKillzone(c.ins);
 
       // Correlated pair SMT divergence + live macro news in parallel
       const corr = correlatedPairFor(c.ins);
@@ -431,28 +488,41 @@ export default {
       const conf = computeConfluence({
         price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, smt: corrRes, events: relEvents,
       });
+      const checklist = dipprofitChecklist({ tr, rng, liq, ms, fvg, ob, ifvgData, brkData, idms, candle, conf });
 
-      const snap = { ins: c.ins, tf: c.tf, barsCount: b.close.length, price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, smt: corrRes, events: relEvents, news, conf };
+      const snap = { ins: c.ins, tf: c.tf, barsCount: b.close.length, price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, kz, checklist, smt: corrRes, events: relEvents, news, conf };
       lastSnapshot = snap;
       return snap;
     }
 
     function renderConfluenceCard(snap) {
-      const { conf, rng, fvg, ob, liq, smt, events } = snap;
+      const { conf, rng, fvg, ob, liq, smt, events, ifvgData, brkData, idms, candle, kz, checklist } = snap;
       const cls = conf.score >= 57 ? 'bull' : conf.score <= 43 ? 'bear' : '';
+      const beWr = conf.setup ? (100 / (1 + conf.setup.rr)).toFixed(0) : null;
       const setupEl = conf.setup
         ? h('div', { class: 'ai-setup' }, [
           h('span', { class: 'muted', text: `Setup: ${conf.setup.side}` }),
-          h('b', { class: conf.setup.side === 'LONG' ? 'up' : 'down', text: `R:R 1:${conf.setup.rr.toFixed(2)}` }),
+          h('b', { class: conf.setup.side === 'LONG' ? 'up' : 'down', text: `R:R 1:${conf.setup.rr.toFixed(2)} (BE ${beWr}%)` }),
           h('span', { text: `Entry: ${fmt.px(conf.setup.entry)}` }),
-          h('span', { class: 'down', text: `SL: ${fmt.px(conf.setup.sl)}` }),
+          h('span', { class: 'down', text: `SL*: ${fmt.px(conf.setup.sl)}` }),
           h('span', { class: 'up', text: `TP1: ${fmt.px(conf.setup.tp1)}` }),
           h('span', { class: 'up', text: `TP2: ${fmt.px(conf.setup.tp2)}` }),
         ])
         : h('div', { class: 'muted', style: 'margin-top:4px', text: 'Mixed confluence — rule-based setup: WAIT / NO-TRADE.' });
 
+      const chkEl = checklist
+        ? h('div', { class: 'ai-chk' }, [
+          h('div', { class: 'ai-sub', text: `Dipprofit 9-Step SMC Checklist (${checklist.passed}/${checklist.total})` }),
+          ...checklist.steps.map((s) => h('div', { class: `ai-chk-row ${s.ok ? 'ok' : ''}` },
+            h('span', {}, h('b', { text: `${s.ok ? '✓' : '○'} ` }), s.label),
+            h('span', { class: 'st', text: s.val }),
+          )),
+        ])
+        : null;
+
       return h('div', { class: `card ai-card ai-score-card ${cls}` },
         h('div', { class: 'ai-title', text: `${snap.ins?.display || snap.ins?.symbol} · ${snap.tf} Confluence Report` }),
+        kz ? h('div', { class: `ai-kz ${kz.active ? '' : 'off'}`, text: `● ${kz.name} — ${kz.note}` }) : null,
         h('div', { class: 'ai-score-row' },
           h('span', { class: 'ai-score-num', text: `${conf.score}/100` }),
           h('span', { class: `ai-bias ${cls}`, text: conf.bias }),
@@ -463,13 +533,15 @@ export default {
           h('span', { text: p.note }),
         ))),
         h('div', { class: 'ai-list', style: 'padding-left:0;list-style:none;font-size:11px;margin-top:4px' }, [
-          rng?.available ? h('div', { text: `Range: ${rng.zone} (${rng.pct.toFixed(0)}%) · EQ 50%: ${fmt.px(rng.eq)} · OTE Bull: ${fmt.px(rng.oteBull.bot)}-${fmt.px(rng.oteBull.top)}` }) : null,
-          h('div', { text: `SMC: ${ob.active.length} active OB · ${fvg.active.length} active FVG · ${liq.sweeps.length} sweep(s) · ${smt.signals?.length ? smt.signals[0].label : (smt.available ? 'No SMT div' : smt.reason)}` }),
+          rng?.available ? h('div', { text: `Range: ${rng.zone} (${rng.pct.toFixed(0)}%) · EQ 50%: ${fmt.px(rng.eq)} · OTE: ${fmt.px(rng.oteBull.bot)}-${fmt.px(rng.oteBull.top)}` }) : null,
+          h('div', { text: `SMC: ${ob.active.length} OB · ${fvg.active.length} FVG · ${ifvgData?.ifvgs?.length || 0} IFVG · ${ifvgData?.bprs?.length || 0} BPR · ${brkData?.blocks?.length || 0} Breaker · ${idms?.length || 0} IDM` }),
+          h('div', { text: `Trigger: ${candle?.signal || 'None'} · Sweep: ${liq.sweeps.length} · ${smt.signals?.length ? smt.signals[0].label : (smt.available ? 'No SMT div' : smt.reason)}` }),
           conf.newsRisk === 'HIGH' ? h('div', { class: 'down', text: `⚠ News Risk HIGH: ${events.find((e) => /high/i.test(e.impact))?.title || 'High-impact event soon'}` }) : null,
         ]),
         setupEl,
+        chkEl,
         h('div', { class: 'row', style: 'gap:6px;margin-top:8px;flex-wrap:wrap' }, [
-          h('button', { class: 'btn primary sm', style: 'margin-top:0', text: 'Send to Gemini AI', onclick: () => askAi('Give me the complete institutional verdict, key levels, SMC/SMT confluence, news risk, and trade plan.') }),
+          h('button', { class: 'btn primary sm', style: 'margin-top:0', text: 'Send to Gemini AI', onclick: () => askAi('Give me the complete Dipprofit SMC/ICT/IFVG/SMT/News verdict, 9-step checklist review, Entry method (Close vs Retest), Stop strictly outside zone, TP1/TP2, and breakeven win rate.') }),
           h('button', { class: 'btn sm', style: 'margin-top:0', text: 'Draw Levels', onclick: () => drawFullSystem(snap) }),
         ]),
       );
@@ -525,8 +597,16 @@ export default {
         div?.length ? `RSI DIVERGENCE: ${div.map((d) => `${d.type} (${d.barsAgo}b ago)`).join('; ')}` : '',
         bo?.length ? `BREAKOUTS: ${bo.slice(0, 3).map((x) => `${x.dir} ${fmt.px(x.level)}`).join('; ')}` : '',
         `SMC STRUCTURE: ${ms.bias} | Events: ${ms.events.slice(-3).map((e) => `${e.kind} ${e.dir} ${fmt.px(e.level)}`).join(', ') || 'none'}`,
+        snap.kz ? `SESSION / KILLZONE: ${snap.kz.name} (${snap.kz.active ? 'ACTIVE' : 'OFF'}) — ${snap.kz.note}` : '',
+        snap.candle ? `CANDLESTICK TRIGGER: ${snap.candle.signal} (${snap.candle.bias})` : '',
+        snap.checklist ? `DIPPROFIT 9-STEP CHECKLIST (${snap.checklist.passed}/${snap.checklist.total}): ${snap.checklist.steps.map((s) => `${s.ok ? '[PASS]' : '[MISS]'} ${s.label}: ${s.val}`).join(' | ')}` : '',
         ob?.active?.length ? `ACTIVE ORDER BLOCKS: ${ob.active.map((x) => `${x.type.toUpperCase()} OB ${fmt.px(x.bot)}-${fmt.px(x.top)}${x.tested ? ' (tested)' : ' (fresh)'}`).join(' | ')}` : '',
         fvg?.active?.length ? `ACTIVE FVGs: ${fvg.active.map((g) => `${g.type.toUpperCase()} FVG ${fmt.px(g.bot)}-${fmt.px(g.top)}`).join(' | ')}` : '',
+        snap.ifvgData?.ifvgs?.length ? `INVERSE FVGs (IFVG - candle-close flipped): ${snap.ifvgData.ifvgs.map((g) => `${g.label} ${fmt.px(g.bot)}-${fmt.px(g.top)}${g.retested ? ' (retested)' : ' (fresh flip)'}`).join(' | ')}` : '',
+        snap.ifvgData?.bprs?.length ? `BALANCED PRICE RANGE (BPR): ${snap.ifvgData.bprs.map((bp) => `${fmt.px(bp.bot)}-${fmt.px(bp.top)}`).join(' | ')}` : '',
+        snap.ifvgData?.volImbalances?.length ? `VOLUME IMBALANCES: ${snap.ifvgData.volImbalances.map((v) => `${v.type.toUpperCase()} VI ${fmt.px(v.bot)}-${fmt.px(v.top)}`).join(' | ')}` : '',
+        snap.brkData?.blocks?.length ? `BREAKER / MITIGATION BLOCKS: ${snap.brkData.blocks.map((bk) => `${bk.label} ${fmt.px(bk.bot)}-${fmt.px(bk.top)}`).join(' | ')}` : '',
+        snap.idms?.length ? `INDUCEMENT (IDM): ${snap.idms.map((x) => `${x.label} @ ${fmt.px(x.level)} (${x.swept ? 'SWEPT' : 'NOT YET SWEPT'})`).join(' | ')}` : '',
         liq?.sweeps?.length ? `LIQUIDITY SWEEPS: ${liq.sweeps.map((s) => `${s.label} @ ${fmt.px(s.level)} (${s.barsAgo}b ago)`).join(' | ')}` : '',
         liq?.pools?.length ? `LIQUIDITY POOLS: ${liq.pools.map((p) => `${p.kind} ${fmt.px(p.level)}`).join(' | ')}` : '',
         rng?.available ? `DEALING RANGE: ${rng.zone} (${rng.pct.toFixed(0)}%) | High=${fmt.px(rng.high)} Low=${fmt.px(rng.low)} EQ50=${fmt.px(rng.eq)} OTE_Bull=${fmt.px(rng.oteBull.bot)}-${fmt.px(rng.oteBull.top)}` : '',
@@ -617,6 +697,19 @@ export default {
 
     // ---------------------------------------------------------------- individual analyzers -> DOM
     const analyzers = {
+      ifvg(c, b) {
+        const ig = inverseFvgAndBpr(b), bk = breakerBlocks(b), idms = inducementPoints(b, orderBlocks(b).active || []);
+        const list = [
+          ...ig.ifvgs.map((x) => `${x.label} (close-flipped): ${fmt.px(x.bot)} - ${fmt.px(x.top)} · ${x.retested ? 'retested' : 'fresh flip'} (${x.flipAgo}b ago)`),
+          ...ig.bprs.map((bp) => `BPR (overlapping FVGs): ${fmt.px(bp.bot)} - ${fmt.px(bp.top)}`),
+          ...ig.volImbalances.map((v) => `Volume Imbalance (${v.type}): ${fmt.px(v.bot)} - ${fmt.px(v.top)}`),
+          ...bk.blocks.map((x) => `${x.label}: ${fmt.px(x.bot)} - ${fmt.px(x.top)}`),
+          ...idms.map((x) => `${x.label}: ${fmt.px(x.level)} (${x.swept ? 'SWEPT' : 'unswept'})`),
+        ];
+        const drawBtn = h('button', { class: 'btn sm', text: 'Draw IFVG/BPR/Breakers', onclick: () => drawFullSystem() });
+        return section('IFVG, BPR, Breakers & Inducement (Dipprofit)', list.length ? list : ['No active IFVG, BPR, Breaker, or IDM found.'],
+          'IFVG requires a full candle CLOSE through a prior FVG (never wick alone). Place stops strictly OUTSIDE the zone; watch unswept IDM traps before entering Order Blocks.', drawBtn);
+      },
       smc(c, b) {
         const fvg = fairValueGaps(b), ob = orderBlocks(b), liq = liquiditySweeps(b), rng = dealingRange(b);
         const list = [

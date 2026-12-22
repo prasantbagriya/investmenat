@@ -842,3 +842,110 @@ export function dipprofitChecklist({ tr, rng, liq, ms, fvg, ob, ifvgData, brkDat
   return { steps, passed: steps.filter((s) => s.ok).length, total: steps.length };
 }
 
+/**
+ * Strict Solid-Setup Verdict Engine ("Zero Confusion Mode"):
+ * Only emits BUY / SELL when confluence, R:R, checklist, news safety, and volatility align.
+ * Otherwise honestly returns WAIT with top 3 plain reasons ("KYU?") and exact trigger to wait for.
+ */
+export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt, kz, checklist, conf }) {
+  const score = conf?.score ?? 50;
+  const isBull = score >= 64;
+  const isBear = score <= 36;
+  const wantSide = isBull ? 'LONG' : isBear ? 'SHORT' : (score >= 55 ? 'LONG' : score <= 45 ? 'SHORT' : null);
+
+  const blockers = [];
+  if (!isBull && !isBear) blockers.push(`Weak signal (${score}/100) — needs >=64 BUY or <=36 SELL`);
+  if ((checklist?.passed || 0) < 6) blockers.push(`Checklist incomplete (${checklist?.passed || 0}/9)`);
+  if (!conf?.setup || conf.setup.rr < 1.5) blockers.push('Clean R:R (>= 1:1.5) not available');
+  if (conf?.newsRisk === 'HIGH') blockers.push('High-impact news soon — avoid forced entry');
+  if ((isBull && smt?.bias === 'bear') || (isBear && smt?.bias === 'bull')) blockers.push(`SMT conflict vs ${smt.corrLabel}`);
+  if (indSig?.bb?.squeeze && !bo?.length) blockers.push(`BB Squeeze (${indSig.bb.bwPercentile}p) — wait for breakout close`);
+  if (candle?.bias === 'neutral' && !bo?.length) blockers.push(`No strong trigger candle (${candle?.signal || 'None'})`);
+
+  const solidAction = blockers.length === 0 ? (isBull ? 'BUY' : 'SELL') : 'WAIT';
+
+  // Top 3 crisp "KYU?" reasons (why this move can happen)
+  const reasons = [];
+  if (tr?.available && tr.bias) {
+    reasons.push(`Trend: ${tr.bias} (ADX ${Number(tr.adx || 0).toFixed(0)})`);
+  }
+  if (indSig?.macd) {
+    const mm = indSig.macd.histMomentum.replace('_', ' ');
+    reasons.push(`Momentum: MACD ${mm}${indSig.macd.cross !== 'none' ? ` + ${indSig.macd.cross.toUpperCase()} cross` : ''}`);
+  }
+  if (smt?.available && smt.signals?.length) {
+    reasons.push(`${smt.signals[0].label} vs ${smt.corrLabel}`);
+  }
+  if (liq?.sweeps?.length) {
+    reasons.push(`${liq.sweeps[0].label} detected (${liq.sweeps[0].barsAgo}b ago)`);
+  } else if (ms?.events?.length) {
+    const e = ms.events[ms.events.length - 1];
+    reasons.push(`Structure: ${e.kind} ${e.dir}`);
+  }
+  if (indSig?.bb?.squeeze) {
+    reasons.push(`Volatility tight (BB Squeeze ${indSig.bb.bwPercentile}p) — big move loading`);
+  }
+  const topReasons = reasons.slice(0, 3);
+
+  // Pick single nearest Support & single nearest Resistance
+  const nearSup = sr?.levels?.filter((l) => l.level < price).sort((a, b) => b.level - a.level)[0] || null;
+  const nearRes = sr?.levels?.filter((l) => l.level > price).sort((a, b) => a.level - b.level)[0] || null;
+
+  // Pick ONE best high-probability zone matching bias (prefer fresh OB -> IFVG -> BPR -> FVG)
+  let bestZone = null;
+  const wantType = wantSide === 'LONG' ? 'bull' : wantSide === 'SHORT' ? 'bear' : null;
+  const obMatch = (ob?.active || []).find((z) => (!wantType || z.type === wantType) && !z.tested) || (ob?.active || []).find((z) => !wantType || z.type === wantType);
+  const ifvgMatch = (ifvgData?.ifvgs || []).find((z) => !wantType || z.type === wantType);
+  const bprMatch = (ifvgData?.bprs || [])[0];
+  if (obMatch) bestZone = { label: obMatch.type === 'bull' ? 'Key Demand OB' : 'Key Supply OB', top: obMatch.top, bot: obMatch.bot, time: obMatch.time, type: obMatch.type };
+  else if (ifvgMatch) bestZone = { label: ifvgMatch.label, top: ifvgMatch.top, bot: ifvgMatch.bot, time: ifvgMatch.flipTime || ifvgMatch.startTime, type: ifvgMatch.type };
+  else if (bprMatch) bestZone = { label: 'Key BPR Zone', top: bprMatch.top, bot: bprMatch.bot, time: bprMatch.startTime, type: 'neutral' };
+  else if (fvg?.active?.length) bestZone = { label: fvg.active[0].type === 'bull' ? 'Key Bull FVG' : 'Key Bear FVG', top: fvg.active[0].top, bot: fvg.active[0].bot, time: fvg.active[0].startTime, type: fvg.active[0].type };
+
+  const keyIdm = (idms || []).find((x) => !x.swept) || null;
+  const keyTrap = keyIdm
+    ? `IDM unswept @ ${keyIdm.level.toFixed(2)} — price may hunt it first`
+    : (rng?.available && wantSide === 'LONG' && rng.zone === 'Premium')
+      ? `Price in Premium (${rng.pct.toFixed(0)}%) — wait for Discount pullback`
+      : (rng?.available && wantSide === 'SHORT' && rng.zone === 'Discount')
+        ? `Price in Discount (${rng.pct.toFixed(0)}%) — wait for Premium bounce`
+        : (kz && !kz.active ? `${kz.name} — low-liquidity timing` : null);
+
+  let waitFor = '';
+  if (solidAction === 'WAIT') {
+    if (indSig?.bb?.squeeze && nearSup && nearRes) {
+      waitFor = `Wait for clean candle CLOSE below ${nearSup.level.toFixed(2)} (SELL) or above ${nearRes.level.toFixed(2)} (BUY).`;
+    } else if (nearSup && nearRes) {
+      waitFor = `Wait for Engulfing/Pin Bar reaction at Support (${nearSup.level.toFixed(2)}) or Resistance (${nearRes.level.toFixed(2)}).`;
+    } else {
+      waitFor = 'Wait for clear BOS/CHoCH + candle close trigger with >= 1:1.5 R:R.';
+    }
+  }
+
+  return {
+    action: solidAction, // 'BUY' | 'SELL' | 'WAIT'
+    score,
+    headline: solidAction === 'BUY' ? 'BUY — Solid Setup' : solidAction === 'SELL' ? 'SELL — Solid Setup' : 'WAIT — No Clear Trade',
+    sub: solidAction === 'WAIT' ? `${wantSide ? `Lean: ${wantSide} · ` : ''}${blockers[0] || 'Mixed signals'}` : `${checklist?.passed || 0}/9 Checklist · ${kz?.name || ''}`,
+    reasons: topReasons,
+    blockers: blockers.slice(0, 3),
+    trap: keyTrap,
+    waitFor,
+    nearSup,
+    nearRes,
+    bestZone,
+    keyIdm,
+    plan: solidAction !== 'WAIT' && conf?.setup ? {
+      side: conf.setup.side,
+      entry: conf.setup.entry,
+      sl: conf.setup.sl,
+      tp1: conf.setup.tp1,
+      tp2: conf.setup.tp2,
+      rr: conf.setup.rr,
+      beWr: (100 / (1 + conf.setup.rr)).toFixed(0),
+      qty1Pct: indSig?.atrPlan?.atr ? Math.max(1, Math.floor(1000 / Math.max(1e-6, Math.abs(conf.setup.entry - conf.setup.sl)))) : null,
+    } : null,
+    invalidation: conf?.setup ? `Close ${conf.setup.side === 'LONG' ? 'below' : 'above'} ${conf.setup.sl.toFixed(2)}` : null,
+  };
+}
+

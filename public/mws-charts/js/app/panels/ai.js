@@ -4,7 +4,7 @@
 // and Gemini AI synthesis.
 import { h, put, sel, numIn, fmt, QI } from '../../quant/ui.js';
 import { trend, supportResistance, divergences, breakouts, marketStructure, patternMatch, riskReward, chartPatterns, trendlines, routeQuestion, parseIndicatorReadme, findIndicators, ANALYZERS } from '../../quant/analysis.js';
-import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals } from '../../quant/smc.js';
+import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from '../../quant/smc.js';
 import { retrievePlaybook, formatPlaybookContext } from '../../quant/knowledge.js';
 import { toF64Bars } from '../../quant/rules.js';
 import { rowsToBars } from '../../quant/mtf.js';
@@ -139,10 +139,13 @@ function renderMarkdown(md) {
   for (const raw of lines) {
     const line = raw.trim();
     if (!line) { listEl = null; continue; }
-    const heading = line.match(/^#{1,4}\s+(.*)$/);
+    if (/^[-*_]{3,}$/.test(line)) { listEl = null; wrap.append(h('hr', { class: 'ai-hr' })); continue; }
+    const cleanedLine = line.replace(/^\*\*#+\s*/, '**').replace(/^#{1,6}\s+/, (m) => m);
+    const heading = cleanedLine.match(/^#{1,6}\s+(.*)$/);
     if (heading) {
       listEl = null;
-      wrap.append(h('h4', {}, formatInline(heading[1].replace(/^\*\*|\*\*$/g, ''))));
+      const hText = heading[1].replace(/^#+\s*/, '').replace(/^\*\*|\*\*$/g, '').trim();
+      wrap.append(h('h4', {}, formatInline(hText)));
       continue;
     }
     const bullet = line.match(/^[-*•]\s+(.*)$/) || line.match(/^\d+\.\s+(.*)$/);
@@ -195,9 +198,20 @@ export default {
     ]);
 
     const actionBar = h('div', { class: 'ai-actions' }, [
-      h('button', { class: 'btn primary sm', text: 'Full Scan + Draw', title: 'Scan S/R, SMC, SMT, Patterns & News + draw on chart', onclick: () => runFullScan(true) }),
-      h('button', { class: 'btn sm', text: 'Draw All', title: 'Auto-draw S/R, Order Blocks, FVG, Trendlines & Setup', onclick: () => drawFullSystem() }),
-      h('button', { class: 'btn sm', text: 'Clear AI', title: 'Remove only AI-drawn lines & zones', onclick: () => clearAiDrawings() }),
+      h('button', { class: 'btn primary sm', text: 'Scan + Draw Solid', title: 'Only show solid setup & max 5 clean levels', onclick: () => runFullScan(true) }),
+      h('button', { class: 'btn sm', text: 'Draw Solid', title: 'Clean chart: 1 Sup, 1 Res, 1 Best Zone & Plan', onclick: () => drawSolidLevels() }),
+      h('button', { class: 'btn sm', text: 'Clear', title: 'Remove AI-drawn lines & zones', onclick: () => clearAiDrawings() }),
+    ]);
+
+    const toolsDrawer = h('details', { class: 'ai-details' }, [
+      h('summary', { text: 'More Tools (SMC · Indicators · Risk · News)' }),
+      h('div', { class: 'ai-details-body' }, [
+        h('div', { class: 'ai-actions' }, [
+          h('button', { class: 'btn sm', text: 'Show All 19 Zones', title: 'Draw every OB/FVG/IFVG/BPR/Breaker/Trendline', onclick: () => drawFullSystem() }),
+          h('button', { class: 'btn sm', text: 'Quant Only', title: 'Local rule-based math only', onclick: () => ask() }),
+        ]),
+        chips,
+      ]),
     ]);
 
     el.append(
@@ -205,12 +219,11 @@ export default {
       h('div', { class: 'row ai-ask' },
         q,
         h('button', { class: 'btn primary sm', text: 'Ask AI', onclick: () => askAi() }),
-        h('button', { class: 'btn sm', text: 'Quant', title: 'Local rule-based math only', onclick: () => ask() }),
       ),
       actionBar,
-      chips,
-      h('div', { class: 'ai-note muted', text: '6-Pillar System: Trend · S/R · Patterns · SMC (OB/FVG/Sweeps) · SMT Divergence · Forex Factory News + Gemini AI. Educational analysis only, not guaranteed advice.' }),
       out,
+      toolsDrawer,
+      h('div', { class: 'ai-note muted', text: 'Solid Mode: sirf high-conviction trade + reason (KYU?) dikhata hai. Mixed/noisy market me WAIT bolta hai. Educational only.' }),
     );
 
     let lastSnapshot = null;
@@ -285,6 +298,65 @@ export default {
       c.drawings?.emit?.('commit');
       c.chart?.invalidate?.();
       app.toast?.(`${lines.length} trendline(s) drawn`, 'ok');
+    }
+
+    // ---------- clean SOLID chart drawing (max 5-6 high-signal items, zero clutter)
+    async function drawSolidLevels(snapArg = null) {
+      const ctx = getStore();
+      if (!ctx) return;
+      const { c, store } = ctx;
+      const b = barsOf(c);
+      if (!b) return app.toast?.('No chart bars loaded', 'warn');
+
+      const snap = snapArg || await collectFullSnapshot(c, b);
+      const v = snap.verdict;
+      clearAiDrawings(true);
+
+      const sym = c.ins.key;
+      const lastT = b.time[b.time.length - 1];
+      let drawn = 0;
+
+      // 1. Single nearest Support + single nearest Resistance
+      if (v.nearSup) {
+        addAi(store, sym, 'hline', [{ t: lastT, p: v.nearSup.level }], { color: '#089981', width: 1.5, dash: 'dashed' });
+        addAi(store, sym, 'text', [{ t: lastT, p: v.nearSup.level }], { text: `SUP ${fmt.px(v.nearSup.level)}`, color: '#089981', fontSize: 10 });
+        drawn++;
+      }
+      if (v.nearRes) {
+        addAi(store, sym, 'hline', [{ t: lastT, p: v.nearRes.level }], { color: '#f23645', width: 1.5, dash: 'dashed' });
+        addAi(store, sym, 'text', [{ t: lastT, p: v.nearRes.level }], { text: `RES ${fmt.px(v.nearRes.level)}`, color: '#f23645', fontSize: 10 });
+        drawn++;
+      }
+
+      // 2. ONE Best Solid Zone (OB / IFVG / BPR / FVG)
+      if (v.bestZone) {
+        const col = v.bestZone.type === 'bull' ? '#089981' : v.bestZone.type === 'bear' ? '#f23645' : '#06b6d4';
+        addAi(store, sym, 'rect', [{ t: v.bestZone.time, p: v.bestZone.top }, { t: lastT, p: v.bestZone.bot }], {
+          color: col, fill: col, fillOpacity: 0.14, width: 1.2, extendR: true,
+        });
+        addAi(store, sym, 'text', [{ t: v.bestZone.time, p: v.bestZone.top }], { text: v.bestZone.label, color: col, fontSize: 10 });
+        drawn++;
+      }
+
+      // 3. Unswept IDM trap line (only if active)
+      if (v.keyIdm) {
+        addAi(store, sym, 'hray', [{ t: v.keyIdm.time, p: v.keyIdm.level }], { color: '#eab308', width: 1, dash: 'dotted' });
+        addAi(store, sym, 'text', [{ t: v.keyIdm.time, p: v.keyIdm.level }], { text: 'IDM Trap', color: '#eab308', fontSize: 10 });
+        drawn++;
+      }
+
+      // 4. Entry / SL / TP1 ONLY when verdict is SOLID (never draw fake trades on WAIT)
+      if (v.plan) {
+        addAi(store, sym, 'hray', [{ t: lastT, p: v.plan.sl }], { color: '#ef4444', width: 1.5, dash: 'solid' });
+        addAi(store, sym, 'text', [{ t: lastT, p: v.plan.sl }], { text: `SL ${fmt.px(v.plan.sl)}`, color: '#ef4444', fontSize: 10 });
+        addAi(store, sym, 'hray', [{ t: lastT, p: v.plan.tp1 }], { color: '#22c55e', width: 1.5, dash: 'solid' });
+        addAi(store, sym, 'text', [{ t: lastT, p: v.plan.tp1 }], { text: `TP1 ${fmt.px(v.plan.tp1)}`, color: '#22c55e', fontSize: 10 });
+        drawn += 2;
+      }
+
+      c.drawings?.emit?.('commit');
+      c.chart?.invalidate?.();
+      app.toast?.(`Drew ${drawn} clean solid level(s) (${v.action})`, 'ok');
     }
 
     async function drawFullSystem(snapArg = null) {
@@ -493,61 +565,87 @@ export default {
         price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, smt: corrRes, events: relEvents,
       });
       const checklist = dipprofitChecklist({ tr, rng, liq, ms, fvg, ob, ifvgData, brkData, idms, candle, conf });
+      const verdict = solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt: corrRes, kz, checklist, conf });
 
-      const snap = { ins: c.ins, tf: c.tf, barsCount: b.close.length, price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, kz, checklist, smt: corrRes, events: relEvents, news, conf };
+      const snap = { ins: c.ins, tf: c.tf, barsCount: b.close.length, price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, kz, checklist, smt: corrRes, events: relEvents, news, conf, verdict };
       lastSnapshot = snap;
       return snap;
     }
 
     function renderConfluenceCard(snap) {
-      const { conf, rng, fvg, ob, liq, smt, events, ifvgData, brkData, idms, candle, kz, checklist } = snap;
-      const cls = conf.score >= 57 ? 'bull' : conf.score <= 43 ? 'bear' : '';
-      const beWr = conf.setup ? (100 / (1 + conf.setup.rr)).toFixed(0) : null;
-      const setupEl = conf.setup
-        ? h('div', { class: 'ai-setup' }, [
-          h('span', { class: 'muted', text: `Setup: ${conf.setup.side}` }),
-          h('b', { class: conf.setup.side === 'LONG' ? 'up' : 'down', text: `R:R 1:${conf.setup.rr.toFixed(2)} (BE ${beWr}%)` }),
-          h('span', { text: `Entry: ${fmt.px(conf.setup.entry)}` }),
-          h('span', { class: 'down', text: `SL*: ${fmt.px(conf.setup.sl)}` }),
-          h('span', { class: 'up', text: `TP1: ${fmt.px(conf.setup.tp1)}` }),
-          h('span', { class: 'up', text: `TP2: ${fmt.px(conf.setup.tp2)}` }),
-        ])
-        : h('div', { class: 'muted', style: 'margin-top:4px', text: 'Mixed confluence — rule-based setup: WAIT / NO-TRADE.' });
+      const { conf, rng, fvg, ob, liq, smt, events, ifvgData, brkData, idms, candle, kz, checklist, verdict } = snap;
+      const vCls = verdict.action === 'BUY' ? 'buy' : verdict.action === 'SELL' ? 'sell' : 'wait';
 
-      const chkEl = checklist
-        ? h('div', { class: 'ai-chk' }, [
-          h('div', { class: 'ai-sub', text: `Dipprofit 9-Step SMC Checklist (${checklist.passed}/${checklist.total})` }),
-          ...checklist.steps.map((s) => h('div', { class: `ai-chk-row ${s.ok ? 'ok' : ''}` },
-            h('span', {}, h('b', { text: `${s.ok ? '✓' : '○'} ` }), s.label),
-            h('span', { class: 'st', text: s.val }),
-          )),
-        ])
-        : null;
-
-      return h('div', { class: `card ai-card ai-score-card ${cls}` },
-        h('div', { class: 'ai-title', text: `${snap.ins?.display || snap.ins?.symbol} · ${snap.tf} Confluence Report` }),
+      const detailBody = h('div', { class: 'ai-details-body' }, [
         kz ? h('div', { class: `ai-kz ${kz.active ? '' : 'off'}`, text: `● ${kz.name} — ${kz.note}` }) : null,
-        h('div', { class: 'ai-score-row' },
-          h('span', { class: 'ai-score-num', text: `${conf.score}/100` }),
-          h('span', { class: `ai-bias ${cls}`, text: conf.bias }),
-        ),
-        h('div', { class: 'ai-bar' }, h('i', { class: cls, style: `width:${conf.score}%` })),
         h('div', { class: 'ai-pillars' }, conf.pillars.map((p) => h('div', { class: `ai-pillar ${p.bias}` },
           h('b', { text: p.name }),
           h('span', { text: p.note }),
         ))),
         h('div', { class: 'ai-list', style: 'padding-left:0;list-style:none;font-size:11px;margin-top:4px' }, [
-          rng?.available ? h('div', { text: `Range: ${rng.zone} (${rng.pct.toFixed(0)}%) · EQ 50%: ${fmt.px(rng.eq)} · OTE: ${fmt.px(rng.oteBull.bot)}-${fmt.px(rng.oteBull.top)}` }) : null,
+          rng?.available ? h('div', { text: `Range: ${rng.zone} (${rng.pct.toFixed(0)}%) · EQ 50%: ${fmt.px(rng.eq)}` }) : null,
           h('div', { text: `SMC: ${ob.active.length} OB · ${fvg.active.length} FVG · ${ifvgData?.ifvgs?.length || 0} IFVG · ${ifvgData?.bprs?.length || 0} BPR · ${brkData?.blocks?.length || 0} Breaker · ${idms?.length || 0} IDM` }),
           h('div', { text: `Trigger: ${candle?.signal || 'None'} · Sweep: ${liq.sweeps.length} · ${smt.signals?.length ? smt.signals[0].label : (smt.available ? 'No SMT div' : smt.reason)}` }),
-          snap.indSig?.available ? h('div', { text: `BB: ${snap.indSig.bb ? (snap.indSig.bb.squeeze ? `SQUEEZE (${snap.indSig.bb.bwPercentile}p)` : snap.indSig.bb.bandWalk !== 'none' ? `Walk-${snap.indSig.bb.bandWalk}` : `${snap.indSig.bb.pctB.toFixed(0)}%B`) : 'n/a'} · MACD: ${snap.indSig.macd ? `${snap.indSig.macd.histMomentum.replace('_', ' ')}${snap.indSig.macd.cross !== 'none' ? ` (${snap.indSig.macd.cross.toUpperCase()} X)` : ''}` : 'n/a'} · ATR14: ${fmt.px(snap.indSig.atrPlan.atr)} (${snap.indSig.atrPlan.atrPct.toFixed(2)}%)` }) : null,
-          conf.newsRisk === 'HIGH' ? h('div', { class: 'down', text: `⚠ News Risk HIGH: ${events.find((e) => /high/i.test(e.impact))?.title || 'High-impact event soon'}` }) : null,
+          snap.indSig?.available ? h('div', { text: `BB: ${snap.indSig.bb ? (snap.indSig.bb.squeeze ? `SQUEEZE (${snap.indSig.bb.bwPercentile}p)` : snap.indSig.bb.bandWalk !== 'none' ? `Walk-${snap.indSig.bb.bandWalk}` : `${snap.indSig.bb.pctB.toFixed(0)}%B`) : 'n/a'} · MACD: ${snap.indSig.macd ? `${snap.indSig.macd.histMomentum.replace('_', ' ')}${snap.indSig.macd.cross !== 'none' ? ` (${snap.indSig.macd.cross.toUpperCase()} X)` : ''}` : 'n/a'} · ATR14: ${fmt.px(snap.indSig.atrPlan.atr)}` }) : null,
         ]),
-        setupEl,
-        chkEl,
+        checklist
+          ? h('div', { class: 'ai-chk' }, [
+            h('div', { class: 'ai-sub', text: `9-Step SMC Checklist (${checklist.passed}/${checklist.total})` }),
+            ...checklist.steps.map((s) => h('div', { class: `ai-chk-row ${s.ok ? 'ok' : ''}` },
+              h('span', {}, h('b', { text: `${s.ok ? '✓' : '○'} ` }), s.label),
+              h('span', { class: 'st', text: s.val }),
+            )),
+          ])
+          : null,
+        h('div', { class: 'row', style: 'gap:6px;margin-top:6px;flex-wrap:wrap' }, [
+          h('button', { class: 'btn sm', text: 'Draw All 19 Zones', onclick: () => drawFullSystem(snap) }),
+        ]),
+      ]);
+
+      return h('div', { class: `card ai-card ai-verdict ${vCls}` },
+        h('div', { class: 'ai-verdict-top' },
+          h('span', { class: `ai-verdict-pill ${vCls}`, text: verdict.headline }),
+          h('span', { class: 'ai-score-mini', text: `${conf.score}/100` }),
+        ),
+        h('div', { class: 'muted', style: 'font-size:11.5px;margin-bottom:6px', text: `${snap.ins?.display || snap.ins?.symbol} · ${snap.tf} — ${verdict.sub}` }),
+
+        // 1. KYU? (Top 3 crisp reasons why)
+        h('div', { class: 'ai-sub', text: 'Kyu ho sakta hai? (Top Reasons)' }),
+        h('ul', { class: 'ai-list ai-why' }, (verdict.reasons.length ? verdict.reasons : ['No strong directional edge right now.']).map((r) => h('li', { text: r }))),
+
+        // 2. Plan OR Wait trigger (ONE clear action — never ambiguous)
+        verdict.plan
+          ? h('div', { class: 'ai-setup' }, [
+            h('span', { class: 'muted', text: `${verdict.plan.side} Entry` }),
+            h('b', { text: fmt.px(verdict.plan.entry) }),
+            h('span', { class: 'down', text: `SL: ${fmt.px(verdict.plan.sl)}` }),
+            h('span', { class: 'up', text: `TP1: ${fmt.px(verdict.plan.tp1)}` }),
+            h('span', { text: `R:R 1:${verdict.plan.rr.toFixed(2)} (BE ${verdict.plan.beWr}%)` }),
+            verdict.plan.qty1Pct ? h('span', { class: 'muted', text: `1%/100k ≈ ${verdict.plan.qty1Pct} qty` }) : null,
+          ])
+          : h('div', { class: 'ai-waitbox' },
+            h('b', { text: 'Kya Wait Karein? ' }),
+            verdict.waitFor,
+          ),
+
+        // 3. Trap / Blocker warning (1 concise block)
+        (verdict.action === 'WAIT' && verdict.blockers.length)
+          ? h('div', { class: 'ai-trap', text: `⚠ Hold reasons: ${verdict.blockers.slice(0, 2).join(' · ')}` })
+          : verdict.trap
+            ? h('div', { class: 'ai-trap', text: `⚠ Watch trap: ${verdict.trap}` })
+            : null,
+        conf.newsRisk === 'HIGH'
+          ? h('div', { class: 'ai-trap', text: `⚠ News Risk HIGH: ${events.find((e) => /high/i.test(e.impact))?.title || 'Event soon'}` })
+          : null,
+
         h('div', { class: 'row', style: 'gap:6px;margin-top:8px;flex-wrap:wrap' }, [
-          h('button', { class: 'btn primary sm', style: 'margin-top:0', text: 'Send to Gemini AI', onclick: () => askAi('Give me the complete Dipprofit SMC/ICT/IFVG/SMT/News verdict, 9-step checklist review, Entry method (Close vs Retest), Stop strictly outside zone, TP1/TP2, and breakeven win rate.') }),
-          h('button', { class: 'btn sm', style: 'margin-top:0', text: 'Draw Levels', onclick: () => drawFullSystem(snap) }),
+          h('button', { class: 'btn primary sm', style: 'margin-top:0', text: 'Why? (Ask AI)', onclick: () => askAi('Short, clear Hinglish verdict: BUY, SELL ya WAIT? Sirf Top 3 solid reasons (kyu ho sakta hai), 1 trap warning, aur exact entry/SL/TP ya wait trigger batao. Confusion mat karo.') }),
+          h('button', { class: 'btn sm', style: 'margin-top:0', text: 'Draw Solid', onclick: () => drawSolidLevels(snap) }),
+        ]),
+
+        h('details', { class: 'ai-details inner' }, [
+          h('summary', { text: 'See Detailed Proof (Pillars · Checklist · SMC)' }),
+          detailBody,
         ]),
       );
     }
@@ -659,8 +757,8 @@ export default {
       const load = h('div', { class: 'card ai-card muted', text: 'Scanning Trend, S/R, SMC (OB/FVG/Sweeps), SMT Divergence, Chart Patterns & Forex Factory News…' });
       put(out, load);
       const snap = await collectFullSnapshot(c, b);
-      put(out, renderConfluenceCard(snap), renderNewsCard(snap.events, snap.news, relevantCurrencies(c.ins)));
-      if (autoDraw) await drawFullSystem(snap);
+      put(out, renderConfluenceCard(snap));
+      if (autoDraw) await drawSolidLevels(snap);
     }
 
     async function askAi(presetQ = null) {

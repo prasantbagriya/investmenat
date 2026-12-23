@@ -237,7 +237,7 @@ export default {
               aiLogs: [],
               evLogs: evs,
               shots,
-              learned,
+              learned: res.learned?.hasData ? res.learned : (learned || res.learned || null),
               liveMap,
             };
           } else {
@@ -568,11 +568,15 @@ export default {
           ),
           // Real Fees, Spread & Slippage Bar
           r.costEst ? buildCostBar(r.costEst) : null,
-          // Collapsible 6-Pillar Graphic Analysis
-          (r.pillars?.length || r.winProb?.factors?.length) ? h('details', { class: 'ad-det' },
-            h('summary', { text: '6-Pillar Analysis Graphic & Win% Factors' }),
+          // Collapsible Full Quant Analysis (Pillars, SMC/IFVG/BPR/Breaker/SMT, 9-Step Checklist & DipProfit Playbook)
+          (r.pillars?.length || r.winProb?.factors?.length || r.smcDetail || r.playbookRefs?.length) ? h('details', { class: 'ad-det' },
+            h('summary', { text: `${r.engine === 'QUANT_FULL_V26' ? 'Full Quant Brain' : '6-Pillar Analysis'} · SMC, SMT, 9-Step & Playbook` }),
             h('div', { class: 'ad-det-b' },
               r.pillars?.length ? buildPillarBars(r.pillars) : null,
+              r.smcDetail ? h('div', { class: 'muted', style: 'font-size:10.5px;margin-top:6px;line-height:1.45', text: `SMC: OB ${r.smcDetail.obs} · FVG ${r.smcDetail.fvgs} · IFVG ${r.smcDetail.ifvgs} · BPR ${r.smcDetail.bprs} · BRK ${r.smcDetail.breakers} · IDM ${r.smcDetail.idms} · MS: ${r.smcDetail.bosChoch} · SMT: ${r.smcDetail.smt} · KZ: ${r.smcDetail.killzone} · Div: ${r.smcDetail.rsiDiv} · Pat: ${r.smcDetail.pattern} · Candle: ${r.smcDetail.candle} · BB: ${r.smcDetail.bbState}` }) : null,
+              r.fundamentals ? h('div', { class: 'muted', style: 'font-size:10.5px;margin-top:4px', text: `Fundamentals: ${r.fundamentals.regime} · 52W Pos ${r.fundamentals.rangePos52}% · Vol ${r.fundamentals.volRatio}x · AnnVol ${r.fundamentals.annVolPct}%` }) : null,
+              r.checklistSteps?.length ? h('div', { class: 'muted', style: 'font-size:10px;margin-top:4px;line-height:1.4', text: `9-Step: ${r.checklistSteps.map((st) => `${st.ok ? '✓' : '×'} ${st.label}`).join(' · ')}` }) : null,
+              r.playbookRefs?.length ? h('div', { class: 'muted', style: 'font-size:10px;margin-top:4px;color:#93c5fd', text: `Playbook: ${r.playbookRefs.map((p) => p.title).join(' · ')}` }) : null,
               r.winProb?.factors?.length ? h('div', { class: 'muted', style: 'font-size:10.5px;margin-top:6px', text: `${r.winProb.sourceLabel}: ${r.winProb.factors.join(' · ')}` }) : null,
             ),
           ) : null,
@@ -606,7 +610,7 @@ export default {
 
       put(bodyEl,
         h('div', { class: 'ad-note', text: mode === 'server'
-          ? `24×7 SERVER LIVE (${SERVER_DEMO_URL}): App/phone band hone par bhi Cloudflare Cron har 1 min mein 6 pairs (5 min mein saare 30 pairs) scan karta hai, $100 trades execute/SL/TP1/TP2 manage karta hai, aur Cloudflare D1 mein real SVG candlestick screenshots save karta hai.`
+          ? `24×7 SERVER FULL QUANT (${SERVER_DEMO_URL}): Chart AI & Local Browser wala poora brain ab Cloudflare Worker par 24×7 chalta hai — OB, FVG, IFVG, BPR, Breaker, IDM, BOS/CHoCH, RSI Div, SMT Div, Killzones, HTF (1D/1H), DipProfit 9-Step + Playbook RAG, D1 Self-Learner, $1–$10 Conviction, Multi-TF (5m/15m/1H) & Spot $25 Cap.`
           : 'Local Browser Mode: Har trade mein real Commission + Spread + Slippage charge hota hai. Signed-in hone par JPEG screenshots Firebase Firestore mein sync hote hain.' }),
         fBar,
         ...cards,

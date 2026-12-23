@@ -1,0 +1,345 @@
+// Full Institutional Quant Engine Adapter for InvestMant 24x7 Cloudflare Worker (v26)
+// Imports the EXACT same modules used by Chart AI & Local Browser Mode — zero rule drift!
+// Bundled into a single zero-dependency ESM file via esbuild before upload.
+
+import { runDeepRuleScan } from '../public/mws-charts/js/quant/deepScanner.js';
+import { correlatedPairFor, relevantCurrencies } from '../public/mws-charts/js/quant/smc.js';
+import { retrievePlaybook } from '../public/mws-charts/js/quant/knowledge.js';
+import { getMarketStatus } from '../public/mws-charts/js/autodemo/marketHours.js';
+import { sizePositionForAsset, getLotSpec, formatMinSpec } from '../public/mws-charts/js/autodemo/lotSpecs.js';
+import { evaluateConviction } from '../public/mws-charts/js/autodemo/convictionEngine.js';
+import { estimateMarketCosts, computeWinProbability } from '../public/mws-charts/js/autodemo/demoCosts.js';
+
+export {
+  correlatedPairFor,
+  relevantCurrencies,
+  retrievePlaybook,
+  getMarketStatus,
+  sizePositionForAsset,
+  getLotSpec,
+  formatMinSpec,
+  evaluateConviction,
+  estimateMarketCosts,
+  computeWinProbability,
+};
+
+/**
+ * Convert worker bar array [{t,o,h,l,c,v}] into quant columnar Float64Arrays.
+ */
+export function barsToColumns(arr = []) {
+  const valid = (arr || []).filter((b) => Number.isFinite(b?.c) && b.c > 0);
+  const n = valid.length;
+  const time = new Float64Array(n);
+  const open = new Float64Array(n);
+  const high = new Float64Array(n);
+  const low = new Float64Array(n);
+  const close = new Float64Array(n);
+  const volume = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const b = valid[i];
+    time[i] = b.t > 1e11 ? Math.floor(b.t / 1000) : Math.floor(b.t || 0);
+    open[i] = Number(b.o) || Number(b.c);
+    high[i] = Number(b.h) || Number(b.c);
+    low[i] = Number(b.l) || Number(b.c);
+    close[i] = Number(b.c);
+    volume[i] = Number(b.v) || 0;
+  }
+  return { time, open, high, low, close, volume };
+}
+
+/**
+ * Exact same feature-tag extractor as Local Browser Mode (demoEngine.js)
+ * so D1 self-learning feedback uses identical rule tags!
+ */
+export function extractFeatureTags(snap) {
+  const tags = [];
+  const tr = snap?.tr;
+  const ind = snap?.indSig;
+  if (tr?.available) {
+    if (tr.alignment === 'bull' || tr.alignment === 'bear') tags.push('EMA_Trend_Aligned');
+    tags.push(tr.adx >= 25 ? 'ADX_Strong_25+' : 'ADX_Weak_<25');
+  }
+  if (ind?.bb?.squeeze) tags.push('BB_Squeeze_Setup');
+  const side = snap?.verdict?.plan?.side || (snap?.conf?.score >= 50 ? 'LONG' : 'SHORT');
+  if (ind?.macd && side) {
+    const ok = (side === 'LONG' && ind.macd.histMomentum === 'expanding_bull') ||
+      (side === 'SHORT' && ind.macd.histMomentum === 'expanding_bear');
+    tags.push(ok ? 'MACD_Aligned_Exp' : 'MACD_Mixed_Or_Fade');
+  }
+  if ((snap?.ob?.active?.length || 0) > 0 && (snap?.fvg?.active?.length || 0) > 0) tags.push('OB_FVG_Confluence');
+  if ((snap?.liq?.sweeps?.length || 0) > 0) tags.push('Liquidity_Sweep');
+  if ((snap?.ifvgData?.ifvgs?.length || 0) > 0 || (snap?.ifvgData?.bprs?.length || 0) > 0) tags.push('IFVG_BPR_Active');
+  if ((snap?.brkData?.blocks?.length || 0) > 0) tags.push('Breaker_Block');
+  if ((snap?.smt?.signals?.length || 0) > 0) tags.push('SMT_Confirmed');
+  if ((snap?.div?.length || 0) > 0) tags.push('RSI_Divergence');
+  if (snap?.kz?.active) tags.push('In_Killzone');
+  return tags;
+}
+
+/**
+ * Run FULL Chart AI & Local Browser Mode deep rule scan on the 24x7 Cloudflare Worker!
+ * Includes: OB, FVG, IFVG, BPR, Breaker, IDM, Liquidity Sweeps, BOS/CHoCH, Chart Patterns,
+ * Trendlines, RSI Divergence, BB Squeeze, MACD, ADX, SMT Divergence, Killzones,
+ * HTF (1D/1H) Confluence, DipProfit 9-Step Checklist, Fundamentals, Playbook RAG,
+ * D1 Learned Edge feedback, $1-$10 Conviction Engine, and STRICT real-lot sizing!
+ */
+export async function analyzePairFullQuant({
+  pair,
+  tf,
+  barsArr,
+  htfBarsArr = null,
+  smtBarsArr = null,
+  smtLabel = '',
+  ffEvents = [],
+  account,
+  equityUsd,
+  freeMarginUsd,
+  lossStreak = 0,
+  dailyLossUsd = 0,
+  learnedSummary = null,
+  quoteToUsdFn,
+  fmtIstFn,
+}) {
+  const bars = barsToColumns(barsArr);
+  if (bars.close.length < 25) return null;
+  const htfBars = htfBarsArr?.length >= 25 ? barsToColumns(htfBarsArr) : null;
+  const smtBars = smtBarsArr?.length >= 30 ? barsToColumns(smtBarsArr) : null;
+
+  const curList = relevantCurrencies({ key: pair.key, symbol: pair.label });
+  const curSet = new Set(curList.length ? curList : (pair.cur || []));
+  const relEvents = (ffEvents || []).filter((e) => !e.country || curSet.has(e.country) || /high/i.test(e.impact || '')).slice(0, 10);
+
+  const scan = await runDeepRuleScan({
+    ins: { key: pair.key, symbol: pair.label, display: pair.label, group: pair.group, exch: pair.group === 'india' ? 'NSE' : undefined },
+    tf,
+    bars,
+    htfBars,
+    smtBars,
+    smtLabel,
+    events: relEvents,
+    news: [],
+    persist: false,
+  });
+
+  const { record, snap } = scan;
+  const s = account.settings || {};
+  const price = snap.price;
+  const score = record.score;
+  const side = snap.enrichedPlan?.side || (score >= 50 ? 'LONG' : 'SHORT');
+  const atr = Number(snap.indSig?.atrPlan?.atr || snap.rng?.atr || price * 0.008);
+  const fmtPx = (v) => Number(v.toFixed(price < 10 ? 5 : 2));
+
+  // Build entry/SL/TP plan: prefer enriched SMC/OB/S/R plan from deepScanner, fall back to clean ATR anchor
+  let plan = snap.enrichedPlan;
+  if (!plan || !(Math.abs(plan.entry - plan.sl) > 0)) {
+    const riskDist = Math.max(atr * 1.4, price * 0.002);
+    const entry = fmtPx(side === 'LONG' ? price - atr * 0.2 : price + atr * 0.2);
+    const sl = fmtPx(side === 'LONG' ? entry - riskDist : entry + riskDist);
+    const tp1 = fmtPx(side === 'LONG' ? entry + riskDist * 2.0 : entry - riskDist * 2.0);
+    const tp2 = fmtPx(side === 'LONG' ? entry + riskDist * 3.0 : entry - riskDist * 3.0);
+    plan = { side, entry, sl, tp1, tp2, tp3: fmtPx(side === 'LONG' ? entry + riskDist * 4.0 : entry - riskDist * 4.0), rr: 2.0, slAtrMult: riskDist / Math.max(1e-9, atr) };
+  }
+  const entry = Number(plan.entry);
+  const sl = Number(plan.sl);
+  const tp1 = Number(plan.tp1);
+  const tp2 = Number(plan.tp2 || (side === 'LONG' ? entry + Math.abs(entry - sl) * 3.0 : entry - Math.abs(entry - sl) * 3.0));
+  const riskDist = Math.max(1e-9, Math.abs(entry - sl));
+
+  const qUsd = quoteToUsdFn(pair, entry, s);
+  const spec = getLotSpec(pair);
+  const featTags = extractFeatureTags(snap);
+  const minCostEst = estimateMarketCosts(pair, { entry, sl, units: spec.minUnits, quoteToUsd: qUsd, settings: s });
+  const minRiskUsd = Math.max(0.25, spec.minUnits * riskDist * qUsd);
+  const minRew1Usd = Math.max(0.5, Math.abs(tp1 - entry) * spec.minUnits * qUsd);
+
+  const adx = Number.isFinite(snap.tr?.adx) ? Number(snap.tr.adx.toFixed(1)) : null;
+  const htfBias = record.htfBias || '—';
+  const newsRisk = record.newsRisk || 'LOW';
+  const checklistPassed = record.checklistPassed ?? 0;
+  const checklistTotal = record.checklistTotal ?? 9;
+
+  // Initial blended win probability (Rule Prior + D1 Learned Edge if >=5 closed trades!)
+  const winProbInit = computeWinProbability({
+    score, checklistPassed, checklistTotal, htfBias, side, adx, newsRisk,
+    learnedSummary, features: featTags,
+    riskUsd: minRiskUsd, rewardUsd: minRew1Usd, costUsd: minCostEst.totalCostUsd,
+  });
+
+  const dailyCapUsd = (account.startingBalance || 100) * ((Number(s.dailyLossCapPct) || 15) / 100);
+  const emaAligned = (side === 'LONG' && snap.tr?.alignment === 'bull') || (side === 'SHORT' && snap.tr?.alignment === 'bear');
+  const macdAligned = (side === 'LONG' && snap.indSig?.macd?.histMomentum === 'expanding_bull') ||
+    (side === 'SHORT' && snap.indSig?.macd?.histMomentum === 'expanding_bear');
+
+  const conv = evaluateConviction({
+    score, side, checklistPassed, checklistTotal, htfBias, adx,
+    winProbPct: winProbInit.winProbPct, beWrPct: winProbInit.beWrPct, evUsd: winProbInit.evUsd,
+    newsRisk, costPctOfRisk: minCostEst.costPctOfRisk,
+    bbSqueeze: !!snap.indSig?.bb?.squeeze,
+    hasSweep: (snap.liq?.sweeps?.length || 0) > 0,
+    hasFvg: (snap.fvg?.active?.length || 0) > 0 || (snap.ifvgData?.ifvgs?.length || 0) > 0,
+    emaAligned, macdAligned,
+    recentLossStreak: lossStreak, equityUsd, dailyCapUsd, dailyLossUsd, settings: s,
+  });
+
+  const sz = sizePositionForAsset({
+    pair, entry, sl, quoteToUsd: qUsd, equityUsd, freeMarginUsd,
+    targetRiskUsdOverride: conv.targetRiskUsd || 0,
+    maxFlexRiskUsd: conv.maxFlexRiskUsd || 0,
+    convictionGrade: conv.grade,
+    settings: s,
+  });
+  const previewUnits = sz.ok ? sz.units : spec.minUnits;
+  const actualRiskUsd = sz.ok ? sz.riskUsd : (sz.minLotRiskUsd || minRiskUsd);
+  const costEst = estimateMarketCosts(pair, { entry, sl, units: previewUnits, quoteToUsd: qUsd, settings: s });
+  const rew1Usd = Math.abs(tp1 - entry) * previewUnits * qUsd;
+  const rew2Usd = Math.abs(tp2 - entry) * previewUnits * qUsd;
+
+  const winProb = computeWinProbability({
+    score, checklistPassed, checklistTotal, htfBias, side, adx, newsRisk,
+    learnedSummary, features: featTags,
+    riskUsd: Math.max(0.1, actualRiskUsd), rewardUsd: Math.max(0.2, rew1Usd), costUsd: costEst.totalCostUsd,
+  });
+
+  // DipProfit distilled playbook RAG context matching this exact chart snapshot!
+  const playbookMods = retrievePlaybook(`${pair.label} ${record.tradeType} ${featTags.join(' ')}`, snap, 2) || [];
+  const playbookRefs = playbookMods.map((m) => ({
+    title: m.title,
+    rules: (m.rules || []).slice(0, 2),
+  }));
+
+  const mkt = getMarketStatus(pair);
+  const isSolidLive = record.action === 'BUY' || record.action === 'SELL' || conv.autoMode === 'LIVE';
+  const statusLabel = !mkt.canEnter
+    ? 'MKT CLOSED'
+    : newsRisk === 'HIGH'
+      ? 'NEWS BLOCK'
+      : !sz.ok
+        ? 'SIZE BLOCK'
+        : isSolidLive && conv.grade !== 'NONE' && newsRisk !== 'HIGH'
+          ? 'LIVE READY'
+          : conv.autoMode === 'ARM'
+            ? 'ARM PLAN'
+            : 'HOLD';
+  const action = (!mkt.canEnter || !sz.ok || conv.grade === 'NONE')
+    ? 'WAIT'
+    : statusLabel === 'LIVE READY'
+      ? (side === 'LONG' ? 'BUY' : 'SELL')
+      : 'WAIT';
+
+  const smtBonus = (snap.smt?.signals?.length || 0) > 0 && snap.smt?.bias === (side === 'LONG' ? 'bull' : 'bear') ? 40 : 0;
+  const priority = (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'MKT CLOSED' ? 10 : statusLabel === 'SIZE BLOCK' ? 80 : statusLabel === 'NEWS BLOCK' ? 100 : 200)
+    + conv.convictionPts * 2 + checklistPassed * 8 + smtBonus;
+
+  const pillars = (snap.conf?.pillars || []).map((p) => ({
+    name: p.name,
+    score: Math.max(0, Math.min(100, Math.round(50 + (Number(p.score) || 0) * 1.6))),
+    rawScore: Number(p.score) || 0,
+    bias: p.bias,
+    note: p.note,
+  }));
+  const reasons = (snap.verdict?.reasons || []).length ? snap.verdict.reasons : [record.tradeType];
+  const planReason = `${record.tradeType}: ${reasons.join(' · ')}`;
+  const checklistSteps = (snap.checklist?.steps || []).map((st) => ({ label: st.label, ok: !!st.ok, note: st.note || '' }));
+  const latestMs = snap.ms?.events?.length ? snap.ms.events[snap.ms.events.length - 1] : null;
+  const smcDetail = {
+    obs: (snap.ob?.active || []).length,
+    fvgs: (snap.fvg?.active || []).length,
+    ifvgs: (snap.ifvgData?.ifvgs || []).length,
+    bprs: (snap.ifvgData?.bprs || []).length,
+    breakers: (snap.brkData?.blocks || []).length,
+    idms: (snap.idms || []).filter((x) => !x.swept).length,
+    sweeps: (snap.liq?.sweeps || []).map((x) => x.label).slice(0, 2),
+    bosChoch: latestMs ? `${latestMs.kind} ${latestMs.dir}` : (snap.ms?.bias || 'neutral'),
+    smt: snap.smt?.available ? (snap.smt.signals?.length ? `${snap.smt.signals[0].label} vs ${snap.smt.corrLabel}` : `No div vs ${snap.smt.corrLabel}`) : 'N/A',
+    killzone: snap.kz?.active ? snap.kz.label : 'Off-KZ',
+    candle: snap.candle?.signal || 'None',
+    rsiDiv: snap.div?.length ? `${snap.div[0].type}` : 'None',
+    pattern: snap.pat?.patterns?.length ? snap.pat.patterns[0].type : 'None',
+    bbState: record.bbState || 'n/a',
+    emaRsiBias: record.emaRsiBias || '—',
+    regime: record.regime || '—',
+  };
+  const fundamentals = snap.fundamentals?.available ? {
+    regime: snap.fundamentals.regime,
+    rangePos52: Number((snap.fundamentals.rangePos52 ?? 50).toFixed(1)),
+    volRatio: Number((snap.fundamentals.volRatio ?? 1).toFixed(2)),
+    annVolPct: Number((snap.fundamentals.annVolPct ?? 0).toFixed(1)),
+  } : null;
+
+  const nowIso = new Date().toISOString();
+  return {
+    recId: `${pair.key}|${tf}`,
+    engine: 'QUANT_FULL_V26',
+    symbol: pair.key,
+    display: pair.label,
+    group: pair.group,
+    tag: pair.tag,
+    tf,
+    price,
+    action,
+    statusLabel,
+    marketOpen: mkt.open,
+    canEnter: mkt.canEnter,
+    marketLabel: mkt.label,
+    marketReason: mkt.reason,
+    score,
+    side,
+    entry,
+    sl,
+    tp1,
+    tp2,
+    atr,
+    rr: Number((Math.abs(tp1 - entry) / riskDist).toFixed(2)),
+    slAtrMult: Number((riskDist / Math.max(1e-9, atr)).toFixed(2)),
+    checklistPassed,
+    checklistTotal,
+    checklistSteps,
+    tradeType: record.tradeType,
+    htfBias,
+    newsRisk,
+    newsNote: relEvents[0]?.title || '',
+    reasons,
+    planReason,
+    pillars,
+    smcDetail,
+    fundamentals,
+    playbookRefs,
+    features: featTags,
+    costEst,
+    winProb,
+    projection: sz.ok ? {
+      worstSlNetUsd: Number((-(sz.riskUsd + costEst.totalCostUsd)).toFixed(2)),
+      tp1NetUsd: Number((rew1Usd - costEst.totalCostUsd).toFixed(2)),
+      tp2NetUsd: Number((rew2Usd - costEst.totalCostUsd).toFixed(2)),
+      evUsd: winProb.evUsd,
+    } : null,
+    estRiskUsd: sz.ok ? sz.riskUsd : null,
+    estMarginUsd: sz.ok ? sz.marginUsd : null,
+    targetRiskUsd: conv.targetRiskUsd || 0,
+    maxFlexRiskUsd: conv.maxFlexRiskUsd || 0,
+    convictionGrade: conv.grade,
+    convictionPts: conv.convictionPts,
+    convictionSummary: conv.summary,
+    flexNote: sz.flexNote || '',
+    adx,
+    sizeOk: sz.ok,
+    sizeBlockReason: sz.ok ? '' : sz.reason,
+    lots: sz.ok ? sz.lots : null,
+    lotLabel: sz.ok ? sz.lotLabel : '',
+    venue: sz.venue || spec.venue,
+    minSpecLabel: sz.minSpecLabel || formatMinSpec(spec),
+    leverageUsed: sz.leverageUsed || spec.defaultLev,
+    minLotRiskUsd: sz.minLotRiskUsd ?? null,
+    minLotMarginUsd: sz.minLotMarginUsd ?? null,
+    priority,
+    scannedAt: nowIso,
+    scannedAtIst: fmtIstFn(nowIso),
+    entryMeta: {
+      score, checklistPassed, checklistTotal, htfBias, adx, newsRisk,
+      slAtrMult: Number((riskDist / Math.max(1e-9, atr)).toFixed(2)),
+      features: featTags,
+      smcDetail,
+      playbookTitles: playbookRefs.map((p) => p.title),
+    },
+  };
+}

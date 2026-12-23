@@ -8,7 +8,7 @@
 //   Layer 6: Memory & Delta vs Previous Analysis (via analysisHistory.js)
 
 import { trend, supportResistance, divergences, breakouts, marketStructure, chartPatterns, trendlines } from './analysis.js';
-import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, smtDivergence, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from './smc.js';
+import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, smtDivergence, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from './smc.js?v=29';
 import { analyzeSingleTf } from './mtfBrain.js';
 import { quickSizeSummary } from './positionCalc.js';
 import { getLastAnalysis, saveAnalysisSnapshot, compareWithPrevious } from './analysisHistory.js';
@@ -110,8 +110,14 @@ export function enrichTradePlan(snap) {
   if (!p) return null;
   const riskDist = Math.abs(p.entry - p.sl);
   const isLong = p.side === 'LONG';
-  const tp2 = p.tp2 || (isLong ? p.entry + riskDist * 3.0 : p.entry - riskDist * 3.0);
-  const tp3 = isLong ? p.entry + riskDist * 4.0 : p.entry - riskDist * 4.0;
+  const rawTp2 = Number(p.tp2);
+  const fallbackTp2 = isLong ? p.entry + riskDist * 3.0 : p.entry - riskDist * 3.0;
+  const tp2 = isLong
+    ? Math.max(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : fallbackTp2, p.tp1 + riskDist * 1.0)
+    : Math.min(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : fallbackTp2, p.tp1 - riskDist * 1.0);
+  const tp3 = isLong
+    ? Math.max(p.entry + riskDist * 4.0, tp2 + riskDist * 1.0)
+    : Math.min(p.entry - riskDist * 4.0, tp2 - riskDist * 1.0);
   const atr = snap.indSig?.atrPlan?.atr || 0;
   const slAtrMult = atr > 0 ? riskDist / atr : 0;
   const sizing = quickSizeSummary(snap.ins?.key || snap.ins?.symbol, p);

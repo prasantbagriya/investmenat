@@ -684,11 +684,14 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
   }
 
   const tp1 = rec.side === 'LONG' ? Math.max(rec.tp1, entry + riskDist * 1.5) : Math.min(rec.tp1, entry - riskDist * 1.5);
-  const tp2 = rec.side === 'LONG' ? Math.max(rec.tp2, entry + riskDist * 2.2) : Math.min(rec.tp2, entry - riskDist * 2.2);
+  const rawTp2 = Number(rec.tp2);
+  const tp2 = rec.side === 'LONG'
+    ? Math.max(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : 0, entry + riskDist * 2.2, tp1 + riskDist * 1.0)
+    : Math.min(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : Infinity, entry - riskDist * 2.2, tp1 - riskDist * 1.0);
   const now = new Date().toISOString();
   const trade = {
     id: uid('srv'),
-    engine: rec.engine || 'QUANT_FULL_V28',
+    engine: rec.engine || 'QUANT_FULL_V29',
     symbol: rec.symbol, display: rec.display, group: rec.group, tag: rec.tag, tf: recTf, side: rec.side,
     status: 'OPEN', entry, plannedEntry: rec.entry, sl, currentSl: sl, tp1, tp2, tp1Hit: false,
     initialUnits: units, remainingUnits: units, lots: sz.lots, lotLabel: sz.lotLabel,
@@ -747,7 +750,7 @@ async function armPlan(env, account, trades, rec) {
   const ttlHours = recTf === '5m' ? 1.5 : recTf === '15m' ? 4 : 12;
   const trade = {
     id: uid('sarm'),
-    engine: rec.engine || 'QUANT_FULL_V28',
+    engine: rec.engine || 'QUANT_FULL_V29',
     symbol: rec.symbol, display: rec.display, group: rec.group, tag: rec.tag, tf: recTf, side: rec.side,
     status: 'ARMED', entry: rec.entry, sl: rec.sl, currentSl: rec.sl, tp1: rec.tp1, tp2: rec.tp2, atr: rec.atr || 0,
     planLocked: true, expiresAt: new Date(Date.now() + ttlHours * 3600 * 1000).toISOString(),
@@ -1007,7 +1010,7 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
     await saveAccount(env, account);
 
     const batchLabels = batchScans.map((sc) => `${sc.pair.label}:${sc.tf}`);
-    console.log(JSON.stringify({ event: 'autodemo_cycle_v28', source, scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount }));
+    console.log(JSON.stringify({ event: 'autodemo_cycle_v29', source, scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount }));
     return { scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount };
   } finally {
     await releaseCycleLock(env, lockOwner);
@@ -1028,7 +1031,7 @@ export default {
 
     if (path === '/' || path === '/health') {
       const a = await getAccount(env);
-      return jsonRes({ ok: true, engine: 'QUANT_FULL_V28', service: 'investmant-autodemo-cron', enforcedRules: getEnforcedRules(a.settings), cronRuns: a.cronRuns, lastCronAt: a.lastCronAt, serverTimeIst: fmtIst() });
+      return jsonRes({ ok: true, engine: 'QUANT_FULL_V29', service: 'investmant-autodemo-cron', enforcedRules: getEnforcedRules(a.settings), cronRuns: a.cronRuns, lastCronAt: a.lastCronAt, serverTimeIst: fmtIst() });
     }
 
     if (path === '/api/state') {
@@ -1041,7 +1044,7 @@ export default {
         getD1LearnedSummary(env),
       ]);
       const live = liveEquityOf(account, trades);
-      return jsonRes({ ok: true, engine: 'QUANT_FULL_V28', enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, recommendations: recs, trades, events: evRes.results || [], shots: shRes.results || [] });
+      return jsonRes({ ok: true, engine: 'QUANT_FULL_V29', enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, recommendations: recs, trades, events: evRes.results || [], shots: shRes.results || [] });
     }
 
     if (path.startsWith('/api/shot/')) {

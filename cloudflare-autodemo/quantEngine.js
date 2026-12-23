@@ -151,8 +151,12 @@ export async function analyzePairFullQuant({
   const entry = fmtPx(Number(plan.entry));
   const sl = fmtPx(Number(plan.sl));
   const tp1 = fmtPx(Number(plan.tp1));
-  const tp2 = fmtPx(Number(plan.tp2 || (side === 'LONG' ? entry + Math.abs(entry - sl) * 3.0 : entry - Math.abs(entry - sl) * 3.0)));
   const riskDist = Math.max(1e-9, Math.abs(entry - sl));
+  const rawTp2 = Number(plan.tp2);
+  const fallbackTp2 = side === 'LONG' ? entry + riskDist * 3.0 : entry - riskDist * 3.0;
+  const tp2 = fmtPx(side === 'LONG'
+    ? Math.max(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : fallbackTp2, tp1 + riskDist * 1.0)
+    : Math.min(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : fallbackTp2, tp1 - riskDist * 1.0));
 
   const qUsd = quoteToUsdFn(pair, entry, effSettings);
   const spec = getLotSpec(pair);
@@ -300,7 +304,7 @@ export async function analyzePairFullQuant({
   const nowIso = new Date().toISOString();
   return {
     recId: `${pair.key}|${tf}`,
-    engine: 'QUANT_FULL_V28',
+    engine: 'QUANT_FULL_V29',
     symbol: pair.key,
     display: pair.label,
     group: pair.group,

@@ -5,7 +5,7 @@
 // sends real-time notifications, and feeds every outcome back into selfLearner.js.
 
 import { runDeepRuleScan } from '../quant/deepScanner.js';
-import { correlatedPairFor, relevantCurrencies } from '../quant/smc.js';
+import { correlatedPairFor, relevantCurrencies } from '../quant/smc.js?v=29';
 import { rowsToBars } from '../quant/mtf.js';
 import { recordDemoTradeOutcome, getCombinedLearningSummary } from '../quant/selfLearner.js';
 import { ACTIVE_PAIRS, PAIR_BY_KEY } from './symbols.js';
@@ -381,7 +381,10 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
   if (!sz.ok) return sz;
 
   const tp1 = side === 'LONG' ? Math.max(rec.tp1, entry + riskDist * 1.5) : Math.min(rec.tp1, entry - riskDist * 1.5);
-  const tp2 = side === 'LONG' ? Math.max(rec.tp2 || entry + riskDist * 2.5, entry + riskDist * 2.2) : Math.min(rec.tp2 || entry - riskDist * 2.5, entry - riskDist * 2.2);
+  const rawTp2 = Number(rec.tp2);
+  const tp2 = side === 'LONG'
+    ? Math.max(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : 0, entry + riskDist * 2.2, tp1 + riskDist * 1.0)
+    : Math.min(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : Infinity, entry - riskDist * 2.2, tp1 - riskDist * 1.0);
 
   // Realistic Commission + Spread + Slippage calculation
   const costEst = estimateMarketCosts(pair, {

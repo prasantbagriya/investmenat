@@ -4,7 +4,7 @@
 // and Gemini AI synthesis.
 import { h, put, sel, numIn, fmt, QI } from '../../quant/ui.js';
 import { trend, supportResistance, divergences, breakouts, marketStructure, patternMatch, riskReward, chartPatterns, trendlines, routeQuestion, parseIndicatorReadme, findIndicators, ANALYZERS } from '../../quant/analysis.js';
-import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from '../../quant/smc.js';
+import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from '../../quant/smc.js?v=29';
 import { retrievePlaybook, formatPlaybookContext } from '../../quant/knowledge.js';
 import { saveBars, saveVerdict, evaluateOutcomes, saveAiQa, getTrainingStats, exportTrainingJsonl } from '../../quant/trainerStore.js';
 import { trainOnBars, getCombinedLearningSummary, formatLearnedContext } from '../../quant/selfLearner.js';
@@ -923,9 +923,9 @@ export default {
             verdict.waitFor,
           ),
 
-        // 3. Trap / Blocker warning (1 concise block)
-        (verdict.action === 'WAIT' && verdict.blockers.length)
-          ? h('div', { class: 'ai-trap', text: `⚠ Hold reasons: ${verdict.blockers.slice(0, 2).join(' · ')}` })
+        // 3. Trap / Blocker warning (1 concise block, skip repeating blockers[0] already shown in sub)
+        (verdict.action === 'WAIT' && verdict.blockers.length > 1)
+          ? h('div', { class: 'ai-trap', text: `⚠ Hold reasons: ${verdict.blockers.slice(1, 3).join(' · ')}` })
           : verdict.trap
             ? h('div', { class: 'ai-trap', text: `⚠ Watch trap: ${verdict.trap}` })
             : null,

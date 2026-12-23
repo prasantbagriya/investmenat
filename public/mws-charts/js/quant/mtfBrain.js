@@ -5,7 +5,7 @@
 // Stage 4: Cross-Check Gate -> ONE Final Conclusion (BUY / SELL / WAIT)
 
 import { trend, supportResistance, divergences, breakouts, marketStructure } from './analysis.js';
-import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, inverseFvgAndBpr, breakerBlocks, candlestickTrigger, indicatorSignals } from './smc.js';
+import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, inverseFvgAndBpr, breakerBlocks, candlestickTrigger, indicatorSignals } from './smc.js?v=29';
 import { rsi, toF64Bars } from './rules.js';
 
 export const MTF_LIST = ['1W', '1D', '1H', '15m'];

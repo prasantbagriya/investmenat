@@ -467,7 +467,7 @@ export function computeConfluence({ price, tr, sr, div, bo, ms, pat, tls, fvg, o
       const sl = bullOb ? bullOb.bot - atr * 0.25 : nearSup ? Math.min(nearSup.level - atr * 0.3, price - atr * 0.8) : price - atr * 1.5;
       const risk = Math.max(atr * 0.5, price - sl);
       const tp1 = nextRes ? Math.max(nextRes.level, price + risk * 1.5) : price + risk * 1.8;
-      const tp2 = price + risk * 2.8;
+      const tp2 = Math.max(price + risk * 2.8, tp1 + risk * 1.0);
       setup = { side: 'LONG', entry: price, sl: price - risk, tp1, tp2, rr: (tp1 - price) / risk };
     } else {
       const bearOb = ob?.active?.find((x) => x.type === 'bear' && x.bot >= price * 0.995);
@@ -476,7 +476,7 @@ export function computeConfluence({ price, tr, sr, div, bo, ms, pat, tls, fvg, o
       const sl = bearOb ? bearOb.top + atr * 0.25 : nearRes ? Math.max(nearRes.level + atr * 0.3, price + atr * 0.8) : price + atr * 1.5;
       const risk = Math.max(atr * 0.5, sl - price);
       const tp1 = nextSup ? Math.min(nextSup.level, price - risk * 1.5) : price - risk * 1.8;
-      const tp2 = price - risk * 2.8;
+      const tp2 = Math.min(price - risk * 2.8, tp1 - risk * 1.0);
       setup = { side: 'SHORT', entry: price, sl: price + risk, tp1, tp2, rr: (price - tp1) / risk };
     }
   }
@@ -867,7 +867,12 @@ export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgDat
 
   const solidAction = blockers.length === 0 ? (isBull ? 'BUY' : 'SELL') : 'WAIT';
 
-  // Top 3 crisp "KYU?" reasons (why this move can happen)
+  // Bias direction helper for aligning sweeps & zones
+  const wantType = wantSide === 'LONG' ? 'bull' : wantSide === 'SHORT' ? 'bear' : null;
+  const alignedSweep = (liq?.sweeps || []).find((s) => !wantType || s.kind === wantType) || null;
+  const counterSweep = wantType ? ((liq?.sweeps || []).find((s) => s.kind !== wantType) || null) : null;
+
+  // Top 3 crisp "KYU?" reasons (only include bias-aligned liquidity sweep!)
   const reasons = [];
   if (tr?.available && tr.bias) {
     reasons.push(`Trend: ${tr.bias} (ADX ${Number(tr.adx || 0).toFixed(0)})`);
@@ -879,8 +884,8 @@ export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgDat
   if (smt?.available && smt.signals?.length) {
     reasons.push(`${smt.signals[0].label} vs ${smt.corrLabel}`);
   }
-  if (liq?.sweeps?.length) {
-    reasons.push(`${liq.sweeps[0].label} detected (${liq.sweeps[0].barsAgo}b ago)`);
+  if (alignedSweep) {
+    reasons.push(`${alignedSweep.label} detected (${alignedSweep.barsAgo}b ago)`);
   } else if (ms?.events?.length) {
     const e = ms.events[ms.events.length - 1];
     reasons.push(`Structure: ${e.kind} ${e.dir}`);
@@ -896,7 +901,6 @@ export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgDat
 
   // Pick ONE best high-probability zone matching bias (prefer fresh OB -> IFVG -> BPR -> FVG)
   let bestZone = null;
-  const wantType = wantSide === 'LONG' ? 'bull' : wantSide === 'SHORT' ? 'bear' : null;
   const obMatch = (ob?.active || []).find((z) => (!wantType || z.type === wantType) && !z.tested) || (ob?.active || []).find((z) => !wantType || z.type === wantType);
   const ifvgMatch = (ifvgData?.ifvgs || []).find((z) => !wantType || z.type === wantType);
   const bprMatch = (ifvgData?.bprs || [])[0];
@@ -906,13 +910,17 @@ export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgDat
   else if (fvg?.active?.length) bestZone = { label: fvg.active[0].type === 'bull' ? 'Key Bull FVG' : 'Key Bear FVG', top: fvg.active[0].top, bot: fvg.active[0].bot, time: fvg.active[0].startTime, type: fvg.active[0].type };
 
   const keyIdm = (idms || []).find((x) => !x.swept) || null;
+  const counterNote = counterSweep
+    ? `Counter-signal: ${counterSweep.label} (${counterSweep.barsAgo}b ago) — watch for ${counterSweep.kind === 'bull' ? 'bounce' : 'rejection'}`
+    : null;
   const keyTrap = keyIdm
-    ? `IDM unswept @ ${keyIdm.level.toFixed(2)} — price may hunt it first`
-    : (rng?.available && wantSide === 'LONG' && rng.zone === 'Premium')
-      ? `Price in Premium (${rng.pct.toFixed(0)}%) — wait for Discount pullback`
-      : (rng?.available && wantSide === 'SHORT' && rng.zone === 'Discount')
-        ? `Price in Discount (${rng.pct.toFixed(0)}%) — wait for Premium bounce`
-        : (kz && !kz.active ? `${kz.name} — low-liquidity timing` : null);
+    ? `IDM unswept @ ${keyIdm.level.toFixed(2)} — price may hunt it first${counterNote ? ` · ${counterNote}` : ''}`
+    : counterNote
+      || ((rng?.available && wantSide === 'LONG' && rng.zone === 'Premium')
+        ? `Price in Premium (${rng.pct.toFixed(0)}%) — wait for Discount pullback`
+        : (rng?.available && wantSide === 'SHORT' && rng.zone === 'Discount')
+          ? `Price in Discount (${rng.pct.toFixed(0)}%) — wait for Premium bounce`
+          : (kz && !kz.active ? `${kz.name} — low-liquidity timing` : null));
 
   let waitFor = '';
   if (solidAction === 'WAIT') {
@@ -938,7 +946,12 @@ export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgDat
       entry: conf.setup.entry,
       sl: conf.setup.sl,
       tp1: conf.setup.tp1,
-      tp2: conf.setup.tp2 || (conf.setup.side === 'LONG' ? conf.setup.entry + Math.abs(conf.setup.entry - conf.setup.sl) * 3 : conf.setup.entry - Math.abs(conf.setup.entry - conf.setup.sl) * 3),
+      tp2: (() => {
+        const r = Math.max(1e-6, Math.abs(conf.setup.entry - conf.setup.sl));
+        const isL = conf.setup.side === 'LONG';
+        const base = conf.setup.tp2 || (isL ? conf.setup.entry + r * 3 : conf.setup.entry - r * 3);
+        return isL ? Math.max(base, conf.setup.tp1 + r * 1.0) : Math.min(base, conf.setup.tp1 - r * 1.0);
+      })(),
       rr: conf.setup.rr,
       beWr: (100 / (1 + conf.setup.rr)).toFixed(0),
       qty1Pct: Math.max(1, Math.floor(1000 / Math.max(1e-6, Math.abs(conf.setup.entry - conf.setup.sl)))),
@@ -977,7 +990,7 @@ export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgDat
     sl = isLong ? entry - risk : entry + risk;
 
     const tp1 = isLong ? (nearRes && nearRes.level > entry + risk * 1.5 ? nearRes.level : entry + risk * 2.0) : (nearSup && nearSup.level < entry - risk * 1.5 ? nearSup.level : entry - risk * 2.0);
-    const tp2 = isLong ? entry + risk * 3.0 : entry - risk * 3.0;
+    const tp2 = isLong ? Math.max(entry + risk * 3.0, tp1 + risk * 1.0) : Math.min(entry - risk * 3.0, tp1 - risk * 1.0);
     const rr = Math.abs(tp1 - entry) / Math.max(1e-9, risk);
 
     builtPlan = {

@@ -1,14 +1,74 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (InvestMant Cloud Firestore)
+// ===============================================================
+//
+// Authentication:
+//   Allows both email-verified users AND anonymous/guest Firebase Auth users
+//   (request.auth != null && request.auth.uid != null), because InvestMant
+//   supports Firebase anonymous guest sign-in. Offline guests (guest_offline_*)
+//   stay strictly in localStorage and never touch Firestore.
+//
+// User-ID-Keyed Collections:
+//   - users/{userId}
+//       Optional profile document; owner-only. No role/admin/permission fields.
+//       Fields: arbitrary legacy profile fields (<= 60 keys), uid/userId bound to userId.
+//   - users/{userId}/integrations/{integrationId}
+//       OAuth integration metadata (e.g., integrations/google); owner-only.
+//       Fields: refresh_token, access_token, scope, updatedAt, createdAt, userId, expires_at.
+//   - users/{userId}/cloudSync/{docId}
+//       Owner-private localStorage backup & AI Demo screenshot/ledger sync.
+//       Docs: localStorage, aiDemo_shots_index, aiDemo_ledger, aiDemo_shot_*.
+//       Supports dataUrl up to 500000 chars, items/trades lists up to 100, payload map <= 200 keys.
+//   - usersettings/{userId}
+//       User settings, PIN hash, broker/API config, tax & research terminal state; owner-only.
+//       Fields: id (== userId), pin, darkMode, smartApi*, googleSpreadsheet*,
+//               investmentCashBalance, realizedPnL, binance*, taxGrossSalary,
+//               tax80cDeclarations, integrations, researchTerminal.
+//   - googleContacts/{userId}
+//       Cached Google Contacts; owner-only. Doc ID == request.auth.uid.
+//       Fields: userId (required, immutable once set, == userId), contacts (list <= 500), updatedAt.
+//
+// Token-Keyed Collection:
+//   - fcmTokens/{tokenId}
+//       Web Push FCM registration tokens; strict owner-only (NO shared_user_session).
+//       Fields: userId (required, immutable, == auth.uid), token (optional, == tokenId, 1..4096 chars),
+//               deviceType (<= 100 chars), registeredAt, lastActive.
+//
+// userId-Field-Keyed Collections (all require userId == auth.uid, immutable on update, <= 60 keys):
+//   - bankAccounts/{id}         : bankName, accountName, initialBalance, currentBalance, optional meta
+//   - budgetLimits/{id}         : category, limitAmount (>= 0), month
+//   - ccbills/{id}              : cardName, bank, amount (>= 0), dueDate, isPaid, optional charges/notes
+//   - ccemis/{id}               : itemName, totalAmount (>= 0), emiAmount (>= 0), totalMonths, paidMonths, startDate
+//   - fds/{id}                  : bankName, principal (>= 0), interestRate (0..100), tenure (>= 0), startDate, maturityDate
+//   - fdRd/{id}                 : legacy collection; strict owner + key cap validation
+//   - holdings/{id}             : type (stock|mf|crypto), buyPrice (>= 0), quantity (>= 0), buyDate, assetClass
+//   - investments/{id}          : legacy collection; strict owner + key cap validation
+//   - ledgers/{id}              : legacy collection; strict owner + key cap validation
+//   - ledger_profiles/{id}      : name, netBalance (number, may be negative), optional phone
+//   - ledger_transactions/{id}  : ledgerId, amount (>= 0), type (gave|got), date, optional notes/memo/links
+//   - pendingPayments/{id}      : type (owe|owed), person, amount (>= 0), dueDate, completed
+//   - physicalAssets/{id}       : name, type, purchasePrice (>= 0), purchaseDate, currentValue (>= 0)
+//   - propFirmAccounts/{id}     : firmName, accountName, accountSize (>= 0), status, currentBalance, drawdown limits
+//   - propFirmChallenges/{id}   : firmName, accountSize (>= 0), cost (>= 0), phase, purchaseDate
+//   - propFirmPayouts/{id}      : firmName, amount (>= 0), payoutDate, status, optional urls/bank links
+//   - realizedTrades/{id}       : type (stock|mf|crypto), buyPrice, exitPrice, quantity (>= 0), pnl (number), exitDate
+//   - recurringBills/{id}       : title, amount (>= 0), category, nextDueDate, frequency (monthly|yearly)
+//   - savingsGoals/{id}         : title, targetAmount (>= 0), currentSavings (>= 0), deadline
+//   - sips/{id}                 : name, amount (>= 0), startDate, sipDate (1..31), assetClass
+//   - tasks/{id}                : title, dueDate, status (pending|completed), notified, optional sync flags
+//   - transactions/{id}         : type (income|expense|transfer|cash_withdrawal|refund), category, amount (>= 0), date
+//   - watchlist/{id}            : type (stock|mf|crypto), optional symbol/name/schemeCode
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Default-deny catch-all
-    match /{document=**} {
-      allow read, write: if false;
-    }
 
     // ─── Helper Functions ──────────────────────────────────────────
     function isSignedIn() {
-      // Allow both email-verified users AND anonymous/guest users
+      // Allow both email-verified users AND anonymous/guest Firebase Auth users
       return request.auth != null && request.auth.uid != null;
     }
 
@@ -16,163 +76,853 @@ service cloud.firestore {
       return isSignedIn() && userId == request.auth.uid;
     }
 
-    // ─── User Profile & Settings ───────────────────────────────────
+    function hasReasonableKeyCount(data, maxKeys) {
+      return data.keys().size() <= maxKeys;
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function isValidUserId(data) {
+      return ('userId' in data) &&
+        data.userId is string &&
+        data.userId == request.auth.uid;
+    }
+
+    function isOwnerRead() {
+      return isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    function isOwnerDelete() {
+      return isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    function isValidOwnerCreate() {
+      return isSignedIn() &&
+        hasReasonableKeyCount(request.resource.data, 60) &&
+        isValidUserId(request.resource.data);
+    }
+
+    function isValidOwnerUpdate() {
+      return isSignedIn() &&
+        hasReasonableKeyCount(request.resource.data, 60) &&
+        resource.data.userId == request.auth.uid &&
+        isValidUserId(request.resource.data) &&
+        request.resource.data.userId == resource.data.userId &&
+        (!('id' in resource.data) || !('id' in request.resource.data) || request.resource.data.id == resource.data.id);
+    }
+
+    function isValidOptionalId(data, docId) {
+      return !('id' in data) ||
+        (data.id is string && data.id.size() > 0 && data.id.size() <= 128 && data.id == docId);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] == null || data[field] is bool;
+    }
+
+    function isValidOptionalNumber(data, field) {
+      return !(field in data) || data[field] == null || data[field] is number;
+    }
+
+    function isValidOptionalNonNegativeNumber(data, field) {
+      return !(field in data) || data[field] == null ||
+        (data[field] is number && data[field] >= 0);
+    }
+
+    function isValidSerializedTimestamp(val) {
+      return val is map &&
+        val.keys().hasOnly(['type', 'seconds', 'nanoseconds']) &&
+        (!('type' in val) || val.type == 'firestore/timestamp/1.0') &&
+        val.seconds is number &&
+        val.nanoseconds is number;
+    }
+
+    function isValidOptionalDateOrTimestamp(data, field) {
+      return !(field in data) || data[field] == null ||
+        data[field] is timestamp ||
+        (data[field] is string && data[field].size() <= 64) ||
+        isValidSerializedTimestamp(data[field]);
+    }
+
+    function isValidOptionalUrl(data, field, maxLen) {
+      return !(field in data) || data[field] == null || data[field] == '' ||
+        (data[field] is string &&
+          data[field].size() <= maxLen &&
+          (data[field].matches('^https://.*') || data[field].matches('^http://.*')));
+    }
+
+    function isValidOptionalList(data, field, maxSize) {
+      return !(field in data) || data[field] == null ||
+        (data[field] is list && data[field].size() <= maxSize);
+    }
+
+    function isValidOptionalMap(data, field, maxKeys) {
+      return !(field in data) || data[field] == null ||
+        (data[field] is map && data[field].keys().size() <= maxKeys);
+    }
+
+    // ─── Domain Validators (used in BOTH create and update) ────────
+
+    function isValidUserProfile(data, userId) {
+      return hasReasonableKeyCount(data, 60) &&
+        !data.keys().hasAny(['role', 'roles', 'isAdmin', 'admin', 'permissions']) &&
+        (!('uid' in data) || (data.uid is string && data.uid == userId)) &&
+        (!('userId' in data) || (data.userId is string && data.userId == userId));
+    }
+
+    function isValidIntegration(data, userId) {
+      return hasOnlyAllowedFields(data, [
+          'refresh_token', 'access_token', 'expires_at', 'scope', 'updatedAt', 'createdAt', 'userId'
+        ]) &&
+        hasReasonableKeyCount(data, 20) &&
+        isValidOptionalString(data, 'refresh_token', 4096) &&
+        isValidOptionalString(data, 'access_token', 4096) &&
+        isValidOptionalString(data, 'scope', 2048) &&
+        isValidOptionalNumber(data, 'expires_at') &&
+        isValidOptionalDateOrTimestamp(data, 'updatedAt') &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt') &&
+        (!('userId' in data) || (data.userId is string && data.userId == userId));
+    }
+
+    function isValidCloudSyncDoc(data, docId) {
+      return docId.size() > 0 && docId.size() <= 128 &&
+        hasReasonableKeyCount(data, 40) &&
+        hasOnlyAllowedFields(data, [
+          'payload', 'items', 'account', 'trades',
+          'shotId', 'tradeId', 'symbol', 'display', 'tf', 'side', 'phase',
+          'capturedAt', 'capturedIst',
+          'entry', 'exitPrice', 'sl', 'tp1', 'pnlUsd', 'costUsd', 'winProbPct', 'score',
+          'dataUrl', 'syncedAt', 'updatedAt'
+        ]) &&
+        isValidOptionalMap(data, 'payload', 200) &&
+        isValidOptionalList(data, 'items', 100) &&
+        isValidOptionalMap(data, 'account', 30) &&
+        isValidOptionalList(data, 'trades', 100) &&
+        isValidOptionalString(data, 'shotId', 128) &&
+        isValidOptionalString(data, 'tradeId', 128) &&
+        isValidOptionalString(data, 'symbol', 64) &&
+        isValidOptionalString(data, 'display', 128) &&
+        isValidOptionalString(data, 'tf', 32) &&
+        isValidOptionalString(data, 'side', 32) &&
+        isValidOptionalString(data, 'phase', 32) &&
+        isValidOptionalString(data, 'capturedAt', 64) &&
+        isValidOptionalString(data, 'capturedIst', 64) &&
+        isValidOptionalNumber(data, 'entry') &&
+        isValidOptionalNumber(data, 'exitPrice') &&
+        isValidOptionalNumber(data, 'sl') &&
+        isValidOptionalNumber(data, 'tp1') &&
+        isValidOptionalNumber(data, 'pnlUsd') &&
+        isValidOptionalNumber(data, 'costUsd') &&
+        isValidOptionalNumber(data, 'winProbPct') &&
+        isValidOptionalNumber(data, 'score') &&
+        isValidOptionalString(data, 'dataUrl', 500000) &&
+        isValidOptionalString(data, 'syncedAt', 64) &&
+        isValidOptionalDateOrTimestamp(data, 'updatedAt');
+    }
+
+    function isValidUserSettings(data, userId) {
+      return hasReasonableKeyCount(data, 40) &&
+        hasOnlyAllowedFields(data, [
+          'id', 'pin', 'darkMode',
+          'smartApiAppName', 'smartApiRedirectUrl', 'smartApiPostbackUrl',
+          'smartApiPrimaryIp', 'smartApiSecondaryIp', 'smartApiKey',
+          'smartApiClientId', 'smartApiTotpSecret', 'smartApiIsActive',
+          'googleSpreadsheetId', 'googleSpreadsheetName',
+          'investmentCashBalance', 'realizedPnL',
+          'binanceApiKey', 'binanceApiSecret', 'binanceIsActive',
+          'taxGrossSalary', 'tax80cDeclarations',
+          'integrations', 'researchTerminal'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == userId)) &&
+        isValidOptionalString(data, 'pin', 128) &&
+        isValidOptionalBool(data, 'darkMode') &&
+        isValidOptionalString(data, 'smartApiAppName', 200) &&
+        isValidOptionalString(data, 'smartApiRedirectUrl', 512) &&
+        isValidOptionalString(data, 'smartApiPostbackUrl', 512) &&
+        isValidOptionalString(data, 'smartApiPrimaryIp', 100) &&
+        isValidOptionalString(data, 'smartApiSecondaryIp', 100) &&
+        isValidOptionalString(data, 'smartApiKey', 512) &&
+        isValidOptionalString(data, 'smartApiClientId', 200) &&
+        isValidOptionalString(data, 'smartApiTotpSecret', 256) &&
+        isValidOptionalBool(data, 'smartApiIsActive') &&
+        isValidOptionalString(data, 'googleSpreadsheetId', 256) &&
+        isValidOptionalString(data, 'googleSpreadsheetName', 256) &&
+        isValidOptionalNumber(data, 'investmentCashBalance') &&
+        isValidOptionalNumber(data, 'realizedPnL') &&
+        isValidOptionalString(data, 'binanceApiKey', 512) &&
+        isValidOptionalString(data, 'binanceApiSecret', 512) &&
+        isValidOptionalBool(data, 'binanceIsActive') &&
+        isValidOptionalNonNegativeNumber(data, 'taxGrossSalary') &&
+        isValidOptionalList(data, 'tax80cDeclarations', 100) &&
+        isValidOptionalMap(data, 'integrations', 30) &&
+        (!('researchTerminal' in data) || data.researchTerminal == null || (
+          data.researchTerminal is map &&
+          data.researchTerminal.keys().hasOnly([
+            'tvNativeWatchlist', 'tvChartSymbolsV3', 'lastInstrumentKey', 'lastInputKey'
+          ]) &&
+          isValidOptionalList(data.researchTerminal, 'tvNativeWatchlist', 500) &&
+          isValidOptionalList(data.researchTerminal, 'tvChartSymbolsV3', 500) &&
+          isValidOptionalString(data.researchTerminal, 'lastInstrumentKey', 200) &&
+          isValidOptionalString(data.researchTerminal, 'lastInputKey', 200)
+        ));
+    }
+
+    function isValidGoogleContacts(data, userId) {
+      return hasReasonableKeyCount(data, 60) &&
+        hasOnlyAllowedFields(data, ['userId', 'contacts', 'updatedAt']) &&
+        hasRequiredFields(data, ['userId']) &&
+        data.userId is string &&
+        data.userId == userId &&
+        (!('contacts' in data) || data.contacts == null || (
+          data.contacts is list &&
+          data.contacts.size() <= 500 &&
+          (data.contacts.size() == 0 || data.contacts[0] is map)
+        )) &&
+        isValidOptionalDateOrTimestamp(data, 'updatedAt');
+    }
+
+    function isValidFcmToken(data, tokenId) {
+      return hasOnlyAllowedFields(data, [
+          'token', 'userId', 'deviceType', 'registeredAt', 'lastActive'
+        ]) &&
+        tokenId.size() > 0 && tokenId.size() <= 4096 &&
+        (!('token' in data) || (
+          data.token is string &&
+          data.token.size() > 0 &&
+          data.token.size() <= 4096 &&
+          data.token == tokenId
+        )) &&
+        isValidOptionalString(data, 'deviceType', 100) &&
+        isValidOptionalDateOrTimestamp(data, 'registeredAt') &&
+        isValidOptionalDateOrTimestamp(data, 'lastActive');
+    }
+
+    function isValidBankAccount(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'accountType', 'bankName', 'accountName',
+          'accountNumber', 'ifscCode', 'upiIds', 'cards',
+          'initialBalance', 'currentBalance', 'currency', 'cryptoBalances', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'bankName', 'accountName', 'initialBalance', 'currentBalance']) &&
+        isValidOptionalId(data, docId) &&
+        (!('accountType' in data) || data.accountType == null ||
+          data.accountType in ['Bank', 'Crypto Wallet', 'Platform Wallet', 'Cash']) &&
+        isValidString(data.bankName, 1, 200) &&
+        isValidString(data.accountName, 1, 200) &&
+        isValidOptionalString(data, 'accountNumber', 64) &&
+        isValidOptionalString(data, 'ifscCode', 32) &&
+        isValidOptionalList(data, 'upiIds', 50) &&
+        isValidOptionalList(data, 'cards', 50) &&
+        data.initialBalance is number &&
+        data.currentBalance is number &&
+        isValidOptionalString(data, 'currency', 20) &&
+        isValidOptionalMap(data, 'cryptoBalances', 100) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidBudgetLimit(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'category', 'limitAmount', 'month', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'category', 'limitAmount', 'month']) &&
+        isValidOptionalId(data, docId) &&
+        isValidString(data.category, 1, 120) &&
+        data.limitAmount is number && data.limitAmount >= 0 &&
+        isValidString(data.month, 1, 32) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidCcBill(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'cardName', 'bank', 'amount', 'dueEmi', 'penalty',
+          'annualCharges', 'dueDate', 'isPaid', 'paidDate', 'notes', 'bankAccountId', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'cardName', 'bank', 'amount', 'dueDate', 'isPaid']) &&
+        isValidOptionalId(data, docId) &&
+        isValidString(data.cardName, 1, 200) &&
+        isValidString(data.bank, 0, 200) &&
+        data.amount is number && data.amount >= 0 &&
+        isValidOptionalNonNegativeNumber(data, 'dueEmi') &&
+        isValidOptionalNonNegativeNumber(data, 'penalty') &&
+        isValidOptionalNonNegativeNumber(data, 'annualCharges') &&
+        isValidString(data.dueDate, 0, 64) &&
+        data.isPaid is bool &&
+        isValidOptionalString(data, 'paidDate', 64) &&
+        isValidOptionalString(data, 'notes', 2000) &&
+        isValidOptionalString(data, 'bankAccountId', 128) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidCcEmi(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'itemName', 'loanNumber', 'loanType', 'frequency',
+          'totalAmount', 'penalty', 'otherCharges', 'emiAmount',
+          'totalMonths', 'paidMonths', 'startDate', 'bank', 'notes',
+          'bankAccountId', 'paymentHistory', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'userId', 'itemName', 'totalAmount', 'emiAmount', 'totalMonths', 'paidMonths', 'startDate'
+        ]) &&
+        isValidOptionalId(data, docId) &&
+        isValidString(data.itemName, 1, 200) &&
+        isValidOptionalString(data, 'loanNumber', 128) &&
+        isValidOptionalString(data, 'loanType', 64) &&
+        (!('frequency' in data) || data.frequency == null ||
+          data.frequency in ['daily', 'weekly', 'monthly', 'yearly']) &&
+        data.totalAmount is number && data.totalAmount >= 0 &&
+        isValidOptionalNonNegativeNumber(data, 'penalty') &&
+        isValidOptionalNonNegativeNumber(data, 'otherCharges') &&
+        data.emiAmount is number && data.emiAmount >= 0 &&
+        data.totalMonths is number && data.totalMonths >= 0 &&
+        data.paidMonths is number && data.paidMonths >= 0 &&
+        isValidString(data.startDate, 0, 64) &&
+        isValidOptionalString(data, 'bank', 200) &&
+        isValidOptionalString(data, 'notes', 2000) &&
+        isValidOptionalString(data, 'bankAccountId', 128) &&
+        isValidOptionalList(data, 'paymentHistory', 600) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidFd(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'bankName', 'principal', 'interestRate', 'tenure',
+          'startDate', 'maturityDate', 'isRd', 'notes', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'userId', 'bankName', 'principal', 'interestRate', 'tenure', 'startDate', 'maturityDate'
+        ]) &&
+        isValidOptionalId(data, docId) &&
+        isValidString(data.bankName, 1, 200) &&
+        data.principal is number && data.principal >= 0 &&
+        data.interestRate is number && data.interestRate >= 0 && data.interestRate <= 100 &&
+        data.tenure is number && data.tenure >= 0 &&
+        isValidString(data.startDate, 0, 64) &&
+        isValidString(data.maturityDate, 0, 64) &&
+        isValidOptionalBool(data, 'isRd') &&
+        isValidOptionalString(data, 'notes', 2000) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidHolding(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'type', 'symbol', 'name', 'buyPrice', 'quantity',
+          'buyDate', 'assetClass', 'broker', 'schemeCode', 'isAutoSynced', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'type', 'buyPrice', 'quantity', 'buyDate', 'assetClass']) &&
+        isValidOptionalId(data, docId) &&
+        data.type in ['stock', 'mf', 'crypto'] &&
+        isValidOptionalString(data, 'symbol', 64) &&
+        isValidOptionalString(data, 'name', 200) &&
+        data.buyPrice is number && data.buyPrice >= 0 &&
+        data.quantity is number && data.quantity >= 0 &&
+        isValidString(data.buyDate, 0, 64) &&
+        isValidString(data.assetClass, 0, 64) &&
+        isValidOptionalString(data, 'broker', 120) &&
+        isValidOptionalString(data, 'schemeCode', 64) &&
+        isValidOptionalBool(data, 'isAutoSynced') &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidLedgerProfile(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'name', 'phone', 'netBalance', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'name', 'netBalance']) &&
+        isValidOptionalId(data, docId) &&
+        isValidString(data.name, 1, 200) &&
+        isValidOptionalString(data, 'phone', 64) &&
+        data.netBalance is number &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidLedgerTransaction(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'ledgerId', 'userId', 'amount', 'type', 'date',
+          'notes', 'memo', 'paymentMethod', 'linkedGlobalTxId', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'ledgerId', 'amount', 'type', 'date']) &&
+        isValidOptionalId(data, docId) &&
+        isValidString(data.ledgerId, 1, 128) &&
+        data.amount is number && data.amount >= 0 &&
+        data.type in ['gave', 'got'] &&
+        isValidString(data.date, 0, 64) &&
+        isValidOptionalString(data, 'notes', 2000) &&
+        isValidOptionalString(data, 'memo', 2000) &&
+        isValidOptionalString(data, 'paymentMethod', 128) &&
+        isValidOptionalString(data, 'linkedGlobalTxId', 128) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidPendingPayment(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'type', 'person', 'contactResourceName',
+          'amount', 'dueDate', 'completed', 'notified', 'notes', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'type', 'person', 'amount', 'dueDate', 'completed']) &&
+        isValidOptionalId(data, docId) &&
+        data.type in ['owe', 'owed'] &&
+        isValidString(data.person, 1, 200) &&
+        isValidOptionalString(data, 'contactResourceName', 200) &&
+        data.amount is number && data.amount >= 0 &&
+        isValidString(data.dueDate, 0, 64) &&
+        data.completed is bool &&
+        isValidOptionalBool(data, 'notified') &&
+        isValidOptionalString(data, 'notes', 2000) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidPhysicalAsset(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'name', 'type', 'purchasePrice', 'purchaseDate',
+          'currentValue', 'notes', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'name', 'type', 'purchasePrice', 'purchaseDate', 'currentValue']) &&
+        isValidOptionalId(data, docId) &&
+        isValidString(data.name, 1, 200) &&
+        isValidString(data.type, 1, 100) &&
+        data.purchasePrice is number && data.purchasePrice >= 0 &&
+        isValidString(data.purchaseDate, 0, 64) &&
+        data.currentValue is number && data.currentValue >= 0 &&
+        isValidOptionalString(data, 'notes', 2000) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidPropFirmAccount(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'firmName', 'accountName', 'accountNumber', 'accountSize',
+          'status', 'currentBalance', 'maxDrawdownLimit', 'dailyLossLimit',
+          'profitTarget', 'payoutFrequency', 'nextPayoutDate', 'statusUpdatedAt',
+          'challengeId', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'userId', 'firmName', 'accountName', 'accountSize',
+          'status', 'currentBalance', 'maxDrawdownLimit', 'dailyLossLimit'
+        ]) &&
+        isValidOptionalId(data, docId) &&
+        isValidString(data.firmName, 1, 200) &&
+        isValidString(data.accountName, 1, 200) &&
+        isValidOptionalString(data, 'accountNumber', 128) &&
+        data.accountSize is number && data.accountSize >= 0 &&
+        data.status in ['Active', 'Breached', 'Passed'] &&
+        data.currentBalance is number &&
+        data.maxDrawdownLimit is number &&
+        data.dailyLossLimit is number &&
+        isValidOptionalNumber(data, 'profitTarget') &&
+        (!('payoutFrequency' in data) || data.payoutFrequency == null ||
+          data.payoutFrequency in ['Daily', 'Weekly', 'Bi-Weekly', 'Monthly', 'On-Demand']) &&
+        isValidOptionalString(data, 'nextPayoutDate', 64) &&
+        isValidOptionalString(data, 'statusUpdatedAt', 64) &&
+        isValidOptionalString(data, 'challengeId', 128) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidPropFirmChallenge(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'firmName', 'accountSize', 'cost', 'activationFee',
+          'isGiveaway', 'phase', 'purchaseDate', 'platform',
+          'maxDrawdownLimit', 'dailyLossLimit', 'profitTarget',
+          'payoutFrequency', 'nextPayoutDate', 'statusUpdatedAt', 'notes', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'firmName', 'accountSize', 'cost', 'phase', 'purchaseDate']) &&
+        isValidOptionalId(data, docId) &&
+        isValidString(data.firmName, 1, 200) &&
+        data.accountSize is number && data.accountSize >= 0 &&
+        data.cost is number && data.cost >= 0 &&
+        isValidOptionalNonNegativeNumber(data, 'activationFee') &&
+        isValidOptionalBool(data, 'isGiveaway') &&
+        data.phase in ['Phase 1', 'Phase 2', 'Phase 3', 'Instant Funded', 'Funded', 'Failed'] &&
+        isValidString(data.purchaseDate, 0, 64) &&
+        isValidOptionalString(data, 'platform', 64) &&
+        isValidOptionalNumber(data, 'maxDrawdownLimit') &&
+        isValidOptionalNumber(data, 'dailyLossLimit') &&
+        isValidOptionalNumber(data, 'profitTarget') &&
+        (!('payoutFrequency' in data) || data.payoutFrequency == null ||
+          data.payoutFrequency in ['Daily', 'Weekly', 'Bi-Weekly', 'Monthly', 'On-Demand']) &&
+        isValidOptionalString(data, 'nextPayoutDate', 64) &&
+        isValidOptionalString(data, 'statusUpdatedAt', 64) &&
+        isValidOptionalString(data, 'notes', 2000) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidPropFirmPayout(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'accountId', 'firmName', 'amount', 'payoutMethod',
+          'cryptoCurrency', 'exchangeRate', 'finalAmountINR', 'transferredTo',
+          'bankAccountId', 'transactionId', 'payoutDate', 'status',
+          'certificateUrl', 'emailProofUrl', 'notes', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'firmName', 'amount', 'payoutDate', 'status']) &&
+        isValidOptionalId(data, docId) &&
+        isValidOptionalString(data, 'accountId', 128) &&
+        isValidString(data.firmName, 1, 200) &&
+        data.amount is number && data.amount >= 0 &&
+        (!('payoutMethod' in data) || data.payoutMethod == null ||
+          data.payoutMethod in ['Rise', 'Deel', 'Crypto', 'Direct Bank', 'Wallet', 'Other']) &&
+        (!('cryptoCurrency' in data) || data.cryptoCurrency == null ||
+          data.cryptoCurrency in ['USDT', 'BTC', 'ETH', 'Other']) &&
+        isValidOptionalNonNegativeNumber(data, 'exchangeRate') &&
+        isValidOptionalNonNegativeNumber(data, 'finalAmountINR') &&
+        (!('transferredTo' in data) || data.transferredTo == null ||
+          data.transferredTo in ['Bank', 'Cash', 'Wallet', 'None']) &&
+        isValidOptionalString(data, 'bankAccountId', 128) &&
+        isValidOptionalString(data, 'transactionId', 128) &&
+        isValidString(data.payoutDate, 0, 64) &&
+        data.status in ['Requested', 'Processing', 'Paid'] &&
+        isValidOptionalUrl(data, 'certificateUrl', 2048) &&
+        isValidOptionalUrl(data, 'emailProofUrl', 2048) &&
+        isValidOptionalString(data, 'notes', 2000) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidRealizedTrade(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'type', 'symbol', 'name',
+          'buyPrice', 'exitPrice', 'quantity', 'pnl', 'exitDate', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'type', 'buyPrice', 'exitPrice', 'quantity', 'pnl', 'exitDate']) &&
+        isValidOptionalId(data, docId) &&
+        data.type in ['stock', 'mf', 'crypto'] &&
+        isValidOptionalString(data, 'symbol', 64) &&
+        isValidOptionalString(data, 'name', 200) &&
+        data.buyPrice is number && data.buyPrice >= 0 &&
+        data.exitPrice is number && data.exitPrice >= 0 &&
+        data.quantity is number && data.quantity >= 0 &&
+        data.pnl is number &&
+        isValidString(data.exitDate, 0, 64) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidRecurringBill(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'type', 'title', 'amount', 'category',
+          'nextDueDate', 'frequency', 'notified', 'bankAccountId', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'title', 'amount', 'category', 'nextDueDate', 'frequency']) &&
+        isValidOptionalId(data, docId) &&
+        (!('type' in data) || data.type == null || data.type in ['income', 'expense']) &&
+        isValidString(data.title, 1, 200) &&
+        data.amount is number && data.amount >= 0 &&
+        isValidString(data.category, 0, 120) &&
+        isValidString(data.nextDueDate, 0, 64) &&
+        data.frequency in ['monthly', 'yearly'] &&
+        isValidOptionalBool(data, 'notified') &&
+        isValidOptionalString(data, 'bankAccountId', 128) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidSavingsGoal(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'title', 'targetAmount', 'currentSavings', 'deadline', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'title', 'targetAmount', 'currentSavings', 'deadline']) &&
+        isValidOptionalId(data, docId) &&
+        isValidString(data.title, 1, 200) &&
+        data.targetAmount is number && data.targetAmount >= 0 &&
+        data.currentSavings is number && data.currentSavings >= 0 &&
+        isValidString(data.deadline, 0, 64) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidSip(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'name', 'amount', 'startDate', 'sipDate', 'assetClass', 'broker', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'name', 'amount', 'startDate', 'sipDate', 'assetClass']) &&
+        isValidOptionalId(data, docId) &&
+        isValidString(data.name, 1, 200) &&
+        data.amount is number && data.amount >= 0 &&
+        isValidString(data.startDate, 0, 64) &&
+        data.sipDate is number && data.sipDate >= 1 && data.sipDate <= 31 &&
+        isValidString(data.assetClass, 0, 64) &&
+        isValidOptionalString(data, 'broker', 120) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidTask(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'title', 'description', 'dueDate', 'status', 'notified',
+          'emailSent', 'googleTaskId', 'googleCalendarEventId',
+          'syncedToCalendar', 'syncedToTasks', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'title', 'dueDate', 'status', 'notified']) &&
+        isValidOptionalId(data, docId) &&
+        isValidString(data.title, 1, 500) &&
+        isValidOptionalString(data, 'description', 5000) &&
+        (data.dueDate is timestamp ||
+          (data.dueDate is string && data.dueDate.size() <= 64) ||
+          isValidSerializedTimestamp(data.dueDate)) &&
+        data.status in ['pending', 'completed'] &&
+        data.notified is bool &&
+        isValidOptionalBool(data, 'emailSent') &&
+        isValidOptionalString(data, 'googleTaskId', 256) &&
+        isValidOptionalString(data, 'googleCalendarEventId', 256) &&
+        isValidOptionalBool(data, 'syncedToCalendar') &&
+        isValidOptionalBool(data, 'syncedToTasks') &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidTransaction(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'type', 'category', 'amount', 'currency', 'exchangeRate',
+          'date', 'notes', 'bankAccountId', 'toBankAccountId', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'type', 'category', 'amount', 'date']) &&
+        isValidOptionalId(data, docId) &&
+        data.type in ['income', 'expense', 'transfer', 'cash_withdrawal', 'refund'] &&
+        isValidString(data.category, 0, 120) &&
+        data.amount is number && data.amount >= 0 &&
+        isValidOptionalString(data, 'currency', 20) &&
+        isValidOptionalNonNegativeNumber(data, 'exchangeRate') &&
+        isValidString(data.date, 0, 64) &&
+        isValidOptionalString(data, 'notes', 2000) &&
+        isValidOptionalString(data, 'bankAccountId', 128) &&
+        isValidOptionalString(data, 'toBankAccountId', 128) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    function isValidWatchlistItem(data, docId) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'userId', 'type', 'symbol', 'name', 'schemeCode', 'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['userId', 'type']) &&
+        isValidOptionalId(data, docId) &&
+        data.type in ['stock', 'mf', 'crypto'] &&
+        isValidOptionalString(data, 'symbol', 64) &&
+        isValidOptionalString(data, 'name', 200) &&
+        isValidOptionalString(data, 'schemeCode', 64) &&
+        isValidOptionalDateOrTimestamp(data, 'createdAt');
+    }
+
+    // ─── User Profile, Integrations, Cloud Sync, Settings, Contacts ─
     match /users/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+        isValidUserProfile(request.resource.data, userId) &&
+        (!('uid' in resource.data) || !('uid' in request.resource.data) || request.resource.data.uid == resource.data.uid) &&
+        (!('userId' in resource.data) || !('userId' in request.resource.data) || request.resource.data.userId == resource.data.userId);
     }
+
     match /users/{userId}/integrations/{integrationId} {
-      allow read, write: if isOwner(userId);
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidIntegration(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+        isValidIntegration(request.resource.data, userId) &&
+        (!('userId' in resource.data) || !('userId' in request.resource.data) || request.resource.data.userId == resource.data.userId);
     }
+
     match /users/{userId}/cloudSync/{docId} {
-      allow read, write: if isOwner(userId);
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidCloudSyncDoc(request.resource.data, docId);
+      allow update: if isOwner(userId) && isValidCloudSyncDoc(request.resource.data, docId);
     }
+
     match /usersettings/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUserSettings(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+        isValidUserSettings(request.resource.data, userId) &&
+        (!('id' in resource.data) || !('id' in request.resource.data) || request.resource.data.id == resource.data.id);
     }
-    match /pendingPayments/{paymentId} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+    match /googleContacts/{userId} {
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidGoogleContacts(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+        isValidGoogleContacts(request.resource.data, userId) &&
+        (!('userId' in resource.data) || request.resource.data.userId == resource.data.userId);
+    }
+
+    // ─── Push Notification FCM Tokens ──────────────────────────────
+    match /fcmTokens/{tokenId} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidFcmToken(request.resource.data, tokenId);
+      allow update: if isValidOwnerUpdate() && isValidFcmToken(request.resource.data, tokenId);
+      allow delete: if isOwnerDelete();
+    }
+
+    // ─── Personal Finance & Core Collections ───────────────────────
+    match /bankAccounts/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidBankAccount(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidBankAccount(request.resource.data, id);
+      allow delete: if isOwnerDelete();
+    }
+
+    match /budgetLimits/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidBudgetLimit(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidBudgetLimit(request.resource.data, id);
+      allow delete: if isOwnerDelete();
+    }
+
+    match /ccbills/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidCcBill(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidCcBill(request.resource.data, id);
+      allow delete: if isOwnerDelete();
+    }
+
+    match /ccemis/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidCcEmi(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidCcEmi(request.resource.data, id);
+      allow delete: if isOwnerDelete();
+    }
+
+    match /fds/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidFd(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidFd(request.resource.data, id);
+      allow delete: if isOwnerDelete();
+    }
+
+    match /holdings/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidHolding(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidHolding(request.resource.data, id);
+      allow delete: if isOwnerDelete();
+    }
+
+    match /ledger_profiles/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidLedgerProfile(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidLedgerProfile(request.resource.data, id);
+      allow delete: if isOwnerDelete();
+    }
+
+    match /ledger_transactions/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidLedgerTransaction(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidLedgerTransaction(request.resource.data, id);
+      allow delete: if isOwnerDelete();
+    }
+
+    match /pendingPayments/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidPendingPayment(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidPendingPayment(request.resource.data, id);
+      allow delete: if isOwnerDelete();
+    }
+
+    match /physicalAssets/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidPhysicalAsset(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidPhysicalAsset(request.resource.data, id);
+      allow delete: if isOwnerDelete();
+    }
+
+    match /realizedTrades/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidRealizedTrade(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidRealizedTrade(request.resource.data, id);
+      allow delete: if isOwnerDelete();
+    }
+
+    match /recurringBills/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidRecurringBill(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidRecurringBill(request.resource.data, id);
+      allow delete: if isOwnerDelete();
     }
 
     match /savingsGoals/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidSavingsGoal(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidSavingsGoal(request.resource.data, id);
+      allow delete: if isOwnerDelete();
     }
-    match /budgetLimits/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /tasks/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /recurringBills/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /watchlist/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /bankAccounts/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /transactions/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /physicalAssets/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /ccemis/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /ccbills/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /fdRd/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /ledgers/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /investments/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /realizedTrades/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /holdings/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
+
     match /sips/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /fds/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidSip(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidSip(request.resource.data, id);
+      allow delete: if isOwnerDelete();
     }
 
-    // ─── Push Notification FCM Tokens ─────────────────────────────────
-    match /fcmTokens/{tokenId} {
-      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.userId == 'shared_user_session');
-      allow create: if isSignedIn() && (request.resource.data.userId == request.auth.uid || request.resource.data.userId == 'shared_user_session');
-      allow update: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.userId == 'shared_user_session');
-      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.userId == 'shared_user_session');
+    match /tasks/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidTask(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidTask(request.resource.data, id);
+      allow delete: if isOwnerDelete();
     }
 
-    // ─── Prop Firm Collections ───────────────────────────────────────
+    match /transactions/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidTransaction(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidTransaction(request.resource.data, id);
+      allow delete: if isOwnerDelete();
+    }
+
+    match /watchlist/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidWatchlistItem(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidWatchlistItem(request.resource.data, id);
+      allow delete: if isOwnerDelete();
+    }
+
+    // ─── Prop Firm Collections ─────────────────────────────────────
     match /propFirmAccounts/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /propFirmChallenges/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-    match /propFirmPayouts/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidPropFirmAccount(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidPropFirmAccount(request.resource.data, id);
+      allow delete: if isOwnerDelete();
     }
 
-    // ─── Generic Rules for All Collections ──────────────────────────
-    match /{collection}/{id} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    match /propFirmChallenges/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidPropFirmChallenge(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidPropFirmChallenge(request.resource.data, id);
+      allow delete: if isOwnerDelete();
+    }
+
+    match /propFirmPayouts/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate() && isValidPropFirmPayout(request.resource.data, id);
+      allow update: if isValidOwnerUpdate() && isValidPropFirmPayout(request.resource.data, id);
+      allow delete: if isOwnerDelete();
+    }
+
+    // ─── Legacy Collections (owner-scoped, key-capped) ─────────────
+    match /fdRd/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate();
+      allow update: if isValidOwnerUpdate();
+      allow delete: if isOwnerDelete();
+    }
+
+    match /investments/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate();
+      allow update: if isValidOwnerUpdate();
+      allow delete: if isOwnerDelete();
+    }
+
+    match /ledgers/{id} {
+      allow read: if isOwnerRead();
+      allow create: if isValidOwnerCreate();
+      allow update: if isValidOwnerUpdate();
+      allow delete: if isOwnerDelete();
+    }
+
+    // ─── Default-Deny Catch-All ────────────────────────────────────
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

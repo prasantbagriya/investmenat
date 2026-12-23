@@ -1,15 +1,22 @@
+from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Header, Query
 import httpx
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from backend.core.config import settings
-from typing import Optional
+from typing import Literal, Optional
 
 router = APIRouter()
 
+ALLOWED_INFO_TYPES = {"gainers", "losers", "52week_high", "52week_low", "volume_shockers"}
+ALLOWED_INTERVALS = {"1minute", "30minute", "day", "week", "month"}
+
+def _safe_seg(val: str) -> str:
+    return quote(val.strip(), safe="")
+
 def get_upstox_headers(authorization: str = Header(...)):
     """Dependency to extract and validate the authorization token"""
-    if not authorization:
-        raise HTTPException(status_code=401, detail="Missing authorization token")
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing or invalid authorization token")
     return {
         "Api-Version": "2.0",
         "Authorization": authorization,
@@ -17,16 +24,16 @@ def get_upstox_headers(authorization: str = Header(...)):
     }
 
 class OrderRequest(BaseModel):
-    quantity: int
-    product: str # D, I, CO, BO, AMO
-    validity: str # DAY, IOC
-    price: float
-    tag: Optional[str] = None
-    instrument_token: str
-    order_type: str # MARKET, LIMIT, SL, SL-M
-    transaction_type: str # BUY, SELL
-    disclosed_quantity: int = 0
-    trigger_price: float = 0
+    quantity: int = Field(gt=0)
+    product: Literal["D", "I", "CO", "BO", "AMO"]
+    validity: Literal["DAY", "IOC"]
+    price: float = Field(ge=0)
+    tag: Optional[str] = Field(default=None, max_length=64)
+    instrument_token: str = Field(min_length=1, max_length=64)
+    order_type: Literal["MARKET", "LIMIT", "SL", "SL-M"]
+    transaction_type: Literal["BUY", "SELL"]
+    disclosed_quantity: int = Field(default=0, ge=0)
+    trigger_price: float = Field(default=0, ge=0)
     is_amo: bool = False
 
 @router.get("/profile")
@@ -84,24 +91,26 @@ async def place_order(order: OrderRequest, headers: dict = Depends(get_upstox_he
 
 @router.get("/market-quote")
 async def get_market_quote(symbol: str, headers: dict = Depends(get_upstox_headers)):
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=10.0) as client:
         response = await client.get(
-            f"{settings.UPSTOX_API_BASE_URL}/market-quote/quotes?instrument_key={symbol}", 
+            f"{settings.UPSTOX_API_BASE_URL}/market-quote/quotes",
+            params={"instrument_key": symbol},
             headers=headers
         )
         if response.status_code != 200:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise HTTPException(status_code=response.status_code, detail="Upstox quote request failed")
         return response.json()
 
 @router.get("/option-chain")
 async def get_option_chain(instrument_key: str, expiry_date: str, headers: dict = Depends(get_upstox_headers)):
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=10.0) as client:
         response = await client.get(
-            f"{settings.UPSTOX_API_BASE_URL}/option/chain?instrument_key={instrument_key}&expiry_date={expiry_date}", 
+            f"{settings.UPSTOX_API_BASE_URL}/option/chain",
+            params={"instrument_key": instrument_key, "expiry_date": expiry_date},
             headers=headers
         )
         if response.status_code != 200:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise HTTPException(status_code=response.status_code, detail="Upstox option chain request failed")
         return response.json()
 
 @router.get("/historical-data")
@@ -112,169 +121,156 @@ async def get_historical_data(
     from_date: Optional[str] = None, 
     headers: dict = Depends(get_upstox_headers)
 ):
-    async with httpx.AsyncClient() as client:
+    safe_key = _safe_seg(instrument_key)
+    async with httpx.AsyncClient(timeout=10.0) as client:
         if interval and to_date and from_date:
-            url = f"{settings.UPSTOX_API_BASE_URL}/historical-candle/{instrument_key}/{interval}/{to_date}/{from_date}"
+            if interval not in ALLOWED_INTERVALS:
+                raise HTTPException(status_code=400, detail="Invalid interval")
+            url = f"{settings.UPSTOX_API_BASE_URL}/historical-candle/{safe_key}/{_safe_seg(interval)}/{_safe_seg(to_date)}/{_safe_seg(from_date)}"
         else:
-            url = f"{settings.UPSTOX_API_BASE_URL}/historical-candle/intraday/{instrument_key}/1minute"
+            url = f"{settings.UPSTOX_API_BASE_URL}/historical-candle/intraday/{safe_key}/1minute"
             
         response = await client.get(url, headers=headers)
         if response.status_code != 200:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise HTTPException(status_code=response.status_code, detail="Upstox historical data request failed")
         return response.json()
 
-# ─────────────────────────────────────────────────────────────────
-# FUNDAMENTALS — PE, PB, Dividend Yield, EPS, 52W High/Low, ROCE
-# ─────────────────────────────────────────────────────────────────
 @router.get("/fundamentals")
 async def get_fundamentals(
     symbol: str = Query(..., description="Instrument key e.g. NSE_EQ|INE002A01018"),
     headers: dict = Depends(get_upstox_headers)
 ):
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=10.0) as client:
         response = await client.get(
-            f"{settings.UPSTOX_API_BASE_URL}/market-quote/quotes?instrument_key={symbol}",
+            f"{settings.UPSTOX_API_BASE_URL}/market-quote/quotes",
+            params={"instrument_key": symbol},
             headers=headers
         )
         if response.status_code != 200:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise HTTPException(status_code=response.status_code, detail="Upstox fundamentals request failed")
         return response.json()
 
-# ─────────────────────────────────────────────────────────────────
-# TRADE PROFIT & LOSS — Historical realized P&L per segment
-# ─────────────────────────────────────────────────────────────────
 @router.get("/trade-pnl")
 async def get_trade_pnl(
     segment: str = Query("EQ", description="Segment: EQ, FO, COM, etc."),
-    financial_year: str = Query("2023-24"),
+    financial_year: str = Query("2425"),
     from_date: Optional[str] = None,
     to_date: Optional[str] = None,
     headers: dict = Depends(get_upstox_headers)
 ):
-    params = f"?segment={segment}&financial_year={financial_year}"
+    qp = {"segment": segment, "financial_year": financial_year}
     if from_date:
-        params += f"&from_date={from_date}"
+        qp["from_date"] = from_date
     if to_date:
-        params += f"&to_date={to_date}"
-    async with httpx.AsyncClient() as client:
+        qp["to_date"] = to_date
+    async with httpx.AsyncClient(timeout=10.0) as client:
         response = await client.get(
-            f"{settings.UPSTOX_API_BASE_URL}/trade/profit-loss/data{params}",
+            f"{settings.UPSTOX_API_BASE_URL}/trade/profit-loss/data",
+            params=qp,
             headers=headers
         )
         if response.status_code != 200:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise HTTPException(status_code=response.status_code, detail="Upstox trade PnL request failed")
         return response.json()
 
-# ─────────────────────────────────────────────────────────────────
-# TRADE P&L CHARGES — Brokerage and tax charges on P&L
-# ─────────────────────────────────────────────────────────────────
 @router.get("/trade-pnl-charges")
 async def get_trade_pnl_charges(
     segment: str = Query("EQ"),
-    financial_year: str = Query("2023-24"),
+    financial_year: str = Query("2425"),
     headers: dict = Depends(get_upstox_headers)
 ):
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=10.0) as client:
         response = await client.get(
-            f"{settings.UPSTOX_API_BASE_URL}/trade/profit-loss/charges?segment={segment}&financial_year={financial_year}",
+            f"{settings.UPSTOX_API_BASE_URL}/trade/profit-loss/charges",
+            params={"segment": segment, "financial_year": financial_year},
             headers=headers
         )
         if response.status_code != 200:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise HTTPException(status_code=response.status_code, detail="Upstox charges request failed")
         return response.json()
 
-# ─────────────────────────────────────────────────────────────────
-# MARKET INFORMATION — Gainers / Losers / Most Active
-# ─────────────────────────────────────────────────────────────────
 @router.get("/market-info")
 async def get_market_info(
     info_type: str = Query("gainers", description="gainers | losers | 52week_high | 52week_low | volume_shockers"),
     data_type: str = Query("cash_leaders"),
     headers: dict = Depends(get_upstox_headers)
 ):
-    async with httpx.AsyncClient() as client:
+    if info_type not in ALLOWED_INFO_TYPES:
+        raise HTTPException(status_code=400, detail="Unsupported info_type")
+    async with httpx.AsyncClient(timeout=10.0) as client:
         response = await client.get(
-            f"{settings.UPSTOX_API_BASE_URL}/market-information/{info_type}?data_type={data_type}",
+            f"{settings.UPSTOX_API_BASE_URL}/market-information/{_safe_seg(info_type)}",
+            params={"data_type": data_type},
             headers=headers
         )
         if response.status_code != 200:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise HTTPException(status_code=response.status_code, detail="Upstox market info request failed")
         return response.json()
 
-# ─────────────────────────────────────────────────────────────────
-# FULL MARKET QUOTES — Bulk LTP for multiple instruments
-# ─────────────────────────────────────────────────────────────────
 @router.get("/ltp")
 async def get_ltp(
     instrument_key: str = Query(..., description="Comma-separated instrument keys"),
     headers: dict = Depends(get_upstox_headers)
 ):
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=10.0) as client:
         response = await client.get(
-            f"{settings.UPSTOX_API_BASE_URL}/market-quote/ltp?instrument_key={instrument_key}",
+            f"{settings.UPSTOX_API_BASE_URL}/market-quote/ltp",
+            params={"instrument_key": instrument_key},
             headers=headers
         )
         if response.status_code != 200:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise HTTPException(status_code=response.status_code, detail="Upstox LTP request failed")
         return response.json()
 
-# ─────────────────────────────────────────────────────────────────
-# GTT ORDERS — Good Till Triggered Order Management
-# ─────────────────────────────────────────────────────────────────
 @router.get("/gtt-orders")
 async def get_gtt_orders(headers: dict = Depends(get_upstox_headers)):
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=10.0) as client:
         response = await client.get(
             f"{settings.UPSTOX_API_BASE_URL}/order/gtt/list",
             headers=headers
         )
         if response.status_code != 200:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise HTTPException(status_code=response.status_code, detail="Upstox GTT list request failed")
         return response.json()
 
-# ─────────────────────────────────────────────────────────────────
-# BROKERAGE CALCULATOR — Get estimated charges before placing order
-# ─────────────────────────────────────────────────────────────────
 @router.get("/brokerage")
 async def get_brokerage(
     instrument_key: str,
-    quantity: int,
+    quantity: int = Query(..., gt=0),
     product: str = Query("D"),
     transaction_type: str = Query("BUY"),
-    price: float = Query(0),
+    price: float = Query(0, ge=0),
     headers: dict = Depends(get_upstox_headers)
 ):
-    async with httpx.AsyncClient() as client:
-        params = (
-            f"instrument_token={instrument_key}"
-            f"&quantity={quantity}"
-            f"&product={product}"
-            f"&transaction_type={transaction_type}"
-            f"&price={price}"
-        )
+    async with httpx.AsyncClient(timeout=10.0) as client:
         response = await client.get(
-            f"{settings.UPSTOX_API_BASE_URL}/charges/brokerage?{params}",
+            f"{settings.UPSTOX_API_BASE_URL}/charges/brokerage",
+            params={
+                "instrument_token": instrument_key,
+                "quantity": quantity,
+                "product": product,
+                "transaction_type": transaction_type,
+                "price": price,
+            },
             headers=headers
         )
         if response.status_code != 200:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise HTTPException(status_code=response.status_code, detail="Upstox brokerage request failed")
         return response.json()
 
-# ─────────────────────────────────────────────────────────────────
-# OPTION EXPIRY DATES — Get list of expiry dates for a symbol
-# ─────────────────────────────────────────────────────────────────
 @router.get("/option-expiry")
 async def get_option_expiry(
     instrument_key: str,
     headers: dict = Depends(get_upstox_headers)
 ):
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=10.0) as client:
         response = await client.get(
-            f"{settings.UPSTOX_API_BASE_URL}/option/contract?instrument_key={instrument_key}",
+            f"{settings.UPSTOX_API_BASE_URL}/option/contract",
+            params={"instrument_key": instrument_key},
             headers=headers
         )
         if response.status_code != 200:
-            raise HTTPException(status_code=response.status_code, detail=response.text)
+            raise HTTPException(status_code=response.status_code, detail="Upstox option expiry request failed")
         return response.json()
 
 # ─────────────────────────────────────────────────────────────────

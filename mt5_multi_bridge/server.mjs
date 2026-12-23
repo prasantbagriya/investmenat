@@ -157,22 +157,25 @@ function enqueueCmd(accountId, cmd) {
   q.push(cmd);
 }
 
-async function triggerScan(tf = 'BOTH', triggerSource = 'timer') {
+async function triggerScan(tf = 'ALL', triggerSource = 'timer') {
   if (scanBusy) return lastCycle;
   scanBusy = true;
   try {
-    if (tf === 'BOTH' || tf === 'MTF') {
-      const r1h = await runAutoCycle({ registry, liveState, barCache, enqueueCmd, auditLog, tf: '1H', triggerSource });
-      const r15 = await runAutoCycle({ registry, liveState, barCache, enqueueCmd, auditLog, tf: '15m', triggerSource });
-      const merged = [...(r1h.signals || []), ...(r15.signals || [])].sort((a, b) => (b.priority || 0) - (a.priority || 0));
+    if (tf === 'ALL' || tf === 'BOTH' || tf === 'MTF') {
+      const tfs = ['1H', '15m', '5m', '3m'];
+      const results = [];
+      for (const t of tfs) {
+        results.push(await runAutoCycle({ registry, liveState, barCache, enqueueCmd, auditLog, tf: t, triggerSource }));
+      }
+      const merged = results.flatMap((r) => r.signals || []).sort((a, b) => (b.priority || 0) - (a.priority || 0));
       lastCycle = {
-        startedAt: r1h.startedAt,
-        finishedAt: r15.finishedAt,
-        tf: '15m+1H',
+        startedAt: results[0]?.startedAt || new Date().toISOString(),
+        finishedAt: results[results.length - 1]?.finishedAt || new Date().toISOString(),
+        tf: '3m+5m+15m+1H',
         triggerSource,
         count: merged.length,
         liveReady: merged.filter((s) => s.statusLabel === 'LIVE READY').length,
-        autoActions: [...(r1h.autoActions || []), ...(r15.autoActions || [])],
+        autoActions: results.flatMap((r) => r.autoActions || []),
         signals: merged,
       };
     } else {
@@ -185,9 +188,9 @@ async function triggerScan(tf = 'BOTH', triggerSource = 'timer') {
   return lastCycle;
 }
 
-// Run first multi-TF (15m + 1H) signal scan on startup + every 60 seconds
-setTimeout(() => { triggerScan('BOTH', 'startup').catch(() => {}); }, 2500);
-setInterval(() => { triggerScan('BOTH', 'cron60s').catch(() => {}); }, 60_000);
+// Run first full multi-TF (3m + 5m + 15m + 1H) signal scan on startup + every 60 seconds
+setTimeout(() => { triggerScan('ALL', 'startup').catch(() => {}); }, 2500);
+setInterval(() => { triggerScan('ALL', 'cron60s').catch(() => {}); }, 60_000);
 
 // Zero-config local MT5 File Bridge poll (works on EC2/PC with NO WebRequest whitelist required!)
 async function pollFileBridge() {
@@ -273,7 +276,7 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/mt5-hub/scan-now' && req.method === 'POST') {
       const b = await readJson(req);
-      const tf = ['15m', '1H', '4H', 'BOTH'].includes(b.tf) ? b.tf : 'BOTH';
+      const tf = ['3m', '5m', '15m', '1H', '4H', 'ALL', 'BOTH'].includes(b.tf) ? b.tf : 'ALL';
       const out = await triggerScan(tf, 'manual');
       return sendJson(res, 200, { ok: true, ...out });
     }

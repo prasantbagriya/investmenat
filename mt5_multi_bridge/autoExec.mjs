@@ -26,11 +26,32 @@ const lastAutoEntryMs = new Map(); // `${accountId}|${symKey}` -> ts
 const dayStartEquity = new Map();  // `${accountId}|${YYYY-MM-DD}` -> equity
 
 function tfToYahoo(tf) {
+  if (tf === '3m') return { interval: '1m', range: '1d' };
   if (tf === '5m') return { interval: '5m', range: '5d' };
   if (tf === '15m') return { interval: '15m', range: '5d' };
   if (tf === '1H') return { interval: '60m', range: '1mo' };
   if (tf === '1D') return { interval: '1d', range: '1y' };
   return { interval: '60m', range: '1mo' };
+}
+
+function aggregateBars(bars, bucketSec) {
+  const out = [];
+  let cur = null;
+  for (const b of bars) {
+    const tSec = Math.floor(b[0] / 1000);
+    const bt = Math.floor(tSec / bucketSec) * bucketSec * 1000;
+    if (!cur || cur[0] !== bt) {
+      if (cur) out.push(cur);
+      cur = [bt, b[1], b[2], b[3], b[4], b[5] || 0];
+    } else {
+      cur[2] = Math.max(cur[2], b[2]);
+      cur[3] = Math.min(cur[3], b[3]);
+      cur[4] = b[4];
+      cur[5] += (b[5] || 0);
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
 }
 
 async function fetchYahooBars(ticker, tf) {
@@ -55,9 +76,10 @@ async function fetchYahooBars(ticker, tf) {
       if (q.open?.[i] == null || q.high?.[i] == null || q.low?.[i] == null || q.close?.[i] == null) continue;
       bars.push([ts[i] * 1000, Number(q.open[i]), Number(q.high[i]), Number(q.low[i]), Number(q.close[i]), Number(q.volume?.[i] || 0)]);
     }
-    if (bars.length >= 20) {
-      yahooCache.set(k, { ts: Date.now(), bars });
-      return bars;
+    const finalBars = tf === '3m' ? aggregateBars(bars, 180) : bars;
+    if (finalBars.length >= 20) {
+      yahooCache.set(k, { ts: Date.now(), bars: finalBars });
+      return finalBars;
     }
     return hit?.bars || null;
   } catch {
@@ -151,7 +173,7 @@ export async function runAutoCycle({ registry, liveState, barCache, enqueueCmd, 
   const jpyBars = await fetchYahooBars('USDJPY=X', '1H');
   const usdJpy = jpyBars?.length ? jpyBars[jpyBars.length - 1][4] : 155;
 
-  const htfTf = tf === '1H' ? '1D' : '1H';
+  const htfTf = tf === '1H' ? '1D' : tf === '15m' ? '1H' : '15m';
   const signals = [];
 
   for (const pair of FX_PAIRS) {

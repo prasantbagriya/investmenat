@@ -1,4 +1,4 @@
-// Dedicated AI Demo ($1,000) Autonomous Paper Trading & Visual Audit Panel.
+// Dedicated AI Demo ($100,000 · FX-Only · Max Risk $1,000) Autonomous Paper Trading & Visual Audit Panel.
 // Completely isolated inside /js/autodemo/ with its own IndexedDB ('investmant_autodemo_v1')
 // plus owner-private Firebase Firestore screenshot & ledger sync.
 
@@ -106,7 +106,7 @@ function fmtDuration(startIso) {
 
 export default {
   id: 'autodemo',
-  title: 'AI Demo ($1,000)',
+  title: 'AI Demo ($100K FX)',
   area: 'bottom',
   icon: QI.ai,
   mount(el, app) {
@@ -329,7 +329,7 @@ export default {
       try {
         app.toast?.(`Asking Gemini AI (${kind}) for ${trade.display}…`, 'ok');
         const q = kind === 'postmortem'
-          ? `Analyze this CLOSED $${Math.round(state.account?.startingBalance || 1000)} AI Demo paper trade in short Hinglish. Explain WHY it ${trade.postMortem?.outcome === 'WIN' ? 'won' : 'lost'}, check costs (spread/commission/slippage) & win probability vs result, and give 1 concrete rule tweak.`
+          ? `Analyze this CLOSED $${Math.round(state.account?.startingBalance || 100000).toLocaleString('en-US')} AI Demo paper trade in short Hinglish. Explain WHY it ${trade.postMortem?.outcome === 'WIN' ? 'won' : 'lost'}, check costs (spread/commission/slippage) & win probability vs result, and give 1 concrete rule tweak.`
           : `Review this ${trade.status} ${trade.side} ${trade.display} AI Demo trade in short Hinglish: entry justification, win probability vs break-even, fees/spread drag, and risk trap.`;
         const ctx = JSON.stringify({
           symbol: trade.symbol, display: trade.display, tf: trade.tf, side: trade.side,
@@ -357,7 +357,8 @@ export default {
       const clockTxt = fmtIstFull(Date.now());
       put(headEl,
         h('div', { class: 'ad-title' },
-          h('span', { text: `AI Demo ($${Number(acc?.startingBalance || 1000).toLocaleString('en-US', { maximumFractionDigits: 0 })})` }),
+          h('span', { text: `AI Demo ($${Number(acc?.startingBalance || 100000).toLocaleString('en-US', { maximumFractionDigits: 0 })})` }),
+          h('span', { class: 'ad-pill on', text: (Array.isArray(acc?.settings?.allowedMarkets) ? acc.settings.allowedMarkets : ['forex']).map((m) => m.toUpperCase()).join('+') + ' ONLY' }),
           h('button', {
             class: `ad-pill ${mode === 'server' ? 'on' : 'warn'}`,
             style: 'cursor:pointer',
@@ -384,7 +385,7 @@ export default {
           h('button', {
             class: 'btn sm primary',
             disabled: busy,
-            text: busy ? 'Scanning…' : (mode === 'server' ? 'Scan Next 6' : 'Scan All 30'),
+            text: busy ? 'Scanning…' : (mode === 'server' ? 'Scan Next 5' : 'Scan FX'),
             onclick: () => runFullScan(true),
           }),
           h('button', {
@@ -408,12 +409,12 @@ export default {
           }),
           h('button', {
             class: 'btn sm',
-            text: 'Reset $1,000',
+            text: 'Reset $100,000',
             onclick: async () => {
-              if (!window.confirm(`Reset ${mode === 'server' ? '24×7 SERVER' : 'LOCAL'} AI Demo back to $1,000.00 (clears all trades & learned data)?`)) return;
-              if (mode === 'server') await srvReset(1000);
-              else await resetDemoAccount(1000);
-              app.toast?.('AI Demo reset to $1,000.00', 'ok');
+              if (!window.confirm(`Reset ${mode === 'server' ? '24×7 SERVER' : 'LOCAL'} AI Demo back to $100,000.00 Forex-Only ($1,000 max risk; clears all trades & learned data)?`)) return;
+              if (mode === 'server') await srvReset(100000);
+              else await resetDemoAccount(100000);
+              app.toast?.('AI Demo reset to $100,000.00 (FX Only)', 'ok');
               await refresh();
             },
           }),
@@ -439,7 +440,7 @@ export default {
       const totalDrag = (acc.totalFeesUsd || 0) + (acc.totalSpreadUsd || 0) + (acc.totalSlippageUsd || 0);
 
       const card = (lbl, val, cls = '') => h('div', { class: 'ad-kpi' }, h('small', { text: lbl }), h('b', { class: cls, text: val }));
-      const dailyCapUsd = ((acc.startingBalance || 1000) * ((Number(acc.settings?.dailyLossCapPct) || 5) / 100));
+      const dailyCapUsd = ((acc.startingBalance || 100000) * ((Number(acc.settings?.dailyLossCapPct) || 3) / 100));
       put(kpiEl,
         card('Equity (Net)', `$${live.equityUsd.toFixed(2)}`, retPct >= 0 ? 'up' : 'down'),
         card('Unrealized Net', `${usdFmt(live.unrealizedUsd)} (Gr ${usdFmt(live.unrealizedGrossUsd)})`, live.unrealizedUsd >= 0 ? 'up' : 'down'),
@@ -464,13 +465,24 @@ export default {
         else await saveAccount(acc);
         await refresh();
       };
+      const balNum = Number(acc.startingBalance || 100000);
+      const allowedMkts = Array.isArray(s.allowedMarkets) && s.allowedMarkets.length ? s.allowedMarkets : ['forex'];
+      const toggleMkt = (mktId, on) => {
+        const cur = new Set(allowedMkts);
+        if (on) cur.add(mktId);
+        else cur.delete(mktId);
+        if (!cur.size) { app.toast?.('At least 1 market must stay enabled', 'warn'); return; }
+        update('allowedMarkets', [...cur]);
+      };
       put(cfgEl,
         h('label', {}, 'TF', h('select', { class: 'select', onchange: (e) => update('tf', e.target.value) },
           ['15m', '1H', '1D'].map((t) => h('option', { value: t, selected: s.tf === t, text: t })))),
-        h('label', { style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: s.dynamicRisk !== false, onchange: (e) => update('dynamicRisk', e.target.checked) }), 'Dyn $5–$25'),
-        h('label', {}, 'Min $', h('input', { class: 'input', type: 'number', step: '1', min: '1', max: '50', value: String(s.minRiskUsd ?? 5), onchange: (e) => update('minRiskUsd', Math.max(1, Math.min(50, Number(e.target.value) || 5))) })),
-        h('label', {}, 'Max $', h('input', { class: 'input', type: 'number', step: '1', min: '5', max: '100', value: String(s.maxRiskUsd ?? 25), onchange: (e) => update('maxRiskUsd', Math.min(100, Math.max(5, Number(e.target.value) || 25))) })),
-        h('label', {}, 'Daily Cap%', h('input', { class: 'input', type: 'number', step: '1', min: '1', max: '20', value: String(s.dailyLossCapPct ?? 5), onchange: (e) => update('dailyLossCapPct', Math.max(1, Math.min(20, Number(e.target.value) || 5))) })),
+        ...[['forex', 'FX'], ['india', 'IN'], ['futures', 'FUT'], ['crypto', 'CR']].map(([id, lbl]) =>
+          h('label', { style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: allowedMkts.includes(id), onchange: (e) => toggleMkt(id, e.target.checked) }), lbl)),
+        h('label', { style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: s.dynamicRisk !== false, onchange: (e) => update('dynamicRisk', e.target.checked) }), `Dyn $${Number(s.minRiskUsd ?? 250).toLocaleString('en-US')}–$${Number(s.maxRiskUsd ?? 1000).toLocaleString('en-US')}`),
+        h('label', {}, 'Min $', h('input', { class: 'input', type: 'number', step: '50', min: '1', max: String(Math.max(1000, Math.round(balNum * 0.01))), value: String(s.minRiskUsd ?? 250), onchange: (e) => update('minRiskUsd', Math.max(1, Math.min(Math.round(balNum * 0.01), Number(e.target.value) || 250))) })),
+        h('label', {}, 'Max $', h('input', { class: 'input', type: 'number', step: '50', min: '5', max: String(Math.max(1000, Math.round(balNum * 0.02))), value: String(s.maxRiskUsd ?? 1000), onchange: (e) => update('maxRiskUsd', Math.max(5, Math.min(Math.round(balNum * 0.02), Number(e.target.value) || 1000))) })),
+        h('label', {}, 'Daily Cap%', h('input', { class: 'input', type: 'number', step: '0.5', min: '1', max: '10', value: String(s.dailyLossCapPct ?? 3), onchange: (e) => update('dailyLossCapPct', Math.max(1, Math.min(10, Number(e.target.value) || 3))) })),
         h('label', {}, 'Max Open', h('input', { class: 'input', type: 'number', min: '1', max: '10', value: String(s.maxOpen ?? 5), onchange: (e) => update('maxOpen', Number(e.target.value) || 5) })),
         h('label', { style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: s.strictChartAi !== false, onchange: (e) => update('strictChartAi', e.target.checked) }), 'Strict Chart AI'),
         h('label', {}, 'Max Open/Sym', h('input', { class: 'input', type: 'number', min: '1', max: '2', value: String(s.maxOpenPerSymbol ?? 1), onchange: (e) => update('maxOpenPerSymbol', Math.max(1, Math.min(2, Number(e.target.value) || 1))) })),
@@ -615,7 +627,7 @@ export default {
 
       put(bodyEl,
         h('div', { class: 'ad-note', text: mode === 'server'
-          ? `24×7 SERVER STRICT QUANT v28 ($${Math.round(state.account?.startingBalance || 1000).toLocaleString('en-US')}): Chart AI (>=64/<=36, >=6/9, no BB Squeeze), B+/A (5m A/A+), Cost <=18% (5m <=15%), 0.5%–2.5% Dyn Risk ($5–$25), 5% Daily Cap ($50), 1 Open/Sym, 60m Cooldown & D1 Self-Learner.`
+          ? `24×7 SERVER STRICT QUANT v30 ($${Math.round(state.account?.startingBalance || 100000).toLocaleString('en-US')} · ${(Array.isArray(state.account?.settings?.allowedMarkets) ? state.account.settings.allowedMarkets : ['forex']).map((m) => m.toUpperCase()).join('+')} ONLY): Chart AI (>=64/<=36, >=6/9, no BB Squeeze), B+/A (5m A/A+), Cost <=18% (5m <=15%), Max Risk $${Number(state.account?.settings?.maxRiskUsd ?? 1000).toLocaleString('en-US')} (0.25%–1.0%), ${Number(state.account?.settings?.dailyLossCapPct ?? 3)}% Daily Cap, 1 Open/Sym, 60m Cooldown & D1 Self-Learner.`
           : 'Local Browser Mode: Har trade mein real Commission + Spread + Slippage charge hota hai. Signed-in hone par JPEG screenshots Firebase Firestore mein sync hote hain.' }),
         fBar,
         ...cards,
@@ -809,16 +821,16 @@ export default {
 
       const eqCard = h('div', { class: 'ad-card' },
         h('div', { class: 'ad-row-top' },
-          h('b', { text: `$${Math.round(acc.startingBalance || 1000).toLocaleString('en-US')} Equity Curve & Cost Impact` }),
+          h('b', { text: `$${Math.round(acc.startingBalance || 100000).toLocaleString('en-US')} Equity Curve & Cost Impact` }),
           h('span', { class: 'muted', style: 'font-size:10.5px', text: `Gross ${usdFmt(acc.grossRealizedPnlUsd || 0)} − Comm $${Number(acc.totalFeesUsd || 0).toFixed(2)} − Spread $${Number(acc.totalSpreadUsd || 0).toFixed(2)} − Slip $${Number(acc.totalSlippageUsd || 0).toFixed(2)} = NET ${usdFmt(acc.realizedPnlUsd || 0)}` }),
         ),
-        buildEquityCurveSvg(acc.startingBalance || 1000, closed, live.equityUsd),
+        buildEquityCurveSvg(acc.startingBalance || 100000, closed, live.equityUsd),
       );
 
       const flowCard = h('div', { class: 'ad-card' },
-        h('b', { text: `Agent Kaise Kaam Karta Hai & $${Math.round(acc.startingBalance || 1000).toLocaleString('en-US')} Fund Kaise Save Karta Hai` }),
+        h('b', { text: `Agent Kaise Kaam Karta Hai & $${Math.round(acc.startingBalance || 100000).toLocaleString('en-US')} Fund Kaise Save Karta Hai` }),
         h('div', { class: 'ad-flow' },
-          ...['1. Scan 30 Pairs (60s)', '→', '2. 6-Layer Score + SMC + SMT', '→', '3. High-News & Daily Loss Cap Block', '→', '4. Risk % Size + Comm/Spread Calc', '→', '5. Win% vs BE + EV Projection', '→', '6. Auto OPEN / ARM + Screenshot', '→', '7. TP1 (50% Book + SL→BE)', '→', '8. CLOSE + Shot + Self-Learn'].map((txt) =>
+          ...['1. Scan FX/Metals (5m/15m/1H)', '→', '2. 6-Layer Score + SMC + SMT', '→', '3. High-News & 3% Daily Cap Block', '→', '4. ≤$1K Risk Size + Comm/Spread Calc', '→', '5. Win% vs BE + EV Projection', '→', '6. Auto OPEN / ARM + Screenshot', '→', '7. TP1 (50% Book + SL→BE)', '→', '8. CLOSE + Shot + Self-Learn'].map((txt) =>
             txt === '→' ? h('span', { class: 'ad-arrow', text: '→' }) : h('span', { class: 'ad-step', text: txt })),
         ),
       );

@@ -178,7 +178,7 @@ export async function analyzePairFullQuant({
     riskUsd: minRiskUsd, rewardUsd: minRew1Usd, costUsd: minCostEst.totalCostUsd,
   });
 
-  const dailyCapUsd = (account.startingBalance || 1000) * ((Number(s.dailyLossCapPct) || 5) / 100);
+  const dailyCapUsd = (account.startingBalance || 100000) * ((Number(s.dailyLossCapPct) || 3) / 100);
   const emaAligned = (side === 'LONG' && snap.tr?.alignment === 'bull') || (side === 'SHORT' && snap.tr?.alignment === 'bear');
   const macdAligned = (side === 'LONG' && snap.indSig?.macd?.histMomentum === 'expanding_bull') ||
     (side === 'SHORT' && snap.indSig?.macd?.histMomentum === 'expanding_bear');
@@ -304,7 +304,7 @@ export async function analyzePairFullQuant({
   const nowIso = new Date().toISOString();
   return {
     recId: `${pair.key}|${tf}`,
-    engine: 'QUANT_FULL_V29',
+    engine: 'QUANT_FULL_V30',
     symbol: pair.key,
     display: pair.label,
     group: pair.group,

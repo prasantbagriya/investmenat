@@ -26,7 +26,7 @@ export const srvTakeRec = (recId) => reqJson('/api/take', { method: 'POST', body
 export const srvArmRec = (recId) => reqJson('/api/arm', { method: 'POST', body: JSON.stringify({ recId }) });
 export const srvCloseTrade = (tradeId) => reqJson('/api/close', { method: 'POST', body: JSON.stringify({ tradeId }) });
 export const srvUpdateSettings = (patch) => reqJson('/api/settings', { method: 'POST', body: JSON.stringify(patch) });
-export const srvReset = (balance = 100) => reqJson('/api/reset', { method: 'POST', body: JSON.stringify({ balance }) });
+export const srvReset = (balance = 100000) => reqJson('/api/reset', { method: 'POST', body: JSON.stringify({ balance, freshStart: true, resetSettings: true }) });
 export const srvShotUrl = (shotId) => `${SERVER_DEMO_URL}/api/shot/${encodeURIComponent(shotId)}`;
 
 export function getNewAlertEvents(events = []) {

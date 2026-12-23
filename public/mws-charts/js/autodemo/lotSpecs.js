@@ -284,10 +284,11 @@ export function sizePositionForAsset({
   }
 
   const lev = resolveAssetLeverage(spec, settings);
-  const baseEquity = Math.max(1, Number(equityUsd) || 1000);
-  const riskPct = Math.max(0.25, Math.min(10, Number(settings.riskPct) || 1.5));
-  const defaultMaxRisk = baseEquity < 300 ? 10.0 : Number((baseEquity * 0.025).toFixed(2));
-  const riskCeiling = Math.max(10, baseEquity * 0.10);
+  const baseEquity = Math.max(1, Number(equityUsd) || 100000);
+  const isProp = baseEquity >= 20000;
+  const riskPct = Math.max(0.1, Math.min(isProp ? 1.0 : 10, Number(settings.riskPct) || (isProp ? 0.75 : 1.5)));
+  const defaultMaxRisk = baseEquity < 300 ? 10.0 : isProp ? Number((baseEquity * 0.01).toFixed(2)) : Number((baseEquity * 0.025).toFixed(2));
+  const riskCeiling = isProp ? Math.min(defaultMaxRisk, Number(settings.maxRiskUsd) || defaultMaxRisk) : Math.max(10, baseEquity * 0.10);
   const hardMaxRisk = Math.max(1, Math.min(riskCeiling, Number(settings.maxRiskUsd) || defaultMaxRisk));
   const targetRiskUsd = targetRiskUsdOverride > 0
     ? Math.min(hardMaxRisk, Number(targetRiskUsdOverride))
@@ -306,9 +307,9 @@ export function sizePositionForAsset({
   // Raw units that fit target risk AND usable margin (85% safety buffer of free cash; Spot 1x capped per coin so 1 coin never eats the whole account)
   let rawUnits = targetRiskUsd / stopDistUsd;
   const spotMaxAllowed = Math.max(100, baseEquity * 0.50);
-  const defaultSpotCap = baseEquity < 300 ? 25 : Number((baseEquity * 0.15).toFixed(2));
+  const defaultSpotCap = baseEquity < 300 ? 25 : isProp ? Number((baseEquity * 0.05).toFixed(2)) : Number((baseEquity * 0.15).toFixed(2));
   const spotCapUsd = Math.max(5, Math.min(spotMaxAllowed, Number(settings.spotMaxMarginUsd) || defaultSpotCap));
-  const minReserveUsd = Math.min(25, Math.max(3, Number((baseEquity * 0.02).toFixed(2))));
+  const minReserveUsd = Math.min(2500, Math.max(3, Number((baseEquity * 0.02).toFixed(2))));
   let usableMarginUsd = Math.max(0, freeMarginUsd) * 0.85;
   if (spec.market === 'crypto') usableMarginUsd = Math.min(usableMarginUsd, spotCapUsd);
   let capped = false;

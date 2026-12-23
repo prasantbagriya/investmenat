@@ -1,4 +1,4 @@
-// InvestMant 24x7 Autonomous AI Demo ($1,000) Paper Trader Backend — v28 Dynamic Account & Strict Chart AI
+// InvestMant 24x7 Autonomous AI Demo ($100,000 · Max Risk $1,000 · Forex-Only) Paper Trader Backend — v30
 // Runs every 1 minute via Cloudflare Workers Cron Trigger — even when phone & PC are OFF.
 // Imports the EXACT same Quant / SMC / MTF / Playbook / Conviction / LotSpecs / MarketHours
 // modules as Chart AI & Local Browser Mode via ./quantEngine.js (bundled with esbuild).
@@ -58,21 +58,33 @@ const ACTIVE_PAIRS = [
 ];
 const PAIR_MAP = Object.fromEntries(ACTIVE_PAIRS.map((p) => [p.key, p]));
 
+const VALID_MARKETS = ['forex', 'india', 'crypto', 'futures'];
+function normalizeAllowedMarkets(val) {
+  if (!Array.isArray(val) || !val.length) return ['forex'];
+  const clean = [...new Set(val.map((x) => String(x || '').toLowerCase()).filter((x) => VALID_MARKETS.includes(x)))];
+  return clean.length ? clean : ['forex'];
+}
+function isMarketAllowed(group, settings = {}) {
+  const allowed = normalizeAllowedMarkets(settings.allowedMarkets);
+  return allowed.includes(String(group || '').toLowerCase());
+}
+
 const DEFAULT_SETTINGS = {
   autoTrade: true,
   allowConditionalArm: true,
   strictChartAi: true,
   multiTf: true,
+  allowedMarkets: ['forex'],
   maxOpenPerSymbol: 1,
   maxPerSymbol: 2,
   maxCostPctOfRisk: 18,
   reentryCooldownMin: 60,
-  spotMaxMarginUsd: 150.0,
+  spotMaxMarginUsd: 1500.0,
   dynamicRisk: true,
-  minRiskUsd: 5.0,
-  maxRiskUsd: 25.0,
-  riskPct: 1.5,
-  dailyLossCapPct: 5.0,
+  minRiskUsd: 250.0,
+  maxRiskUsd: 1000.0,
+  riskPct: 0.75,
+  dailyLossCapPct: 3.0,
   maxOpen: 5,
   maxLev: 20,
   fxMaxLev: 100,
@@ -90,6 +102,10 @@ function getEnforcedRules(s = {}) {
   const maxCostPctOfRisk = Math.max(8, Math.min(35, Number(s.maxCostPctOfRisk) || 18));
   return {
     strictChartAi,
+    allowedMarkets: normalizeAllowedMarkets(s.allowedMarkets),
+    maxRiskUsd: Number(s.maxRiskUsd) || 1000,
+    minRiskUsd: Number(s.minRiskUsd) || 250,
+    dailyLossCapPct: Number(s.dailyLossCapPct) || 3,
     minScoreBuy: strictChartAi ? Math.max(64, Number(s.minScoreBuy) || 64) : Math.max(55, Number(s.minScoreBuy) || 62),
     maxScoreSell: strictChartAi ? Math.min(36, Number(s.maxScoreSell) || 36) : Math.min(45, Number(s.maxScoreSell) || 38),
     minChecklist: strictChartAi ? Math.max(6, Number(s.minChecklist) || 6) : Math.max(4, Number(s.minChecklist) || 5),
@@ -102,20 +118,21 @@ function getEnforcedRules(s = {}) {
   };
 }
 
-const FAST_5M_KEYS = ['MT5:XAUUSD', 'MUDREX:XAUUSDT', 'MUDREX:ETHUSDT', 'MUDREX:SOLUSDT'];
+const FAST_5M_KEYS = ['MT5:XAUUSD', 'MT5:EURUSD', 'MT5:GBPUSD', 'MT5:USDJPY', 'MUDREX:XAUUSDT', 'MUDREX:ETHUSDT', 'MUDREX:SOLUSDT'];
 const MID_15M_KEYS = [
-  'MT5:XAUUSD', 'MUDREX:XAUUSDT', 'MT5:XAGUSD', 'MUDREX:XAGUSDT',
+  'MT5:XAUUSD', 'MT5:XAGUSD', 'MT5:EURUSD', 'MT5:GBPUSD', 'MT5:USDJPY', 'MT5:GBPJPY', 'MT5:AUDUSD',
+  'MUDREX:XAUUSDT', 'MUDREX:XAGUSDT',
   'MUDREX:BTCUSDT', 'MUDREX:ETHUSDT', 'MUDREX:SOLUSDT',
   'BINANCE:BTCUSDT', 'BINANCE:ETHUSDT', 'BINANCE:SOLUSDT', 'BINANCE:XRPUSDT',
-  'MT5:EURUSD', 'MT5:GBPUSD', 'MT5:USDJPY', 'MT5:GBPJPY', 'MT5:AUDUSD',
 ];
 
-function buildActiveScans(baseTf = '1H', multiTf = true) {
+function buildActiveScans(baseTf = '1H', multiTf = true, allowedMarkets = ['forex']) {
+  const allowed = normalizeAllowedMarkets(allowedMarkets);
   const seen = new Set();
   const baseQ = [];
   const fastQ = [];
   const pushUnique = (q, pair, tf) => {
-    if (!pair) return;
+    if (!pair || !allowed.includes(pair.group)) return;
     const id = `${pair.key}|${tf}`;
     if (seen.has(id)) return;
     seen.add(id);
@@ -607,6 +624,9 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
   const isAuto = opts.isAuto !== false;
   const pair = PAIR_MAP[rec.symbol];
   if (!pair) return { ok: false, reason: 'Unknown symbol' };
+  if (!isMarketAllowed(pair.group, account.settings)) {
+    return { ok: false, reason: `Market '${pair.group}' disabled (active: ${normalizeAllowedMarkets(account.settings.allowedMarkets).join(', ')})` };
+  }
   const mkt = getMarketStatus(pair);
   if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Market closed / near close` };
   const recTf = rec.tf || '1H';
@@ -647,8 +667,8 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
   const eq = liveEquityOf(account, trades);
   if (eq.openCount >= (account.settings.maxOpen || 5)) return { ok: false, reason: 'Max open reached' };
   const today = new Date().toISOString().slice(0, 10);
-  if (account.dailyLossDate === today && account.dailyLossUsd >= account.startingBalance * ((account.settings.dailyLossCapPct || 6) / 100)) {
-    return { ok: false, reason: `Daily loss cap hit — protecting $${Math.round(account.startingBalance || 1000)} fund` };
+  if (account.dailyLossDate === today && account.dailyLossUsd >= account.startingBalance * ((account.settings.dailyLossCapPct || 3) / 100)) {
+    return { ok: false, reason: `Daily loss cap hit — protecting $${Math.round(account.startingBalance || 100000).toLocaleString('en-US')} fund` };
   }
   if (rec.newsRisk === 'HIGH') return { ok: false, reason: 'High-impact news block' };
 
@@ -691,7 +711,7 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
   const now = new Date().toISOString();
   const trade = {
     id: uid('srv'),
-    engine: rec.engine || 'QUANT_FULL_V29',
+    engine: rec.engine || 'QUANT_FULL_V30',
     symbol: rec.symbol, display: rec.display, group: rec.group, tag: rec.tag, tf: recTf, side: rec.side,
     status: 'OPEN', entry, plannedEntry: rec.entry, sl, currentSl: sl, tp1, tp2, tp1Hit: false,
     initialUnits: units, remainingUnits: units, lots: sz.lots, lotLabel: sz.lotLabel,
@@ -724,6 +744,9 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
 
 async function armPlan(env, account, trades, rec) {
   const pair = PAIR_MAP[rec.symbol] || rec.symbol;
+  if (typeof pair === 'object' && !isMarketAllowed(pair.group, account.settings)) {
+    return { ok: false, reason: `Market '${pair.group}' disabled (Forex-only mode)` };
+  }
   const mkt = getMarketStatus(pair);
   if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Cannot arm in closed market` };
   const recTf = rec.tf || '1H';
@@ -750,7 +773,7 @@ async function armPlan(env, account, trades, rec) {
   const ttlHours = recTf === '5m' ? 1.5 : recTf === '15m' ? 4 : 12;
   const trade = {
     id: uid('sarm'),
-    engine: rec.engine || 'QUANT_FULL_V29',
+    engine: rec.engine || 'QUANT_FULL_V30',
     symbol: rec.symbol, display: rec.display, group: rec.group, tag: rec.tag, tf: recTf, side: rec.side,
     status: 'ARMED', entry: rec.entry, sl: rec.sl, currentSl: rec.sl, tp1: rec.tp1, tp2: rec.tp2, atr: rec.atr || 0,
     planLocked: true, expiresAt: new Date(Date.now() + ttlHours * 3600 * 1000).toISOString(),
@@ -850,7 +873,8 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
       getD1LearnedSummary(env),
     ]);
     const baseTf = account.settings.tf || '1H';
-    const scans = buildActiveScans(baseTf, account.settings.multiTf !== false);
+    const scans = buildActiveScans(baseTf, account.settings.multiTf !== false, account.settings.allowedMarkets);
+    if (!scans.length) return { scanned: 0, subreqs: 0, totalScans: 0, batch: [], equity: account.cashUsd, open: 0, armed: 0 };
 
     const startIdx = account.cursorIdx % scans.length;
     const batchScans = [];
@@ -1010,7 +1034,7 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
     await saveAccount(env, account);
 
     const batchLabels = batchScans.map((sc) => `${sc.pair.label}:${sc.tf}`);
-    console.log(JSON.stringify({ event: 'autodemo_cycle_v29', source, scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount }));
+    console.log(JSON.stringify({ event: 'autodemo_cycle_v30', source, scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount }));
     return { scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount };
   } finally {
     await releaseCycleLock(env, lockOwner);
@@ -1031,7 +1055,7 @@ export default {
 
     if (path === '/' || path === '/health') {
       const a = await getAccount(env);
-      return jsonRes({ ok: true, engine: 'QUANT_FULL_V29', service: 'investmant-autodemo-cron', enforcedRules: getEnforcedRules(a.settings), cronRuns: a.cronRuns, lastCronAt: a.lastCronAt, serverTimeIst: fmtIst() });
+      return jsonRes({ ok: true, engine: 'QUANT_FULL_V30', service: 'investmant-autodemo-cron', enforcedRules: getEnforcedRules(a.settings), cronRuns: a.cronRuns, lastCronAt: a.lastCronAt, serverTimeIst: fmtIst() });
     }
 
     if (path === '/api/state') {
@@ -1044,7 +1068,7 @@ export default {
         getD1LearnedSummary(env),
       ]);
       const live = liveEquityOf(account, trades);
-      return jsonRes({ ok: true, engine: 'QUANT_FULL_V29', enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, recommendations: recs, trades, events: evRes.results || [], shots: shRes.results || [] });
+      return jsonRes({ ok: true, engine: 'QUANT_FULL_V30', enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, recommendations: recs, trades, events: evRes.results || [], shots: shRes.results || [] });
     }
 
     if (path.startsWith('/api/shot/')) {
@@ -1120,8 +1144,10 @@ export default {
       try {
         const body = await request.json().catch(() => ({}));
         const account = await getAccount(env);
-        const allowed = ['autoTrade', 'allowConditionalArm', 'strictChartAi', 'multiTf', 'maxOpenPerSymbol', 'maxPerSymbol', 'maxCostPctOfRisk', 'reentryCooldownMin', 'minScoreBuy', 'maxScoreSell', 'minChecklist', 'spotMaxMarginUsd', 'dynamicRisk', 'minRiskUsd', 'maxRiskUsd', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'fxMaxLev', 'usdInr', 'tf', 'fxCommissionMode'];
-        for (const k of allowed) if (k in body) account.settings[k] = body[k];
+        const allowed = ['autoTrade', 'allowConditionalArm', 'strictChartAi', 'multiTf', 'allowedMarkets', 'maxOpenPerSymbol', 'maxPerSymbol', 'maxCostPctOfRisk', 'reentryCooldownMin', 'minScoreBuy', 'maxScoreSell', 'minChecklist', 'spotMaxMarginUsd', 'dynamicRisk', 'minRiskUsd', 'maxRiskUsd', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'fxMaxLev', 'usdInr', 'tf', 'fxCommissionMode'];
+        for (const k of allowed) {
+          if (k in body) account.settings[k] = k === 'allowedMarkets' ? normalizeAllowedMarkets(body[k]) : body[k];
+        }
         await saveAccount(env, account);
         return jsonRes({ ok: true, settings: account.settings });
       } finally {
@@ -1134,7 +1160,7 @@ export default {
       if (!lockOwner) return jsonRes({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409);
       try {
         const body = await request.json().catch(() => ({}));
-        const bal = Math.max(50, Number(body.balance) || 1000);
+        const bal = Math.max(50, Number(body.balance) || 100000);
         const now = new Date().toISOString();
         await ensureLearnedSchema(env);
         await Promise.all([

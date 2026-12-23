@@ -1,4 +1,4 @@
-// Dedicated Isolated Storage for AI Demo ($1,000) Paper Trader.
+// Dedicated Isolated Storage for AI Demo ($100,000 · FX-Only · Max Risk $1,000) Paper Trader.
 // Uses its OWN IndexedDB database ('investmant_autodemo_v1') with localStorage fallback
 // so main app data & files stay completely untouched.
 
@@ -8,15 +8,15 @@ const LS_FALLBACK_KEY = 'investmant_autodemo_fallback_v1';
 
 export const DEFAULT_ACCOUNT = () => ({
   id: 'main',
-  startingBalance: 1000.0,
-  cashUsd: 1000.0,
+  startingBalance: 100000.0,
+  cashUsd: 100000.0,
   lockedMarginUsd: 0.0,
   grossRealizedPnlUsd: 0.0,
   realizedPnlUsd: 0.0,
   totalFeesUsd: 0.0,
   totalSpreadUsd: 0.0,
   totalSlippageUsd: 0.0,
-  peakEquityUsd: 1000.0,
+  peakEquityUsd: 100000.0,
   maxDrawdownPct: 0.0,
   dailyLossDate: new Date().toISOString().slice(0, 10),
   dailyLossUsd: 0.0,
@@ -24,15 +24,16 @@ export const DEFAULT_ACCOUNT = () => ({
     autoTrade: true,
     strictChartAi: true,
     multiTf: true,
+    allowedMarkets: ['forex'],
     maxOpenPerSymbol: 1,
     maxPerSymbol: 2,
     maxCostPctOfRisk: 18,
     reentryCooldownMin: 60,
-    spotMaxMarginUsd: 150.0,
+    spotMaxMarginUsd: 1500.0,
     dynamicRisk: true,
-    minRiskUsd: 5.0,
-    maxRiskUsd: 25.0,
-    riskPct: 1.5,
+    minRiskUsd: 250.0,
+    maxRiskUsd: 1000.0,
+    riskPct: 0.75,
     maxOpen: 5,
     maxLev: 20,
     fxMaxLev: 100,
@@ -43,7 +44,7 @@ export const DEFAULT_ACCOUNT = () => ({
     maxScoreSell: 36,
     minChecklist: 6,
     allowConditionalArm: true,
-    dailyLossCapPct: 5.0,
+    dailyLossCapPct: 3.0,
     fxCommissionMode: 'standard',
     intervalSec: 60,
   },
@@ -290,7 +291,7 @@ export async function markScreenshotSynced(shotId, cloudPath, syncedAt) {
   return idbPut('screenshots', cur);
 }
 
-export async function resetDemoAccount(startBalance = 1000.0) {
+export async function resetDemoAccount(startBalance = 100000.0) {
   await Promise.all([
     idbClear('recommendations'),
     idbClear('trades'),
@@ -299,7 +300,7 @@ export async function resetDemoAccount(startBalance = 1000.0) {
     idbClear('screenshots'),
   ]);
   const next = DEFAULT_ACCOUNT();
-  next.startingBalance = Number(startBalance) || 1000.0;
+  next.startingBalance = Number(startBalance) || 100000.0;
   next.cashUsd = next.startingBalance;
   next.peakEquityUsd = next.startingBalance;
   await saveAccount(next);
@@ -343,7 +344,7 @@ export async function exportDemoJson() {
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `investmant-ai-demo-100usd-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `investmant-ai-demo-100k-fx-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.append(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);

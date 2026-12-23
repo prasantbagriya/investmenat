@@ -5,7 +5,7 @@
 // sends real-time notifications, and feeds every outcome back into selfLearner.js.
 
 import { runDeepRuleScan } from '../quant/deepScanner.js';
-import { correlatedPairFor, relevantCurrencies } from '../quant/smc.js?v=29';
+import { correlatedPairFor, relevantCurrencies } from '../quant/smc.js?v=30';
 import { rowsToBars } from '../quant/mtf.js';
 import { recordDemoTradeOutcome, getCombinedLearningSummary } from '../quant/selfLearner.js';
 import { ACTIVE_PAIRS, PAIR_BY_KEY } from './symbols.js';
@@ -337,6 +337,10 @@ function updatePeakDrawdown(account, equityUsd) {
 
 export async function openTradeFromRec(rec, triggerPrice, { account, trades, triggerNote = 'AUTO TRIGGER' }) {
   const pair = PAIR_BY_KEY[rec.symbol] || { key: rec.symbol, label: rec.display, group: rec.group || 'forex' };
+  const allowedMkts = Array.isArray(account.settings?.allowedMarkets) && account.settings.allowedMarkets.length ? account.settings.allowedMarkets : ['forex'];
+  if (!allowedMkts.includes(String(pair.group || '').toLowerCase())) {
+    return { ok: false, reason: `Market '${pair.group}' disabled (Forex-only mode)` };
+  }
   const mkt = getMarketStatus(pair);
   if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Market closed / near close` };
   const existingOpen = trades.find((t) => t.symbol === rec.symbol && (t.status === 'OPEN' || t.status === 'PARTIAL'));
@@ -348,8 +352,8 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
   }
   const today = new Date().toISOString().slice(0, 10);
   if (account.dailyLossDate === today) {
-    const capPct = Number(account.settings?.dailyLossCapPct) || 6.0;
-    const capUsd = (account.startingBalance || 100) * (capPct / 100);
+    const capPct = Number(account.settings?.dailyLossCapPct) || 3.0;
+    const capUsd = (account.startingBalance || 100000) * (capPct / 100);
     if ((account.dailyLossUsd || 0) >= capUsd) {
       return { ok: false, reason: `Fund Guard: Daily loss cap (-$${capUsd.toFixed(2)} / ${capPct}%) hit!` };
     }
@@ -542,6 +546,10 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
 
 export async function armPendingPlan(rec, { account, trades }) {
   const pair = PAIR_BY_KEY[rec.symbol] || { key: rec.symbol, label: rec.display, group: rec.group || 'forex' };
+  const allowedMkts = Array.isArray(account.settings?.allowedMarkets) && account.settings.allowedMarkets.length ? account.settings.allowedMarkets : ['forex'];
+  if (!allowedMkts.includes(String(pair.group || '').toLowerCase())) {
+    return { ok: false, reason: `Market '${pair.group}' disabled (Forex-only mode)` };
+  }
   const mkt = getMarketStatus(pair);
   if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Cannot arm in closed market` };
   const liveEq = computeLiveEquity(account, trades);
@@ -860,6 +868,8 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
   const account = await getAccount();
   const trades = await getTrades();
   const s = account.settings || {};
+  const allowedMkts = Array.isArray(s.allowedMarkets) && s.allowedMarkets.length ? s.allowedMarkets : ['forex'];
+  const activePairs = pairs.filter((p) => allowedMkts.includes(String(p.group || '').toLowerCase()));
   const tf = s.tf || '1H';
   const learned = await getCombinedLearningSummary().catch(() => null);
   const recs = [];
@@ -867,8 +877,8 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
   let done = 0;
 
   const batchSize = 5;
-  for (let i = 0; i < pairs.length; i += batchSize) {
-    const batch = pairs.slice(i, i + batchSize);
+  for (let i = 0; i < activePairs.length; i += batchSize) {
+    const batch = activePairs.slice(i, i + batchSize);
     await Promise.allSettled(batch.map(async (pair) => {
       try {
         const [rCur, rD] = await Promise.all([
@@ -918,8 +928,8 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           htfBias: record.htfBias, side: sidePlan, adx: snap.tr?.adx ?? null, newsRisk: record.newsRisk,
           learnedSummary: learned, features: featTags, riskUsd: Math.max(0.5, minRisk1), rewardUsd: Math.max(1, minRew1), costUsd: minCostEst?.totalCostUsd || 0,
         });
-        const capPct = Number(s.dailyLossCapPct) || 15.0;
-        const dailyCapUsd = (account.startingBalance || 100) * (capPct / 100);
+        const capPct = Number(s.dailyLossCapPct) || 3.0;
+        const dailyCapUsd = (account.startingBalance || 100000) * (capPct / 100);
         const today = new Date().toISOString().slice(0, 10);
         const conv = evaluateConviction({
           score: record.score, side: sidePlan, checklistPassed: record.checklistPassed, checklistTotal: record.checklistTotal,

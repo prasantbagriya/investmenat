@@ -60,7 +60,8 @@ export function extractFeatureTags(snap) {
   const tr = snap?.tr;
   const ind = snap?.indSig;
   if (tr?.available) {
-    if (tr.alignment === 'bull' || tr.alignment === 'bear') tags.push('EMA_Trend_Aligned');
+    const al = String(tr.alignment || '');
+    if (al.startsWith('bull') || al.startsWith('bear')) tags.push('EMA_Trend_Aligned');
     tags.push(tr.adx >= 25 ? 'ADX_Strong_25+' : 'ADX_Weak_<25');
   }
   if (ind?.bb?.squeeze) tags.push('BB_Squeeze_Setup');
@@ -112,7 +113,14 @@ export async function analyzePairFullQuant({
 
   const curList = relevantCurrencies({ key: pair.key, symbol: pair.label });
   const curSet = new Set(curList.length ? curList : (pair.cur || []));
-  const relEvents = (ffEvents || []).filter((e) => !e.country || curSet.has(e.country) || /high/i.test(e.impact || '')).slice(0, 10);
+  const nowMs = Date.now();
+  const relEvents = (ffEvents || [])
+    .filter((e) => {
+      if (Number.isFinite(e?.timeMs) && e.timeMs < nowMs - 30 * 60_000) return false;
+      return !e?.country || curSet.has(String(e.country).toUpperCase());
+    })
+    .sort((a, b) => (Number(a?.timeMs) || Infinity) - (Number(b?.timeMs) || Infinity))
+    .slice(0, 10);
 
   const s = account.settings || {};
   const strictChartAi = s.strictChartAi !== false;
@@ -141,7 +149,8 @@ export async function analyzePairFullQuant({
   const score = record.score;
   const side = snap.enrichedPlan?.side || (score >= 50 ? 'LONG' : 'SHORT');
   const atr = Number(snap.indSig?.atrPlan?.atr || snap.rng?.atr || price * 0.008);
-  const fmtPx = (v) => Number(v.toFixed(price < 10 ? 5 : 2));
+  const isJpy = /JPY/i.test(pair?.label || pair?.key || '');
+  const fmtPx = (v) => Number(v.toFixed(price < 10 ? 5 : isJpy ? 3 : 2));
 
   // Build entry/SL/TP plan: prefer enriched SMC/OB/S/R plan from deepScanner, fall back to clean ATR anchor
   let plan = snap.enrichedPlan;
@@ -159,9 +168,10 @@ export async function analyzePairFullQuant({
   const riskDist = Math.max(1e-9, Math.abs(entry - sl));
   const rawTp2 = Number(plan.tp2);
   const fallbackTp2 = side === 'LONG' ? entry + riskDist * 3.0 : entry - riskDist * 3.0;
-  const tp2 = fmtPx(side === 'LONG'
+  const tp2Raw = side === 'LONG'
     ? Math.max(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : fallbackTp2, tp1 + riskDist * 1.0)
-    : Math.min(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : fallbackTp2, tp1 - riskDist * 1.0));
+    : Math.min(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : fallbackTp2, tp1 - riskDist * 1.0);
+  const tp2 = fmtPx(Math.max(price * 0.0001, tp2Raw));
 
   const qUsd = quoteToUsdFn(pair, entry, effSettings);
   const spec = getLotSpec(pair);
@@ -186,7 +196,8 @@ export async function analyzePairFullQuant({
   const dailyCapUsd = (account.startingBalance || 100000) * ((Number(s.dailyLossCapPct) || 1) / 100);
   const wantType = side === 'LONG' ? 'bull' : 'bear';
   const wantDir = side === 'LONG' ? 'up' : 'down';
-  const emaAligned = (side === 'LONG' && snap.tr?.alignment === 'bull') || (side === 'SHORT' && snap.tr?.alignment === 'bear');
+  const alignStr = String(snap.tr?.alignment || '');
+  const emaAligned = (side === 'LONG' && alignStr.startsWith('bull')) || (side === 'SHORT' && alignStr.startsWith('bear'));
   const macdAligned = (side === 'LONG' && snap.indSig?.macd?.histMomentum === 'expanding_bull') ||
     (side === 'SHORT' && snap.indSig?.macd?.histMomentum === 'expanding_bear');
   const hasBreakout = (snap.bo || []).some((x) => x.dir === wantDir);

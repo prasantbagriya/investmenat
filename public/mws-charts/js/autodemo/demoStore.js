@@ -42,7 +42,7 @@ export const DEFAULT_ACCOUNT = () => ({
     tf: '1H',
     minScoreBuy: 64,
     maxScoreSell: 36,
-    minChecklist: 6,
+    minChecklist: 5,
     allowConditionalArm: true,
     dailyLossCapPct: 1.0,
     fxCommissionMode: 'standard',

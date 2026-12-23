@@ -8,8 +8,8 @@
 //   Layer 6: Memory & Delta vs Previous Analysis (via analysisHistory.js)
 
 import { trend, supportResistance, divergences, breakouts, marketStructure, chartPatterns, trendlines } from './analysis.js';
-import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, smtDivergence, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from './smc.js?v=31';
-import { analyzeSingleTf } from './mtfBrain.js';
+import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, smtDivergence, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from './smc.js?v=32';
+import { analyzeSingleTf } from './mtfBrain.js?v=32';
 import { quickSizeSummary } from './positionCalc.js';
 import { getLastAnalysis, saveAnalysisSnapshot, compareWithPrevious } from './analysisHistory.js';
 
@@ -84,22 +84,36 @@ export function computeFundamentalsFromBars(bars) {
  * Classify exact institutional Trade Type from price action / SMC / indicators.
  */
 export function classifyTradeType(snap) {
-  const { verdict, liq, ob, fvg, ifvgData, brkData, indSig, tr, bo } = snap;
+  const { verdict, liq, ob, fvg, ifvgData, brkData, indSig, tr, bo, ms, pat } = snap;
   if (verdict.action === 'WAIT') {
     if (indSig?.bb?.squeeze) return 'Squeeze Coiling (Wait Breakout)';
     if (verdict.blockers?.some((b) => /news/i.test(b))) return 'News Hold (No Forced Entry)';
+    if (verdict.blockers?.some((b) => /chop|adx/i.test(b))) return 'Range Chop (Wait Expansion)';
+    if (verdict.blockers?.some((b) => /oversold|overbought/i.test(b))) return 'RSI Extreme (No Chase)';
     return 'No-Trade (Wait for Confirmation)';
   }
-  const hasSweep = (liq?.sweeps?.length || 0) > 0;
-  const hasOb = (ob?.active?.length || 0) > 0;
-  const hasFvg = (fvg?.active?.length || 0) > 0 || (ifvgData?.ifvgs?.length || 0) > 0;
-  const hasBrk = (brkData?.blocks?.length || 0) > 0;
-  if (hasSweep && (hasOb || hasBrk)) return 'Liquidity Sweep Reversal';
-  if (indSig?.bb?.squeeze || bo?.recent) return 'Volatility Breakout';
-  if (hasOb && hasFvg) return 'OB + FVG Retest';
-  if (hasBrk) return 'Breaker Block Retest';
-  if (tr?.alignment === 'bull' || tr?.alignment === 'bear') return 'Trend Continuation';
-  return `${verdict.action} Confluence Setup`;
+  const side = verdict.plan?.side || (verdict.action === 'BUY' ? 'LONG' : 'SHORT');
+  const wantType = side === 'LONG' ? 'bull' : 'bear';
+  const wantDir = side === 'LONG' ? 'up' : 'down';
+  const hasSweep = (liq?.sweeps || []).some((s) => s.kind === wantType && (s.barsAgo ?? 99) <= 20);
+  const hasChoch = (ms?.events || []).slice(-6).some((e) => e.kind === 'CHoCH' && e.dir === wantDir);
+  const hasBos = (ms?.events || []).slice(-6).some((e) => e.kind === 'BOS' && e.dir === wantDir);
+  const hasOb = (ob?.active || []).some((z) => z.type === wantType);
+  const hasFvg = (fvg?.active || []).some((z) => z.type === wantType) || (ifvgData?.ifvgs || []).some((z) => z.type === wantType);
+  const hasBrk = (brkData?.blocks || []).some((z) => z.type === wantType);
+  const alignedBo = (bo || []).some((x) => x.dir === wantDir);
+  const p0 = pat?.patterns?.[0];
+  const patAligned = p0 && p0.bias === wantType && (p0.state === 'CONFIRMED' || p0.state === 'RETEST' || p0.state === 'PRZ');
+  if (patAligned && p0.family === 'harmonic') return `Harmonic Reversal (${p0.type})`;
+  if (hasSweep && hasChoch) return 'ICT Sweep + CHoCH Reversal';
+  if (patAligned && p0.state === 'RETEST') return `Pattern Retest (${p0.type})`;
+  if (indSig?.bb?.squeeze && alignedBo) return 'BB Squeeze Breakout';
+  if (patAligned && p0.state === 'CONFIRMED') return `Pattern Breakout (${p0.type})`;
+  if (hasOb && hasFvg) return 'OB + FVG Pullback Retest';
+  if (hasBrk) return 'Breaker Block Flip Retest';
+  if (hasBos && (tr?.adx || 0) >= 22) return 'Trend Pullback Continuation';
+  if (alignedBo) return 'Momentum Breakout';
+  return `${verdict.action} Aligned Setup`;
 }
 
 /**
@@ -165,12 +179,16 @@ export async function runDeepRuleScan({ ins, tf, bars, smtBars = null, smtLabel 
   const conf = computeConfluence({
     price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, smt, events,
   });
-  const checklist = dipprofitChecklist({ tr, rng, liq, ms, fvg, ob, ifvgData, brkData, idms, candle, conf });
+  const wantSideChk = conf?.setup?.side || (conf.score >= 52 ? 'LONG' : conf.score <= 48 ? 'SHORT' : null);
+  const checklist = dipprofitChecklist({
+    price, atr: indSig?.atrPlan?.atr || 0, side: wantSideChk,
+    tr, rng, liq, ms, fvg, ob, ifvgData, brkData, idms, candle, conf,
+  });
   const verdict = solidVerdict({
-    price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt, kz, checklist, conf,
+    price, tr, sr, bo, ms, pat, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt, kz, checklist, conf,
     minScoreBuy: thresholds?.minScoreBuy ?? 64,
     maxScoreSell: thresholds?.maxScoreSell ?? 36,
-    minChecklist: thresholds?.minChecklist ?? 6,
+    minChecklist: thresholds?.minChecklist ?? 5,
   });
 
   // Layer 1 Fundamentals (daily bars preferred if available, else current bars)
@@ -178,9 +196,16 @@ export async function runDeepRuleScan({ ins, tf, bars, smtBars = null, smtLabel 
   const htfReport = htfBars ? analyzeSingleTf('HTF', htfBars) : null;
   const curReport = analyzeSingleTf(tf, bars);
 
-  const partialSnap = { ins, tf, price, tr, bo, liq, ob, fvg, ifvgData, brkData, indSig, verdict };
+  const partialSnap = { ins, tf, price, tr, bo, ms, pat, liq, ob, fvg, ifvgData, brkData, indSig, verdict };
   const tradeType = classifyTradeType(partialSnap);
   const enrichedPlan = enrichTradePlan({ ins, indSig, verdict });
+  const p0 = pat?.patterns?.[0] || null;
+  if (enrichedPlan && p0 && Number.isFinite(p0.targetPrice)) {
+    enrichedPlan.patternRef = {
+      type: p0.type, family: p0.family, bias: p0.bias, state: p0.state,
+      targetPrice: p0.targetPrice, invalidationSl: p0.invalidationSl ?? null, confidence: p0.confidence ?? null,
+    };
+  }
 
   // Rule pass map for delta comparison
   const checklistMap = {};

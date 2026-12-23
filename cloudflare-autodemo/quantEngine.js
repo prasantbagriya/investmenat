@@ -1,14 +1,16 @@
-// Full Institutional Quant Engine Adapter for InvestMant 24x7 Cloudflare Worker (v31 — $100K FX · $100-$200 All-In Risk Cap)
+// Full Institutional Quant Engine Adapter for InvestMant 24x7 Cloudflare Worker (v32 — Unified Chart AI + MTF + News + Portfolio Guard)
 // Imports the EXACT same modules used by Chart AI & Local Browser Mode — zero rule drift!
 // Bundled into a single zero-dependency ESM file via esbuild before upload.
 
 import { runDeepRuleScan } from '../public/mws-charts/js/quant/deepScanner.js';
 import { correlatedPairFor, relevantCurrencies } from '../public/mws-charts/js/quant/smc.js';
+import { computeMarketSentiment } from '../public/mws-charts/js/quant/mtfBrain.js';
 import { retrievePlaybook } from '../public/mws-charts/js/quant/knowledge.js';
 import { getMarketStatus } from '../public/mws-charts/js/autodemo/marketHours.js';
 import { sizePositionForAsset, getLotSpec, formatMinSpec } from '../public/mws-charts/js/autodemo/lotSpecs.js';
 import { evaluateConviction } from '../public/mws-charts/js/autodemo/convictionEngine.js';
 import { estimateMarketCosts, computeWinProbability } from '../public/mws-charts/js/autodemo/demoCosts.js';
+import { checkPortfolioGuard } from '../public/mws-charts/js/autodemo/portfolioGuard.js';
 
 export {
   correlatedPairFor,
@@ -21,6 +23,8 @@ export {
   evaluateConviction,
   estimateMarketCosts,
   computeWinProbability,
+  computeMarketSentiment,
+  checkPortfolioGuard,
 };
 
 /**
@@ -91,6 +95,7 @@ export async function analyzePairFullQuant({
   smtBarsArr = null,
   smtLabel = '',
   ffEvents = [],
+  newsArr = [],
   account,
   equityUsd,
   freeMarginUsd,
@@ -113,7 +118,7 @@ export async function analyzePairFullQuant({
   const strictChartAi = s.strictChartAi !== false;
   const minScoreBuy = strictChartAi ? Math.max(64, Number(s.minScoreBuy) || 64) : Math.max(55, Number(s.minScoreBuy) || 62);
   const maxScoreSell = strictChartAi ? Math.min(36, Number(s.maxScoreSell) || 36) : Math.min(45, Number(s.maxScoreSell) || 38);
-  const minChecklist = strictChartAi ? Math.max(6, Number(s.minChecklist) || 6) : Math.max(4, Number(s.minChecklist) || 5);
+  const minChecklist = strictChartAi ? Math.max(5, Number(s.minChecklist) || 5) : Math.max(4, Number(s.minChecklist) || 4);
   const maxCostPct = Math.max(8, Math.min(35, Number(s.maxCostPctOfRisk) || 18));
   const tfMaxCostPct = tf === '5m' ? Math.min(15, maxCostPct) : maxCostPct;
   const effSettings = { ...s, maxCostPctOfRisk: tfMaxCostPct };
@@ -126,12 +131,12 @@ export async function analyzePairFullQuant({
     smtBars,
     smtLabel,
     events: relEvents,
-    news: [],
+    news: (newsArr || []).slice(0, 8),
     persist: false,
     thresholds: { minScoreBuy, maxScoreSell, minChecklist },
   });
 
-  const { record, snap } = scan;
+  const { record, snap, htfReport, curReport } = scan;
   const price = snap.price;
   const score = record.score;
   const side = snap.enrichedPlan?.side || (score >= 50 ? 'LONG' : 'SHORT');
@@ -179,18 +184,60 @@ export async function analyzePairFullQuant({
   });
 
   const dailyCapUsd = (account.startingBalance || 100000) * ((Number(s.dailyLossCapPct) || 1) / 100);
+  const wantType = side === 'LONG' ? 'bull' : 'bear';
+  const wantDir = side === 'LONG' ? 'up' : 'down';
   const emaAligned = (side === 'LONG' && snap.tr?.alignment === 'bull') || (side === 'SHORT' && snap.tr?.alignment === 'bear');
   const macdAligned = (side === 'LONG' && snap.indSig?.macd?.histMomentum === 'expanding_bull') ||
     (side === 'SHORT' && snap.indSig?.macd?.histMomentum === 'expanding_bear');
+  const hasBreakout = (snap.bo || []).some((x) => x.dir === wantDir);
+  const hasAlignedSweep = (snap.liq?.sweeps || []).some((x) => x.kind === wantType && (x.barsAgo ?? 99) <= 20);
+  const hasAlignedFvg = (snap.fvg?.active || []).some((x) => x.type === wantType) || (snap.ifvgData?.ifvgs || []).some((x) => x.type === wantType);
+  const candleOpposes = !!(snap.candle?.bias && snap.candle.bias !== 'neutral' && snap.candle.bias !== wantType);
+  const rsi14 = snap.indSig?.rsi14;
+  const rsiExtreme = Number.isFinite(rsi14) && ((side === 'SHORT' && rsi14 < 28) || (side === 'LONG' && rsi14 > 72));
+
+  // Shared Chart AI Overview (MTF Brain) cross-check: PA/SMC vs EMA+RSI + HTF + Sentiment + SMT!
+  const tfReps = [curReport, htfReport].filter((r) => r?.available);
+  const sentiment = computeMarketSentiment({ tfReports: tfReps, news: newsArr || [], smt: snap.smt });
+  const mtfConflicts = [];
+  const sideBias = side === 'LONG' ? 'bull' : 'bear';
+  if (!htfReport?.available) mtfConflicts.push('HTF bars missing (cannot verify HTF bias)');
+  else if (htfReport.pa?.bias && htfReport.pa.bias !== 'neutral' && htfReport.pa.bias !== sideBias) {
+    mtfConflicts.push(`HTF ${htfReport.pa.label} opposes ${side}`);
+  } else if (htfReport.pa?.bias === 'neutral' && htfReport.emaRsi?.bias !== sideBias) {
+    mtfConflicts.push(`HTF NEUTRAL (not aligned with ${side})`);
+  }
+  if (curReport?.matchStatus === 'CONFLICT') {
+    mtfConflicts.push(`PA (${curReport.pa.label}) vs EMA+RSI (${curReport.emaRsi.label}) conflict`);
+  }
+  if (sentiment.bias !== 'neutral' && sentiment.bias !== sideBias) {
+    mtfConflicts.push(`Sentiment ${sentiment.label} (${sentiment.score}/100) opposes ${side}`);
+  }
+  if (snap.smt?.available && snap.smt?.bias && snap.smt.bias !== 'neutral' && snap.smt.bias !== sideBias) {
+    mtfConflicts.push(`SMT (${snap.smt.bias.toUpperCase()}) opposes ${side}`);
+  }
+  const mtfAlign = {
+    curPa: curReport?.available ? curReport.pa.label : '—',
+    curEmaRsi: curReport?.available ? curReport.emaRsi.label : '—',
+    curMatch: curReport?.available ? curReport.matchStatus : 'MISSING',
+    htfPa: htfReport?.available ? htfReport.pa.label : 'MISSING',
+    htfEmaRsi: htfReport?.available ? htfReport.emaRsi.label : 'MISSING',
+    sentimentScore: sentiment.score,
+    sentimentLabel: sentiment.label,
+    newsTone: sentiment.newsTone,
+    conflicts: mtfConflicts,
+    aligned: mtfConflicts.length === 0,
+  };
 
   const conv = evaluateConviction({
     score, side, checklistPassed, checklistTotal, htfBias, adx,
     winProbPct: winProbInit.winProbPct, beWrPct: winProbInit.beWrPct, evUsd: winProbInit.evUsd,
     newsRisk, costPctOfRisk: minCostEst.costPctOfRisk,
     bbSqueeze: !!snap.indSig?.bb?.squeeze,
-    hasSweep: (snap.liq?.sweeps?.length || 0) > 0,
-    hasFvg: (snap.fvg?.active?.length || 0) > 0 || (snap.ifvgData?.ifvgs?.length || 0) > 0,
-    emaAligned, macdAligned,
+    hasBreakout,
+    hasSweep: hasAlignedSweep,
+    hasFvg: hasAlignedFvg,
+    emaAligned, macdAligned, candleOpposes, rsiExtreme,
     recentLossStreak: lossStreak, equityUsd, dailyCapUsd, dailyLossUsd, settings: effSettings,
   });
 
@@ -215,8 +262,8 @@ export async function analyzePairFullQuant({
     riskUsd: Math.max(0.1, actualRiskUsd), rewardUsd: Math.max(0.2, rew1Usd), costUsd: costEst.totalCostUsd,
   });
 
-  // DipProfit distilled playbook RAG context matching this exact chart snapshot!
-  const playbookMods = retrievePlaybook(`${pair.label} ${record.tradeType} ${featTags.join(' ')}`, snap, 2) || [];
+  // Distilled playbook RAG context (Dipprofit + HowToTrade 60 Patterns & 10 Cheat Sheets + Tickertape)
+  const playbookMods = retrievePlaybook(`${pair.label} ${record.tradeType} ${featTags.join(' ')}`, snap, 3) || [];
   const playbookRefs = playbookMods.map((m) => ({
     title: m.title,
     rules: (m.rules || []).slice(0, 2),
@@ -226,23 +273,25 @@ export async function analyzePairFullQuant({
   const isChartAiSolid = record.action === 'BUY' || record.action === 'SELL';
   const costPctActual = Number(costEst.costPctOfRisk) || 0;
   const costOk = costPctActual <= tfMaxCostPct;
-  const convLiveOk = tf === '5m'
-    ? (conv.grade === 'A+' || conv.grade === 'A')
-    : (conv.grade === 'A+' || conv.grade === 'A' || conv.grade === 'B');
+  const newsOkForLive = tf === '5m' ? newsRisk === 'LOW' : newsRisk !== 'HIGH';
   const scoreArmOk = score >= minScoreBuy || score <= maxScoreSell;
   const chkArmOk = checklistPassed >= minChecklist;
 
   const gateBlockers = [];
   if (!isChartAiSolid && snap.verdict?.blockers?.length) gateBlockers.push(...snap.verdict.blockers.slice(0, 2));
+  if (mtfConflicts.length) gateBlockers.push(...mtfConflicts.slice(0, 2));
   if (!costOk) gateBlockers.push(`Cost ${costPctActual.toFixed(1)}% > ${tfMaxCostPct}% cap (${tf})`);
-  if (isChartAiSolid && !convLiveOk) gateBlockers.push(`${tf} requires ${tf === '5m' ? 'A/A+' : 'B+'} conviction (got ${conv.grade})`);
+  if (!newsOkForLive) gateBlockers.push(`${tf} requires LOW news (got ${newsRisk})`);
+  if (isChartAiSolid && conv.autoMode !== 'LIVE') gateBlockers.push(`Conviction ${conv.grade} allows ${conv.autoMode} only (not LIVE)`);
 
+  // SINGLE SOURCE OF TRUTH: respect conv.autoMode strictly + require MTF/Overview alignment + Chart AI solid verdict!
   const canLive = strictChartAi
-    ? (isChartAiSolid && convLiveOk && conv.grade !== 'NONE' && costOk)
-    : ((isChartAiSolid || conv.autoMode === 'LIVE') && conv.grade !== 'NONE' && costOk);
-  const canArm = strictChartAi
-    ? (scoreArmOk && chkArmOk && conv.grade !== 'NONE' && costOk && (conv.autoMode === 'LIVE' || conv.autoMode === 'ARM'))
-    : (conv.autoMode === 'ARM' && costOk);
+    ? (isChartAiSolid && conv.autoMode === 'LIVE' && conv.grade !== 'NONE' && mtfAlign.aligned && newsOkForLive && costOk)
+    : ((isChartAiSolid || conv.autoMode === 'LIVE') && conv.grade !== 'NONE' && mtfAlign.aligned && newsOkForLive && costOk);
+  const canArm = !candleOpposes && !rsiExtreme && !(snap.indSig?.bb?.squeeze && !hasBreakout)
+    && (strictChartAi
+      ? (scoreArmOk && chkArmOk && conv.grade !== 'NONE' && (conv.autoMode === 'LIVE' || conv.autoMode === 'ARM') && mtfAlign.aligned && newsRisk !== 'HIGH' && costOk)
+      : (conv.autoMode === 'ARM' && newsRisk !== 'HIGH' && costOk));
 
   const statusLabel = !mkt.canEnter
     ? 'MKT CLOSED'
@@ -292,6 +341,11 @@ export async function analyzePairFullQuant({
     candle: snap.candle?.signal || 'None',
     rsiDiv: snap.div?.length ? `${snap.div[0].type}` : 'None',
     pattern: snap.pat?.patterns?.length ? snap.pat.patterns[0].type : 'None',
+    patternState: snap.pat?.patterns?.length ? (snap.pat.patterns[0].state || 'FORMING') : null,
+    patternBias: snap.pat?.patterns?.length ? (snap.pat.patterns[0].bias || 'neutral') : null,
+    patternTarget: snap.pat?.patterns?.length && Number.isFinite(snap.pat.patterns[0].targetPrice) ? snap.pat.patterns[0].targetPrice : null,
+    patternSl: snap.pat?.patterns?.length && Number.isFinite(snap.pat.patterns[0].invalidationSl) ? snap.pat.patterns[0].invalidationSl : null,
+    patternConf: snap.pat?.patterns?.length ? (snap.pat.patterns[0].confidence ?? null) : null,
     bbState: record.bbState || 'n/a',
     emaRsiBias: record.emaRsiBias || '—',
     regime: record.regime || '—',
@@ -306,7 +360,7 @@ export async function analyzePairFullQuant({
   const nowIso = new Date().toISOString();
   return {
     recId: `${pair.key}|${tf}`,
-    engine: 'QUANT_FULL_V31',
+    engine: 'QUANT_FULL_V32',
     symbol: pair.key,
     display: pair.label,
     group: pair.group,
@@ -335,8 +389,9 @@ export async function analyzePairFullQuant({
     checklistSteps,
     tradeType: record.tradeType,
     htfBias,
+    mtfAlign,
     newsRisk,
-    newsNote: relEvents[0]?.title || '',
+    newsNote: relEvents[0]?.title || newsArr?.[0]?.title || '',
     reasons,
     planReason,
     pillars,
@@ -374,7 +429,7 @@ export async function analyzePairFullQuant({
     scannedAt: nowIso,
     scannedAtIst: fmtIstFn(nowIso),
     entryMeta: {
-      score, checklistPassed, checklistTotal, htfBias, adx, newsRisk,
+      score, checklistPassed, checklistTotal, htfBias, mtfAlign, adx, newsRisk,
       slAtrMult: Number((riskDist / Math.max(1e-9, atr)).toFixed(2)),
       features: featTags,
       smcDetail,

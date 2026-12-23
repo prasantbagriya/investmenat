@@ -35,4 +35,8 @@ shopledger/
 .firebase/
 # Local scraped third-party corpus & raw PDFs (keep out of git)
 data/dipprofit_raw/
+# Local MT5 pair tokens & generated quant bundle (keep out of git)
+mt5_multi_bridge/data/
+mt5_multi_bridge/quantBundle.mjs
+scratch/
 

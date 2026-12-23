@@ -1,4 +1,4 @@
-// InvestMant 24x7 Autonomous AI Demo ($100,000 · $100-$200 All-In Risk · Forex-Only) Paper Trader Backend — v31
+// InvestMant 24x7 Autonomous AI Demo ($100,000 · $100-$200 All-In Risk · Forex-Only · Aligned V32) Paper Trader Backend — v32
 // Runs every 1 minute via Cloudflare Workers Cron Trigger — even when phone & PC are OFF.
 // Imports the EXACT same Quant / SMC / MTF / Playbook / Conviction / LotSpecs / MarketHours
 // modules as Chart AI & Local Browser Mode via ./quantEngine.js (bundled with esbuild).
@@ -11,6 +11,7 @@ import {
   sizePositionForAsset,
   estimateMarketCosts,
   analyzePairFullQuant,
+  checkPortfolioGuard,
 } from './quantEngine.js';
 
 const CORS = {
@@ -93,7 +94,7 @@ const DEFAULT_SETTINGS = {
   tf: '1H',
   minScoreBuy: 64,
   maxScoreSell: 36,
-  minChecklist: 6,
+  minChecklist: 5,
   fxCommissionMode: 'standard',
 };
 
@@ -108,7 +109,7 @@ function getEnforcedRules(s = {}) {
     dailyLossCapPct: Number(s.dailyLossCapPct) || 1,
     minScoreBuy: strictChartAi ? Math.max(64, Number(s.minScoreBuy) || 64) : Math.max(55, Number(s.minScoreBuy) || 62),
     maxScoreSell: strictChartAi ? Math.min(36, Number(s.maxScoreSell) || 36) : Math.min(45, Number(s.maxScoreSell) || 38),
-    minChecklist: strictChartAi ? Math.max(6, Number(s.minChecklist) || 6) : Math.max(4, Number(s.minChecklist) || 5),
+    minChecklist: strictChartAi ? Math.max(5, Number(s.minChecklist) || 5) : Math.max(4, Number(s.minChecklist) || 4),
     maxCostPctOfRisk,
     maxCostPct5m: Math.min(15, maxCostPctOfRisk),
     maxOpenPerSymbol: Math.max(1, Math.min(2, Number(s.maxOpenPerSymbol ?? 1))),
@@ -471,6 +472,30 @@ async function fetchFfEventsCached() {
   }
 }
 
+async function fetchMarketNewsCached() {
+  try {
+    const cache = caches.default;
+    const key = new Request('https://internal-cache.investmant/biquote_news_v1');
+    const hit = await cache.match(key);
+    if (hit) return await hit.json();
+    const res = await fetch('https://biquote.io/api/news/market?limit=15', {
+      signal: AbortSignal.timeout(4000),
+      headers: { 'User-Agent': 'InvestMantCron/1.0', Accept: 'application/json' },
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const clean = (Array.isArray(data) ? data : []).slice(0, 15).map((n) => ({
+      title: n.title || n.headline || '',
+      source: n.source || n.publisher || '',
+      time: n.publishedAt || n.pubDate || n.date || '',
+    })).filter((n) => n.title);
+    await cache.put(key, new Response(JSON.stringify(clean), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=600' } }));
+    return clean;
+  } catch {
+    return [];
+  }
+}
+
 // ------------------------------------------------------------ SVG Candlestick Screenshot Generator
 function generateSvgShot(phase, trade, bars) {
   const W = 760, H = 400, padL = 14, padR = 96, padT = 56, padB = 52;
@@ -650,6 +675,15 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
       }
     }
   }
+  const pf = checkPortfolioGuard(trades, {
+    symbol: rec.symbol,
+    side: rec.side,
+    excludeTradeId: opts.excludeTradeId || '',
+    maxActivePerSymbol: rules.maxOpenPerSymbol,
+    maxMetalsSameDir: 1,
+    maxUsdSameDir: 2,
+  });
+  if (!pf.ok) return { ok: false, blocked: pf.blocked, reason: pf.reason };
   if (isAuto && rules.strictChartAi) {
     const sc = Number(rec.score);
     const chk = Number(rec.checklistPassed) || 0;
@@ -660,8 +694,11 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
     if (chk < rules.minChecklist) {
       return { ok: false, reason: `Strict Chart AI: SMC ${chk}/9 < ${rules.minChecklist}/9` };
     }
-    if (recTf === '5m' ? !(cg === 'A+' || cg === 'A') : !(cg === 'A+' || cg === 'A' || cg === 'B')) {
-      return { ok: false, reason: `Strict Chart AI: ${recTf} needs ${recTf === '5m' ? 'A/A+' : 'B+'} (got ${cg || 'NONE'})` };
+    if (!(cg === 'A+' || cg === 'A')) {
+      return { ok: false, reason: `Strict Chart AI: LIVE requires A/A+ conviction (got ${cg || 'NONE'})` };
+    }
+    if (rec.mtfAlign && !rec.mtfAlign.aligned) {
+      return { ok: false, reason: `MTF/Overview conflict: ${(rec.mtfAlign.conflicts || [])[0] || 'unaligned'}` };
     }
   }
   const eq = liveEquityOf(account, trades);
@@ -705,15 +742,20 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
     }
   }
 
-  const tp1 = rec.side === 'LONG' ? Math.max(rec.tp1, entry + riskDist * 1.5) : Math.min(rec.tp1, entry - riskDist * 1.5);
+  // Keep TP1/TP2 anchored to real opposing structure — skip if drift collapsed R:R < 1.3 instead of pushing past walls!
+  const tp1 = Number(rec.tp1);
+  const liveRr = riskDist > 0 ? (rec.side === 'LONG' ? (tp1 - entry) : (entry - tp1)) / riskDist : 0;
+  if (isAuto && (!Number.isFinite(tp1) || tp1 <= 0 || liveRr < 1.3)) {
+    return { ok: false, reason: `Entry drifted — live R:R ${liveRr.toFixed(2)} < 1:1.3 vs structure TP1` };
+  }
   const rawTp2 = Number(rec.tp2);
   const tp2 = rec.side === 'LONG'
-    ? Math.max(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : 0, entry + riskDist * 2.2, tp1 + riskDist * 1.0)
-    : Math.min(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : Infinity, entry - riskDist * 2.2, tp1 - riskDist * 1.0);
+    ? Math.max(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : 0, tp1 + riskDist * 0.8)
+    : Math.min(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : Infinity, tp1 - riskDist * 0.8);
   const now = new Date().toISOString();
   const trade = {
     id: uid('srv'),
-    engine: rec.engine || 'QUANT_FULL_V31',
+    engine: rec.engine || 'QUANT_FULL_V32',
     symbol: rec.symbol, display: rec.display, group: rec.group, tag: rec.tag, tf: recTf, side: rec.side,
     status: 'OPEN', entry, plannedEntry: rec.entry, sl, currentSl: sl, tp1, tp2, tp1Hit: false,
     initialUnits: units, remainingUnits: units, lots: sz.lots, lotLabel: sz.lotLabel,
@@ -755,12 +797,14 @@ async function armPlan(env, account, trades, rec) {
   const multiTf = account.settings.multiTf !== false;
   const maxPerSym = Math.max(1, Math.min(3, Number(account.settings.maxPerSymbol) || 2));
   const rules = getEnforcedRules(account.settings);
-  const openOnSym = trades.filter((t) => t.symbol === rec.symbol && (t.status === 'OPEN' || t.status === 'PARTIAL'));
-  if (openOnSym.length >= rules.maxOpenPerSymbol) return { ok: false, reason: `Already open on ${rec.display}` };
-  const activeOnSym = trades.filter((t) => t.symbol === rec.symbol && ['OPEN', 'PARTIAL', 'ARMED'].includes(t.status));
-  if (!multiTf && activeOnSym.length > 0) return { ok: false, reason: 'Already active/armed' };
-  if (activeOnSym.some((t) => (t.tf || '1H') === recTf)) return { ok: false, reason: `Already active/armed on ${recTf}` };
-  if (activeOnSym.length >= maxPerSym) return { ok: false, reason: `Max ${maxPerSym} active/armed plans on ${rec.display}` };
+  const pfArm = checkPortfolioGuard(trades, {
+    symbol: rec.symbol,
+    side: rec.side,
+    maxActivePerSymbol: rules.maxOpenPerSymbol,
+    maxMetalsSameDir: 1,
+    maxUsdSameDir: 2,
+  });
+  if (!pfArm.ok) return { ok: false, blocked: pfArm.blocked, reason: pfArm.reason };
   const eq = liveEquityOf(account, trades);
   const qUsd = quoteToUsd(typeof pair === 'object' ? pair : { group: rec.group, label: rec.display }, rec.entry, account.settings);
   const unitCostArm = estimateMarketCosts(pair, { entry: rec.entry, sl: rec.sl, units: 1, quoteToUsd: qUsd, settings: account.settings });
@@ -777,7 +821,7 @@ async function armPlan(env, account, trades, rec) {
   const ttlHours = recTf === '5m' ? 1.5 : recTf === '15m' ? 4 : 12;
   const trade = {
     id: uid('sarm'),
-    engine: rec.engine || 'QUANT_FULL_V31',
+    engine: rec.engine || 'QUANT_FULL_V32',
     symbol: rec.symbol, display: rec.display, group: rec.group, tag: rec.tag, tf: recTf, side: rec.side,
     status: 'ARMED', entry: rec.entry, sl: rec.sl, currentSl: rec.sl, tp1: rec.tp1, tp2: rec.tp2, atr: rec.atr || 0,
     planLocked: true, expiresAt: new Date(Date.now() + ttlHours * 3600 * 1000).toISOString(),
@@ -870,10 +914,11 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
     return { skipped: true, reason: 'Another scan/trade cycle is currently running' };
   }
   try {
-    const [account, trades, ffEvents, learnedSummary] = await Promise.all([
+    const [account, trades, ffEvents, newsArr, learnedSummary] = await Promise.all([
       getAccount(env),
       getAllTrades(env),
       fetchFfEventsCached(),
+      fetchMarketNewsCached(),
       getD1LearnedSummary(env),
     ]);
     const baseTf = account.settings.tf || '1H';
@@ -886,7 +931,7 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
     account.cursorIdx = (startIdx + batchSize) % scans.length;
 
     const memMap = new Map();
-    const budget = { used: 0, max: 28 };
+    const budget = { used: 0, max: 36 };
 
     // Prioritize OPEN/PARTIAL trades first, then ARMED, capped at +5 extra fetches
     const fetchIds = new Set(batchScans.map((sc) => sc.scanId));
@@ -966,7 +1011,7 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
         if (account.settings.autoTrade) {
           const tol = Math.max((t.atr || 0) * 0.25, t.entry * 0.0015);
           if (Math.abs(px - t.entry) <= tol) {
-            await openTrade(env, account, trades, t.recSnapshot || t, px, bars, '24x7 TRIGGER HIT', { isAuto: true });
+            await openTrade(env, account, trades, t.recSnapshot || t, px, bars, '24x7 TRIGGER HIT', { isAuto: true, excludeTradeId: t.id });
           }
         }
         continue;
@@ -1027,6 +1072,7 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
         smtBarsArr: smtBars,
         smtLabel: corr?.label || '',
         ffEvents,
+        newsArr,
         account,
         equityUsd: eq.equityUsd,
         freeMarginUsd: eq.freeMarginUsd,
@@ -1062,7 +1108,7 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
     await saveAccount(env, account);
 
     const batchLabels = batchScans.map((sc) => `${sc.pair.label}:${sc.tf}`);
-    console.log(JSON.stringify({ event: 'autodemo_cycle_v31', source, scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount }));
+    console.log(JSON.stringify({ event: 'autodemo_cycle_v32', source, scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount }));
     return { scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount };
   } finally {
     await releaseCycleLock(env, lockOwner);
@@ -1083,7 +1129,7 @@ export default {
 
     if (path === '/' || path === '/health') {
       const a = await getAccount(env);
-      return jsonRes({ ok: true, engine: 'QUANT_FULL_V31', service: 'investmant-autodemo-cron', enforcedRules: getEnforcedRules(a.settings), cronRuns: a.cronRuns, lastCronAt: a.lastCronAt, serverTimeIst: fmtIst() });
+      return jsonRes({ ok: true, engine: 'QUANT_FULL_V32', service: 'investmant-autodemo-cron', enforcedRules: getEnforcedRules(a.settings), cronRuns: a.cronRuns, lastCronAt: a.lastCronAt, serverTimeIst: fmtIst() });
     }
 
     if (path === '/api/state') {
@@ -1096,7 +1142,7 @@ export default {
         getD1LearnedSummary(env),
       ]);
       const live = liveEquityOf(account, trades);
-      return jsonRes({ ok: true, engine: 'QUANT_FULL_V31', enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, recommendations: recs, trades, events: evRes.results || [], shots: shRes.results || [] });
+      return jsonRes({ ok: true, engine: 'QUANT_FULL_V32', enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, recommendations: recs, trades, events: evRes.results || [], shots: shRes.results || [] });
     }
 
     if (path.startsWith('/api/shot/')) {

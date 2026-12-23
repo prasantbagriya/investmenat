@@ -18,7 +18,7 @@ import {
   addAiLog,
   resetDemoAccount,
   exportDemoJson,
-} from './demoStore.js?v=31';
+} from './demoStore.js?v=32';
 import {
   setDemoApiGet,
   scanAllMarketsAndAct,
@@ -32,7 +32,7 @@ import {
   manualCloseTrade,
   priceFmt,
   usdFmt,
-} from './demoEngine.js?v=31';
+} from './demoEngine.js?v=32';
 import {
   fmtIstFull,
   syncShotToCloud,

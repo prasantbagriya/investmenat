@@ -15,10 +15,13 @@ export function evaluateConviction({
   newsRisk = 'LOW',
   costPctOfRisk = 0,
   bbSqueeze = false,
+  hasBreakout = false,
   hasSweep = false,
   hasFvg = false,
   emaAligned = false,
   macdAligned = false,
+  candleOpposes = false,
+  rsiExtreme = false,
   recentLossStreak = 0,
   equityUsd = 100000,
   dailyCapUsd = 3000,
@@ -84,25 +87,28 @@ export function evaluateConviction({
   // Hard safety disqualifiers — never override these!
   const maxCostPct = Math.max(5, Math.min(35, Number(settings.maxCostPctOfRisk) || 18));
   if (newsRisk === 'HIGH') return { ...base, summary: 'Blocked: High-impact news' };
+  if (candleOpposes) return { ...base, summary: 'Wait: Opposing candle trigger' };
+  if (rsiExtreme) return { ...base, summary: 'Wait: RSI extreme (no chase)' };
+  if (bbSqueeze && !hasBreakout) return { ...base, summary: 'Wait: BB Squeeze coiling (no breakout)' };
   if (costPctOfRisk > maxCostPct) return { ...base, summary: `Blocked: Fee/spread ${costPctOfRisk}% of SL (>${maxCostPct}%)` };
   if (remDaily < minRiskUsd) return { ...base, summary: `Daily guard: $${remDaily.toFixed(2)} cap left (<$${minRiskUsd.toFixed(2)})` };
-  if (checklistPassed < 5) return { ...base, summary: `Wait: SMC ${checklistPassed}/${checklistTotal} (<5/9)` };
+  if (checklistPassed < 4) return { ...base, summary: `Wait: SMC ${checklistPassed}/${checklistTotal} (<4/9)` };
   if (evUsd <= 0 || edgeVsBe < 3.0) return { ...base, summary: `Wait: Weak edge (EV $${Number(evUsd).toFixed(2)}, +${edgeVsBe.toFixed(1)}% vs BE)` };
   if (htfConflict && dist < 24) return { ...base, summary: `Wait: Counter-HTF (${htfBias})` };
 
   // Composite multi-parameter conviction points (0..100)
   let pts = 0;
   pts += Math.min(28, dist * 1.1);                                // Score distance from 50
-  pts += Math.min(24, Math.max(0, checklistPassed - 3) * 4.0);    // SMC/Checklist (up to 9/9)
-  pts += htfAligned ? 14 : 0;                                     // Higher-TF alignment
+  pts += Math.min(24, Math.max(0, checklistPassed - 2) * 4.0);    // Aligned SMC/Checklist (honest directional!)
+  pts += htfAligned ? 14 : (htfConflict ? -12 : -4);              // Higher-TF alignment
   pts += Math.min(14, Math.max(0, edgeVsBe) * 0.9);               // Win% edge over Break-Even
-  if (Number.isFinite(adx)) pts += adx >= 25 ? 8 : adx >= 20 ? 5 : 0;
+  if (Number.isFinite(adx)) pts += adx >= 25 ? 8 : adx >= 20 ? 5 : -12; // Penalize chop (ADX < 20)!
   else pts += emaAligned ? 5 : 0;
   if (hasSweep) pts += 5;
   if (hasFvg) pts += 3;
-  if (bbSqueeze) pts += 3;
+  if (bbSqueeze && hasBreakout) pts += 4;
   if (macdAligned) pts += 3;
-  if (newsRisk === 'MEDIUM') pts -= 6;
+  if (newsRisk === 'MEDIUM') pts -= 8;
   if (recentLossStreak >= 2) pts -= 8;
   pts = Math.round(Math.max(0, Math.min(100, pts)));
 
@@ -112,25 +118,26 @@ export function evaluateConviction({
   let rawRisk = 0;
   let flexCap = 0;
 
-  if (pts >= 74 && checklistPassed >= 8 && htfAligned && newsRisk === 'LOW' && edgeVsBe >= 12 && recentLossStreak < 2) {
+  const trendOk = !Number.isFinite(adx) || adx >= 20;
+  if (pts >= 72 && checklistPassed >= 6 && htfAligned && trendOk && newsRisk === 'LOW' && edgeVsBe >= 10 && recentLossStreak < 2) {
     grade = 'A+'; tier = 'MAX CONVICTION'; autoMode = 'LIVE';
     rawRisk = isProp
-      ? minRiskUsd + riskSpan * (0.80 + 0.20 * Math.min(1, (pts - 74) / 16))
-      : Math.min(maxRiskUsd, baseEquity * (isMicro ? 0.08 : 0.020) + (pts - 74) * (baseEquity * 0.0004));
+      ? minRiskUsd + riskSpan * (0.80 + 0.20 * Math.min(1, (pts - 72) / 18))
+      : Math.min(maxRiskUsd, baseEquity * (isMicro ? 0.08 : 0.020) + (pts - 72) * (baseEquity * 0.0004));
     flexCap = maxRiskUsd;
-  } else if (pts >= 60 && checklistPassed >= 7 && htfAligned && newsRisk === 'LOW' && edgeVsBe >= 9) {
+  } else if (pts >= 58 && checklistPassed >= 5 && htfAligned && trendOk && newsRisk === 'LOW' && edgeVsBe >= 8) {
     grade = 'A'; tier = 'HIGH CONVICTION'; autoMode = 'LIVE';
     rawRisk = isProp
-      ? minRiskUsd + riskSpan * (0.55 + 0.25 * Math.min(1, (pts - 60) / 14))
-      : baseEquity * (isMicro ? 0.05 : 0.015) + ((pts - 60) / 14) * (baseEquity * (isMicro ? 0.025 : 0.005));
+      ? minRiskUsd + riskSpan * (0.55 + 0.25 * Math.min(1, (pts - 58) / 14))
+      : baseEquity * (isMicro ? 0.05 : 0.015) + ((pts - 58) / 14) * (baseEquity * (isMicro ? 0.025 : 0.005));
     flexCap = isProp ? (minRiskUsd + riskSpan * 0.90) : Math.min(maxRiskUsd, baseEquity * (isMicro ? 0.08 : 0.022));
-  } else if (pts >= 42 && checklistPassed >= 6 && (htfAligned || dist >= 16) && edgeVsBe >= 5.5) {
-    grade = 'B'; tier = 'STRONG SETUP'; autoMode = (dist >= 16 && checklistPassed >= 7 && htfAligned) ? 'LIVE' : 'ARM';
+  } else if (pts >= 42 && checklistPassed >= 5 && htfAligned && edgeVsBe >= 5.5) {
+    grade = 'B'; tier = 'STRONG SETUP'; autoMode = 'ARM';
     rawRisk = isProp
-      ? minRiskUsd + riskSpan * (0.25 + 0.30 * Math.min(1, (pts - 42) / 18))
-      : baseEquity * (isMicro ? 0.025 : 0.008) + ((pts - 42) / 18) * (baseEquity * (isMicro ? 0.02 : 0.006));
+      ? minRiskUsd + riskSpan * (0.25 + 0.30 * Math.min(1, (pts - 42) / 16))
+      : baseEquity * (isMicro ? 0.025 : 0.008) + ((pts - 42) / 16) * (baseEquity * (isMicro ? 0.02 : 0.006));
     flexCap = isProp ? (minRiskUsd + riskSpan * 0.70) : Math.min(maxRiskUsd, baseEquity * (isMicro ? 0.05 : 0.016));
-  } else if (pts >= 30 && checklistPassed >= 5 && dist >= 7 && htfAligned && edgeVsBe >= 4.0 && (emaAligned || hasSweep || hasFvg)) {
+  } else if (pts >= 30 && checklistPassed >= 4 && dist >= 7 && htfAligned && edgeVsBe >= 4.0 && (emaAligned || hasSweep || hasFvg)) {
     grade = 'C'; tier = 'STANDARD SETUP'; autoMode = 'ARM';
     rawRisk = isProp
       ? minRiskUsd + riskSpan * (0.25 * Math.min(1, (pts - 30) / 12))

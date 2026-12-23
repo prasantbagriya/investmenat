@@ -4,13 +4,13 @@
 // and Gemini AI synthesis.
 import { h, put, sel, numIn, fmt, QI } from '../../quant/ui.js';
 import { trend, supportResistance, divergences, breakouts, marketStructure, patternMatch, riskReward, chartPatterns, trendlines, routeQuestion, parseIndicatorReadme, findIndicators, ANALYZERS } from '../../quant/analysis.js';
-import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from '../../quant/smc.js?v=31';
-import { retrievePlaybook, formatPlaybookContext } from '../../quant/knowledge.js';
+import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from '../../quant/smc.js?v=32';
+import { retrievePlaybook, formatPlaybookContext } from '../../quant/knowledge.js?v=32';
 import { saveBars, saveVerdict, evaluateOutcomes, saveAiQa, getTrainingStats, exportTrainingJsonl } from '../../quant/trainerStore.js';
-import { trainOnBars, getCombinedLearningSummary, formatLearnedContext } from '../../quant/selfLearner.js';
-import { runMtfBrain, analyzeSingleTf } from '../../quant/mtfBrain.js';
+import { trainOnBars, getCombinedLearningSummary, formatLearnedContext } from '../../quant/selfLearner.js?v=32';
+import { runMtfBrain, analyzeSingleTf, computeMarketSentiment } from '../../quant/mtfBrain.js?v=32';
 import { quickSizeSummary } from '../../quant/positionCalc.js';
-import { runDeepRuleScan, computeFundamentalsFromBars, classifyTradeType, enrichTradePlan } from '../../quant/deepScanner.js';
+import { runDeepRuleScan, computeFundamentalsFromBars, classifyTradeType, enrichTradePlan } from '../../quant/deepScanner.js?v=32';
 import { getLastAnalysis, saveAnalysisSnapshot, saveLastAiReply, compareWithPrevious } from '../../quant/analysisHistory.js';
 import { fetchLiveForexFactoryEvents, getAiWatchlist, isAiWatched, toggleAiWatch, saveAiWatchlist, notifyConfluenceSetup } from '../notifyEngine.js';
 import { toF64Bars } from '../../quant/rules.js';
@@ -787,12 +787,39 @@ export default {
       const conf = computeConfluence({
         price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, smt: corrRes, events: relEvents,
       });
-      const checklist = dipprofitChecklist({ tr, rng, liq, ms, fvg, ob, ifvgData, brkData, idms, candle, conf });
-      const verdict = solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt: corrRes, kz, checklist, conf });
+      const wantSideChk = conf?.setup?.side || (conf.score >= 52 ? 'LONG' : conf.score <= 48 ? 'SHORT' : null);
+      const checklist = dipprofitChecklist({
+        price, atr: indSig?.atrPlan?.atr || 0, side: wantSideChk,
+        tr, rng, liq, ms, fvg, ob, ifvgData, brkData, idms, candle, conf,
+      });
+      const verdict = solidVerdict({
+        price, tr, sr, bo, ms, pat, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt: corrRes, kz, checklist, conf,
+      });
 
       const symKey = c.ins?.key || c.ins?.symbol || c.ins?.display;
-      const tradeType = classifyTradeType({ ins: c.ins, tf: c.tf, price, tr, bo, liq, ob, fvg, ifvgData, brkData, indSig, verdict });
+      const tradeType = classifyTradeType({ ins: c.ins, tf: c.tf, price, tr, bo, ms, pat, liq, ob, fvg, ifvgData, brkData, indSig, verdict });
       const enrichedPlan = enrichTradePlan({ ins: c.ins, indSig, verdict });
+      // Cross-check MTF Brain + Sentiment (SAME alignment rule as Demo Engine & 24x7 Server Worker!)
+      const curReport = analyzeSingleTf(c.tf, b);
+      const htfReport = htfBars ? analyzeSingleTf('1D', htfBars) : null;
+      const sentiment = computeMarketSentiment({ tfReports: [curReport, htfReport].filter((r) => r?.available), news, smt: corrRes });
+      const pSide = enrichedPlan?.side || (conf.score >= 50 ? 'LONG' : 'SHORT');
+      const sideBias = pSide === 'LONG' ? 'bull' : 'bear';
+      const mtfConflicts = [];
+      if (!htfReport?.available) mtfConflicts.push('HTF bars missing');
+      else if (htfReport.pa?.bias && htfReport.pa.bias !== 'neutral' && htfReport.pa.bias !== sideBias) mtfConflicts.push(`HTF ${htfReport.pa.label} opposes ${pSide}`);
+      else if (htfReport.pa?.bias === 'neutral' && htfReport.emaRsi?.bias !== sideBias) mtfConflicts.push('HTF NEUTRAL');
+      if (curReport?.matchStatus === 'CONFLICT') mtfConflicts.push(`PA (${curReport.pa.label}) vs EMA+RSI (${curReport.emaRsi.label}) conflict`);
+      if (sentiment.bias !== 'neutral' && sentiment.bias !== sideBias) mtfConflicts.push(`Sentiment ${sentiment.label} (${sentiment.score}/100) opposes ${pSide}`);
+      if (corrRes?.available && corrRes?.bias && corrRes.bias !== 'neutral' && corrRes.bias !== sideBias) mtfConflicts.push(`SMT opposes ${pSide}`);
+      const mtfAlign = {
+        curPa: curReport?.available ? curReport.pa.label : '—',
+        curEmaRsi: curReport?.available ? curReport.emaRsi.label : '—',
+        curMatch: curReport?.available ? curReport.matchStatus : 'MISSING',
+        htfPa: htfReport?.available ? htfReport.pa.label : 'MISSING',
+        sentimentScore: sentiment.score, sentimentLabel: sentiment.label,
+        conflicts: mtfConflicts, aligned: mtfConflicts.length === 0,
+      };
       const checklistMap = {};
       for (const s of checklist?.steps || []) checklistMap[s.label] = !!s.ok;
       const prevRec = getLastAnalysis(symKey, c.tf);
@@ -814,7 +841,7 @@ export default {
       const delta = compareWithPrevious(prevRec, currRec);
       saveAnalysisSnapshot(currRec);
 
-      const snap = { ins: c.ins, tf: c.tf, barsCount: b.close.length, price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, kz, checklist, smt: corrRes, events: relEvents, news, conf, verdict, fundamentals, tradeType, enrichedPlan, delta };
+      const snap = { ins: c.ins, tf: c.tf, barsCount: b.close.length, price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, kz, checklist, smt: corrRes, events: relEvents, news, conf, verdict, fundamentals, tradeType, enrichedPlan, mtfAlign, delta };
       lastSnapshot = snap;
       // Non-blocking auto-save for personal AI agent training + WIN/LOSS outcome labeling
       const lastBarT = b.time[b.time.length - 1];
@@ -883,6 +910,13 @@ export default {
           );
         })() : null,
         snap.fundamentals?.available ? h('div', { class: 'ai-fund muted', text: `Fund/Regime: ${snap.fundamentals.regime} · 52W ${snap.fundamentals.rangePos52.toFixed(0)}% · Vol ${snap.fundamentals.volRatio.toFixed(1)}x · AnnVol ${snap.fundamentals.annVolPct.toFixed(0)}%${snap.fundamentals.r1m != null ? ` · 1M ${snap.fundamentals.r1m >= 0 ? '+' : ''}${snap.fundamentals.r1m.toFixed(1)}%` : ''}` }) : null,
+        snap.mtfAlign ? h('div', {
+          class: snap.mtfAlign.aligned ? 'ai-learn-pill' : 'ai-trap',
+          style: 'margin-top:4px',
+          text: snap.mtfAlign.aligned
+            ? `✓ Account-Aligned (Worker/Demo Match): HTF ${snap.mtfAlign.htfPa} · PA/EMA+RSI ${snap.mtfAlign.curMatch} · Sent ${snap.mtfAlign.sentimentScore}/100`
+            : `⚠ Worker/Demo Gate Conflict: ${snap.mtfAlign.conflicts.slice(0, 2).join(' · ')}`,
+        }) : null,
         learnedSummary?.hasData ? h('div', { class: 'ai-learn-pill', text: `Learned Edge: ${learnedSummary.wrPct}% WR (${learnedSummary.wins}W/${learnedSummary.losses}L · ${learnedSummary.expectancyR >= 0 ? '+' : ''}${learnedSummary.expectancyR}R)${learnedSummary.bestFeature ? ` · Best: ${learnedSummary.bestFeature.name} ${learnedSummary.bestFeature.wrPct}%` : ''}` }) : null,
 
         // 1. KYU? (Top 3 crisp reasons why)
@@ -1238,7 +1272,7 @@ export default {
         liq?.pools?.length ? `LIQUIDITY POOLS: ${liq.pools.map((p) => `${p.kind} ${fmt.px(p.level)}`).join(' | ')}` : '',
         rng?.available ? `DEALING RANGE: ${rng.zone} (${rng.pct.toFixed(0)}%) | High=${fmt.px(rng.high)} Low=${fmt.px(rng.low)} EQ50=${fmt.px(rng.eq)} OTE_Bull=${fmt.px(rng.oteBull.bot)}-${fmt.px(rng.oteBull.top)}` : '',
         `SMT DIVERGENCE: ${smt?.available ? (smt.signals?.length ? smt.signals.map((s) => `${s.label}: ${s.detail}`).join('; ') : `No divergence vs ${smt.corrLabel}`) : smt?.reason}`,
-        pat?.patterns?.length ? `CHART PATTERNS: ${pat.patterns.slice(0, 3).map((p) => `${p.type} (${p.status}${p.neckline ? `, neck ${fmt.px(p.neckline)}` : ''})`).join('; ')}` : '',
+        pat?.patterns?.length ? `CHART PATTERNS (HowToTrade specs): ${pat.patterns.slice(0, 3).map((p) => `${p.type} [${p.family}/${p.bias}/${p.state}, conf=${p.confidence ?? '-'}%] (${p.status}${p.neckline ? `, neck ${fmt.px(p.neckline)}` : ''}${Number.isFinite(p.targetPrice) ? `, MM-TP ${fmt.px(p.targetPrice)}` : ''}${Number.isFinite(p.invalidationSl) ? `, SL ${fmt.px(p.invalidationSl)}` : ''})`).join('; ')}` : '',
         tls?.lines?.length ? `TRENDLINES: ${tls.lines.slice(0, 3).map((l) => `${l.kind} ${l.touches}t @ ${fmt.px(l.nowPrice)}`).join('; ')}` : '',
         events?.length ? `UPCOMING FOREX FACTORY / MACRO EVENTS:\n${events.slice(0, 6).map((e) => `- [${e.country}/${e.impact}] ${e.title} @ ${fmtIstTime(e.timeMs)} IST${e.forecast ? ` (Fcst ${e.forecast}, Prev ${e.previous})` : ''}`).join('\n')}` : '',
         news?.length ? `MARKET NEWS HEADLINES:\n${news.slice(0, 5).map((n) => `- ${n.title}`).join('\n')}` : '',
@@ -1541,11 +1575,14 @@ export default {
       patterns(c, b) {
         const r = chartPatterns(b);
         if (!r.available) return na('Chart patterns', r.reason);
-        if (!r.patterns.length) return section('Chart patterns', ['No double top/bottom or triangle detected in the last 250 bars.'], null);
-        return section('Chart patterns', r.patterns.slice(0, 5).map((p) => p.type.startsWith('double')
-          ? h('span', {}, `${p.type}: ${fmt.px(p.p1.price)} / ${fmt.px(p.p2.price)}, neckline ${fmt.px(p.neckline)}, ${p.status}`)
-          : h('span', {}, `${p.type}: upper ${fmt.px(p.upperNow)}, lower ${fmt.px(p.lowerNow)}, ${p.status}`)),
-        'Patterns are mechanical approximations; confirm breakouts with volume & SMC.');
+        if (!r.patterns.length) return section('Chart patterns', ['No active reversal, continuation, triangle, wedge, flag, cup, or harmonic pattern in last 250 bars.'], null);
+        return section('Chart patterns', r.patterns.slice(0, 6).map((p) => {
+          const lv = p.neckline != null ? `neck ${fmt.px(p.neckline)}` : p.upperNow != null ? `U ${fmt.px(p.upperNow)} / L ${fmt.px(p.lowerNow)}` : p.breakoutLevel != null ? `lvl ${fmt.px(p.breakoutLevel)}` : '';
+          const mm = Number.isFinite(p.targetPrice) ? ` · TP ${fmt.px(p.targetPrice)}` : '';
+          const sl = Number.isFinite(p.invalidationSl) ? ` · SL ${fmt.px(p.invalidationSl)}` : '';
+          return h('span', {}, `${p.type} [${p.family}/${p.bias}/${p.state} ${p.confidence ?? ''}%]: ${lv}${mm}${sl} — ${p.status}${p.entryRule ? ` | Rule: ${p.entryRule}` : ''}`);
+        }),
+        'HowToTrade 60-page rulebook: confirm breakouts on candle close/retest with volume & SMC.');
       },
       trendlines(c, b) {
         const r = trendlines(b);

@@ -9,6 +9,7 @@
 import { ema, sma, atr as atrLib, volumeProfile, nanArray } from '../indicators/lib.js';
 import { rsi, adx as adxFn, toF64Bars } from './rules.js';
 import { roundTrip } from './charges.js';
+import { PATTERN_SPECS } from './knowledge.js?v=32';
 
 const last = (a) => a[a.length - 1];
 const fin = (x) => x === x && x !== Infinity && x !== -Infinity;
@@ -228,13 +229,262 @@ export function riskReward({ entry, stop, target, qty = 1, segment = 'EQ_INTRADA
 
 // ------------------------------------------------------------------ chart patterns
 
+function attachPatternMeta(pat) {
+  const spec = PATTERN_SPECS[pat.type] || {};
+  const family = pat.family || spec.family || 'bilateral';
+  const bias = pat.bias || spec.bias || 'neutral';
+  const entryRule = pat.entryRule || spec.entryRule || '';
+  const trapNote = pat.trapNote || spec.trapNote || '';
+  return { ...pat, family, bias, entryRule, trapNote };
+}
+
+function evalBreakState({ close, n, startIdx, level, isBull, atrVal, retestBand = 0.45 }) {
+  let brokeAt = -1;
+  for (let i = Math.max(0, startIdx); i < n; i++) {
+    if (isBull ? close[i] > level : close[i] < level) { brokeAt = i; break; }
+  }
+  if (brokeAt < 0) return { state: 'FORMING', brokeAt: -1, status: 'forming (neckline not broken)' };
+  const px = close[n - 1];
+  const dist = Math.abs(px - level);
+  // Failed breakout: closed back decisively inside pattern after breaking out
+  const failed = isBull ? px < level - atrVal * 0.25 : px > level + atrVal * 0.25;
+  if (failed) return { state: 'FAILED', brokeAt, status: 'FAILED breakout (closed back inside — trap)' };
+  if (brokeAt < n - 1 && dist <= atrVal * retestBand) {
+    return { state: 'RETEST', brokeAt, status: `breakout retest holding @ ${level.toFixed(level < 10 ? 5 : 2)}` };
+  }
+  return { state: 'CONFIRMED', brokeAt, status: isBull ? 'confirmed close above neckline' : 'confirmed close below neckline' };
+}
+
+function detectHarmonics(pv, close, time, atrVal, n) {
+  const out = [];
+  const nearTol = (val, lo, hi, pad = 0.08) => val >= lo - pad && val <= hi + pad;
+  const px = close[n - 1];
+
+  // Collect alternating swing pivots (last 10)
+  const alt = [];
+  for (const p of pv) {
+    if (!alt.length || alt[alt.length - 1].kind !== p.kind) alt.push(p);
+    else if (p.kind === 'high' ? p.price > alt[alt.length - 1].price : p.price < alt[alt.length - 1].price) {
+      alt[alt.length - 1] = p;
+    }
+  }
+  const tail = alt.slice(-9);
+
+  // 1) AB=CD (4 alternating points: A-B-C-D)
+  for (let idx = Math.max(0, tail.length - 6); idx + 3 < tail.length; idx++) {
+    const [A, B, C, D] = [tail[idx], tail[idx + 1], tail[idx + 2], tail[idx + 3]];
+    if (n - 1 - D.i > 22) continue;
+    const isBull = A.kind === 'high' && B.kind === 'low' && C.kind === 'high' && D.kind === 'low';
+    const isBear = A.kind === 'low' && B.kind === 'high' && C.kind === 'low' && D.kind === 'high';
+    if (!isBull && !isBear) continue;
+    const ab = Math.abs(A.price - B.price);
+    const bc = Math.abs(C.price - B.price);
+    const cd = Math.abs(D.price - C.price);
+    if (ab < atrVal * 1.5 || bc <= 0 || cd <= 0) continue;
+    const bcOfAb = bc / ab;
+    const cdOfBc = cd / bc;
+    if (nearTol(bcOfAb, 0.618, 0.786, 0.07) && nearTol(cdOfBc, 1.272, 1.618, 0.14)) {
+      const ad = Math.abs(A.price - D.price);
+      const nearPrz = Math.abs(px - D.price) <= atrVal * 2.5 || (isBull ? px > D.price && px <= D.price + ad * 0.42 : px < D.price && px >= D.price - ad * 0.42);
+      if (!nearPrz) continue;
+      const tp1 = isBull ? D.price + ad * 0.618 : D.price - ad * 0.618;
+      const sl = isBull ? D.price - atrVal * 1.2 : D.price + atrVal * 1.2;
+      const invalidated = isBull ? px < sl : px > sl;
+      out.push(attachPatternMeta({
+        type: isBull ? 'bullish ab=cd' : 'bearish ab=cd',
+        state: invalidated ? 'FAILED' : (Math.abs(px - D.price) <= atrVal * 1.0 ? 'PRZ' : 'CONFIRMED'),
+        status: invalidated ? 'invalidated past D' : `PRZ D @ ${D.price.toFixed(D.price < 10 ? 5 : 2)} (BC ${(bcOfAb * 100).toFixed(0)}%, CD ${(cdOfBc * 100).toFixed(0)}%)`,
+        points: { A, B, C, D },
+        ratios: { bcOfAb: Number(bcOfAb.toFixed(3)), cdOfBc: Number(cdOfBc.toFixed(3)) },
+        breakoutLevel: D.price,
+        invalidationSl: sl,
+        targetPrice: tp1,
+        height: ad,
+        confidence: invalidated ? 20 : 72,
+        confirmedAt: D.confirmedAt,
+        lines: [{ pts: [A, B, C, D].map((p) => ({ i: p.i, t: time[p.i], p: p.price })) }],
+      }));
+    }
+  }
+
+  // 2) 5-point X-A-B-C-D harmonics (Bat, Butterfly, Crab, Cypher, Shark) — exact HowToTrade ratio specs
+  for (let idx = Math.max(0, tail.length - 6); idx + 4 < tail.length; idx++) {
+    const [X, A, B, C, D] = [tail[idx], tail[idx + 1], tail[idx + 2], tail[idx + 3], tail[idx + 4]];
+    if (n - 1 - D.i > 22) continue;
+    const isBull = X.kind === 'low' && A.kind === 'high' && B.kind === 'low' && C.kind === 'high' && D.kind === 'low';
+    const isBear = X.kind === 'high' && A.kind === 'low' && B.kind === 'high' && C.kind === 'low' && D.kind === 'high';
+    if (!isBull && !isBear) continue;
+    const xa = Math.abs(A.price - X.price);
+    const ab = Math.abs(B.price - A.price);
+    const bc = Math.abs(C.price - B.price);
+    const xd = Math.abs(A.price - D.price);
+    const xc = Math.abs(C.price - X.price);
+    const cd = Math.abs(D.price - C.price);
+    if (xa < atrVal * 2.0 || ab <= 0 || bc <= 0) continue;
+
+    const abOfXa = ab / xa;
+    const bcOfAb = bc / ab;
+    const xdOfXa = xd / xa;
+    const xcOfXa = xc / xa;
+    const cdOfBc = cd / bc;
+    const cdOfXc = xc > 0 ? cd / xc : 0;
+    const cPastA = isBull ? C.price > A.price : C.price < A.price;
+
+    let name = null;
+    let sl = null;
+    let tp1 = null;
+    let conf = 76;
+
+    // Cypher: B 38.2-61.8% XA, C 127.2-141.4% XA (beyond A), D ~78.6% XC
+    if (cPastA && nearTol(abOfXa, 0.382, 0.618, 0.06) && nearTol(xcOfXa, 1.272, 1.414, 0.12) && nearTol(cdOfXc, 0.786, 0.786, 0.10)) {
+      name = 'cypher';
+      sl = isBull ? X.price - atrVal * 0.5 : X.price + atrVal * 0.5;
+      tp1 = isBull ? D.price + cd * 0.618 : D.price - cd * 0.618;
+      conf = 80;
+    }
+    // Shark: AB 113-161.8% XA, BC 161.8-224% XA (beyond X)
+    else if (cPastA && nearTol(abOfXa, 1.13, 1.618, 0.14) && nearTol(bc / xa, 1.618, 2.24, 0.18)) {
+      name = 'shark';
+      sl = isBull ? D.price - atrVal * 1.1 : D.price + atrVal * 1.1;
+      tp1 = isBull ? D.price + bc * 0.5 : D.price - bc * 0.5;
+      conf = 72;
+    }
+    // Bat: B 38.2-50% XA, C <= A, D ~88.6% XA
+    else if (!cPastA && nearTol(abOfXa, 0.382, 0.50, 0.07) && nearTol(bcOfAb, 0.382, 0.886, 0.08) && nearTol(xdOfXa, 0.886, 0.886, 0.08)) {
+      name = 'bat';
+      sl = isBull ? X.price - atrVal * 0.5 : X.price + atrVal * 0.5;
+      tp1 = isBull ? D.price + xd * 0.618 : D.price - xd * 0.618;
+      conf = 82;
+    }
+    // Butterfly: B ~78.6% XA, BC 38.2-88.6% AB, D 127-161.8% XA
+    else if (!cPastA && nearTol(abOfXa, 0.786, 0.786, 0.08) && nearTol(bcOfAb, 0.382, 0.886, 0.08) && nearTol(xdOfXa, 1.27, 1.618, 0.14)) {
+      name = 'butterfly';
+      sl = isBull ? D.price - atrVal * 1.2 : D.price + atrVal * 1.2;
+      tp1 = isBull ? D.price + xd * 0.618 : D.price - xd * 0.618;
+      conf = 78;
+    }
+    // Crab: B 38.2-61.8% XA, BC 38.2-88.6% AB, D ~161.8% XA & 224-361.8% BC
+    else if (!cPastA && nearTol(abOfXa, 0.382, 0.618, 0.07) && nearTol(bcOfAb, 0.382, 0.886, 0.08) && nearTol(xdOfXa, 1.618, 1.618, 0.14) && nearTol(cdOfBc, 2.24, 3.618, 0.25)) {
+      name = 'crab';
+      sl = isBull ? D.price - atrVal * 1.2 : D.price + atrVal * 1.2;
+      tp1 = isBull ? D.price + cd * 0.382 : D.price - cd * 0.382;
+      conf = 77;
+    }
+
+    if (!name) continue;
+    const spanD = Math.abs(tp1 - D.price);
+    const nearPrz = Math.abs(px - D.price) <= atrVal * 2.5 || (isBull ? px > D.price && px <= D.price + spanD * 0.55 : px < D.price && px >= D.price - spanD * 0.55);
+    if (!nearPrz) continue;
+    const invalidated = isBull ? px < sl : px > sl;
+    out.push(attachPatternMeta({
+      type: `${isBull ? 'bullish' : 'bearish'} ${name}`,
+      state: invalidated ? 'FAILED' : (Math.abs(px - D.price) <= atrVal * 1.0 ? 'PRZ' : 'CONFIRMED'),
+      status: invalidated ? 'invalidated past X/D' : `PRZ D @ ${D.price.toFixed(D.price < 10 ? 5 : 2)} (B ${(abOfXa * 100).toFixed(0)}% XA, D ${(xdOfXa * 100).toFixed(0)}% XA)`,
+      points: { X, A, B, C, D },
+      ratios: { abOfXa: Number(abOfXa.toFixed(3)), bcOfAb: Number(bcOfAb.toFixed(3)), xdOfXa: Number(xdOfXa.toFixed(3)) },
+      breakoutLevel: D.price,
+      invalidationSl: sl,
+      targetPrice: tp1,
+      height: xa,
+      confidence: invalidated ? 20 : conf,
+      confirmedAt: D.confirmedAt,
+      lines: [{ pts: [X, A, B, C, D].map((p) => ({ i: p.i, t: time[p.i], p: p.price })) }],
+    }));
+  }
+  return out;
+}
+
+function detectFlagsAndPennants(bars, a, n) {
+  const { high, low, close, time } = bars;
+  const out = [];
+  if (n < 35) return out;
+  const px = close[n - 1];
+
+  // Scan recent flagpole impulses ending 5..22 bars ago (tight consolidation follows)
+  for (const consLen of [6, 10, 14, 18]) {
+    const consStart = n - consLen;
+    if (consStart < 15) continue;
+    for (const poleLen of [6, 10, 14]) {
+      const poleStart = consStart - poleLen;
+      if (poleStart < 2) continue;
+      const move = close[consStart] - close[poleStart];
+      const absMove = Math.abs(move);
+      if (absMove < a * 3.2) continue;
+      const isBull = move > 0;
+      // Pole direction sanity: net close move >= 60% of high-low range in pole
+      let pHi = -Infinity, pLo = Infinity;
+      for (let i = poleStart; i <= consStart; i++) {
+        if (high[i] > pHi) pHi = high[i];
+        if (low[i] < pLo) pLo = low[i];
+      }
+      if ((pHi - pLo) <= 0 || absMove / (pHi - pLo) < 0.58) continue;
+
+      // Consolidation stats (exclude last bar to check breakout)
+      const cEnd = n - 2;
+      if (cEnd - consStart < 4) continue;
+      let cHi = -Infinity, cLo = Infinity;
+      let earlyHi = -Infinity, earlyLo = Infinity, lateHi = -Infinity, lateLo = Infinity;
+      const mid = Math.floor((consStart + cEnd) / 2);
+      for (let i = consStart; i <= cEnd; i++) {
+        if (high[i] > cHi) cHi = high[i];
+        if (low[i] < cLo) cLo = low[i];
+        if (i <= mid) { if (high[i] > earlyHi) earlyHi = high[i]; if (low[i] < earlyLo) earlyLo = low[i]; }
+        else { if (high[i] > lateHi) lateHi = high[i]; if (low[i] < lateLo) lateLo = low[i]; }
+      }
+      const retrace = isBull ? (pHi - cLo) / absMove : (cHi - pLo) / absMove;
+      if (retrace < 0.05 || retrace > 0.52) continue;
+      const wEarly = earlyHi - earlyLo;
+      const wLate = lateHi - lateLo;
+      if (wEarly <= 0) continue;
+
+      const isPennant = wLate < wEarly * 0.72;
+      const isFlag = !isPennant && (cHi - cLo) <= absMove * 0.55;
+      if (!isFlag && !isPennant) continue;
+
+      const type = isBull
+        ? (isPennant ? 'bull pennant' : 'bull flag')
+        : (isPennant ? 'bear pennant' : 'bear flag');
+      const trigLevel = isBull ? cHi : cLo;
+      const broke = isBull ? px > trigLevel : px < trigLevel;
+      const failed = isBull ? px < cLo - a * 0.25 : px > cHi + a * 0.25;
+      const state = failed ? 'FAILED' : broke ? 'CONFIRMED' : 'FORMING';
+      const tp = isBull ? trigLevel + absMove : trigLevel - absMove;
+      const sl = isBull ? cLo - a * 0.35 : cHi + a * 0.35;
+      out.push(attachPatternMeta({
+        type,
+        state,
+        status: failed ? 'FAILED (lost flag boundary)' : broke ? `confirmed breakout past ${trigLevel.toFixed(trigLevel < 10 ? 5 : 2)}` : `coiling (${(retrace * 100).toFixed(0)}% pole retrace)`,
+        breakoutLevel: trigLevel,
+        invalidationSl: sl,
+        targetPrice: tp,
+        height: absMove,
+        upperNow: cHi,
+        lowerNow: cLo,
+        retracePct: Math.round(retrace * 100),
+        confidence: state === 'CONFIRMED' ? (retrace <= 0.38 ? 82 : 74) : state === 'FAILED' ? 18 : 60,
+        confirmedAt: consStart + 4,
+        lines: [
+          { pts: [{ i: poleStart, t: time[poleStart], p: close[poleStart] }, { i: consStart, t: time[consStart], p: close[consStart] }] },
+          { pts: [{ i: consStart, t: time[consStart], p: cHi }, { i: cEnd, t: time[cEnd], p: lateHi }] },
+          { pts: [{ i: consStart, t: time[consStart], p: cLo }, { i: cEnd, t: time[cEnd], p: lateLo }] },
+        ],
+      }));
+      break;
+    }
+    if (out.length) break;
+  }
+  return out;
+}
+
 export function chartPatterns(barsIn, { left = 5, right = 5, lookback = 250, tolAtr = 0.6, depthAtr = 1.5 } = {}) {
-  const bars = toF64Bars(barsIn), { close, time } = bars, n = close.length;
+  const bars = toF64Bars(barsIn), { high, low, close, time } = bars, n = close.length;
   const a = last(atrLib(bars, 14));
   if (!fin(a) || a <= 0) return { available: false, reason: 'not enough bars for ATR(14)', patterns: [] };
   const pv = pivots(bars, left, right).filter((p) => p.i >= n - lookback);
   const out = [];
-  // double top / bottom: two consecutive same-kind pivots at a similar price with a meaningful opposite swing between
+  const px = close[n - 1];
+
+  // 1. Double Top / Double Bottom (+ Adam & Eve distinction: sharp V-spike vs wide rounded U)
   for (const kind of ['high', 'low']) {
     const ps = pv.filter((p) => p.kind === kind);
     for (let k = 1; k < ps.length; k++) {
@@ -242,41 +492,275 @@ export function chartPatterns(barsIn, { left = 5, right = 5, lookback = 250, tol
       if (Math.abs(p1.price - p2.price) > tolAtr * a || p2.i - p1.i < 5) continue;
       const between = pv.filter((p) => p.kind !== kind && p.i > p1.i && p.i < p2.i);
       if (!between.length) continue;
-      const neck = kind === 'high' ? between.reduce((m, p) => (p.price < m.price ? p : m)) : between.reduce((m, p) => (p.price > m.price ? p : m));
+      const neck = kind === 'high'
+        ? between.reduce((m, p) => (p.price < m.price ? p : m))
+        : between.reduce((m, p) => (p.price > m.price ? p : m));
       const depth = kind === 'high' ? Math.min(p1.price, p2.price) - neck.price : neck.price - Math.max(p1.price, p2.price);
       if (depth < depthAtr * a) continue;
-      let brokeAt = -1;
-      for (let i = p2.confirmedAt; i < n; i++) if (kind === 'high' ? close[i] < neck.price : close[i] > neck.price) { brokeAt = i; break; }
-      out.push({ type: kind === 'high' ? 'double top' : 'double bottom', status: brokeAt >= 0 ? 'neckline broken' : 'forming (neckline not broken)', p1, p2, neckline: neck.price, depthAtr: depth / a, brokeAt, brokeTime: brokeAt >= 0 ? time[brokeAt] : null, confirmedAt: p2.confirmedAt });
+      // Sharpness heuristic for Adam & Eve: count bars within 0.35*ATR of peak/trough
+      const nearCnt = (idx, prc) => {
+        let c = 0;
+        for (let j = Math.max(0, idx - 3); j <= Math.min(n - 1, idx + 3); j++) {
+          const ref = kind === 'high' ? high[j] : low[j];
+          if (Math.abs(ref - prc) <= a * 0.35) c++;
+        }
+        return c;
+      };
+      const isAdamEve = nearCnt(p1.i, p1.price) <= 2 && nearCnt(p2.i, p2.price) >= 4;
+      const isBull = kind === 'low';
+      const ev = evalBreakState({ close, n, startIdx: p2.confirmedAt, level: neck.price, isBull, atrVal: a });
+      const baseType = kind === 'high' ? 'double top' : 'double bottom';
+      const type = isAdamEve ? `adam & eve ${baseType}` : baseType;
+      const sl = kind === 'high' ? Math.max(p1.price, p2.price) + a * 0.35 : Math.min(p1.price, p2.price) - a * 0.35;
+      const targetPrice = isBull ? neck.price + depth : neck.price - depth;
+      out.push(attachPatternMeta({
+        type,
+        state: ev.state,
+        status: ev.status,
+        p1, p2,
+        neckline: neck.price,
+        breakoutLevel: neck.price,
+        invalidationSl: sl,
+        targetPrice,
+        height: depth,
+        depthAtr: depth / a,
+        brokeAt: ev.brokeAt,
+        brokeTime: ev.brokeAt >= 0 ? time[ev.brokeAt] : null,
+        confirmedAt: p2.confirmedAt,
+        confidence: ev.state === 'RETEST' ? 84 : ev.state === 'CONFIRMED' ? (isAdamEve ? 82 : 76) : ev.state === 'FAILED' ? 22 : 52,
+      }));
     }
   }
-  // triangles from the last 3 pivot highs and lows
+
+  // 2. Triple Top / Triple Bottom (3 consecutive same-kind pivots within tolAtr)
+  for (const kind of ['high', 'low']) {
+    const ps = pv.filter((p) => p.kind === kind);
+    for (let k = 2; k < ps.length; k++) {
+      const [p1, p2, p3] = [ps[k - 2], ps[k - 1], ps[k]];
+      const hi = Math.max(p1.price, p2.price, p3.price), lo = Math.min(p1.price, p2.price, p3.price);
+      if (hi - lo > tolAtr * 1.2 * a || p2.i - p1.i < 5 || p3.i - p2.i < 5) continue;
+      const b1 = pv.filter((p) => p.kind !== kind && p.i > p1.i && p.i < p2.i);
+      const b2 = pv.filter((p) => p.kind !== kind && p.i > p2.i && p.i < p3.i);
+      if (!b1.length || !b2.length) continue;
+      const neck = kind === 'high'
+        ? Math.min(...b1.map((x) => x.price), ...b2.map((x) => x.price))
+        : Math.max(...b1.map((x) => x.price), ...b2.map((x) => x.price));
+      const depth = kind === 'high' ? lo - neck : neck - hi;
+      if (depth < depthAtr * a) continue;
+      const isBull = kind === 'low';
+      const ev = evalBreakState({ close, n, startIdx: p3.confirmedAt, level: neck, isBull, atrVal: a });
+      const sl = kind === 'high' ? hi + a * 0.35 : lo - a * 0.35;
+      out.push(attachPatternMeta({
+        type: kind === 'high' ? 'triple top' : 'triple bottom',
+        state: ev.state,
+        status: ev.status,
+        p1, p2, p3,
+        neckline: neck,
+        breakoutLevel: neck,
+        invalidationSl: sl,
+        targetPrice: isBull ? neck + depth : neck - depth,
+        height: depth,
+        depthAtr: depth / a,
+        brokeAt: ev.brokeAt,
+        brokeTime: ev.brokeAt >= 0 ? time[ev.brokeAt] : null,
+        confirmedAt: p3.confirmedAt,
+        confidence: ev.state === 'RETEST' ? 86 : ev.state === 'CONFIRMED' ? 80 : ev.state === 'FAILED' ? 20 : 56,
+      }));
+    }
+  }
+
+  // 3. Head & Shoulders / Inverse Head & Shoulders (sloped or flat neckline + measured move)
+  for (const kind of ['high', 'low']) {
+    const ps = pv.filter((p) => p.kind === kind);
+    for (let k = 2; k < ps.length; k++) {
+      const [ls, hd, rs] = [ps[k - 2], ps[k - 1], ps[k]];
+      if (hd.i - ls.i < 5 || rs.i - hd.i < 5) continue;
+      const isTop = kind === 'high';
+      const headLeads = isTop
+        ? (hd.price > ls.price + a * 0.5 && hd.price > rs.price + a * 0.5)
+        : (hd.price < ls.price - a * 0.5 && hd.price < rs.price - a * 0.5);
+      if (!headLeads) continue;
+      if (Math.abs(ls.price - rs.price) > a * 1.4) continue;
+      const t1s = pv.filter((p) => p.kind !== kind && p.i > ls.i && p.i < hd.i);
+      const t2s = pv.filter((p) => p.kind !== kind && p.i > hd.i && p.i < rs.i);
+      if (!t1s.length || !t2s.length) continue;
+      const n1 = isTop ? t1s.reduce((m, p) => (p.price < m.price ? p : m)) : t1s.reduce((m, p) => (p.price > m.price ? p : m));
+      const n2 = isTop ? t2s.reduce((m, p) => (p.price < m.price ? p : m)) : t2s.reduce((m, p) => (p.price > m.price ? p : m));
+      if (n2.i <= n1.i) continue;
+      const neckSlope = (n2.price - n1.price) / (n2.i - n1.i);
+      const neckAt = (idx) => n1.price + neckSlope * (idx - n1.i);
+      const height = Math.abs(hd.price - neckAt(hd.i));
+      if (height < depthAtr * a) continue;
+      const neckNow = neckAt(n - 1);
+      const isBull = !isTop;
+      const ev = evalBreakState({ close, n, startIdx: rs.confirmedAt, level: neckAt(rs.confirmedAt), isBull, atrVal: a });
+      // Refine live break vs neckline slope
+      const liveBroke = isBull ? px > neckNow : px < neckNow;
+      const state = ev.state === 'FAILED' ? 'FAILED' : (ev.brokeAt >= 0 && !liveBroke) ? 'FAILED' : ev.state;
+      const sl = isTop ? rs.price + a * 0.35 : rs.price - a * 0.35;
+      out.push(attachPatternMeta({
+        type: isTop ? 'head and shoulders' : 'inverse head and shoulders',
+        state,
+        status: state === 'RETEST' ? `retesting neckline @ ${neckNow.toFixed(neckNow < 10 ? 5 : 2)}` : state === 'CONFIRMED' ? (isBull ? 'confirmed break above neckline' : 'confirmed break below neckline') : state === 'FAILED' ? 'FAILED neckline break' : 'forming (neckline intact)',
+        p1: ls, head: hd, p2: rs,
+        neckline: neckNow,
+        breakoutLevel: neckNow,
+        invalidationSl: sl,
+        targetPrice: isBull ? neckNow + height : neckNow - height,
+        height,
+        depthAtr: height / a,
+        brokeAt: ev.brokeAt,
+        brokeTime: ev.brokeAt >= 0 ? time[ev.brokeAt] : null,
+        confirmedAt: rs.confirmedAt,
+        confidence: state === 'RETEST' ? 88 : state === 'CONFIRMED' ? 84 : state === 'FAILED' ? 18 : 58,
+        lines: [{ pts: [{ i: n1.i, t: time[n1.i], p: n1.price }, { i: n - 1, t: time[n - 1], p: neckNow }] }],
+      }));
+    }
+  }
+
+  // 4. Cup & Handle / Inverse Cup & Handle (U-base + shallow handle pullback)
+  if (n >= 45) {
+    for (const isInv of [false, true]) {
+      const look = Math.min(n - 10, 90);
+      const start = n - look;
+      // Handle window = last 6..16 bars
+      const hLen = 10;
+      const rimEnd = n - hLen;
+      if (rimEnd - start < 24) continue;
+      let cupExt = isInv ? -Infinity : Infinity;
+      let cupExtI = start;
+      let leftRim = isInv ? Infinity : -Infinity, leftRimI = start;
+      let rightRim = isInv ? Infinity : -Infinity, rightRimI = rimEnd;
+      const seg1End = start + Math.floor((rimEnd - start) * 0.25);
+      const seg2Start = start + Math.floor((rimEnd - start) * 0.75);
+      for (let i = start; i <= seg1End; i++) {
+        if (isInv ? low[i] < leftRim : high[i] > leftRim) { leftRim = isInv ? low[i] : high[i]; leftRimI = i; }
+      }
+      for (let i = seg2Start; i <= rimEnd; i++) {
+        if (isInv ? low[i] < rightRim : high[i] > rightRim) { rightRim = isInv ? low[i] : high[i]; rightRimI = i; }
+      }
+      for (let i = seg1End; i <= seg2Start; i++) {
+        if (isInv ? high[i] > cupExt : low[i] < cupExt) { cupExt = isInv ? high[i] : low[i]; cupExtI = i; }
+      }
+      const rimAvg = (leftRim + rightRim) / 2;
+      const depth = Math.abs(rimAvg - cupExt);
+      if (Math.abs(leftRim - rightRim) <= a * 1.1 && depth >= a * 2.8 && cupExtI > leftRimI + 4 && rightRimI > cupExtI + 4) {
+        let hHi = -Infinity, hLo = Infinity;
+        for (let i = rimEnd; i < n - 1; i++) { if (high[i] > hHi) hHi = high[i]; if (low[i] < hLo) hLo = low[i]; }
+        const hRet = isInv ? (hHi - rimAvg) / depth : (rimAvg - hLo) / depth;
+        if (hRet >= 0.05 && hRet <= 0.42) {
+          const isBull = !isInv;
+          const broke = isBull ? px > Math.max(leftRim, rightRim) : px < Math.min(leftRim, rightRim);
+          const trig = isBull ? Math.max(leftRim, rightRim) : Math.min(leftRim, rightRim);
+          out.push(attachPatternMeta({
+            type: isInv ? 'inverse cup and handle' : 'cup and handle',
+            state: broke ? 'CONFIRMED' : 'FORMING',
+            status: broke ? `confirmed break ${isBull ? 'above' : 'below'} rim` : `handle forming (${(hRet * 100).toFixed(0)}% cup depth)`,
+            neckline: trig,
+            breakoutLevel: trig,
+            invalidationSl: isBull ? hLo - a * 0.35 : hHi + a * 0.35,
+            targetPrice: isBull ? trig + depth : trig - depth,
+            height: depth,
+            confirmedAt: rimEnd,
+            confidence: broke ? 80 : 54,
+            lines: [{ pts: [{ i: leftRimI, t: time[leftRimI], p: leftRim }, { i: rightRimI, t: time[rightRimI], p: rightRim }] }],
+          }));
+        }
+      }
+    }
+  }
+
+  // 5. Triangles, Rising/Falling Wedges, Rectangles, Ascending/Descending Channels & Broadening Wedges
   const hs = pv.filter((p) => p.kind === 'high').slice(-3), ls = pv.filter((p) => p.kind === 'low').slice(-3);
   if (hs.length === 3 && ls.length === 3) {
     const fit = (ps) => {
       const xs = ps.map((p) => p.i), ys = ps.map((p) => p.price), m = 3;
       const mx = xs.reduce((s, x) => s + x, 0) / m, my = ys.reduce((s, x) => s + x, 0) / m;
-      let num = 0, den = 0; for (let k = 0; k < m; k++) { num += (xs[k] - mx) * (ys[k] - my); den += (xs[k] - mx) ** 2; }
+      let num = 0, den = 0;
+      for (let k = 0; k < m; k++) { num += (xs[k] - mx) * (ys[k] - my); den += (xs[k] - mx) ** 2; }
       const slope = den ? num / den : 0;
       return { slope, at: (i) => my + slope * (i - mx) };
     };
     const H = fit(hs), Lw = fit(ls);
-    const start = Math.min(hs[0].i, ls[0].i), end = n - 1, span = end - start;
+    const start = Math.min(hs[0].i, ls[0].i), end = n - 1, span = Math.max(1, end - start);
     const flat = (s) => Math.abs(s * span) < 0.75 * a;
     const wStart = H.at(start) - Lw.at(start), wEnd = H.at(end) - Lw.at(end);
+    const parallel = Math.abs((H.slope - Lw.slope) * span) < 0.85 * a;
+    const converging = wEnd > 0 && wEnd < wStart * 0.85;
+    const diverging = wStart > 0 && wEnd > wStart * 1.25;
     let type = null;
-    if (wEnd > 0 && wEnd < wStart * 0.85) {
+    if (converging) {
       if (flat(H.slope) && Lw.slope > 0 && !flat(Lw.slope)) type = 'ascending triangle';
       else if (flat(Lw.slope) && H.slope < 0 && !flat(H.slope)) type = 'descending triangle';
       else if (H.slope < 0 && Lw.slope > 0 && !flat(H.slope) && !flat(Lw.slope)) type = 'symmetrical triangle';
+      else if (H.slope > 0 && Lw.slope > 0 && Lw.slope > H.slope) type = 'rising wedge';
+      else if (H.slope < 0 && Lw.slope < 0 && H.slope < Lw.slope) type = 'falling wedge';
+    } else if (parallel && wEnd > a * 1.1) {
+      if (flat(H.slope) && flat(Lw.slope)) type = 'rectangle range';
+      else if (H.slope > 0 && Lw.slope > 0) type = 'ascending channel';
+      else if (H.slope < 0 && Lw.slope < 0) type = 'descending channel';
+    } else if (diverging && H.slope > 0 && Lw.slope < 0) {
+      type = 'broadening wedge';
     }
     if (type) {
-      const upper = H.at(end), lower = Lw.at(end), px = close[end];
-      out.push({ type, status: px > upper ? 'closed above the upper line' : px < lower ? 'closed below the lower line' : 'price inside the triangle', highs: hs, lows: ls, upperNow: upper, lowerNow: lower, upperSlope: H.slope, lowerSlope: Lw.slope, confirmedAt: Math.max(hs[2].confirmedAt, ls[2].confirmedAt),
-        lines: [{ pts: [{ i: start, t: time[start], p: H.at(start) }, { i: end, t: time[end], p: upper }] }, { pts: [{ i: start, t: time[start], p: Lw.at(start) }, { i: end, t: time[end], p: lower }] }] });
+      const upper = H.at(end), lower = Lw.at(end);
+      const height = Math.max(a, Math.abs(wStart));
+      const specBias = PATTERN_SPECS[type]?.bias || 'neutral';
+      const brokeUp = px > upper + a * 0.05;
+      const brokeDn = px < lower - a * 0.05;
+      let state = 'FORMING', status = `price inside ${type}`, bias = specBias, trig = specBias === 'bear' ? lower : upper;
+      let tp = specBias === 'bear' ? lower - height : upper + height;
+      let sl = specBias === 'bear' ? upper + a * 0.35 : lower - a * 0.35;
+      if (brokeUp) {
+        state = 'CONFIRMED'; bias = 'bull'; trig = upper; tp = upper + height; sl = lower - a * 0.35;
+        status = 'closed above the upper line';
+      } else if (brokeDn) {
+        state = 'CONFIRMED'; bias = 'bear'; trig = lower; tp = lower - height; sl = upper + a * 0.35;
+        status = 'closed below the lower line';
+      } else if (Math.abs(px - upper) <= a * 0.4 && specBias === 'bear') {
+        status = 'testing upper resistance line';
+      } else if (Math.abs(px - lower) <= a * 0.4 && specBias === 'bull') {
+        status = 'testing lower support line';
+      }
+      out.push(attachPatternMeta({
+        type, bias, state, status,
+        highs: hs, lows: ls,
+        upperNow: upper, lowerNow: lower,
+        upperSlope: H.slope, lowerSlope: Lw.slope,
+        breakoutLevel: trig,
+        invalidationSl: sl,
+        targetPrice: tp,
+        height,
+        confirmedAt: Math.max(hs[2].confirmedAt, ls[2].confirmedAt),
+        confidence: state === 'CONFIRMED' ? (type === 'broadening wedge' ? 60 : 78) : 52,
+        lines: [
+          { pts: [{ i: start, t: time[start], p: H.at(start) }, { i: end, t: time[end], p: upper }] },
+          { pts: [{ i: start, t: time[start], p: Lw.at(start) }, { i: end, t: time[end], p: lower }] },
+        ],
+      }));
     }
   }
-  return { available: true, atr: a, patterns: out.sort((x, y) => y.confirmedAt - x.confirmedAt) };
+
+  // 6. Bull/Bear Flags & Pennants
+  out.push(...detectFlagsAndPennants(bars, a, n));
+
+  // 7. Harmonic XABCD / AB=CD Patterns (verified HowToTrade Fib ratio specs)
+  out.push(...detectHarmonics(pv, close, time, a, n));
+
+  // Rank active patterns: CONFIRMED / RETEST / PRZ first, fresh (<45 bars since break), then confidence, then recency
+  const stateRank = (p) => {
+    const stale = p.brokeAt >= 0 && (n - 1 - p.brokeAt) > 45;
+    if (stale) return 1;
+    if (p.state === 'RETEST') return 5;
+    if (p.state === 'CONFIRMED') return 4;
+    if (p.state === 'PRZ') return 4;
+    if (p.state === 'FORMING') return 2;
+    return 0; // FAILED
+  };
+  const filtered = out.filter((p) => !(p.state === 'FAILED' && p.brokeAt >= 0 && (n - 1 - p.brokeAt) > 20));
+  filtered.sort((x, y) => (stateRank(y) - stateRank(x)) || ((y.confidence || 0) - (x.confidence || 0)) || (y.confirmedAt - x.confirmedAt));
+
+  return { available: true, atr: a, patterns: filtered.slice(0, 12) };
 }
 
 // ------------------------------------------------------------------ trendlines

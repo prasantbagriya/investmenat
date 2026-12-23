@@ -2,7 +2,7 @@
 // Pure deterministic calculations over bars ({ time, open, high, low, close, volume }).
 
 import { atr as atrLib, sma, ema, stdev, highest, lowest } from '../indicators/lib.js';
-import { toF64Bars } from './rules.js';
+import { toF64Bars, rsi } from './rules.js';
 import { pivots } from './analysis.js';
 
 const fin = (x) => Number.isFinite(x);
@@ -248,6 +248,8 @@ export function correlatedPairFor(ins) {
   if (s === 'SENSEX' || k === 'BSE:99919000') return { key: 'NSE:99926000', label: 'NIFTY' };
   if (s.includes('EURUSD')) return { key: 'MT5:GBPUSD', label: 'GBPUSD' };
   if (s.includes('GBPUSD')) return { key: 'MT5:EURUSD', label: 'EURUSD' };
+  if (s.includes('USDJPY')) return { key: 'MT5:GBPJPY', label: 'GBPJPY' };
+  if (s.includes('GBPJPY')) return { key: 'MT5:USDJPY', label: 'USDJPY' };
   if (s.includes('XAUUSD')) return { key: 'MT5:XAGUSD', label: 'XAGUSD' };
   if (s.includes('XAGUSD')) return { key: 'MT5:XAUUSD', label: 'XAUUSD' };
   if (s.includes('BTCUSDT') || s === 'BTC') return { key: 'BINANCE:ETHUSDT', label: 'ETHUSDT' };
@@ -408,9 +410,12 @@ export function computeConfluence({ price, tr, sr, div, bo, ms, pat, tls, fvg, o
   if (pat?.patterns?.length) {
     const pt = pat.patterns[0];
     const tp = String(pt.type || '').toLowerCase();
-    if (tp.includes('bottom') || tp.includes('ascending')) { p4 += 7; patNotes.push(pt.type); }
-    else if (tp.includes('top') || tp.includes('descending')) { p4 -= 7; patNotes.push(pt.type); }
-    else patNotes.push(pt.type);
+    const st = pt.state || '';
+    const bias = pt.bias || (/bottom|inverse head|ascending triangle|falling wedge|bull/.test(tp) ? 'bull' : /top|head and shoulders|descending triangle|rising wedge|bear/.test(tp) ? 'bear' : 'neutral');
+    const wt = st === 'RETEST' ? 11 : (st === 'CONFIRMED' || st === 'PRZ') ? 9 : st === 'FAILED' ? -4 : 3;
+    if (bias === 'bull') p4 += wt;
+    else if (bias === 'bear') p4 -= wt;
+    patNotes.push(`${pt.type}${st ? ` [${st}]` : ''}`);
   }
   if (tls?.lines?.length) {
     const supTl = tls.lines.filter((l) => l.kind === 'support').length;
@@ -665,10 +670,26 @@ export function candlestickTrigger(barsIn) {
   const b = toF64Bars(barsIn);
   const { open, high, low, close } = b;
   const n = close.length;
-  if (n < 4) return { signal: 'None', bias: 'neutral' };
-  const i = n - 1, p = n - 2, p2 = n - 3;
+  if (n < 5) return { signal: 'None', bias: 'neutral', barOffset: 0 };
+
+  // Skip flat/unclosed live tip bars (e.g. Yahoo Finance o=h=l=c forming bar) and use last CLOSED bar
+  let i = n - 1;
+  const tipSpan = Math.abs(high[i] - low[i]);
+  const tipBody = Math.abs(close[i] - open[i]);
+  const refPx = Math.max(1e-9, Math.abs(close[i]));
+  const tipIsFlat = tipSpan <= refPx * 1e-6 && tipBody <= refPx * 1e-6;
+  if (tipIsFlat) i = n - 2;
+  if (i < 3) return { signal: 'None', bias: 'neutral', barOffset: 0 };
+  const p = i - 1, p2 = i - 2;
+
+  const atrVal = lastAtr(b, 14) || refPx * 0.002;
   const body = Math.abs(close[i] - open[i]);
-  const span = Math.max(1e-9, high[i] - low[i]);
+  const span = high[i] - low[i];
+  const barOffset = n - 1 - i;
+  if (!(span > refPx * 1e-6) || span < atrVal * 0.12) {
+    return { signal: 'Flat / Micro Bar', bias: 'neutral', barOffset };
+  }
+
   const pBody = Math.abs(close[p] - open[p]);
   const pSpan = Math.max(1e-9, high[p] - low[p]);
   const p2Body = Math.abs(close[p2] - open[p2]);
@@ -681,45 +702,80 @@ export function candlestickTrigger(barsIn) {
 
   // 3-bar Morning Star / Evening Star
   if (p2Bear && p2Body > p2Span * 0.5 && pBody < p2Body * 0.45 && cBull && close[i] > (open[p2] + close[p2]) / 2) {
-    return { signal: 'Morning Star (3-bar)', bias: 'bull' };
+    return { signal: 'Morning Star (3-bar)', bias: 'bull', barOffset };
   }
   if (p2Bull && p2Body > p2Span * 0.5 && pBody < p2Body * 0.45 && cBear && close[i] < (open[p2] + close[p2]) / 2) {
-    return { signal: 'Evening Star (3-bar)', bias: 'bear' };
+    return { signal: 'Evening Star (3-bar)', bias: 'bear', barOffset };
+  }
+  // Three Inside Up / Three Inside Down (HowToTrade Advanced Candlestick Cheat Sheet)
+  if (p2Bear && p2Body > p2Span * 0.5 && pBull && pBody >= p2Body * 0.45 && close[p] <= open[p2] && open[p] >= close[p2] && cBull && close[i] > open[p2]) {
+    return { signal: 'Three Inside Up', bias: 'bull', barOffset };
+  }
+  if (p2Bull && p2Body > p2Span * 0.5 && pBear && pBody >= p2Body * 0.45 && open[p] <= close[p2] && close[p] >= open[p2] && cBear && close[i] < open[p2]) {
+    return { signal: 'Three Inside Down', bias: 'bear', barOffset };
+  }
+  // 3 White Soldiers / 3 Black Crows (HowToTrade momentum trio)
+  if (cBull && pBull && p2Bull && close[i] > close[p] && close[p] > close[p2] && body > span * 0.55 && pBody > pSpan * 0.55 && p2Body > p2Span * 0.55 && upperWick <= span * 0.25) {
+    return { signal: 'Three White Soldiers', bias: 'bull', barOffset };
+  }
+  if (cBear && pBear && p2Bear && close[i] < close[p] && close[p] < close[p2] && body > span * 0.55 && pBody > pSpan * 0.55 && p2Body > p2Span * 0.55 && lowerWick <= span * 0.25) {
+    return { signal: 'Three Black Crows', bias: 'bear', barOffset };
+  }
+  // 3-Bar Play (strong impulse bar -> small rest bar -> breakout close past impulse extreme)
+  if (p2Bull && p2Body > atrVal * 0.85 && pBody < p2Body * 0.55 && cBull && close[i] > high[p2] && body > span * 0.5) {
+    return { signal: 'Bullish 3-Bar Play', bias: 'bull', barOffset };
+  }
+  if (p2Bear && p2Body > atrVal * 0.85 && pBody < p2Body * 0.55 && cBear && close[i] < low[p2] && body > span * 0.5) {
+    return { signal: 'Bearish 3-Bar Play', bias: 'bear', barOffset };
   }
   // Engulfing
   if (cBull && pBear && close[i] >= open[p] && open[i] <= close[p] && body > span * 0.45) {
-    return { signal: 'Bullish Engulfing', bias: 'bull' };
+    return { signal: 'Bullish Engulfing', bias: 'bull', barOffset };
   }
   if (cBear && pBull && close[i] <= open[p] && open[i] >= close[p] && body > span * 0.45) {
-    return { signal: 'Bearish Engulfing', bias: 'bear' };
+    return { signal: 'Bearish Engulfing', bias: 'bear', barOffset };
+  }
+  // Tweezer Top / Tweezer Bottom (matching extremes + opposite close)
+  if (pBull && cBear && Math.abs(high[i] - high[p]) <= atrVal * 0.12 && upperWick >= span * 0.30) {
+    return { signal: 'Tweezer Top', bias: 'bear', barOffset };
+  }
+  if (pBear && cBull && Math.abs(low[i] - low[p]) <= atrVal * 0.12 && lowerWick >= span * 0.30) {
+    return { signal: 'Tweezer Bottom', bias: 'bull', barOffset };
   }
   // Piercing Line / Dark Cloud Cover
   const pMid = (open[p] + close[p]) / 2;
   if (pBear && pBody > pSpan * 0.5 && cBull && open[i] <= close[p] && close[i] > pMid && close[i] < open[p]) {
-    return { signal: 'Piercing Line', bias: 'bull' };
+    return { signal: 'Piercing Line', bias: 'bull', barOffset };
   }
   if (pBull && pBody > pSpan * 0.5 && cBear && open[i] >= close[p] && close[i] < pMid && close[i] > open[p]) {
-    return { signal: 'Dark Cloud Cover', bias: 'bear' };
+    return { signal: 'Dark Cloud Cover', bias: 'bear', barOffset };
   }
-  // Pin Bar / Hammer / Shooting Star
-  if (lowerWick >= body * 2.1 && upperWick <= span * 0.25) {
-    return { signal: 'Bullish Pin Bar / Hammer', bias: 'bull' };
+  // Real Pin Bar / Hammer / Shooting Star (strict non-zero body + dominant wick >= 55% of span!)
+  if (body >= span * 0.05 && lowerWick >= span * 0.55 && lowerWick >= body * 2.1 && upperWick <= span * 0.20) {
+    return { signal: 'Bullish Pin Bar / Hammer', bias: 'bull', barOffset };
   }
-  if (upperWick >= body * 2.1 && lowerWick <= span * 0.25) {
-    return { signal: 'Bearish Shooting Star', bias: 'bear' };
+  if (body >= span * 0.05 && upperWick >= span * 0.55 && upperWick >= body * 2.1 && lowerWick <= span * 0.20) {
+    return { signal: 'Bearish Shooting Star', bias: 'bear', barOffset };
   }
   // Marubozu momentum close
-  if (body >= span * 0.85 && span > 0) {
-    return { signal: cBull ? 'Bullish Marubozu' : 'Bearish Marubozu', bias: cBull ? 'bull' : 'bear' };
+  if (body >= span * 0.85 && span > atrVal * 0.45) {
+    return { signal: cBull ? 'Bullish Marubozu' : 'Bearish Marubozu', bias: cBull ? 'bull' : 'bear', barOffset };
+  }
+  // Bullish / Bearish Harami (small body inside strong prior body)
+  if (pBear && pBody > pSpan * 0.5 && cBull && body < pBody * 0.5 && close[i] <= open[p] && open[i] >= close[p]) {
+    return { signal: 'Bullish Harami', bias: 'bull', barOffset };
+  }
+  if (pBull && pBody > pSpan * 0.5 && cBear && body < pBody * 0.5 && open[i] <= close[p] && close[i] >= open[p]) {
+    return { signal: 'Bearish Harami', bias: 'bear', barOffset };
   }
   // Inside Bar compression
   if (high[i] <= high[p] && low[i] >= low[p]) {
-    return { signal: 'Inside Bar (Compression)', bias: 'neutral' };
+    return { signal: 'Inside Bar (Compression)', bias: 'neutral', barOffset };
   }
   if (body <= span * 0.12) {
-    return { signal: 'Doji (Indecision)', bias: 'neutral' };
+    return { signal: 'Doji (Indecision)', bias: 'neutral', barOffset };
   }
-  return { signal: cBull ? 'Bullish Close' : cBear ? 'Bearish Close' : 'Flat', bias: 'neutral' };
+  return { signal: cBull ? 'Bullish Close' : cBear ? 'Bearish Close' : 'Flat', bias: 'neutral', barOffset };
 }
 
 /**
@@ -799,7 +855,11 @@ export function indicatorSignals(barsIn) {
     qty1PctPer100k20: risk20 > 0 ? Math.floor(1000 / risk20) : 0,
   };
 
-  return { available: true, bb, macd, atrPlan };
+  // RSI (14) snapshot for extreme chasing guard
+  const rsiArr = rsi(close, 14);
+  const rsi14 = fin(rsiArr[n - 1]) ? rsiArr[n - 1] : null;
+
+  return { available: true, bb, macd, atrPlan, rsi14 };
 }
 
 /**
@@ -825,36 +885,66 @@ export function sessionKillzone(ins, nowMs = Date.now()) {
 }
 
 /**
- * Dipprofit 9-Step SMC / ICT Institutional Trade Checklist + 1% Risk Breakeven Math.
+ * Dipprofit 9-Step SMC / ICT Institutional Trade Checklist — DIRECTION-ALIGNED & FRESH.
+ * Never inflates score using opposite-side sweeps/candles or stale zones far from price.
  */
-export function dipprofitChecklist({ tr, rng, liq, ms, fvg, ob, ifvgData, brkData, idms, candle, conf }) {
+export function dipprofitChecklist({ price = 0, atr = 0, side = null, tr, rng, liq, ms, fvg, ob, ifvgData, brkData, idms, candle, conf }) {
+  const score = conf?.score ?? 50;
+  const wantSide = side || (conf?.setup?.side) || (score >= 52 ? 'LONG' : score <= 48 ? 'SHORT' : null);
+  const wantType = wantSide === 'LONG' ? 'bull' : wantSide === 'SHORT' ? 'bear' : null;
+  const wantDir = wantSide === 'LONG' ? 'up' : wantSide === 'SHORT' ? 'down' : null;
+  const px = Number(price) || 0;
+  const prox = Math.max((Number(atr) || 0) * 3.0, px * 0.015);
+  const nearZone = (z) => !px || ((px >= z.bot - prox) && (px <= z.top + prox));
+
+  const zoneOk = !!(tr?.available && rng?.available && (
+    wantSide === 'LONG' ? (rng.zone === 'Discount' || rng.pct <= 48)
+      : wantSide === 'SHORT' ? (rng.zone === 'Premium' || rng.pct >= 52)
+        : rng.zone !== 'Equilibrium'
+  ));
+  const alignedSweep = (liq?.sweeps || []).find((s) => (!wantType || s.kind === wantType) && (s.barsAgo ?? 99) <= 20) || null;
+  const recentMs = (ms?.events || []).slice(-6);
+  const alignedChoch = recentMs.find((e) => e.kind === 'CHoCH' && (!wantDir || e.dir === wantDir)) || null;
+  const alignedBos = recentMs.find((e) => e.kind === 'BOS' && (!wantDir || e.dir === wantDir)) || null;
+  const alignedFvgs = (fvg?.active || []).filter((z) => (!wantType || z.type === wantType) && nearZone(z));
+  const alignedIfvgs = (ifvgData?.ifvgs || []).filter((z) => (!wantType || z.type === wantType) && nearZone(z));
+  const nearBprs = (ifvgData?.bprs || []).filter((z) => nearZone(z));
+  const alignedObs = (ob?.active || []).filter((z) => (!wantType || z.type === wantType) && nearZone(z));
+  const alignedBrks = (brkData?.blocks || []).filter((z) => (!wantType || z.type === wantType) && nearZone(z));
+  const alignedIdmSwept = (idms || []).some((x) => x.swept && (!wantType || x.type === wantType));
+  const alignedCandle = wantType ? (candle?.bias === wantType) : (candle?.bias === 'bull' || candle?.bias === 'bear');
+  const rrOk = !!(conf?.setup && conf.setup.rr >= 1.5 && (!wantSide || conf.setup.side === wantSide));
+
   const steps = [
-    { label: 'HTF Bias / Range Zone', ok: !!(tr?.available && rng?.available && rng.zone !== 'Equilibrium'), val: rng?.available ? `${rng.zone} (${rng.pct.toFixed(0)}%)` : 'n/a' },
-    { label: 'Liquidity Sweep (BSL/SSL)', ok: !!(liq?.sweeps?.length), val: liq?.sweeps?.length ? liq.sweeps[0].label : 'Pending' },
-    { label: 'CHoCH (Narrative Shift)', ok: !!(ms?.events?.some((e) => e.kind === 'CHoCH')), val: ms?.events?.slice(-1)[0]?.kind || 'None' },
-    { label: 'BOS (Structure Confirmed)', ok: !!(ms?.events?.some((e) => e.kind === 'BOS')), val: ms?.bias || 'Neutral' },
-    { label: 'FVG / IFVG / BPR Zone', ok: !!((fvg?.active?.length || 0) + (ifvgData?.ifvgs?.length || 0) + (ifvgData?.bprs?.length || 0)), val: `${fvg?.active?.length || 0} FVG · ${ifvgData?.ifvgs?.length || 0} IFVG · ${ifvgData?.bprs?.length || 0} BPR` },
-    { label: 'Valid OB / Breaker Block', ok: !!((ob?.active?.length || 0) + (brkData?.blocks?.length || 0)), val: `${ob?.active?.length || 0} OB · ${brkData?.blocks?.length || 0} Breaker` },
-    { label: 'Inducement (IDM)', ok: !!(idms?.some((x) => x.swept)), val: idms?.length ? (idms[0].swept ? 'Swept' : 'Active lure') : 'None' },
-    { label: 'Candlestick Entry Trigger', ok: candle?.bias === 'bull' || candle?.bias === 'bear', val: candle?.signal || 'None' },
-    { label: '1% Risk & Stop Outside Zone', ok: !!(conf?.setup && conf.setup.rr >= 1.5), val: conf?.setup ? `R:R 1:${conf.setup.rr.toFixed(2)} (BE ${(100 / (1 + conf.setup.rr)).toFixed(0)}%)` : 'WAIT' },
+    { label: 'HTF Bias / Range Zone', ok: zoneOk, val: rng?.available ? `${rng.zone} (${rng.pct.toFixed(0)}%)` : 'n/a' },
+    { label: 'Liquidity Sweep (aligned ≤20b)', ok: !!alignedSweep, val: alignedSweep ? `${alignedSweep.label} (${alignedSweep.barsAgo}b)` : 'Pending' },
+    { label: 'CHoCH (aligned)', ok: !!alignedChoch, val: alignedChoch ? `${alignedChoch.kind} ${alignedChoch.dir}` : 'None' },
+    { label: 'BOS (aligned)', ok: !!alignedBos, val: alignedBos ? `${alignedBos.kind} ${alignedBos.dir}` : 'None' },
+    { label: 'FVG / IFVG / BPR (near)', ok: (alignedFvgs.length + alignedIfvgs.length + nearBprs.length) > 0, val: `${alignedFvgs.length} FVG · ${alignedIfvgs.length} IFVG · ${nearBprs.length} BPR` },
+    { label: 'Valid OB / Breaker (near)', ok: (alignedObs.length + alignedBrks.length) > 0, val: `${alignedObs.length} OB · ${alignedBrks.length} Breaker` },
+    { label: 'Inducement (aligned swept)', ok: alignedIdmSwept, val: idms?.length ? (alignedIdmSwept ? 'Swept' : 'Unswept/opp') : 'None' },
+    { label: 'Candlestick Trigger (aligned)', ok: alignedCandle, val: candle?.bias && candle.bias !== 'neutral' && wantType && candle.bias !== wantType ? `Opposes (${candle.signal})` : (candle?.signal || 'None') },
+    { label: '1% Risk & Stop Outside Zone', ok: rrOk, val: conf?.setup ? `R:R 1:${conf.setup.rr.toFixed(2)} (BE ${(100 / (1 + conf.setup.rr)).toFixed(0)}%)` : 'WAIT' },
   ];
-  return { steps, passed: steps.filter((s) => s.ok).length, total: steps.length };
+  return { steps, passed: steps.filter((s) => s.ok).length, total: steps.length, side: wantSide };
 }
 
 /**
  * Strict Solid-Setup Verdict Engine ("Zero Confusion Mode"):
- * Only emits BUY / SELL when confluence, R:R, checklist, news safety, and volatility align.
- * Otherwise honestly returns WAIT with top 3 plain reasons ("KYU?") and exact trigger to wait for.
+ * Blocks opposing candles, opposing chart patterns, RSI extreme chasing, ADX chop,
+ * BB Squeeze without aligned breakout, fading/opposing MACD, SMT conflict, and High-Impact news.
  */
-export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt, kz, checklist, conf, minScoreBuy = 64, maxScoreSell = 36, minChecklist = 6 }) {
+export function solidVerdict({ price, tr, sr, bo, ms, pat = null, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt, kz, checklist, conf, minScoreBuy = 64, maxScoreSell = 36, minChecklist = 5 }) {
   const score = conf?.score ?? 50;
   const buyTh = Number.isFinite(Number(minScoreBuy)) ? Number(minScoreBuy) : 64;
   const sellTh = Number.isFinite(Number(maxScoreSell)) ? Number(maxScoreSell) : 36;
-  const chkTh = Number.isFinite(Number(minChecklist)) ? Number(minChecklist) : 6;
+  const chkTh = Number.isFinite(Number(minChecklist)) ? Number(minChecklist) : 5;
   const isBull = score >= buyTh;
   const isBear = score <= sellTh;
   const wantSide = isBull ? 'LONG' : isBear ? 'SHORT' : (score >= 55 ? 'LONG' : score <= 45 ? 'SHORT' : null);
+  const wantType = wantSide === 'LONG' ? 'bull' : wantSide === 'SHORT' ? 'bear' : null;
+  const wantDir = wantSide === 'LONG' ? 'up' : wantSide === 'SHORT' ? 'down' : null;
+  const alignedBo = (bo || []).some((x) => !wantDir || x.dir === wantDir);
 
   const blockers = [];
   if (!isBull && !isBear) blockers.push(`Weak signal (${score}/100) — needs >=${buyTh} BUY or <=${sellTh} SELL`);
@@ -862,13 +952,53 @@ export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgDat
   if (!conf?.setup || conf.setup.rr < 1.5) blockers.push('Clean R:R (>= 1:1.5) not available');
   if (conf?.newsRisk === 'HIGH') blockers.push('High-impact news soon — avoid forced entry');
   if ((isBull && smt?.bias === 'bear') || (isBear && smt?.bias === 'bull')) blockers.push(`SMT conflict vs ${smt.corrLabel}`);
-  if (indSig?.bb?.squeeze && !bo?.length) blockers.push(`BB Squeeze (${indSig.bb.bwPercentile}p) — wait for breakout close`);
-  if (candle?.bias === 'neutral' && !bo?.length) blockers.push(`No strong trigger candle (${candle?.signal || 'None'})`);
+  if (indSig?.bb?.squeeze && !alignedBo) blockers.push(`BB Squeeze (${indSig.bb.bwPercentile}p) — wait for aligned breakout close`);
+
+  // Strict Candle Trigger Direction Gate (NEVER short into a real Bullish Hammer or buy into Shooting Star!)
+  if (wantType && candle?.bias && candle.bias !== 'neutral' && candle.bias !== wantType) {
+    blockers.push(`Opposing candle trigger: ${candle.signal}`);
+  } else if (candle?.bias === 'neutral' && !alignedBo) {
+    blockers.push(`No aligned trigger candle (${candle?.signal || 'None'})`);
+  }
+
+  // Opposing Chart Pattern Gate (hard-block strictly on CONFIRMED / RETEST / PRZ; treat FORMING as watch-trap!)
+  const activePat = pat?.patterns?.[0] || null;
+  const patType = String(activePat?.type || '').toLowerCase();
+  const patState = activePat?.state || '';
+  const patBias = activePat?.bias || (/bottom|inverse head|ascending triangle|falling wedge|bull/.test(patType) ? 'bull' : /top|head and shoulders|descending triangle|rising wedge|bear/.test(patType) ? 'bear' : 'neutral');
+  const patOpposes = (wantSide === 'SHORT' && patBias === 'bull') || (wantSide === 'LONG' && patBias === 'bear');
+  if (activePat && patOpposes && (patState === 'CONFIRMED' || patState === 'RETEST' || patState === 'PRZ' || !patState)) {
+    blockers.push(`Opposing chart pattern: ${activePat.type} [${patState || 'ACTIVE'}]`);
+  }
+  const patWarn = activePat && patOpposes && patState === 'FORMING'
+    ? `Forming opposing ${activePat.type} (unconfirmed — wait break/invalidation)`
+    : activePat && patState === 'FAILED'
+      ? `Trap alert: ${activePat.type} FAILED breakout`
+      : null;
+
+  // Extreme RSI Chasing Guard (don't sell capitulation bottoms or buy blow-off tops!)
+  const rsi14 = indSig?.rsi14;
+  if (Number.isFinite(rsi14)) {
+    if (wantSide === 'SHORT' && rsi14 < 28) blockers.push(`Oversold RSI ${rsi14.toFixed(0)} (<28) — don't chase SHORT`);
+    if (wantSide === 'LONG' && rsi14 > 72) blockers.push(`Overbought RSI ${rsi14.toFixed(0)} (>72) — don't chase LONG`);
+  }
+
+  // ADX Chop Guard (avoid trendless choppy entries unless fresh sweep + CHoCH with >=2R)
+  const hasSweepChoch = (liq?.sweeps || []).some((s) => (!wantType || s.kind === wantType) && s.barsAgo <= 12)
+    && (ms?.events || []).slice(-4).some((e) => e.kind === 'CHoCH' && (!wantDir || e.dir === wantDir));
+  if (tr?.available && Number.isFinite(tr.adx) && tr.adx < 20 && !(hasSweepChoch && (conf?.setup?.rr || 0) >= 2.0)) {
+    blockers.push(`Choppy market (ADX ${tr.adx.toFixed(0)} < 20) — wait for trend/expansion`);
+  }
+
+  // MACD Opposing Momentum Guard
+  const mm = indSig?.macd?.histMomentum || '';
+  if ((wantSide === 'SHORT' && mm === 'expanding_bull') || (wantSide === 'LONG' && mm === 'expanding_bear')) {
+    blockers.push(`MACD opposes ${wantSide} (${mm.replace('_', ' ')})`);
+  }
 
   const solidAction = blockers.length === 0 ? (isBull ? 'BUY' : 'SELL') : 'WAIT';
 
   // Bias direction helper for aligning sweeps & zones
-  const wantType = wantSide === 'LONG' ? 'bull' : wantSide === 'SHORT' ? 'bear' : null;
   const alignedSweep = (liq?.sweeps || []).find((s) => !wantType || s.kind === wantType) || null;
   const counterSweep = wantType ? ((liq?.sweeps || []).find((s) => s.kind !== wantType) || null) : null;
 
@@ -889,6 +1019,10 @@ export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgDat
   } else if (ms?.events?.length) {
     const e = ms.events[ms.events.length - 1];
     reasons.push(`Structure: ${e.kind} ${e.dir}`);
+  }
+  if (activePat && !patOpposes && (patState === 'CONFIRMED' || patState === 'RETEST' || patState === 'PRZ')) {
+    const tpTxt = Number.isFinite(activePat.targetPrice) ? ` (MM TP ${activePat.targetPrice.toFixed(activePat.targetPrice < 10 ? 5 : 2)})` : '';
+    reasons.push(`Pattern: ${activePat.type} [${patState}]${tpTxt}`);
   }
   if (indSig?.bb?.squeeze) {
     reasons.push(`Volatility tight (BB Squeeze ${indSig.bb.bwPercentile}p) — big move loading`);
@@ -915,7 +1049,7 @@ export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgDat
     : null;
   const keyTrap = keyIdm
     ? `IDM unswept @ ${keyIdm.level.toFixed(2)} — price may hunt it first${counterNote ? ` · ${counterNote}` : ''}`
-    : counterNote
+    : patWarn || counterNote
       || ((rng?.available && wantSide === 'LONG' && rng.zone === 'Premium')
         ? `Price in Premium (${rng.pct.toFixed(0)}%) — wait for Discount pullback`
         : (rng?.available && wantSide === 'SHORT' && rng.zone === 'Discount')
@@ -1020,6 +1154,7 @@ export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgDat
     nearRes,
     bestZone,
     keyIdm,
+    activePattern: activePat,
     plan: builtPlan,
     invalidation: builtPlan ? `Close ${builtPlan.side === 'LONG' ? 'below' : 'above'} ${builtPlan.sl.toFixed(builtPlan.sl < 10 ? 5 : 2)}` : null,
   };

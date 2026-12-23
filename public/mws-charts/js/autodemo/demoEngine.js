@@ -5,13 +5,15 @@
 // sends real-time notifications, and feeds every outcome back into selfLearner.js.
 
 import { runDeepRuleScan } from '../quant/deepScanner.js';
-import { correlatedPairFor, relevantCurrencies } from '../quant/smc.js?v=31';
+import { correlatedPairFor, relevantCurrencies } from '../quant/smc.js?v=32';
+import { computeMarketSentiment } from '../quant/mtfBrain.js?v=32';
 import { rowsToBars } from '../quant/mtf.js';
 import { recordDemoTradeOutcome, getCombinedLearningSummary } from '../quant/selfLearner.js';
 import { ACTIVE_PAIRS, PAIR_BY_KEY } from './symbols.js';
 import { getMarketStatus } from './marketHours.js';
-import { sizePositionForAsset, getLotSpec, formatMinSpec } from './lotSpecs.js?v=31';
-import { evaluateConviction } from './convictionEngine.js?v=31';
+import { sizePositionForAsset, getLotSpec, formatMinSpec } from './lotSpecs.js?v=32';
+import { evaluateConviction } from './convictionEngine.js?v=32';
+import { checkPortfolioGuard } from './portfolioGuard.js?v=32';
 import { estimateMarketCosts, computeWinProbability } from './demoCosts.js';
 import { renderTradeScreenshot, fmtIstFull, syncShotToCloud, syncLedgerToCloud } from './chartShot.js';
 import {
@@ -25,7 +27,7 @@ import {
   addAiLog,
   saveScreenshot,
   markScreenshotSynced,
-} from './demoStore.js';
+} from './demoStore.js?v=32';
 
 const _lastPrices = new Map();
 const _lastBars = new Map();
@@ -347,6 +349,11 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
   if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Market closed / near close` };
   const existingOpen = trades.find((t) => t.symbol === rec.symbol && (t.status === 'OPEN' || t.status === 'PARTIAL'));
   if (existingOpen) return { ok: false, reason: 'Already open on this symbol' };
+  const pf = checkPortfolioGuard(trades, { symbol: rec.symbol, side: rec.side, maxActivePerSymbol: 1, maxMetalsSameDir: 1, maxUsdSameDir: 2 });
+  if (!pf.ok) return { ok: false, blocked: pf.blocked, reason: pf.reason };
+  if (rec.mtfAlign && !rec.mtfAlign.aligned) {
+    return { ok: false, reason: `MTF/Overview conflict: ${(rec.mtfAlign.conflicts || [])[0] || 'unaligned'}` };
+  }
 
   const liveStats = computeLiveEquity(account, trades);
   if (liveStats.openCount >= (account.settings?.maxOpen || 5)) {
@@ -569,6 +576,8 @@ export async function armPendingPlan(rec, { account, trades }) {
   if (!szCheck.ok) return { ok: false, blocked: szCheck.blocked, reason: szCheck.reason };
   const existing = trades.find((t) => t.symbol === rec.symbol && (t.status === 'OPEN' || t.status === 'PARTIAL' || t.status === 'ARMED'));
   if (existing) return { ok: false, reason: `Already ${existing.status}` };
+  const pfArm = checkPortfolioGuard(trades, { symbol: rec.symbol, side: rec.side, maxActivePerSymbol: 1, maxMetalsSameDir: 1, maxUsdSameDir: 2 });
+  if (!pfArm.ok) return { ok: false, blocked: pfArm.blocked, reason: pfArm.reason };
   if (rec.newsRisk === 'HIGH') return { ok: false, reason: 'News HIGH block' };
 
   const trade = {
@@ -899,6 +908,13 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
         const curSet = new Set(relevantCurrencies({ key: pair.key, symbol: pair.label }));
         const relEvents = (events || []).filter((e) => !e.country || curSet.has(e.country) || /high/i.test(e.impact)).slice(0, 8);
 
+        const strictChartAi = s.strictChartAi !== false;
+        const minScoreBuy = strictChartAi ? Math.max(64, Number(s.minScoreBuy) || 64) : Math.max(55, Number(s.minScoreBuy) || 62);
+        const maxScoreSell = strictChartAi ? Math.min(36, Number(s.maxScoreSell) || 36) : Math.min(45, Number(s.maxScoreSell) || 38);
+        const minChecklist = strictChartAi ? Math.max(5, Number(s.minChecklist) || 5) : Math.max(4, Number(s.minChecklist) || 4);
+        const maxCostPct = Math.max(8, Math.min(35, Number(s.maxCostPctOfRisk) || 18));
+        const tfMaxCostPct = tf === '5m' ? Math.min(15, maxCostPct) : maxCostPct;
+
         const res = await runDeepRuleScan({
           ins: { key: pair.key, symbol: pair.label, display: pair.label },
           tf,
@@ -909,9 +925,10 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           events: relEvents,
           news: (news || []).slice(0, 5),
           persist: true,
+          thresholds: { minScoreBuy, maxScoreSell, minChecklist },
         });
 
-        const { record, snap } = res;
+        const { record, snap, htfReport, curReport } = res;
         const price = snap.price;
         priceUpdates[pair.key] = price;
         if (pair.key === 'MT5:USDJPY' && price > 50) account.settings.usdJpy = Number(price.toFixed(2));
@@ -933,13 +950,38 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
         const capPct = Number(s.dailyLossCapPct) || 1.0;
         const dailyCapUsd = (account.startingBalance || 100000) * (capPct / 100);
         const today = new Date().toISOString().slice(0, 10);
+        const wantTypeL = sidePlan === 'LONG' ? 'bull' : 'bear';
+        const wantDirL = sidePlan === 'LONG' ? 'up' : 'down';
+        const hasBreakoutL = (snap.bo || []).some((x) => x.dir === wantDirL);
+        const candleOpposesL = !!(snap.candle?.bias && snap.candle.bias !== 'neutral' && snap.candle.bias !== wantTypeL);
+        const rsi14L = snap.indSig?.rsi14;
+        const rsiExtremeL = Number.isFinite(rsi14L) && ((sidePlan === 'SHORT' && rsi14L < 28) || (sidePlan === 'LONG' && rsi14L > 72));
+        const sentL = computeMarketSentiment({ tfReports: [curReport, htfReport].filter((r) => r?.available), news: news || [], smt: snap.smt });
+        const mtfConfL = [];
+        const sideBiasL = sidePlan === 'LONG' ? 'bull' : 'bear';
+        if (!htfReport?.available) mtfConfL.push('HTF bars missing');
+        else if (htfReport.pa?.bias && htfReport.pa.bias !== 'neutral' && htfReport.pa.bias !== sideBiasL) mtfConfL.push(`HTF ${htfReport.pa.label} opposes ${sidePlan}`);
+        else if (htfReport.pa?.bias === 'neutral' && htfReport.emaRsi?.bias !== sideBiasL) mtfConfL.push(`HTF NEUTRAL`);
+        if (curReport?.matchStatus === 'CONFLICT') mtfConfL.push(`PA vs EMA+RSI conflict`);
+        if (sentL.bias !== 'neutral' && sentL.bias !== sideBiasL) mtfConfL.push(`Sentiment ${sentL.label} opposes ${sidePlan}`);
+        if (snap.smt?.available && snap.smt?.bias && snap.smt.bias !== 'neutral' && snap.smt.bias !== sideBiasL) mtfConfL.push(`SMT opposes ${sidePlan}`);
+        const mtfAlign = {
+          curPa: curReport?.available ? curReport.pa.label : '—',
+          curEmaRsi: curReport?.available ? curReport.emaRsi.label : '—',
+          curMatch: curReport?.available ? curReport.matchStatus : 'MISSING',
+          htfPa: htfReport?.available ? htfReport.pa.label : 'MISSING',
+          sentimentScore: sentL.score, sentimentLabel: sentL.label, conflicts: mtfConfL, aligned: mtfConfL.length === 0,
+        };
         const conv = evaluateConviction({
           score: record.score, side: sidePlan, checklistPassed: record.checklistPassed, checklistTotal: record.checklistTotal,
           htfBias: record.htfBias, adx: snap.tr?.adx ?? null, winProbPct: winProbInit.winProbPct, beWrPct: winProbInit.beWrPct,
           evUsd: winProbInit.evUsd, newsRisk: record.newsRisk, costPctOfRisk: minCostEst?.costPctOfRisk || 0,
-          bbSqueeze: !!snap.indSig?.bb?.squeeze, hasSweep: (snap.liq?.sweeps?.length || 0) > 0, hasFvg: (snap.fvg?.active?.length || 0) > 0,
-          emaAligned: snap.tr?.alignment === 'bull' || snap.tr?.alignment === 'bear',
+          bbSqueeze: !!snap.indSig?.bb?.squeeze, hasBreakout: hasBreakoutL,
+          hasSweep: (snap.liq?.sweeps || []).some((x) => x.kind === wantTypeL && (x.barsAgo ?? 99) <= 20),
+          hasFvg: (snap.fvg?.active || []).some((x) => x.type === wantTypeL) || (snap.ifvgData?.ifvgs || []).some((x) => x.type === wantTypeL),
+          emaAligned: (sidePlan === 'LONG' && snap.tr?.alignment === 'bull') || (sidePlan === 'SHORT' && snap.tr?.alignment === 'bear'),
           macdAligned: (sidePlan === 'LONG' && snap.indSig?.macd?.histMomentum === 'expanding_bull') || (sidePlan === 'SHORT' && snap.indSig?.macd?.histMomentum === 'expanding_bear'),
+          candleOpposes: candleOpposesL, rsiExtreme: rsiExtremeL,
           recentLossStreak: getRecentLossStreak(trades),
           equityUsd: liveEq.equityUsd, dailyCapUsd, dailyLossUsd: account.dailyLossDate === today ? (account.dailyLossUsd || 0) : 0,
           openRiskUsd: liveEq.openRiskUsd, settings: s,
@@ -986,21 +1028,28 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           : null;
 
         const mkt = getMarketStatus(pair);
-        const isLiveVerdict = record.action === 'BUY' || record.action === 'SELL' || conv.autoMode === 'LIVE';
+        const isChartAiSolidL = record.action === 'BUY' || record.action === 'SELL';
+        const costPctL = Number(previewCosts?.costPctOfRisk) || 0;
+        const costOkL = costPctL <= tfMaxCostPct;
+        const scoreArmOkL = record.score >= minScoreBuy || record.score <= maxScoreSell;
+        const chkArmOkL = record.checklistPassed >= minChecklist;
+        const newsOkL = tf === '5m' ? record.newsRisk === 'LOW' : record.newsRisk !== 'HIGH';
         const statusLabel = !mkt.canEnter
           ? 'MKT CLOSED'
           : record.newsRisk === 'HIGH'
             ? 'NEWS BLOCK'
             : !previewSz.ok
               ? 'SIZE BLOCK'
-              : (isLiveVerdict && conv.grade !== 'NONE')
-                ? 'LIVE READY'
-                : conv.autoMode === 'ARM' && plan
-                  ? 'ARM PLAN'
-                  : 'HOLD';
+              : !costOkL
+                ? 'COST BLOCK'
+                : (isChartAiSolidL && conv.autoMode === 'LIVE' && conv.grade !== 'NONE' && mtfAlign.aligned && newsOkL && costOkL)
+                  ? 'LIVE READY'
+                  : (!candleOpposesL && !rsiExtremeL && !(snap.indSig?.bb?.squeeze && !hasBreakoutL) && (strictChartAi ? (scoreArmOkL && chkArmOkL && conv.grade !== 'NONE' && (conv.autoMode === 'LIVE' || conv.autoMode === 'ARM') && mtfAlign.aligned && record.newsRisk !== 'HIGH' && costOkL) : (conv.autoMode === 'ARM' && record.newsRisk !== 'HIGH' && costOkL)) && plan)
+                    ? 'ARM PLAN'
+                    : 'HOLD';
 
         const priority =
-          (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'MKT CLOSED' ? 10 : statusLabel === 'SIZE BLOCK' ? 80 : statusLabel === 'NEWS BLOCK' ? 100 : 200) +
+          (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'MKT CLOSED' ? 10 : statusLabel === 'SIZE BLOCK' ? 80 : statusLabel === 'NEWS BLOCK' ? 100 : statusLabel === 'COST BLOCK' ? 120 : 200) +
           (conv.convictionPts || 0) * 2 +
           record.checklistPassed * 8;
 
@@ -1023,6 +1072,7 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           checklistTotal: record.checklistTotal,
           tradeType: record.tradeType,
           htfBias: record.htfBias,
+          mtfAlign,
           emaRsiBias: record.emaRsiBias,
           bbState: record.bbState,
           regime: record.regime,

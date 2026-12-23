@@ -3,7 +3,7 @@
 // Profit Factor, Expectancy, and Feature-Level Edge Weights — completely offline in the browser!
 // Also merges live auto-labeled WIN/LOSS verdicts from IndexedDB (trainerStore.js).
 
-import { indicatorSignals } from './smc.js?v=31';
+import { indicatorSignals } from './smc.js?v=32';
 import { trend } from './analysis.js';
 import { getTrainingStats } from './trainerStore.js';
 

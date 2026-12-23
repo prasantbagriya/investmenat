@@ -15,6 +15,7 @@ const DATA_DIR = path.join(__dirname, 'data');
 const ACC_FILE = path.join(DATA_DIR, 'accounts.json');
 const HOST = process.env.MT5_HUB_HOST || '127.0.0.1';
 const PORT = Number(process.env.MT5_HUB_PORT || 3000);
+const FILE_BRIDGE_DIR = process.env.MT5_FILE_BRIDGE_DIR || '';
 const STALE_MS = 20_000;
 
 await fs.mkdir(DATA_DIR, { recursive: true });
@@ -147,14 +148,36 @@ function publicAccountView(rec) {
 
 function enqueueCmd(accountId, cmd) {
   if (!cmdQueues.has(accountId)) cmdQueues.set(accountId, []);
-  cmdQueues.get(accountId).push(cmd);
+  const q = cmdQueues.get(accountId);
+  // Deduplicate & cap BARS requests so polling never floods the queue!
+  if (cmd.kind === 'BARS') {
+    if (q.some((x) => x.kind === 'BARS' && x.symbol === cmd.symbol && x.tf === cmd.tf)) return;
+    if (q.filter((x) => x.kind === 'BARS').length >= 6) return;
+  }
+  q.push(cmd);
 }
 
-async function triggerScan(tf = '1H', triggerSource = 'timer') {
+async function triggerScan(tf = 'BOTH', triggerSource = 'timer') {
   if (scanBusy) return lastCycle;
   scanBusy = true;
   try {
-    lastCycle = await runAutoCycle({ registry, liveState, barCache, enqueueCmd, auditLog, tf, triggerSource });
+    if (tf === 'BOTH' || tf === 'MTF') {
+      const r1h = await runAutoCycle({ registry, liveState, barCache, enqueueCmd, auditLog, tf: '1H', triggerSource });
+      const r15 = await runAutoCycle({ registry, liveState, barCache, enqueueCmd, auditLog, tf: '15m', triggerSource });
+      const merged = [...(r1h.signals || []), ...(r15.signals || [])].sort((a, b) => (b.priority || 0) - (a.priority || 0));
+      lastCycle = {
+        startedAt: r1h.startedAt,
+        finishedAt: r15.finishedAt,
+        tf: '15m+1H',
+        triggerSource,
+        count: merged.length,
+        liveReady: merged.filter((s) => s.statusLabel === 'LIVE READY').length,
+        autoActions: [...(r1h.autoActions || []), ...(r15.autoActions || [])],
+        signals: merged,
+      };
+    } else {
+      lastCycle = await runAutoCycle({ registry, liveState, barCache, enqueueCmd, auditLog, tf, triggerSource });
+    }
     if (auditLog.length > 250) auditLog.splice(0, auditLog.length - 250);
   } finally {
     scanBusy = false;
@@ -162,9 +185,61 @@ async function triggerScan(tf = '1H', triggerSource = 'timer') {
   return lastCycle;
 }
 
-// Run first signal scan on startup + every 60 seconds (only auto-executes on opted-in accounts!)
-setTimeout(() => { triggerScan('1H', 'startup').catch(() => {}); }, 2500);
-setInterval(() => { triggerScan('1H', 'cron60s').catch(() => {}); }, 60_000);
+// Run first multi-TF (15m + 1H) signal scan on startup + every 60 seconds
+setTimeout(() => { triggerScan('BOTH', 'startup').catch(() => {}); }, 2500);
+setInterval(() => { triggerScan('BOTH', 'cron60s').catch(() => {}); }, 60_000);
+
+// Zero-config local MT5 File Bridge poll (works on EC2/PC with NO WebRequest whitelist required!)
+async function pollFileBridge() {
+  if (!FILE_BRIDGE_DIR) return;
+  let files = [];
+  try { files = await fs.readdir(FILE_BRIDGE_DIR); } catch { return; }
+  for (const fn of files) {
+    const fp = path.join(FILE_BRIDGE_DIR, fn);
+    try {
+      if (fn.startsWith('im_snap_') && fn.endsWith('.json')) {
+        const accId = fn.slice('im_snap_'.length, -'.json'.length);
+        const rec = registry.get(accId);
+        if (!rec) continue;
+        const raw = await fs.readFile(fp, 'utf8');
+        const snap = JSON.parse(raw);
+        if (snap && snap.accountId === accId) {
+          liveState.set(accId, { ...snap, lastSeenMs: Date.now() });
+          // Deliver queued order command if command file isn't waiting
+          const cmdPath = path.join(FILE_BRIDGE_DIR, `im_cmd_${accId}.json`);
+          const q = cmdQueues.get(accId) || [];
+          if (q.length) {
+            let cmdExists = false;
+            try { await fs.access(cmdPath); cmdExists = true; } catch {}
+            if (!cmdExists) await fs.writeFile(cmdPath, JSON.stringify(q.shift()));
+          }
+          // Write live v32 HUD + Entry/SL/TP1/TP2 JSON for chart drawing
+          const chartBase = cleanSym(snap.chartSymbol || '');
+          const sig = lastCycle.signals.find((s) => cleanSym(s.display || s.symbol) === chartBase) || lastCycle.signals[0] || null;
+          if (sig) {
+            await fs.writeFile(path.join(FILE_BRIDGE_DIR, `im_hud_${accId}.json`), JSON.stringify({ hud: buildHudPayload(sig, cleanSym(sig.display || sig.symbol)) }));
+          }
+        }
+      } else if (fn.startsWith('im_bars_') && fn.endsWith('.json')) {
+        const b = JSON.parse(await fs.readFile(fp, 'utf8'));
+        if (b?.accountId && Array.isArray(b.bars) && b.bars.length) {
+          barCache.set(`${b.accountId}|${cleanSym(b.symbol || b.raw)}|${String(b.tf || '1H')}`, b.bars);
+        }
+        await fs.unlink(fp).catch(() => {});
+      } else if (fn.startsWith('im_ack_') && fn.endsWith('.json')) {
+        const b = JSON.parse(await fs.readFile(fp, 'utf8'));
+        if (b?.accountId) {
+          auditLog.push({ ...b, at: new Date().toISOString() });
+          if (auditLog.length > 250) auditLog.splice(0, auditLog.length - 250);
+        }
+        await fs.unlink(fp).catch(() => {});
+      }
+    } catch { /* ignore partial mid-write file */ }
+  }
+}
+if (FILE_BRIDGE_DIR) {
+  setInterval(() => { pollFileBridge().catch(() => {}); }, 1000);
+}
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -198,7 +273,7 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/mt5-hub/scan-now' && req.method === 'POST') {
       const b = await readJson(req);
-      const tf = ['15m', '1H', '4H'].includes(b.tf) ? b.tf : '1H';
+      const tf = ['15m', '1H', '4H', 'BOTH'].includes(b.tf) ? b.tf : 'BOTH';
       const out = await triggerScan(tf, 'manual');
       return sendJson(res, 200, { ok: true, ...out });
     }
@@ -328,6 +403,11 @@ const server = http.createServer(async (req, res) => {
       const view = publicAccountView(rec);
       if (!view.online) return sendJson(res, 409, { ok: false, error: 'Account EA is offline/stale' });
       if (!view.allowLiveOrders) return sendJson(res, 403, { ok: false, error: 'READ-ONLY mode: enable BOTH Hub LIVE mode and EA InpAllowLiveOrders=true' });
+      const srvLow = String(view.server || '').toLowerCase();
+      const idLow = String(rec.accountId || '').toLowerCase();
+      if ((idLow.includes('exness') && !srvLow.includes('exness')) || (idLow.includes('fundednext') && !srvLow.includes('fundednext'))) {
+        return sendJson(res, 409, { ok: false, error: `SERVER_MISMATCH: MT5 is on '${view.server}', not matching '${rec.accountId}'` });
+      }
       if (b.confirmPhrase !== 'LIVE') return sendJson(res, 400, { ok: false, error: 'Confirmation phrase "LIVE" required' });
 
       const kind = String(b.kind || '');

@@ -222,6 +222,17 @@ export async function runAutoCycle({ registry, liveState, barCache, enqueueCmd, 
     if (!online) continue;
     if (!st.allowLiveOrders) continue; // EA-side double lock MUST also be true!
     if (!st.tradeAllowed) continue;
+    // Strict broker-server identity guard: never execute Exness auto-bot if user switched terminal to FundedNext!
+    const srvLow = String(st.server || '').toLowerCase();
+    const idLow = String(rec.accountId || '').toLowerCase();
+    if (idLow.includes('exness') && !srvLow.includes('exness')) {
+      auditLog.push({ accountId: rec.accountId, kind: 'AUTO_BLOCK', status: 'SERVER_MISMATCH', detail: `Refused: MT5 logged into '${st.server || 'none'}', expected Exness`, at: new Date().toISOString() });
+      continue;
+    }
+    if (idLow.includes('fundednext') && !srvLow.includes('fundednext')) {
+      auditLog.push({ accountId: rec.accountId, kind: 'AUTO_BLOCK', status: 'SERVER_MISMATCH', detail: `Refused: MT5 logged into '${st.server || 'none'}', expected FundedNext`, at: new Date().toISOString() });
+      continue;
+    }
 
     const eq = Number(st.equity) || Number(st.balance) || 0;
     if (eq <= 0) continue;

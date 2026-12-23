@@ -4,14 +4,15 @@
 //|  Works with ANY broker (Exness, FundedNext, XM, IC Markets, etc.)|
 //+------------------------------------------------------------------+
 #property copyright "InvestMant"
-#property version   "2.00"
+#property version   "2.10"
 #property strict
 
-input string InpHubUrl          = "http://127.0.0.1:3000"; // Add in MT5: Tools -> Options -> Expert Advisors -> Allow WebRequest
+input bool   InpUseFileBridge   = true;                    // ZERO-CONFIG local EC2/PC bridge (no WebRequest whitelist needed!)
+input string InpHubUrl          = "http://127.0.0.1:3000"; // Used only if InpUseFileBridge=false (remote PC/VPS)
 input string InpAccountId       = "exness_trial6";         // Unique account ID in InvestMant Hub
 input string InpAccountLabel    = "Exness MT5";            // Display label in InvestMant UI
 input string InpPairToken       = "";                      // 1-time PairToken from InvestMant MT5 Live panel
-input string InpSymbolsCsv      = "XAUUSDm,XAGUSDm,EURUSDm,GBPUSDm,USDJPYm,GBPJPYm,AUDUSDm"; // Broker symbols (remove 'm' for FundedNext)
+input string InpSymbolsCsv      = "XAUUSDm,XAGUSDm,EURUSDm,GBPUSDm,USDJPYm,GBPJPYm,AUDUSDm"; // Auto-resolves suffix!
 input int    InpPushIntervalMs  = 1000;                    // Sync interval (ms)
 input bool   InpDrawSignals     = true;                    // Draw v32 Analysis HUD + Entry/SL/TP1/TP2 lines right on MT5 chart!
 input bool   InpAllowLiveOrders = false;                   // DEFAULT FALSE (READ-ONLY). Must also unlock Hub LIVE/AUTO!
@@ -165,14 +166,39 @@ ENUM_ORDER_TYPE_FILLING ResolveFillingMode(string sym)
    return ORDER_FILLING_RETURN;
 }
 
+string ResolveBrokerSym(string sym)
+{
+   if(SymbolSelect(sym, true))
+   {
+      MqlTick tk;
+      if(SymbolInfoTick(sym, tk) && tk.bid > 0) return sym;
+   }
+   string base = CleanBaseSym(sym);
+   string tries[4];
+   tries[0] = sym;
+   tries[1] = base;
+   tries[2] = base + "m";
+   tries[3] = base + "c";
+   for(int i = 0; i < 4; i++)
+   {
+      if(SymbolSelect(tries[i], true))
+      {
+         MqlTick tk;
+         if(SymbolInfoTick(tries[i], tk) && tk.bid > 0) return tries[i];
+      }
+   }
+   return sym;
+}
+
 int OnInit()
 {
    string tmp = InpSymbolsCsv;
    StringReplace(tmp, " ", "");
    int cnt = StringSplit(tmp, ',', g_symbols);
-   for(int i = 0; i < cnt; i++) SymbolSelect(g_symbols[i], true);
+   for(int i = 0; i < cnt; i++)
+      g_symbols[i] = ResolveBrokerSym(g_symbols[i]);
    EventSetMillisecondTimer(MathMax(500, InpPushIntervalMs));
-   Print("InvestMant_MT5_Link v2.00 started. AccountId=", InpAccountId, " Mode=", InpAllowLiveOrders ? "LIVE_GUARDED" : "READ_ONLY", " HUD=", InpDrawSignals ? "ON" : "OFF");
+   Print("InvestMant_MT5_Link v2.10 started. AccountId=", InpAccountId, " Bridge=", InpUseFileBridge ? "FILE" : "HTTP", " Mode=", InpAllowLiveOrders ? "LIVE_GUARDED" : "READ_ONLY");
    return(INIT_SUCCEEDED);
 }
 
@@ -296,13 +322,47 @@ string BuildSnapshotJson()
    return j;
 }
 
+void WriteTextFile(string fname, string content)
+{
+   int fh = FileOpen(fname, FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_SHARE_READ|FILE_SHARE_WRITE);
+   if(fh != INVALID_HANDLE)
+   {
+      FileWriteString(fh, content);
+      FileClose(fh);
+   }
+}
+
+string ReadAndDeleteFile(string fname)
+{
+   if(!FileIsExist(fname)) return "";
+   int fh = FileOpen(fname, FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ|FILE_SHARE_WRITE);
+   if(fh == INVALID_HANDLE) return "";
+   string out = "";
+   while(!FileIsEnding(fh)) out += FileReadString(fh) + "\n";
+   FileClose(fh);
+   FileDelete(fname);
+   return out;
+}
+
+string ReadTextFile(string fname)
+{
+   if(!FileIsExist(fname)) return "";
+   int fh = FileOpen(fname, FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ|FILE_SHARE_WRITE);
+   if(fh == INVALID_HANDLE) return "";
+   string out = "";
+   while(!FileIsEnding(fh)) out += FileReadString(fh) + "\n";
+   FileClose(fh);
+   return out;
+}
+
 void PushBarsFor(string rawSym, string tfStr)
 {
+   string rSym = ResolveBrokerSym(rawSym);
    MqlRates rates[];
-   int got = CopyRates(rawSym, TfFromStr(tfStr), 0, MathMin(500, InpHistoryBars), rates);
+   int got = CopyRates(rSym, TfFromStr(tfStr), 0, MathMin(500, InpHistoryBars), rates);
    if(got <= 0) return;
-   int dg = (int)SymbolInfoInteger(rawSym, SYMBOL_DIGITS);
-   string body = "{\"accountId\":\"" + JsonEsc(InpAccountId) + "\",\"symbol\":\"" + JsonEsc(CleanBaseSym(rawSym)) + "\",\"raw\":\"" + JsonEsc(rawSym) + "\",\"tf\":\"" + JsonEsc(tfStr) + "\",\"bars\":[";
+   int dg = (int)SymbolInfoInteger(rSym, SYMBOL_DIGITS);
+   string body = "{\"accountId\":\"" + JsonEsc(InpAccountId) + "\",\"symbol\":\"" + JsonEsc(CleanBaseSym(rSym)) + "\",\"raw\":\"" + JsonEsc(rSym) + "\",\"tf\":\"" + JsonEsc(tfStr) + "\",\"bars\":[";
    for(int i = 0; i < got; i++)
    {
       if(i > 0) body += ",";
@@ -312,6 +372,11 @@ void PushBarsFor(string rawSym, string tfStr)
             + IntegerToString((long)rates[i].tick_volume) + "]";
    }
    body += "]}";
+   if(InpUseFileBridge)
+   {
+      WriteTextFile("im_bars_" + InpAccountId + "_" + CleanBaseSym(rSym) + "_" + tfStr + ".json", body);
+      return;
+   }
    char data[], res[]; string resHdrs;
    StringToCharArray(body, data, 0, WHOLE_ARRAY, CP_UTF8);
    ArrayResize(data, ArraySize(data) - 1);
@@ -323,6 +388,11 @@ void SendAck(string cmdId, bool ok, string message, ulong orderTicket = 0, uint 
    string body = "{\"accountId\":\"" + JsonEsc(InpAccountId) + "\",\"cmdId\":\"" + JsonEsc(cmdId) + "\",\"ok\":" + (ok ? "true" : "false")
                + ",\"retcode\":" + IntegerToString((long)retcode) + ",\"ticket\":\"" + IntegerToString((long)orderTicket)
                + "\",\"message\":\"" + JsonEsc(message) + "\"}";
+   if(InpUseFileBridge)
+   {
+      WriteTextFile("im_ack_" + InpAccountId + "_" + cmdId + ".json", body);
+      return;
+   }
    char data[], res[]; string resHdrs;
    StringToCharArray(body, data, 0, WHOLE_ARRAY, CP_UTF8);
    ArrayResize(data, ArraySize(data) - 1);
@@ -343,7 +413,7 @@ void HandleCommandJson(string cmdJson)
 
    if(kind == "OPEN_MARKET")
    {
-      string sym = ExtractJsonStr(cmdJson, "symbol");
+      string sym = ResolveBrokerSym(ExtractJsonStr(cmdJson, "symbol"));
       string side = ExtractJsonStr(cmdJson, "side");
       double lots = ExtractJsonNum(cmdJson, "lots", 0.0);
       double sl   = ExtractJsonNum(cmdJson, "sl", 0.0);
@@ -409,15 +479,26 @@ void HandleCommandJson(string cmdJson)
 void OnTimer()
 {
    string payload = BuildSnapshotJson();
-   char data[], res[]; string resHdrs;
-   StringToCharArray(payload, data, 0, WHOLE_ARRAY, CP_UTF8);
-   ArrayResize(data, ArraySize(data) - 1);
-   int code = WebRequest("POST", InpHubUrl + "/api/mt5-hub/push", "Content-Type: application/json\r\nX-MT5-Token: " + InpPairToken + "\r\n", 4000, data, res, resHdrs);
-   if(code == 200)
+   if(InpUseFileBridge)
    {
-      string resp = CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8);
-      if(StringFind(resp, "\"cmdId\":\"") >= 0) HandleCommandJson(resp);
-      else RenderHudFromResp(resp);
+      WriteTextFile("im_snap_" + InpAccountId + ".json", payload);
+      string cmd = ReadAndDeleteFile("im_cmd_" + InpAccountId + ".json");
+      if(StringFind(cmd, "\"cmdId\":\"") >= 0) HandleCommandJson(cmd);
+      string hud = ReadTextFile("im_hud_" + InpAccountId + ".json");
+      if(StringFind(hud, "\"hud\":{") >= 0) RenderHudFromResp(hud);
+   }
+   else
+   {
+      char data[], res[]; string resHdrs;
+      StringToCharArray(payload, data, 0, WHOLE_ARRAY, CP_UTF8);
+      ArrayResize(data, ArraySize(data) - 1);
+      int code = WebRequest("POST", InpHubUrl + "/api/mt5-hub/push", "Content-Type: application/json\r\nX-MT5-Token: " + InpPairToken + "\r\n", 4000, data, res, resHdrs);
+      if(code == 200)
+      {
+         string resp = CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8);
+         if(StringFind(resp, "\"cmdId\":\"") >= 0) HandleCommandJson(resp);
+         else RenderHudFromResp(resp);
+      }
    }
    // Push 1H & 1D bars for the first 3 symbols every 60s so Hub v32 uses exact broker candles
    if(TimeCurrent() - g_lastBarPush >= 60 && ArraySize(g_symbols) > 0)

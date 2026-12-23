@@ -847,15 +847,18 @@ export function dipprofitChecklist({ tr, rng, liq, ms, fvg, ob, ifvgData, brkDat
  * Only emits BUY / SELL when confluence, R:R, checklist, news safety, and volatility align.
  * Otherwise honestly returns WAIT with top 3 plain reasons ("KYU?") and exact trigger to wait for.
  */
-export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt, kz, checklist, conf }) {
+export function solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt, kz, checklist, conf, minScoreBuy = 64, maxScoreSell = 36, minChecklist = 6 }) {
   const score = conf?.score ?? 50;
-  const isBull = score >= 64;
-  const isBear = score <= 36;
+  const buyTh = Number.isFinite(Number(minScoreBuy)) ? Number(minScoreBuy) : 64;
+  const sellTh = Number.isFinite(Number(maxScoreSell)) ? Number(maxScoreSell) : 36;
+  const chkTh = Number.isFinite(Number(minChecklist)) ? Number(minChecklist) : 6;
+  const isBull = score >= buyTh;
+  const isBear = score <= sellTh;
   const wantSide = isBull ? 'LONG' : isBear ? 'SHORT' : (score >= 55 ? 'LONG' : score <= 45 ? 'SHORT' : null);
 
   const blockers = [];
-  if (!isBull && !isBear) blockers.push(`Weak signal (${score}/100) — needs >=64 BUY or <=36 SELL`);
-  if ((checklist?.passed || 0) < 6) blockers.push(`Checklist incomplete (${checklist?.passed || 0}/9)`);
+  if (!isBull && !isBear) blockers.push(`Weak signal (${score}/100) — needs >=${buyTh} BUY or <=${sellTh} SELL`);
+  if ((checklist?.passed || 0) < chkTh) blockers.push(`Checklist incomplete (${checklist?.passed || 0}/9, needs >=${chkTh})`);
   if (!conf?.setup || conf.setup.rr < 1.5) blockers.push('Clean R:R (>= 1:1.5) not available');
   if (conf?.newsRisk === 'HIGH') blockers.push('High-impact news soon — avoid forced entry');
   if ((isBull && smt?.bias === 'bear') || (isBear && smt?.bias === 'bull')) blockers.push(`SMT conflict vs ${smt.corrLabel}`);

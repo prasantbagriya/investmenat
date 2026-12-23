@@ -1,4 +1,4 @@
-// Full Institutional Quant Engine Adapter for InvestMant 24x7 Cloudflare Worker (v26)
+// Full Institutional Quant Engine Adapter for InvestMant 24x7 Cloudflare Worker (v27 — Strict Chart AI Alignment)
 // Imports the EXACT same modules used by Chart AI & Local Browser Mode — zero rule drift!
 // Bundled into a single zero-dependency ESM file via esbuild before upload.
 
@@ -109,6 +109,15 @@ export async function analyzePairFullQuant({
   const curSet = new Set(curList.length ? curList : (pair.cur || []));
   const relEvents = (ffEvents || []).filter((e) => !e.country || curSet.has(e.country) || /high/i.test(e.impact || '')).slice(0, 10);
 
+  const s = account.settings || {};
+  const strictChartAi = s.strictChartAi !== false;
+  const minScoreBuy = strictChartAi ? Math.max(64, Number(s.minScoreBuy) || 64) : Math.max(55, Number(s.minScoreBuy) || 62);
+  const maxScoreSell = strictChartAi ? Math.min(36, Number(s.maxScoreSell) || 36) : Math.min(45, Number(s.maxScoreSell) || 38);
+  const minChecklist = strictChartAi ? Math.max(6, Number(s.minChecklist) || 6) : Math.max(4, Number(s.minChecklist) || 5);
+  const maxCostPct = Math.max(8, Math.min(35, Number(s.maxCostPctOfRisk) || 18));
+  const tfMaxCostPct = tf === '5m' ? Math.min(15, maxCostPct) : maxCostPct;
+  const effSettings = { ...s, maxCostPctOfRisk: tfMaxCostPct };
+
   const scan = await runDeepRuleScan({
     ins: { key: pair.key, symbol: pair.label, display: pair.label, group: pair.group, exch: pair.group === 'india' ? 'NSE' : undefined },
     tf,
@@ -119,10 +128,10 @@ export async function analyzePairFullQuant({
     events: relEvents,
     news: [],
     persist: false,
+    thresholds: { minScoreBuy, maxScoreSell, minChecklist },
   });
 
   const { record, snap } = scan;
-  const s = account.settings || {};
   const price = snap.price;
   const score = record.score;
   const side = snap.enrichedPlan?.side || (score >= 50 ? 'LONG' : 'SHORT');
@@ -139,16 +148,16 @@ export async function analyzePairFullQuant({
     const tp2 = fmtPx(side === 'LONG' ? entry + riskDist * 3.0 : entry - riskDist * 3.0);
     plan = { side, entry, sl, tp1, tp2, tp3: fmtPx(side === 'LONG' ? entry + riskDist * 4.0 : entry - riskDist * 4.0), rr: 2.0, slAtrMult: riskDist / Math.max(1e-9, atr) };
   }
-  const entry = Number(plan.entry);
-  const sl = Number(plan.sl);
-  const tp1 = Number(plan.tp1);
-  const tp2 = Number(plan.tp2 || (side === 'LONG' ? entry + Math.abs(entry - sl) * 3.0 : entry - Math.abs(entry - sl) * 3.0));
+  const entry = fmtPx(Number(plan.entry));
+  const sl = fmtPx(Number(plan.sl));
+  const tp1 = fmtPx(Number(plan.tp1));
+  const tp2 = fmtPx(Number(plan.tp2 || (side === 'LONG' ? entry + Math.abs(entry - sl) * 3.0 : entry - Math.abs(entry - sl) * 3.0)));
   const riskDist = Math.max(1e-9, Math.abs(entry - sl));
 
-  const qUsd = quoteToUsdFn(pair, entry, s);
+  const qUsd = quoteToUsdFn(pair, entry, effSettings);
   const spec = getLotSpec(pair);
   const featTags = extractFeatureTags(snap);
-  const minCostEst = estimateMarketCosts(pair, { entry, sl, units: spec.minUnits, quoteToUsd: qUsd, settings: s });
+  const minCostEst = estimateMarketCosts(pair, { entry, sl, units: spec.minUnits, quoteToUsd: qUsd, settings: effSettings });
   const minRiskUsd = Math.max(0.25, spec.minUnits * riskDist * qUsd);
   const minRew1Usd = Math.max(0.5, Math.abs(tp1 - entry) * spec.minUnits * qUsd);
 
@@ -178,7 +187,7 @@ export async function analyzePairFullQuant({
     hasSweep: (snap.liq?.sweeps?.length || 0) > 0,
     hasFvg: (snap.fvg?.active?.length || 0) > 0 || (snap.ifvgData?.ifvgs?.length || 0) > 0,
     emaAligned, macdAligned,
-    recentLossStreak: lossStreak, equityUsd, dailyCapUsd, dailyLossUsd, settings: s,
+    recentLossStreak: lossStreak, equityUsd, dailyCapUsd, dailyLossUsd, settings: effSettings,
   });
 
   const sz = sizePositionForAsset({
@@ -186,11 +195,11 @@ export async function analyzePairFullQuant({
     targetRiskUsdOverride: conv.targetRiskUsd || 0,
     maxFlexRiskUsd: conv.maxFlexRiskUsd || 0,
     convictionGrade: conv.grade,
-    settings: s,
+    settings: effSettings,
   });
   const previewUnits = sz.ok ? sz.units : spec.minUnits;
   const actualRiskUsd = sz.ok ? sz.riskUsd : (sz.minLotRiskUsd || minRiskUsd);
-  const costEst = estimateMarketCosts(pair, { entry, sl, units: previewUnits, quoteToUsd: qUsd, settings: s });
+  const costEst = estimateMarketCosts(pair, { entry, sl, units: previewUnits, quoteToUsd: qUsd, settings: effSettings });
   const rew1Usd = Math.abs(tp1 - entry) * previewUnits * qUsd;
   const rew2Usd = Math.abs(tp2 - entry) * previewUnits * qUsd;
 
@@ -208,26 +217,48 @@ export async function analyzePairFullQuant({
   }));
 
   const mkt = getMarketStatus(pair);
-  const isSolidLive = record.action === 'BUY' || record.action === 'SELL' || conv.autoMode === 'LIVE';
+  const isChartAiSolid = record.action === 'BUY' || record.action === 'SELL';
+  const costPctActual = Number(costEst.costPctOfRisk) || 0;
+  const costOk = costPctActual <= tfMaxCostPct;
+  const convLiveOk = tf === '5m'
+    ? (conv.grade === 'A+' || conv.grade === 'A')
+    : (conv.grade === 'A+' || conv.grade === 'A' || conv.grade === 'B');
+  const scoreArmOk = score >= minScoreBuy || score <= maxScoreSell;
+  const chkArmOk = checklistPassed >= minChecklist;
+
+  const gateBlockers = [];
+  if (!isChartAiSolid && snap.verdict?.blockers?.length) gateBlockers.push(...snap.verdict.blockers.slice(0, 2));
+  if (!costOk) gateBlockers.push(`Cost ${costPctActual.toFixed(1)}% > ${tfMaxCostPct}% cap (${tf})`);
+  if (isChartAiSolid && !convLiveOk) gateBlockers.push(`${tf} requires ${tf === '5m' ? 'A/A+' : 'B+'} conviction (got ${conv.grade})`);
+
+  const canLive = strictChartAi
+    ? (isChartAiSolid && convLiveOk && conv.grade !== 'NONE' && costOk)
+    : ((isChartAiSolid || conv.autoMode === 'LIVE') && conv.grade !== 'NONE' && costOk);
+  const canArm = strictChartAi
+    ? (scoreArmOk && chkArmOk && conv.grade !== 'NONE' && costOk && (conv.autoMode === 'LIVE' || conv.autoMode === 'ARM'))
+    : (conv.autoMode === 'ARM' && costOk);
+
   const statusLabel = !mkt.canEnter
     ? 'MKT CLOSED'
     : newsRisk === 'HIGH'
       ? 'NEWS BLOCK'
       : !sz.ok
         ? 'SIZE BLOCK'
-        : isSolidLive && conv.grade !== 'NONE' && newsRisk !== 'HIGH'
-          ? 'LIVE READY'
-          : conv.autoMode === 'ARM'
-            ? 'ARM PLAN'
-            : 'HOLD';
-  const action = (!mkt.canEnter || !sz.ok || conv.grade === 'NONE')
+        : !costOk
+          ? 'COST BLOCK'
+          : canLive
+            ? 'LIVE READY'
+            : canArm
+              ? 'ARM PLAN'
+              : 'HOLD';
+  const action = (!mkt.canEnter || !sz.ok || !costOk || conv.grade === 'NONE')
     ? 'WAIT'
     : statusLabel === 'LIVE READY'
       ? (side === 'LONG' ? 'BUY' : 'SELL')
       : 'WAIT';
 
   const smtBonus = (snap.smt?.signals?.length || 0) > 0 && snap.smt?.bias === (side === 'LONG' ? 'bull' : 'bear') ? 40 : 0;
-  const priority = (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'MKT CLOSED' ? 10 : statusLabel === 'SIZE BLOCK' ? 80 : statusLabel === 'NEWS BLOCK' ? 100 : 200)
+  const priority = (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'MKT CLOSED' ? 10 : statusLabel === 'SIZE BLOCK' ? 80 : statusLabel === 'NEWS BLOCK' ? 100 : statusLabel === 'COST BLOCK' ? 120 : 200)
     + conv.convictionPts * 2 + checklistPassed * 8 + smtBonus;
 
   const pillars = (snap.conf?.pillars || []).map((p) => ({
@@ -269,7 +300,7 @@ export async function analyzePairFullQuant({
   const nowIso = new Date().toISOString();
   return {
     recId: `${pair.key}|${tf}`,
-    engine: 'QUANT_FULL_V26',
+    engine: 'QUANT_FULL_V27',
     symbol: pair.key,
     display: pair.label,
     group: pair.group,
@@ -278,6 +309,8 @@ export async function analyzePairFullQuant({
     price,
     action,
     statusLabel,
+    gateBlockers,
+    costPctCap: tfMaxCostPct,
     marketOpen: mkt.open,
     canEnter: mkt.canEnter,
     marketLabel: mkt.label,

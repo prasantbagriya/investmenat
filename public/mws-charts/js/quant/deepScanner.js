@@ -135,7 +135,7 @@ export function enrichTradePlan(snap) {
 /**
  * Run FULL multi-rule Deep Scan for a symbol/TF (used by Watchlist Auto-Scanner & AI panel!).
  */
-export async function runDeepRuleScan({ ins, tf, bars, smtBars = null, smtLabel = '', events = [], news = [], htfBars = null, persist = true }) {
+export async function runDeepRuleScan({ ins, tf, bars, smtBars = null, smtLabel = '', events = [], news = [], htfBars = null, persist = true, thresholds = null }) {
   const price = bars.close[bars.close.length - 1];
   const tr = trend(bars);
   const sr = supportResistance(bars);
@@ -160,7 +160,12 @@ export async function runDeepRuleScan({ ins, tf, bars, smtBars = null, smtLabel 
     price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, smt, events,
   });
   const checklist = dipprofitChecklist({ tr, rng, liq, ms, fvg, ob, ifvgData, brkData, idms, candle, conf });
-  const verdict = solidVerdict({ price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt, kz, checklist, conf });
+  const verdict = solidVerdict({
+    price, tr, sr, bo, ms, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt, kz, checklist, conf,
+    minScoreBuy: thresholds?.minScoreBuy ?? 64,
+    maxScoreSell: thresholds?.maxScoreSell ?? 36,
+    minChecklist: thresholds?.minChecklist ?? 6,
+  });
 
   // Layer 1 Fundamentals (daily bars preferred if available, else current bars)
   const fundamentals = computeFundamentalsFromBars(htfBars || bars);

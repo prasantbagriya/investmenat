@@ -76,8 +76,9 @@ export function evaluateConviction({
   }
 
   // Hard safety disqualifiers — never override these!
+  const maxCostPct = Math.max(5, Math.min(35, Number(settings.maxCostPctOfRisk) || 18));
   if (newsRisk === 'HIGH') return { ...base, summary: 'Blocked: High-impact news' };
-  if (costPctOfRisk >= 35) return { ...base, summary: `Blocked: Fee/spread ${costPctOfRisk}% of SL (>35%)` };
+  if (costPctOfRisk > maxCostPct) return { ...base, summary: `Blocked: Fee/spread ${costPctOfRisk}% of SL (>${maxCostPct}%)` };
   if (remDaily < minRiskUsd) return { ...base, summary: `Daily guard: $${remDaily.toFixed(2)} cap left (<$${minRiskUsd.toFixed(2)})` };
   if (checklistPassed < 5) return { ...base, summary: `Wait: SMC ${checklistPassed}/${checklistTotal} (<5/9)` };
   if (evUsd <= 0 || edgeVsBe < 3.0) return { ...base, summary: `Wait: Weak edge (EV $${Number(evUsd).toFixed(2)}, +${edgeVsBe.toFixed(1)}% vs BE)` };

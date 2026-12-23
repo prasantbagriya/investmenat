@@ -472,7 +472,11 @@ export default {
         h('label', {}, 'Max $', h('input', { class: 'input', type: 'number', step: '1', min: '1', max: '10', value: String(s.maxRiskUsd ?? 10), onchange: (e) => update('maxRiskUsd', Math.min(10, Math.max(1, Number(e.target.value) || 10))) })),
         h('label', {}, 'Daily Cap%', h('input', { class: 'input', type: 'number', step: '1', min: '1', max: '30', value: String(s.dailyLossCapPct ?? 15), onchange: (e) => update('dailyLossCapPct', Number(e.target.value) || 15) })),
         h('label', {}, 'Max Open', h('input', { class: 'input', type: 'number', min: '1', max: '12', value: String(s.maxOpen), onchange: (e) => update('maxOpen', Number(e.target.value) || 8) })),
-        h('label', {}, 'Max/Sym', h('input', { class: 'input', type: 'number', min: '1', max: '3', value: String(s.maxPerSymbol ?? 2), onchange: (e) => update('maxPerSymbol', Math.max(1, Math.min(3, Number(e.target.value) || 2))) })),
+        h('label', { style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: s.strictChartAi !== false, onchange: (e) => update('strictChartAi', e.target.checked) }), 'Strict Chart AI'),
+        h('label', {}, 'Max Open/Sym', h('input', { class: 'input', type: 'number', min: '1', max: '2', value: String(s.maxOpenPerSymbol ?? 1), onchange: (e) => update('maxOpenPerSymbol', Math.max(1, Math.min(2, Number(e.target.value) || 1))) })),
+        h('label', {}, 'Max Cost%', h('input', { class: 'input', type: 'number', min: '8', max: '35', value: String(s.maxCostPctOfRisk ?? 18), onchange: (e) => update('maxCostPctOfRisk', Math.max(8, Math.min(35, Number(e.target.value) || 18))) })),
+        h('label', {}, 'Cooldown(m)', h('input', { class: 'input', type: 'number', min: '0', max: '240', step: '15', value: String(s.reentryCooldownMin ?? 60), onchange: (e) => update('reentryCooldownMin', Math.max(0, Math.min(240, Number(e.target.value) || 0))) })),
+        h('label', {}, 'Max/Sym Arm', h('input', { class: 'input', type: 'number', min: '1', max: '3', value: String(s.maxPerSymbol ?? 2), onchange: (e) => update('maxPerSymbol', Math.max(1, Math.min(3, Number(e.target.value) || 2))) })),
         h('label', {}, 'Spot Cap $', h('input', { class: 'input', type: 'number', step: '5', min: '5', max: '100', value: String(s.spotMaxMarginUsd ?? 25), onchange: (e) => update('spotMaxMarginUsd', Math.max(5, Math.min(100, Number(e.target.value) || 25))) })),
         h('label', { style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: s.multiTf !== false, onchange: (e) => update('multiTf', e.target.checked) }), 'Multi-TF (5m/15m/1H)'),
         h('label', {}, 'Perp Lev', h('input', { class: 'input', type: 'number', min: '1', max: '25', value: String(s.maxLev), onchange: (e) => update('maxLev', Number(e.target.value) || 20) })),
@@ -529,7 +533,7 @@ export default {
         const isClosed = r.statusLabel === 'MKT CLOSED' || r.canEnter === false;
         const isSizeBlocked = !isClosed && (r.statusLabel === 'SIZE BLOCK' || r.sizeOk === false);
         const cls = (isClosed || isSizeBlocked) ? '' : r.statusLabel === 'LIVE READY' ? (r.side === 'LONG' ? 'buy' : 'sell') : r.statusLabel === 'ARM PLAN' ? 'arm' : '';
-        const badgeCls = r.statusLabel === 'LIVE READY' ? 'on' : r.statusLabel === 'ARM PLAN' ? 'warn' : (r.statusLabel === 'NEWS BLOCK' || isClosed || isSizeBlocked) ? 'bad' : '';
+        const badgeCls = r.statusLabel === 'LIVE READY' ? 'on' : r.statusLabel === 'ARM PLAN' ? 'warn' : (r.statusLabel === 'NEWS BLOCK' || r.statusLabel === 'COST BLOCK' || isClosed || isSizeBlocked) ? 'bad' : '';
         return h('div', { class: `ad-card ${cls}`, style: (isClosed || isSizeBlocked) ? 'opacity:.76' : '' },
           h('div', { class: 'ad-row-top' },
             h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' },
@@ -545,6 +549,7 @@ export default {
           r.minSpecLabel ? h('div', { class: 'muted', style: 'font-size:10.5px', text: `Spec: ${r.minSpecLabel}${r.lotLabel ? ` · Order: ${r.lotLabel}` : ''}${r.convictionGrade && r.convictionGrade !== 'NONE' ? ` · Grade ${r.convictionGrade} (${r.convictionPts}/100) · Risk $${Number(r.estRiskUsd ?? r.targetRiskUsd ?? 0).toFixed(2)}` : (r.convictionSummary ? ` · ${r.convictionSummary}` : '')}` }) : null,
           r.flexNote ? h('div', { class: 'muted', style: 'font-size:10px;color:#fbbf24', text: `Flex: ${r.flexNote}` }) : null,
           isSizeBlocked && r.sizeBlockReason ? h('div', { class: 'ad-pm loss', style: 'font-size:11px;margin:2px 0', text: r.sizeBlockReason }) : null,
+          r.gateBlockers?.length && r.statusLabel !== 'LIVE READY' && !isClosed ? h('div', { class: 'muted', style: 'font-size:10px;color:#fbbf24;margin:2px 0', text: `Gate: ${r.gateBlockers.join(' · ')}` }) : null,
           // Why planned
           h('div', { style: 'font-size:11.5px;line-height:1.4' }, h('b', { text: 'Kyu Plan Kiya: ' }), r.planReason || r.tradeType),
           // Visual Win Probability vs Break-Even bar
@@ -570,7 +575,7 @@ export default {
           r.costEst ? buildCostBar(r.costEst) : null,
           // Collapsible Full Quant Analysis (Pillars, SMC/IFVG/BPR/Breaker/SMT, 9-Step Checklist & DipProfit Playbook)
           (r.pillars?.length || r.winProb?.factors?.length || r.smcDetail || r.playbookRefs?.length) ? h('details', { class: 'ad-det' },
-            h('summary', { text: `${r.engine === 'QUANT_FULL_V26' ? 'Full Quant Brain' : '6-Pillar Analysis'} · SMC, SMT, 9-Step & Playbook` }),
+            h('summary', { text: `${String(r.engine || '').startsWith('QUANT_FULL_V2') ? `Full Quant Brain (${r.engine === 'QUANT_FULL_V27' ? 'v27 Strict' : 'v26'})` : '6-Pillar Analysis'} · SMC, SMT, 9-Step & Playbook` }),
             h('div', { class: 'ad-det-b' },
               r.pillars?.length ? buildPillarBars(r.pillars) : null,
               r.smcDetail ? h('div', { class: 'muted', style: 'font-size:10.5px;margin-top:6px;line-height:1.45', text: `SMC: OB ${r.smcDetail.obs} · FVG ${r.smcDetail.fvgs} · IFVG ${r.smcDetail.ifvgs} · BPR ${r.smcDetail.bprs} · BRK ${r.smcDetail.breakers} · IDM ${r.smcDetail.idms} · MS: ${r.smcDetail.bosChoch} · SMT: ${r.smcDetail.smt} · KZ: ${r.smcDetail.killzone} · Div: ${r.smcDetail.rsiDiv} · Pat: ${r.smcDetail.pattern} · Candle: ${r.smcDetail.candle} · BB: ${r.smcDetail.bbState}` }) : null,
@@ -610,7 +615,7 @@ export default {
 
       put(bodyEl,
         h('div', { class: 'ad-note', text: mode === 'server'
-          ? `24×7 SERVER FULL QUANT (${SERVER_DEMO_URL}): Chart AI & Local Browser wala poora brain ab Cloudflare Worker par 24×7 chalta hai — OB, FVG, IFVG, BPR, Breaker, IDM, BOS/CHoCH, RSI Div, SMT Div, Killzones, HTF (1D/1H), DipProfit 9-Step + Playbook RAG, D1 Self-Learner, $1–$10 Conviction, Multi-TF (5m/15m/1H) & Spot $25 Cap.`
+          ? `24×7 SERVER STRICT QUANT v27 (${SERVER_DEMO_URL}): Chart AI Gate (>=64 BUY / <=36 SELL, >=6/9, no BB Squeeze), B+/A (5m A/A+), Cost <=18% (5m <=15%), 1 Open/Sym, 60m Post-Close Cooldown, D1 Self-Learner & $1–$10 Conviction.`
           : 'Local Browser Mode: Har trade mein real Commission + Spread + Slippage charge hota hai. Signed-in hone par JPEG screenshots Firebase Firestore mein sync hote hain.' }),
         fBar,
         ...cards,

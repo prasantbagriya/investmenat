@@ -157,7 +157,7 @@ export function extractFeatureTags(snap) {
   const tr = snap?.tr;
   const ind = snap?.indSig;
   if (tr?.available) {
-    if (tr.alignment === 'bull' || tr.alignment === 'bear') tags.push('EMA_Trend_Aligned');
+    if (String(tr.alignment || '').startsWith('bull') || String(tr.alignment || '').startsWith('bear')) tags.push('EMA_Trend_Aligned');
     tags.push(tr.adx >= 25 ? 'ADX_Strong_25+' : 'ADX_Weak_<25');
   }
   if (ind?.bb?.squeeze) tags.push('BB_Squeeze_Setup');
@@ -393,7 +393,9 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
   });
   if (!sz.ok) return sz;
 
-  const tp1 = side === 'LONG' ? Math.max(rec.tp1, entry + riskDist * 1.5) : Math.min(rec.tp1, entry - riskDist * 1.5);
+  const rawTp1 = Number(rec.tp1);
+  const safeTp1 = Number.isFinite(rawTp1) && rawTp1 > 0 ? rawTp1 : (side === 'LONG' ? entry + riskDist * 1.5 : entry - riskDist * 1.5);
+  const tp1 = side === 'LONG' ? Math.max(safeTp1, entry + riskDist * 1.5) : Math.min(safeTp1, entry - riskDist * 1.5);
   const rawTp2 = Number(rec.tp2);
   const tp2 = side === 'LONG'
     ? Math.max(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : 0, entry + riskDist * 2.2, tp1 + riskDist * 1.0)
@@ -754,38 +756,38 @@ export async function checkLivePriceUpdates(priceObj = {}) {
     _lastPrices.set(sym, num);
     const mkt = getMarketStatus(sym);
 
-    // 1. Check ARMED pending trigger orders (cancel ONLY on market close, TTL, or SL invalidation — never score noise!)
-    const armed = trades.find((t) => t.symbol === sym && t.status === 'ARMED');
-    if (armed && !mkt.canEnter) {
-      armed.status = 'CANCELLED';
-      armed.exitReason = mkt.open ? 'PRE_CLOSE_CANCEL' : 'MKT_CLOSED_CANCEL';
-      armed.updatedAt = new Date().toISOString();
-      await saveTrade(armed);
-      changed = true;
-    } else if (armed && armed.expiresAt && Date.now() > Date.parse(armed.expiresAt)) {
-      armed.status = 'CANCELLED';
-      armed.exitReason = 'EXPIRED_12H';
-      armed.updatedAt = new Date().toISOString();
-      await saveTrade(armed);
-      changed = true;
-    } else if (armed && (armed.side === 'LONG' ? num <= armed.sl : num >= armed.sl)) {
-      armed.status = 'CANCELLED';
-      armed.exitReason = 'INVALIDATED_BY_SL';
-      armed.updatedAt = new Date().toISOString();
-      await saveTrade(armed);
-      changed = true;
-    } else if (account.settings?.autoTrade !== false && armed && shouldTriggerEntry({ status: 'CONDITIONAL', entry: armed.entry }, prev, num, armed.atr || 0)) {
-      const res = await openTradeFromRec(armed.recSnapshot || armed, num, {
-        account,
-        trades,
-        triggerNote: 'PRICE HIT ENTRY TRIGGER',
-      });
-      if (res.ok) changed = true;
+    // 1. Check ALL ARMED pending trigger orders on this symbol
+    for (const armed of trades.filter((t) => t.symbol === sym && t.status === 'ARMED')) {
+      if (!mkt.canEnter) {
+        armed.status = 'CANCELLED';
+        armed.exitReason = mkt.open ? 'PRE_CLOSE_CANCEL' : 'MKT_CLOSED_CANCEL';
+        armed.updatedAt = new Date().toISOString();
+        await saveTrade(armed);
+        changed = true;
+      } else if (armed.expiresAt && Date.now() > Date.parse(armed.expiresAt)) {
+        armed.status = 'CANCELLED';
+        armed.exitReason = 'EXPIRED_12H';
+        armed.updatedAt = new Date().toISOString();
+        await saveTrade(armed);
+        changed = true;
+      } else if (armed.side === 'LONG' ? num <= armed.sl : num >= armed.sl) {
+        armed.status = 'CANCELLED';
+        armed.exitReason = 'INVALIDATED_BY_SL';
+        armed.updatedAt = new Date().toISOString();
+        await saveTrade(armed);
+        changed = true;
+      } else if (account.settings?.autoTrade !== false && shouldTriggerEntry({ status: 'CONDITIONAL', entry: armed.entry }, prev, num, armed.atr || 0)) {
+        const res = await openTradeFromRec(armed.recSnapshot || armed, num, {
+          account,
+          trades,
+          triggerNote: 'PRICE HIT ENTRY TRIGGER',
+        });
+        if (res.ok) changed = true;
+      }
     }
 
-    // 2. Check OPEN / PARTIAL positions for Pre-Close Square-Off, SL / TP1 / TP2
-    const active = trades.find((t) => t.symbol === sym && (t.status === 'OPEN' || t.status === 'PARTIAL'));
-    if (active) {
+    // 2. Check ALL OPEN / PARTIAL positions on this symbol for Pre-Close Square-Off, SL / TP1 / TP2
+    for (const active of trades.filter((t) => t.symbol === sym && (t.status === 'OPEN' || t.status === 'PARTIAL'))) {
       if (mkt.shouldSquareOff) {
         await closeTradeSlice(active, account, num, 1.0, mkt.open ? 'PRE_CLOSE_EXIT' : 'MARKET_CLOSE');
         changed = true;
@@ -874,7 +876,11 @@ export async function manualArmRec(recId) {
 /**
  * Full Autonomous Multi-Market Scan across ALL 30 active pairs!
  */
+let _scanRunning = false;
 export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onProgress = null, pairs = ACTIVE_PAIRS }) {
+  if (_scanRunning) return { skipped: true, reason: 'Scan already in progress' };
+  _scanRunning = true;
+  try {
   if (typeof apiGet === 'function') _apiGetRef = apiGet;
   const account = await getAccount();
   const trades = await getTrades();
@@ -906,7 +912,11 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           : null;
 
         const curSet = new Set(relevantCurrencies({ key: pair.key, symbol: pair.label }));
-        const relEvents = (events || []).filter((e) => !e.country || curSet.has(e.country) || /high/i.test(e.impact)).slice(0, 8);
+        const nowMsEv = Date.now();
+        const relEvents = (events || [])
+          .filter((e) => (!e.country || curSet.has(String(e.country).toUpperCase())) && (!e.timeMs || (Number.isFinite(e.timeMs) && e.timeMs >= nowMsEv - 15 * 60_000)))
+          .sort((a, b) => (a.timeMs || Infinity) - (b.timeMs || Infinity))
+          .slice(0, 8);
 
         const strictChartAi = s.strictChartAi !== false;
         const minScoreBuy = strictChartAi ? Math.max(64, Number(s.minScoreBuy) || 64) : Math.max(55, Number(s.minScoreBuy) || 62);
@@ -979,7 +989,7 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           bbSqueeze: !!snap.indSig?.bb?.squeeze, hasBreakout: hasBreakoutL,
           hasSweep: (snap.liq?.sweeps || []).some((x) => x.kind === wantTypeL && (x.barsAgo ?? 99) <= 20),
           hasFvg: (snap.fvg?.active || []).some((x) => x.type === wantTypeL) || (snap.ifvgData?.ifvgs || []).some((x) => x.type === wantTypeL),
-          emaAligned: (sidePlan === 'LONG' && snap.tr?.alignment === 'bull') || (sidePlan === 'SHORT' && snap.tr?.alignment === 'bear'),
+          emaAligned: (sidePlan === 'LONG' && String(snap.tr?.alignment || '').startsWith('bull')) || (sidePlan === 'SHORT' && String(snap.tr?.alignment || '').startsWith('bear')),
           macdAligned: (sidePlan === 'LONG' && snap.indSig?.macd?.histMomentum === 'expanding_bull') || (sidePlan === 'SHORT' && snap.indSig?.macd?.histMomentum === 'expanding_bear'),
           candleOpposes: candleOpposesL, rsiExtreme: rsiExtremeL,
           recentLossStreak: getRecentLossStreak(trades),
@@ -1157,6 +1167,9 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
     trades: checked.trades,
     live: checked.live,
   };
+  } finally {
+    _scanRunning = false;
+  }
 }
 
 export function computeDemoAnalytics(account, trades) {

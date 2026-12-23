@@ -45,6 +45,7 @@ export async function requestAlertPermission() {
       const granted = await new Promise((resolve) => {
         const tm = setTimeout(() => { window.removeEventListener('message', onRes); resolve(null); }, 8000);
         function onRes(ev) {
+          if (ev.origin !== window.location.origin || ev.source !== window.parent) return;
           if (ev.data?.type === 'INVESTMANT_NOTIFY_PERM_RES') {
             clearTimeout(tm);
             window.removeEventListener('message', onRes);
@@ -52,7 +53,7 @@ export async function requestAlertPermission() {
           }
         }
         window.addEventListener('message', onRes);
-        window.parent.postMessage({ type: 'INVESTMANT_NOTIFY_PERM_REQ' }, '*');
+        window.parent.postMessage({ type: 'INVESTMANT_NOTIFY_PERM_REQ' }, window.location.origin);
       });
       if (granted === true) {
         toast('Mobile/Desktop home-screen alerts enabled!', 'ok');
@@ -90,7 +91,7 @@ export function fireNotification(title, body, kind = 'info') {
         body,
         kind,
         tag: `${kind}|${title.slice(0, 32)}`,
-      }, '*');
+      }, window.location.origin);
       return;
     } catch {}
   }

@@ -2,6 +2,7 @@
 // Runs the EXACT same v32 quantEngine (SMC/ICT + HowToTrade 60 patterns + 10 cheat sheets + MTF Brain + PortfolioGuard).
 // Default autoTrade=false & allowLiveOrders=false. NEVER places an order without double-lock + valid SL + lot/daily-loss caps!
 
+import crypto from 'node:crypto';
 import {
   correlatedPairFor,
   getMarketStatus,
@@ -13,6 +14,10 @@ export const FX_PAIRS = [
   { key: 'MT5:XAUUSD', label: 'XAUUSD', group: 'forex', tag: 'FX', yahoo: 'GC=F', cur: ['USD'] },
 ];
 const PAIR_MAP = Object.fromEntries(FX_PAIRS.map((p) => [p.key, p]));
+// Reference-only pairs for SMT Divergence (never traded!)
+const SMT_REF_MAP = {
+  'MT5:XAGUSD': { key: 'MT5:XAGUSD', label: 'XAGUSD', group: 'forex', tag: 'FX', yahoo: 'SI=F', cur: ['USD'] },
+};
 
 const yahooCache = new Map(); // `${ticker}|${tf}` -> { ts, bars }
 let newsCache = { ts: 0, items: [] };
@@ -101,9 +106,25 @@ async function fetchNewsCached() {
 }
 
 function defaultQuoteToUsd(pair, px, usdJpy = 155) {
-  const s = String(pair?.key || '').toUpperCase();
-  if (s.includes('JPY')) return px > 0 ? 1 / px : 1 / usdJpy;
-  return 1.0;
+  const s = String(pair?.key || pair || '').toUpperCase().replace(/^(MT5|FX|OANDA):/, '');
+  if (s.endsWith('USD') || s.endsWith('USDT')) return 1.0;
+  if (s.endsWith('JPY')) return px > 0 ? 1 / px : (usdJpy > 0 ? 1 / usdJpy : 0);
+  if (s.startsWith('USD') && px > 0) return 1 / px;
+  return 0; // fail closed for unknown quote currency instead of assuming 1.0!
+}
+
+function tfBarMs(tf) {
+  const map = { '1m': 60_000, '3m': 180_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000, '1H': 3_600_000, '4H': 14_400_000, '1D': 86_400_000 };
+  return map[tf] || 900_000;
+}
+
+function getHtfTf(tf) {
+  if (tf === '4H') return '1D';
+  if (tf === '1H') return '1D';
+  if (tf === '15m') return '1H';
+  if (tf === '5m' || tf === '3m') return '15m';
+  if (tf === '1m') return '5m';
+  return '1D';
 }
 
 function toObjBars(arr) {
@@ -155,7 +176,7 @@ export function buildHudPayload(sig, baseSym) {
  * Runs a full v32 scan across all 7 FX/Metals pairs (prefers live MT5 broker bars, falls back to Yahoo).
  * Optionally executes strictly-guarded auto orders ONLY on accounts with allowLiveOrders + eaAllowLive + autoTrade = true.
  */
-export async function runAutoCycle({ registry, liveState, barCache, enqueueCmd, auditLog, tf = '1H', triggerSource = 'timer' }) {
+export async function runAutoCycle({ registry, liveState, barCache, cmdQueues = new Map(), enqueueCmd, auditLog, tf = '1H', triggerSource = 'timer' }) {
   const startedAt = new Date().toISOString();
   const newsArr = await fetchNewsCached();
   const activeAccountId = [...liveState.entries()].sort((a, b) => (b[1].lastSeenMs || 0) - (a[1].lastSeenMs || 0))[0]?.[0] || null;
@@ -168,17 +189,21 @@ export async function runAutoCycle({ registry, liveState, barCache, enqueueCmd, 
   const usdJpy = jpyBars?.length ? jpyBars[jpyBars.length - 1][4] : 155;
 
   const isScalp = tf === '1m' || tf === '3m' || tf === '5m';
-  const htfTf = tf === '1H' ? '1D' : tf === '15m' ? '1H' : tf === '1m' ? '5m' : '15m';
+  const htfTf = getHtfTf(tf);
   const signals = [];
 
   for (const pair of FX_PAIRS) {
     const brokerBars = resolveBrokerBars(barCache, activeAccountId, pair.label, tf);
+    if (!brokerBars && activeAccountId && typeof enqueueCmd === 'function') {
+      const tk = (activeSt?.ticks || []).find((x) => String(x.s || '').toUpperCase() === pair.label);
+      enqueueCmd(activeAccountId, { cmdId: `bars_${pair.label}_${tf}_${Date.now()}`, kind: 'BARS', symbol: tk?.raw || pair.label, baseSymbol: pair.label, tf, count: 250 });
+    }
     const barsArr = brokerBars || await fetchYahooBars(pair.yahoo, tf);
     if (!barsArr || barsArr.length < 35) continue;
 
     const htfBarsArr = resolveBrokerBars(barCache, activeAccountId, pair.label, htfTf) || await fetchYahooBars(pair.yahoo, htfTf);
     const corr = correlatedPairFor({ key: pair.key, symbol: pair.label });
-    const corrPair = corr && PAIR_MAP[corr.key] ? PAIR_MAP[corr.key] : null;
+    const corrPair = corr ? (PAIR_MAP[corr.key] || SMT_REF_MAP[corr.key] || null) : null;
     const smtBarsArr = corrPair
       ? (resolveBrokerBars(barCache, activeAccountId, corrPair.label, tf) || await fetchYahooBars(corrPair.yahoo, tf))
       : null;
@@ -218,7 +243,11 @@ export async function runAutoCycle({ registry, liveState, barCache, enqueueCmd, 
         fmtIstFn: (ms) => new Date((Number(ms) || Date.now()) + 19800_000).toISOString().slice(11, 16),
       });
       if (!rec) continue;
-      rec.barSource = brokerBars ? `MT5 Broker (${activeAccountId})` : 'Yahoo Fallback';
+      rec.barSource = brokerBars ? `MT5 Broker (${activeAccountId})` : 'Yahoo Fallback (SIGNAL ONLY)';
+      rec.isBrokerBars = !!brokerBars;
+      rec.sourceAccountId = brokerBars ? activeAccountId : null;
+      const lastBarTs = Number(barsArr[barsArr.length - 1]?.[0]) || 0;
+      rec.barAgeMs = lastBarTs > 0 ? Math.max(0, Date.now() - lastBarTs) : Infinity;
       signals.push(rec);
     } catch (e) {
       signals.push({ recId: `${pair.key}|${tf}`, symbol: pair.key, display: pair.label, tf, action: 'WAIT', statusLabel: 'ERR', error: e?.message || String(e), updatedAt: new Date().toISOString() });
@@ -254,6 +283,13 @@ export async function runAutoCycle({ registry, liveState, barCache, enqueueCmd, 
     const eq = Number(st.equity) || Number(st.balance) || 0;
     if (eq <= 0) continue;
 
+    // Account currency safety check: refuse unconvertible INR/USC/EUR sizing (prevents 85x oversize!)
+    const acctCurrency = String(st.currency || 'USD').toUpperCase();
+    if (acctCurrency !== 'USD') {
+      auditLog.push({ accountId: rec.accountId, kind: 'AUTO_BLOCK', status: 'CURRENCY_UNSUPPORTED', detail: `Refused auto-sizing for non-USD account currency '${acctCurrency}'`, at: new Date().toISOString() });
+      continue;
+    }
+
     // Daily loss cap check (prop-firm safe!)
     const dayKey = `${rec.accountId}|${today}`;
     if (!dayStartEquity.has(dayKey)) dayStartEquity.set(dayKey, eq);
@@ -265,20 +301,43 @@ export async function runAutoCycle({ registry, liveState, barCache, enqueueCmd, 
       continue;
     }
 
-    const openPositions = (st.positions || []).map((p) => ({
-      id: p.ticket,
-      symbol: `MT5:${p.baseSymbol || p.symbol}`,
-      display: p.baseSymbol || p.symbol,
-      side: p.side,
-      status: 'OPEN',
-      tf,
-    }));
+    // Include open positions, pending broker orders, AND in-flight queued OPEN_MARKET cmds
+    const openPositions = [
+      ...(st.positions || []).map((p) => ({
+        id: p.ticket,
+        symbol: `MT5:${p.baseSymbol || p.symbol}`,
+        display: p.baseSymbol || p.symbol,
+        side: p.side,
+        status: 'OPEN',
+        tf,
+      })),
+      ...(st.orders || []).map((o) => ({
+        id: `ord_${o.ticket}`,
+        symbol: `MT5:${o.baseSymbol || o.symbol}`,
+        display: o.baseSymbol || o.symbol,
+        side: o.side,
+        status: 'ARMED',
+        tf,
+      })),
+      ...((cmdQueues.get(rec.accountId) || [])
+        .filter((c) => c.kind === 'OPEN_MARKET')
+        .map((c) => ({
+          id: c.cmdId,
+          symbol: `MT5:${String(c.symbol || '').toUpperCase().replace(/[MCZ]$/, '')}`,
+          display: String(c.symbol || ''),
+          side: c.side,
+          status: 'OPEN',
+          tf,
+        }))),
+    ];
     const maxOpen = Math.max(1, Math.min(5, Number(rec.maxOpen) || 3));
     if (openPositions.length >= maxOpen) continue;
 
     const maxLots = Math.max(0.01, Math.min(Number(rec.maxOrderLots) || 0.1, Number(st.maxOrderLots) || 0.1));
     const riskPct = Math.max(0.05, Math.min(1.0, Number(rec.riskPct) || 0.2));
-    const maxRiskUsd = Math.max(2, Math.min(500, Number(rec.maxRiskUsd) || Math.min(200, eq * 0.002)));
+    const configuredMaxRisk = rec.maxRiskUsd !== undefined && rec.maxRiskUsd !== null ? Number(rec.maxRiskUsd) : Math.min(200, eq * 0.002);
+    if (!Number.isFinite(configuredMaxRisk) || configuredMaxRisk <= 0) continue;
+    const maxRiskUsd = Math.min(500, configuredMaxRisk);
     const cooldownMin = Math.max(2, Number(rec.reentryCooldownMin) || 5);
 
     for (const sig of signals) {
@@ -288,6 +347,16 @@ export async function runAutoCycle({ registry, liveState, barCache, enqueueCmd, 
       if (sig.newsRisk === 'HIGH') continue;
       if (sig.action !== 'BUY' && sig.action !== 'SELL') continue;
 
+      // SAFETY: NEVER auto-execute live MT5 orders from Yahoo/delayed futures fallback bars or another account's feed!
+      if (!sig.isBrokerBars || sig.sourceAccountId !== rec.accountId) {
+        auditLog.push({ accountId: rec.accountId, kind: 'AUTO_BLOCK', status: 'NO_ACCOUNT_BROKER_BARS', detail: `Refused ${sig.display} ${tf}: requires fresh broker bars from '${rec.accountId}' (got ${sig.barSource})`, at: new Date().toISOString() });
+        continue;
+      }
+      if ((sig.barAgeMs || Infinity) > tfBarMs(tf) * 2.5) {
+        auditLog.push({ accountId: rec.accountId, kind: 'AUTO_BLOCK', status: 'STALE_BARS', detail: `Refused ${sig.display} ${tf}: bars stale`, at: new Date().toISOString() });
+        continue;
+      }
+
       const pair = PAIR_MAP[sig.symbol];
       if (!pair || !getMarketStatus(pair).canEnter) continue;
 
@@ -296,6 +365,8 @@ export async function runAutoCycle({ registry, liveState, barCache, enqueueCmd, 
       const tp = Number(sig.tp1);
       const riskDist = Math.abs(entry - sl);
       if (!(entry > 0) || !(sl > 0) || !(riskDist > 0)) continue;
+      if (sig.side === 'LONG' && sl >= entry) continue;
+      if (sig.side === 'SHORT' && sl <= entry) continue;
 
       // Cooldown check
       const cdKey = `${rec.accountId}|${sig.symbol}`;
@@ -305,23 +376,26 @@ export async function runAutoCycle({ registry, liveState, barCache, enqueueCmd, 
       const pf = checkPortfolioGuard(openPositions, { symbol: sig.symbol, side: sig.side, maxActivePerSymbol: 1, maxMetalsSameDir: 1, maxJpySameDir: 1, maxUsdSameDir: 2 });
       if (!pf.ok) continue;
 
-      // Compute exact MT5 lot size strictly from REAL live equity & risk cap (standard contract sizes!)
+      // Strict risk-based sizing — NEVER force min lot past target/max risk cap!
       const targetRisk = Math.min(maxRiskUsd, eq * (riskPct / 100));
       const baseSym = pair.label;
       const contractSize = baseSym === 'XAUUSD' ? 100 : baseSym === 'XAGUSD' ? 5000 : 100000;
       const qUsd = defaultQuoteToUsd(pair, entry, usdJpy);
+      if (!(qUsd > 0)) continue;
       const riskPerLotUsd = riskDist * contractSize * qUsd;
       if (!(riskPerLotUsd > 0)) continue;
       const rawLots = Math.floor((targetRisk / riskPerLotUsd) * 100) / 100;
-      const lots = Math.max(0.01, Math.min(maxLots, rawLots));
+      if (rawLots < 0.01) continue; // refuse when even 0.01 lot exceeds targetRisk!
+      const lots = Math.min(maxLots, rawLots);
       const estRiskUsd = lots * riskPerLotUsd;
-      if (estRiskUsd > maxRiskUsd * 1.15) continue; // refuse if even 0.01 min-lot blows past risk cap!
+      if (estRiskUsd > Math.min(targetRisk * 1.05, maxRiskUsd)) continue;
 
       // Resolve broker's exact raw symbol (e.g. XAUUSDm on Exness, XAUUSD on FundedNext)
       const tk = (st.ticks || []).find((x) => String(x.s || '').toUpperCase() === baseSym);
-      const rawSym = tk?.raw || baseSym;
+      if (!tk?.raw || !(Number(tk.bid) > 0) || !(Number(tk.ask) > 0)) continue;
+      const rawSym = tk.raw;
 
-      const cmdId = `auto_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const cmdId = `auto_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
       const cmd = { cmdId, kind: 'OPEN_MARKET', symbol: rawSym, side: sig.side, lots, sl, tp };
       enqueueCmd(rec.accountId, cmd);
       lastAutoEntryMs.set(cdKey, Date.now());

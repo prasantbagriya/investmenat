@@ -4,15 +4,30 @@
 export const SERVER_DEMO_URL = 'https://investmant-autodemo-cron.prashantbagriya7877.workers.dev';
 
 const SEEN_EV_KEY = 'investmant_srv_demo_seen_ev_v1';
+const TOKEN_KEY = 'investmant_autodemo_admin_token';
+
+export function getServerDemoToken() {
+  try { return (sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || '').trim(); } catch { return ''; }
+}
+export function setServerDemoToken(token) {
+  try {
+    const clean = String(token || '').trim();
+    if (clean) sessionStorage.setItem(TOKEN_KEY, clean);
+    else { sessionStorage.removeItem(TOKEN_KEY); localStorage.removeItem(TOKEN_KEY); }
+  } catch {}
+}
 
 async function reqJson(path, opts = {}) {
   const isGet = !opts.method || String(opts.method).toUpperCase() === 'GET';
   const sep = path.includes('?') ? '&' : '?';
   const url = `${SERVER_DEMO_URL}${path}${isGet ? `${sep}_t=${Date.now()}` : ''}`;
+  const tok = getServerDemoToken();
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (tok && !headers.Authorization) headers.Authorization = `Bearer ${tok}`;
   const res = await fetch(url, {
     ...opts,
     cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    headers,
     signal: AbortSignal.timeout(opts.timeoutMs || 15000),
   });
   const data = await res.json().catch(() => ({ ok: false, reason: `HTTP ${res.status}` }));

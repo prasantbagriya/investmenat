@@ -1,4 +1,4 @@
-// Full Institutional Quant Engine Adapter for InvestMant 24x7 Cloudflare Worker (v27 — Strict Chart AI Alignment)
+// Full Institutional Quant Engine Adapter for InvestMant 24x7 Cloudflare Worker (v28 — $1,000 Dynamic Account)
 // Imports the EXACT same modules used by Chart AI & Local Browser Mode — zero rule drift!
 // Bundled into a single zero-dependency ESM file via esbuild before upload.
 
@@ -174,7 +174,7 @@ export async function analyzePairFullQuant({
     riskUsd: minRiskUsd, rewardUsd: minRew1Usd, costUsd: minCostEst.totalCostUsd,
   });
 
-  const dailyCapUsd = (account.startingBalance || 100) * ((Number(s.dailyLossCapPct) || 15) / 100);
+  const dailyCapUsd = (account.startingBalance || 1000) * ((Number(s.dailyLossCapPct) || 5) / 100);
   const emaAligned = (side === 'LONG' && snap.tr?.alignment === 'bull') || (side === 'SHORT' && snap.tr?.alignment === 'bear');
   const macdAligned = (side === 'LONG' && snap.indSig?.macd?.histMomentum === 'expanding_bull') ||
     (side === 'SHORT' && snap.indSig?.macd?.histMomentum === 'expanding_bear');
@@ -300,7 +300,7 @@ export async function analyzePairFullQuant({
   const nowIso = new Date().toISOString();
   return {
     recId: `${pair.key}|${tf}`,
-    engine: 'QUANT_FULL_V27',
+    engine: 'QUANT_FULL_V28',
     symbol: pair.key,
     display: pair.label,
     group: pair.group,

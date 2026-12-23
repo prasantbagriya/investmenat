@@ -1,5 +1,5 @@
-// Multi-Parameter Conviction Scoring & Dynamic Risk Engine ($1 - $10 per trade).
-// Pure JS (zero DOM) — shared by demoEngine.js, demoPanel.js, and Node tests.
+// Multi-Parameter Conviction Scoring & Dynamic Risk Engine (scales cleanly from $100 to $1,000+).
+// Pure JS (zero DOM) — shared by demoEngine.js, demoPanel.js, Worker quantEngine.js, and Node tests.
 // Rule-driven ONLY: never forces weak/negative-EV trades; scales risk strictly by confluence quality.
 
 export function evaluateConviction({
@@ -20,24 +20,27 @@ export function evaluateConviction({
   emaAligned = false,
   macdAligned = false,
   recentLossStreak = 0,
-  equityUsd = 100,
-  dailyCapUsd = 15,
+  equityUsd = 1000,
+  dailyCapUsd = 50,
   dailyLossUsd = 0,
   openRiskUsd = 0,
   settings = {},
 }) {
   const dynamicOn = settings.dynamicRisk !== false;
-  const minRiskUsd = Math.max(0.5, Math.min(5, Number(settings.minRiskUsd) || 1.0));
-  const maxRiskUsd = Math.max(minRiskUsd, Math.min(10, Number(settings.maxRiskUsd) || 10.0));
-  const flatRiskPct = Math.max(0.25, Math.min(10, Number(settings.riskPct) || 2.0));
-  const baseEquity = Math.max(1, Number(equityUsd) || 100);
+  const baseEquity = Math.max(1, Number(equityUsd) || 1000);
+  const defaultMinRisk = baseEquity < 300 ? 1.0 : Number((baseEquity * 0.005).toFixed(2));
+  const defaultMaxRisk = baseEquity < 300 ? 10.0 : Number((baseEquity * 0.025).toFixed(2));
+  const eqCapPct = baseEquity < 300 ? 0.10 : 0.03;
+  const eqHardCap = Math.min(Math.max(1, Number(settings.maxRiskUsd) || defaultMaxRisk), baseEquity * eqCapPct);
+  const minRiskUsd = Math.max(0.5, Math.min(Math.max(5, eqHardCap), Number(settings.minRiskUsd) || defaultMinRisk));
+  const maxRiskUsd = Math.max(minRiskUsd, Math.min(Math.max(10, baseEquity * 0.10), Number(settings.maxRiskUsd) || defaultMaxRisk));
+  const flatRiskPct = Math.max(0.25, Math.min(10, Number(settings.riskPct) || 1.5));
   const edgeVsBe = Number(winProbPct) - Number(beWrPct);
   const dist = Math.abs((Number(score) || 50) - 50);
   const htf = String(htfBias || '').toUpperCase();
   const htfAligned = (side === 'LONG' && htf.includes('BULL')) || (side === 'SHORT' && htf.includes('BEAR'));
   const htfConflict = (side === 'LONG' && htf.includes('BEAR')) || (side === 'SHORT' && htf.includes('BULL'));
   const remDaily = Math.max(0, Number(dailyCapUsd) - Number(dailyLossUsd));
-  const eqHardCap = Math.min(maxRiskUsd, baseEquity * 0.10);
 
   const reasons = [];
   if (htfAligned) reasons.push('HTF aligned');
@@ -108,20 +111,20 @@ export function evaluateConviction({
 
   if (pts >= 74 && checklistPassed >= 8 && htfAligned && newsRisk === 'LOW' && edgeVsBe >= 12 && recentLossStreak < 2) {
     grade = 'A+'; tier = 'MAX CONVICTION'; autoMode = 'LIVE';
-    rawRisk = Math.min(maxRiskUsd, 8.0 + (pts - 74) * 0.25);
+    rawRisk = Math.min(maxRiskUsd, baseEquity * (baseEquity < 300 ? 0.08 : 0.020) + (pts - 74) * (baseEquity * 0.0004));
     flexCap = maxRiskUsd;
   } else if (pts >= 60 && checklistPassed >= 7 && htfAligned && newsRisk === 'LOW' && edgeVsBe >= 9) {
     grade = 'A'; tier = 'HIGH CONVICTION'; autoMode = 'LIVE';
-    rawRisk = 5.0 + ((pts - 60) / 14) * 2.5;
-    flexCap = Math.min(maxRiskUsd, 8.0);
+    rawRisk = baseEquity * (baseEquity < 300 ? 0.05 : 0.015) + ((pts - 60) / 14) * (baseEquity * (baseEquity < 300 ? 0.025 : 0.005));
+    flexCap = Math.min(maxRiskUsd, baseEquity * (baseEquity < 300 ? 0.08 : 0.022));
   } else if (pts >= 42 && checklistPassed >= 6 && (htfAligned || dist >= 16) && edgeVsBe >= 5.5) {
     grade = 'B'; tier = 'STRONG SETUP'; autoMode = (dist >= 16 && checklistPassed >= 7 && htfAligned) ? 'LIVE' : 'ARM';
-    rawRisk = 2.5 + ((pts - 42) / 18) * 2.0;
-    flexCap = Math.min(maxRiskUsd, 5.0);
+    rawRisk = baseEquity * (baseEquity < 300 ? 0.025 : 0.008) + ((pts - 42) / 18) * (baseEquity * (baseEquity < 300 ? 0.02 : 0.006));
+    flexCap = Math.min(maxRiskUsd, baseEquity * (baseEquity < 300 ? 0.05 : 0.016));
   } else if (pts >= 30 && checklistPassed >= 5 && dist >= 7 && htfAligned && edgeVsBe >= 4.0 && (emaAligned || hasSweep || hasFvg)) {
     grade = 'C'; tier = 'STANDARD SETUP'; autoMode = 'ARM';
-    rawRisk = 1.0 + ((pts - 30) / 12) * 1.0;
-    flexCap = Math.min(maxRiskUsd, 2.75);
+    rawRisk = baseEquity * (baseEquity < 300 ? 0.01 : 0.005) + ((pts - 30) / 12) * (baseEquity * (baseEquity < 300 ? 0.01 : 0.003));
+    flexCap = Math.min(maxRiskUsd, baseEquity * (baseEquity < 300 ? 0.0275 : 0.010));
   } else {
     return {
       ...base,
@@ -130,17 +133,17 @@ export function evaluateConviction({
     };
   }
 
-  // Throttle slightly during losing streak so $100 stays safe
+  // Throttle slightly during losing streak so capital stays safe
   if (recentLossStreak >= 2) {
     rawRisk *= 0.65;
-    flexCap = Math.min(flexCap, 4.0);
+    flexCap = Math.min(flexCap, baseEquity * (baseEquity < 300 ? 0.04 : 0.012));
     reasons.push('Loss-streak guard (-35%)');
   }
 
   // Cap by equity 10% rule, $10 hard ceiling, and remaining daily budget
   const capNow = Math.max(0, Math.min(eqHardCap, remDaily));
-  const targetRiskUsd = Number(Math.max(Math.min(minRiskUsd, capNow), Math.min(rawRisk, capNow)).toFixed(2));
   const maxFlexRiskUsd = Number(Math.min(flexCap, capNow).toFixed(2));
+  const targetRiskUsd = Number(Math.max(Math.min(minRiskUsd, maxFlexRiskUsd), Math.min(rawRisk, maxFlexRiskUsd)).toFixed(2));
 
   if (targetRiskUsd < 0.5) {
     return { ...base, convictionPts: pts, summary: `Daily guard: $${capNow.toFixed(2)} left` };

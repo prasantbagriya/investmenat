@@ -231,7 +231,7 @@ export function renderTradeScreenshot({ phase = 'OPEN', trade, bars = null, extr
   const net = Number(trade.totalPnlUsd || 0);
   ctx.fillStyle = '#e2e8f0';
   ctx.font = '11px system-ui, sans-serif';
-  const line1 = `InvestMant AI Demo ($100) · Score ${trade.entryMeta?.score ?? '—'}/100 · SMC ${trade.entryMeta?.checklistPassed ?? '—'}/9 · WinProb ${wp}% · Fees/Spread $${Number(costTot).toFixed(2)}`;
+  const line1 = `InvestMant AI Demo · Score ${trade.entryMeta?.score ?? '—'}/100 · SMC ${trade.entryMeta?.checklistPassed ?? '—'}/9 · WinProb ${wp}% · Fees/Spread $${Number(costTot).toFixed(2)}`;
   const line2 = extraText || (phase === 'CLOSE'
     ? `Gross $${Number(trade.grossPnlUsd ?? net).toFixed(2)} − Cost $${Number(costTot).toFixed(2)} = NET ${net >= 0 ? '+' : '-'}$${Math.abs(net).toFixed(2)} | ${trade.postMortem?.summary?.slice(0, 72) || ''}`
     : `Entry ${fmtPx(trade.entry)} · SL ${fmtPx(trade.currentSl ?? trade.sl)} · TP1 ${fmtPx(trade.tp1)} · Risk $${Number(trade.riskUsd || 0).toFixed(2)}`);

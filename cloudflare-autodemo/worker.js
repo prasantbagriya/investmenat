@@ -1,4 +1,4 @@
-// InvestMant 24x7 Autonomous AI Demo ($100) Paper Trader Backend — v27 Strict Chart AI Aligned
+// InvestMant 24x7 Autonomous AI Demo ($1,000) Paper Trader Backend — v28 Dynamic Account & Strict Chart AI
 // Runs every 1 minute via Cloudflare Workers Cron Trigger — even when phone & PC are OFF.
 // Imports the EXACT same Quant / SMC / MTF / Playbook / Conviction / LotSpecs / MarketHours
 // modules as Chart AI & Local Browser Mode via ./quantEngine.js (bundled with esbuild).
@@ -67,13 +67,13 @@ const DEFAULT_SETTINGS = {
   maxPerSymbol: 2,
   maxCostPctOfRisk: 18,
   reentryCooldownMin: 60,
-  spotMaxMarginUsd: 25.0,
+  spotMaxMarginUsd: 150.0,
   dynamicRisk: true,
-  minRiskUsd: 1.0,
-  maxRiskUsd: 10.0,
-  riskPct: 2.0,
-  dailyLossCapPct: 15.0,
-  maxOpen: 8,
+  minRiskUsd: 5.0,
+  maxRiskUsd: 25.0,
+  riskPct: 1.5,
+  dailyLossCapPct: 5.0,
+  maxOpen: 5,
   maxLev: 20,
   fxMaxLev: 100,
   usdInr: 85.0,
@@ -201,12 +201,12 @@ async function getAccount(env) {
     const now = new Date().toISOString();
     await env.DB.prepare(
       `INSERT INTO account (id, starting_balance, cash_usd, locked_margin_usd, gross_realized_pnl_usd, realized_pnl_usd, total_fees_usd, total_spread_usd, total_slippage_usd, peak_equity_usd, max_drawdown_pct, daily_loss_date, daily_loss_usd, cursor_idx, settings_json, last_scan_at, last_cron_at, cron_runs, updated_at)
-       VALUES ('main', 100, 100, 0, 0, 0, 0, 0, 0, 100, 0, ?, 0, 0, ?, '', '', 0, ?)`
+       VALUES ('main', 1000, 1000, 0, 0, 0, 0, 0, 0, 1000, 0, ?, 0, 0, ?, '', '', 0, ?)`
     ).bind(now.slice(0, 10), JSON.stringify(DEFAULT_SETTINGS), now).run();
     return {
-      id: 'main', startingBalance: 100, cashUsd: 100, lockedMarginUsd: 0,
+      id: 'main', startingBalance: 1000, cashUsd: 1000, lockedMarginUsd: 0,
       grossRealizedPnlUsd: 0, realizedPnlUsd: 0, totalFeesUsd: 0, totalSpreadUsd: 0, totalSlippageUsd: 0,
-      peakEquityUsd: 100, maxDrawdownPct: 0, dailyLossDate: now.slice(0, 10), dailyLossUsd: 0,
+      peakEquityUsd: 1000, maxDrawdownPct: 0, dailyLossDate: now.slice(0, 10), dailyLossUsd: 0,
       cursorIdx: 0, settings: { ...DEFAULT_SETTINGS }, lastScanAt: '', lastCronAt: '', cronRuns: 0, updatedAt: now,
     };
   }
@@ -547,7 +547,7 @@ function buildPostMortem(t) {
     if (snap.slAtrMult > 0 && snap.slAtrMult < 1.15) { tags.push('TIGHT_SL_NOISE'); why.push(`SL tight (${snap.slAtrMult.toFixed(2)}x ATR)`); }
     if (feats.includes('MACD_Mixed_Or_Fade')) { tags.push('COUNTER_MACD'); why.push('MACD fade/mixed'); }
     if (holdMin > 0 && holdMin <= 20) { tags.push('FAST_STOPOUT'); why.push(`${holdMin}m fast SL hit`); }
-    if (!why.length) why.push('Normal SL — market reversal, capital protected inside $100 cap.');
+    if (!why.length) why.push('Normal SL — market reversal, capital protected inside risk cap.');
   } else if (won) {
     if (t.exitReason === 'TP2') { tags.push('FULL_TP2_WIN'); why.push('Full TP1 (50%+BE) → TP2 plan hit hua'); }
     else if (t.exitReason === 'TP1_BE') { tags.push('TP1_THEN_BE'); why.push('TP1 book + BE risk-free exit'); }
@@ -648,7 +648,7 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
   if (eq.openCount >= (account.settings.maxOpen || 5)) return { ok: false, reason: 'Max open reached' };
   const today = new Date().toISOString().slice(0, 10);
   if (account.dailyLossDate === today && account.dailyLossUsd >= account.startingBalance * ((account.settings.dailyLossCapPct || 6) / 100)) {
-    return { ok: false, reason: 'Daily loss cap hit — protecting $100 fund' };
+    return { ok: false, reason: `Daily loss cap hit — protecting $${Math.round(account.startingBalance || 1000)} fund` };
   }
   if (rec.newsRisk === 'HIGH') return { ok: false, reason: 'High-impact news block' };
 
@@ -688,7 +688,7 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
   const now = new Date().toISOString();
   const trade = {
     id: uid('srv'),
-    engine: rec.engine || 'QUANT_FULL_V27',
+    engine: rec.engine || 'QUANT_FULL_V28',
     symbol: rec.symbol, display: rec.display, group: rec.group, tag: rec.tag, tf: recTf, side: rec.side,
     status: 'OPEN', entry, plannedEntry: rec.entry, sl, currentSl: sl, tp1, tp2, tp1Hit: false,
     initialUnits: units, remainingUnits: units, lots: sz.lots, lotLabel: sz.lotLabel,
@@ -747,7 +747,7 @@ async function armPlan(env, account, trades, rec) {
   const ttlHours = recTf === '5m' ? 1.5 : recTf === '15m' ? 4 : 12;
   const trade = {
     id: uid('sarm'),
-    engine: rec.engine || 'QUANT_FULL_V27',
+    engine: rec.engine || 'QUANT_FULL_V28',
     symbol: rec.symbol, display: rec.display, group: rec.group, tag: rec.tag, tf: recTf, side: rec.side,
     status: 'ARMED', entry: rec.entry, sl: rec.sl, currentSl: rec.sl, tp1: rec.tp1, tp2: rec.tp2, atr: rec.atr || 0,
     planLocked: true, expiresAt: new Date(Date.now() + ttlHours * 3600 * 1000).toISOString(),
@@ -1007,7 +1007,7 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
     await saveAccount(env, account);
 
     const batchLabels = batchScans.map((sc) => `${sc.pair.label}:${sc.tf}`);
-    console.log(JSON.stringify({ event: 'autodemo_cycle_v27', source, scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount }));
+    console.log(JSON.stringify({ event: 'autodemo_cycle_v28', source, scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount }));
     return { scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount };
   } finally {
     await releaseCycleLock(env, lockOwner);
@@ -1028,7 +1028,7 @@ export default {
 
     if (path === '/' || path === '/health') {
       const a = await getAccount(env);
-      return jsonRes({ ok: true, engine: 'QUANT_FULL_V27', service: 'investmant-autodemo-cron', enforcedRules: getEnforcedRules(a.settings), cronRuns: a.cronRuns, lastCronAt: a.lastCronAt, serverTimeIst: fmtIst() });
+      return jsonRes({ ok: true, engine: 'QUANT_FULL_V28', service: 'investmant-autodemo-cron', enforcedRules: getEnforcedRules(a.settings), cronRuns: a.cronRuns, lastCronAt: a.lastCronAt, serverTimeIst: fmtIst() });
     }
 
     if (path === '/api/state') {
@@ -1041,7 +1041,7 @@ export default {
         getD1LearnedSummary(env),
       ]);
       const live = liveEquityOf(account, trades);
-      return jsonRes({ ok: true, engine: 'QUANT_FULL_V27', enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, recommendations: recs, trades, events: evRes.results || [], shots: shRes.results || [] });
+      return jsonRes({ ok: true, engine: 'QUANT_FULL_V28', enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, recommendations: recs, trades, events: evRes.results || [], shots: shRes.results || [] });
     }
 
     if (path.startsWith('/api/shot/')) {
@@ -1131,13 +1131,15 @@ export default {
       if (!lockOwner) return jsonRes({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409);
       try {
         const body = await request.json().catch(() => ({}));
-        const bal = Number(body.balance) || 100;
+        const bal = Math.max(50, Number(body.balance) || 1000);
         const now = new Date().toISOString();
+        await ensureLearnedSchema(env);
         await Promise.all([
           env.DB.prepare('DELETE FROM recommendations').run(),
           env.DB.prepare('DELETE FROM trades').run(),
           env.DB.prepare('DELETE FROM events_log').run(),
           env.DB.prepare('DELETE FROM screenshots').run(),
+          env.DB.prepare('DELETE FROM learned_edge').run(),
         ]);
         const acc = await getAccount(env);
         acc.startingBalance = bal; acc.cashUsd = bal; acc.lockedMarginUsd = 0;
@@ -1145,8 +1147,10 @@ export default {
         acc.totalFeesUsd = 0; acc.totalSpreadUsd = 0; acc.totalSlippageUsd = 0;
         acc.peakEquityUsd = bal; acc.maxDrawdownPct = 0;
         acc.dailyLossDate = now.slice(0, 10); acc.dailyLossUsd = 0; acc.cursorIdx = 0;
+        if (body.freshStart) acc.cronRuns = 0;
+        if (body.resetSettings !== false) acc.settings = { ...DEFAULT_SETTINGS };
         await saveAccount(env, acc);
-        await addEvent(env, 'reset', '', `Reset 24x7 server demo account to $${bal.toFixed(2)}`);
+        await addEvent(env, 'reset', '', `Fresh reset 24x7 server demo account to $${bal.toFixed(2)} (all old trades & learned data cleared)`);
         return jsonRes({ ok: true, account: acc });
       } finally {
         await releaseCycleLock(env, lockOwner);

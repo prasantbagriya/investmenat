@@ -1,4 +1,4 @@
-// Dedicated Isolated Storage for AI Demo ($100) Paper Trader.
+// Dedicated Isolated Storage for AI Demo ($1,000) Paper Trader.
 // Uses its OWN IndexedDB database ('investmant_autodemo_v1') with localStorage fallback
 // so main app data & files stay completely untouched.
 
@@ -8,31 +8,42 @@ const LS_FALLBACK_KEY = 'investmant_autodemo_fallback_v1';
 
 export const DEFAULT_ACCOUNT = () => ({
   id: 'main',
-  startingBalance: 100.0,
-  cashUsd: 100.0,
+  startingBalance: 1000.0,
+  cashUsd: 1000.0,
   lockedMarginUsd: 0.0,
   grossRealizedPnlUsd: 0.0,
   realizedPnlUsd: 0.0,
   totalFeesUsd: 0.0,
   totalSpreadUsd: 0.0,
   totalSlippageUsd: 0.0,
-  peakEquityUsd: 100.0,
+  peakEquityUsd: 1000.0,
   maxDrawdownPct: 0.0,
   dailyLossDate: new Date().toISOString().slice(0, 10),
   dailyLossUsd: 0.0,
   settings: {
     autoTrade: true,
-    riskPct: 2.0,
+    strictChartAi: true,
+    multiTf: true,
+    maxOpenPerSymbol: 1,
+    maxPerSymbol: 2,
+    maxCostPctOfRisk: 18,
+    reentryCooldownMin: 60,
+    spotMaxMarginUsd: 150.0,
+    dynamicRisk: true,
+    minRiskUsd: 5.0,
+    maxRiskUsd: 25.0,
+    riskPct: 1.5,
     maxOpen: 5,
     maxLev: 20,
+    fxMaxLev: 100,
     usdInr: 85.0,
     usdJpy: 155.0,
     tf: '1H',
-    minScoreBuy: 62,
-    maxScoreSell: 38,
-    minChecklist: 4,
+    minScoreBuy: 64,
+    maxScoreSell: 36,
+    minChecklist: 6,
     allowConditionalArm: true,
-    dailyLossCapPct: 6.0,
+    dailyLossCapPct: 5.0,
     fxCommissionMode: 'standard',
     intervalSec: 60,
   },
@@ -279,8 +290,7 @@ export async function markScreenshotSynced(shotId, cloudPath, syncedAt) {
   return idbPut('screenshots', cur);
 }
 
-export async function resetDemoAccount(startBalance = 100.0) {
-  const prev = await getAccount();
+export async function resetDemoAccount(startBalance = 1000.0) {
   await Promise.all([
     idbClear('recommendations'),
     idbClear('trades'),
@@ -289,10 +299,9 @@ export async function resetDemoAccount(startBalance = 100.0) {
     idbClear('screenshots'),
   ]);
   const next = DEFAULT_ACCOUNT();
-  next.startingBalance = Number(startBalance) || 100.0;
+  next.startingBalance = Number(startBalance) || 1000.0;
   next.cashUsd = next.startingBalance;
   next.peakEquityUsd = next.startingBalance;
-  next.settings = { ...next.settings, ...(prev.settings || {}) };
   await saveAccount(next);
   await addEventLog({ kind: 'reset', message: `Reset AI Demo account to $${next.startingBalance.toFixed(2)}` });
   return next;

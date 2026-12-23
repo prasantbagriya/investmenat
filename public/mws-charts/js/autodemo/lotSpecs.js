@@ -265,8 +265,8 @@ export function sizePositionForAsset({
   entry,
   sl,
   quoteToUsd = 1,
-  equityUsd = 100,
-  freeMarginUsd = 100,
+  equityUsd = 1000,
+  freeMarginUsd = 1000,
   targetRiskUsdOverride = 0,
   maxFlexRiskUsd = 0,
   convictionGrade = '',
@@ -284,9 +284,11 @@ export function sizePositionForAsset({
   }
 
   const lev = resolveAssetLeverage(spec, settings);
-  const riskPct = Math.max(0.25, Math.min(10, Number(settings.riskPct) || 2.0));
-  const hardMaxRisk = Math.max(1, Math.min(10, Number(settings.maxRiskUsd) || 10.0));
-  const baseEquity = Math.max(1, Number(equityUsd) || 100);
+  const baseEquity = Math.max(1, Number(equityUsd) || 1000);
+  const riskPct = Math.max(0.25, Math.min(10, Number(settings.riskPct) || 1.5));
+  const defaultMaxRisk = baseEquity < 300 ? 10.0 : Number((baseEquity * 0.025).toFixed(2));
+  const riskCeiling = Math.max(10, baseEquity * 0.10);
+  const hardMaxRisk = Math.max(1, Math.min(riskCeiling, Number(settings.maxRiskUsd) || defaultMaxRisk));
   const targetRiskUsd = targetRiskUsdOverride > 0
     ? Math.min(hardMaxRisk, Number(targetRiskUsdOverride))
     : Math.max(0.25, Math.min(hardMaxRisk, baseEquity * (riskPct / 100)));
@@ -301,9 +303,12 @@ export function sizePositionForAsset({
   const minLotRiskUsd = spec.minUnits * stopDistUsd;
   const minLotLabel = formatLotLabel(spec, spec.minLot, spec.minUnits);
 
-  // Raw units that fit target risk AND usable margin (85% safety buffer of free cash; Spot 1x capped per coin so 1 coin never eats $100)
+  // Raw units that fit target risk AND usable margin (85% safety buffer of free cash; Spot 1x capped per coin so 1 coin never eats the whole account)
   let rawUnits = targetRiskUsd / stopDistUsd;
-  const spotCapUsd = Math.max(5, Math.min(100, Number(settings.spotMaxMarginUsd) || 25));
+  const spotMaxAllowed = Math.max(100, baseEquity * 0.50);
+  const defaultSpotCap = baseEquity < 300 ? 25 : Number((baseEquity * 0.15).toFixed(2));
+  const spotCapUsd = Math.max(5, Math.min(spotMaxAllowed, Number(settings.spotMaxMarginUsd) || defaultSpotCap));
+  const minReserveUsd = Math.min(25, Math.max(3, Number((baseEquity * 0.02).toFixed(2))));
   let usableMarginUsd = Math.max(0, freeMarginUsd) * 0.85;
   if (spec.market === 'crypto') usableMarginUsd = Math.min(usableMarginUsd, spotCapUsd);
   let capped = false;
@@ -316,7 +321,7 @@ export function sizePositionForAsset({
   let units = snapDown(rawUnits, spec.unitStep);
   let flexed = false;
   let flexNote = '';
-  if (units < spec.minUnits && minLotRiskUsd <= flexCapUsd && minLotMarginUsd <= usableMarginUsd && freeMarginUsd >= 3) {
+  if (units < spec.minUnits && minLotRiskUsd <= flexCapUsd && minLotMarginUsd <= usableMarginUsd && freeMarginUsd >= minReserveUsd) {
     units = spec.minUnits;
     flexed = true;
     flexNote = `Adjusted $${targetRiskUsd.toFixed(2)}→$${minLotRiskUsd.toFixed(2)} (min ${minLotLabel}${convictionGrade ? `, ${convictionGrade}-grade` : ''})`;
@@ -365,13 +370,13 @@ export function sizePositionForAsset({
 
   // Gate 3: Free margin buffer
   const maxSafeMarginUsd = freeMarginUsd * 0.92;
-  if (freeMarginUsd < 3 || marginUsd > maxSafeMarginUsd) {
+  if (freeMarginUsd < minReserveUsd || marginUsd > maxSafeMarginUsd) {
     return {
       ok: false, blocked: 'LOW_MARGIN', spec, leverageUsed: lev,
       minSpecLabel: formatMinSpec(spec), minLotRiskUsd: Number(minLotRiskUsd.toFixed(2)),
       minLotMarginUsd: Number(minLotMarginUsd.toFixed(2)), minLotNotionalUsd: Number(minLotNotionalUsd.toFixed(2)),
-      reason: freeMarginUsd < 3
-        ? `SKIP: Free margin $${freeMarginUsd.toFixed(2)} < $3.00 min reserve`
+      reason: freeMarginUsd < minReserveUsd
+        ? `SKIP: Free margin $${freeMarginUsd.toFixed(2)} < $${minReserveUsd.toFixed(2)} min reserve`
         : `SKIP: Margin $${marginUsd.toFixed(2)} > usable $${maxSafeMarginUsd.toFixed(2)} (free $${freeMarginUsd.toFixed(2)})`,
     };
   }

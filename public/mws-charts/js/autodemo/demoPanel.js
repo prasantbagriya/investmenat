@@ -1,4 +1,4 @@
-// Dedicated AI Demo ($100) Autonomous Paper Trading & Visual Audit Panel.
+// Dedicated AI Demo ($1,000) Autonomous Paper Trading & Visual Audit Panel.
 // Completely isolated inside /js/autodemo/ with its own IndexedDB ('investmant_autodemo_v1')
 // plus owner-private Firebase Firestore screenshot & ledger sync.
 
@@ -106,7 +106,7 @@ function fmtDuration(startIso) {
 
 export default {
   id: 'autodemo',
-  title: 'AI Demo ($100)',
+  title: 'AI Demo ($1,000)',
   area: 'bottom',
   icon: QI.ai,
   mount(el, app) {
@@ -329,7 +329,7 @@ export default {
       try {
         app.toast?.(`Asking Gemini AI (${kind}) for ${trade.display}…`, 'ok');
         const q = kind === 'postmortem'
-          ? `Analyze this CLOSED $100 AI Demo paper trade in short Hinglish. Explain WHY it ${trade.postMortem?.outcome === 'WIN' ? 'won' : 'lost'}, check costs (spread/commission/slippage) & win probability vs result, and give 1 concrete rule tweak.`
+          ? `Analyze this CLOSED $${Math.round(state.account?.startingBalance || 1000)} AI Demo paper trade in short Hinglish. Explain WHY it ${trade.postMortem?.outcome === 'WIN' ? 'won' : 'lost'}, check costs (spread/commission/slippage) & win probability vs result, and give 1 concrete rule tweak.`
           : `Review this ${trade.status} ${trade.side} ${trade.display} AI Demo trade in short Hinglish: entry justification, win probability vs break-even, fees/spread drag, and risk trap.`;
         const ctx = JSON.stringify({
           symbol: trade.symbol, display: trade.display, tf: trade.tf, side: trade.side,
@@ -357,7 +357,7 @@ export default {
       const clockTxt = fmtIstFull(Date.now());
       put(headEl,
         h('div', { class: 'ad-title' },
-          h('span', { text: 'AI Demo ($100)' }),
+          h('span', { text: `AI Demo ($${Number(acc?.startingBalance || 1000).toLocaleString('en-US', { maximumFractionDigits: 0 })})` }),
           h('button', {
             class: `ad-pill ${mode === 'server' ? 'on' : 'warn'}`,
             style: 'cursor:pointer',
@@ -408,12 +408,12 @@ export default {
           }),
           h('button', {
             class: 'btn sm',
-            text: 'Reset $100',
+            text: 'Reset $1,000',
             onclick: async () => {
-              if (!window.confirm(`Reset ${mode === 'server' ? '24×7 SERVER' : 'LOCAL'} AI Demo back to $100.00?`)) return;
-              if (mode === 'server') await srvReset(100);
-              else await resetDemoAccount(100);
-              app.toast?.('AI Demo reset to $100.00', 'ok');
+              if (!window.confirm(`Reset ${mode === 'server' ? '24×7 SERVER' : 'LOCAL'} AI Demo back to $1,000.00 (clears all trades & learned data)?`)) return;
+              if (mode === 'server') await srvReset(1000);
+              else await resetDemoAccount(1000);
+              app.toast?.('AI Demo reset to $1,000.00', 'ok');
               await refresh();
             },
           }),
@@ -439,7 +439,7 @@ export default {
       const totalDrag = (acc.totalFeesUsd || 0) + (acc.totalSpreadUsd || 0) + (acc.totalSlippageUsd || 0);
 
       const card = (lbl, val, cls = '') => h('div', { class: 'ad-kpi' }, h('small', { text: lbl }), h('b', { class: cls, text: val }));
-      const dailyCapUsd = ((acc.startingBalance || 100) * ((Number(acc.settings?.dailyLossCapPct) || 15) / 100));
+      const dailyCapUsd = ((acc.startingBalance || 1000) * ((Number(acc.settings?.dailyLossCapPct) || 5) / 100));
       put(kpiEl,
         card('Equity (Net)', `$${live.equityUsd.toFixed(2)}`, retPct >= 0 ? 'up' : 'down'),
         card('Unrealized Net', `${usdFmt(live.unrealizedUsd)} (Gr ${usdFmt(live.unrealizedGrossUsd)})`, live.unrealizedUsd >= 0 ? 'up' : 'down'),
@@ -467,17 +467,17 @@ export default {
       put(cfgEl,
         h('label', {}, 'TF', h('select', { class: 'select', onchange: (e) => update('tf', e.target.value) },
           ['15m', '1H', '1D'].map((t) => h('option', { value: t, selected: s.tf === t, text: t })))),
-        h('label', { style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: s.dynamicRisk !== false, onchange: (e) => update('dynamicRisk', e.target.checked) }), 'Dyn $1–$10'),
-        h('label', {}, 'Min $', h('input', { class: 'input', type: 'number', step: '0.5', min: '0.5', max: '5', value: String(s.minRiskUsd ?? 1), onchange: (e) => update('minRiskUsd', Number(e.target.value) || 1) })),
-        h('label', {}, 'Max $', h('input', { class: 'input', type: 'number', step: '1', min: '1', max: '10', value: String(s.maxRiskUsd ?? 10), onchange: (e) => update('maxRiskUsd', Math.min(10, Math.max(1, Number(e.target.value) || 10))) })),
-        h('label', {}, 'Daily Cap%', h('input', { class: 'input', type: 'number', step: '1', min: '1', max: '30', value: String(s.dailyLossCapPct ?? 15), onchange: (e) => update('dailyLossCapPct', Number(e.target.value) || 15) })),
-        h('label', {}, 'Max Open', h('input', { class: 'input', type: 'number', min: '1', max: '12', value: String(s.maxOpen), onchange: (e) => update('maxOpen', Number(e.target.value) || 8) })),
+        h('label', { style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: s.dynamicRisk !== false, onchange: (e) => update('dynamicRisk', e.target.checked) }), 'Dyn $5–$25'),
+        h('label', {}, 'Min $', h('input', { class: 'input', type: 'number', step: '1', min: '1', max: '50', value: String(s.minRiskUsd ?? 5), onchange: (e) => update('minRiskUsd', Math.max(1, Math.min(50, Number(e.target.value) || 5))) })),
+        h('label', {}, 'Max $', h('input', { class: 'input', type: 'number', step: '1', min: '5', max: '100', value: String(s.maxRiskUsd ?? 25), onchange: (e) => update('maxRiskUsd', Math.min(100, Math.max(5, Number(e.target.value) || 25))) })),
+        h('label', {}, 'Daily Cap%', h('input', { class: 'input', type: 'number', step: '1', min: '1', max: '20', value: String(s.dailyLossCapPct ?? 5), onchange: (e) => update('dailyLossCapPct', Math.max(1, Math.min(20, Number(e.target.value) || 5))) })),
+        h('label', {}, 'Max Open', h('input', { class: 'input', type: 'number', min: '1', max: '10', value: String(s.maxOpen ?? 5), onchange: (e) => update('maxOpen', Number(e.target.value) || 5) })),
         h('label', { style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: s.strictChartAi !== false, onchange: (e) => update('strictChartAi', e.target.checked) }), 'Strict Chart AI'),
         h('label', {}, 'Max Open/Sym', h('input', { class: 'input', type: 'number', min: '1', max: '2', value: String(s.maxOpenPerSymbol ?? 1), onchange: (e) => update('maxOpenPerSymbol', Math.max(1, Math.min(2, Number(e.target.value) || 1))) })),
         h('label', {}, 'Max Cost%', h('input', { class: 'input', type: 'number', min: '8', max: '35', value: String(s.maxCostPctOfRisk ?? 18), onchange: (e) => update('maxCostPctOfRisk', Math.max(8, Math.min(35, Number(e.target.value) || 18))) })),
         h('label', {}, 'Cooldown(m)', h('input', { class: 'input', type: 'number', min: '0', max: '240', step: '15', value: String(s.reentryCooldownMin ?? 60), onchange: (e) => update('reentryCooldownMin', Math.max(0, Math.min(240, Number(e.target.value) || 0))) })),
         h('label', {}, 'Max/Sym Arm', h('input', { class: 'input', type: 'number', min: '1', max: '3', value: String(s.maxPerSymbol ?? 2), onchange: (e) => update('maxPerSymbol', Math.max(1, Math.min(3, Number(e.target.value) || 2))) })),
-        h('label', {}, 'Spot Cap $', h('input', { class: 'input', type: 'number', step: '5', min: '5', max: '100', value: String(s.spotMaxMarginUsd ?? 25), onchange: (e) => update('spotMaxMarginUsd', Math.max(5, Math.min(100, Number(e.target.value) || 25))) })),
+        h('label', {}, 'Spot Cap $', h('input', { class: 'input', type: 'number', step: '25', min: '25', max: '500', value: String(s.spotMaxMarginUsd ?? 150), onchange: (e) => update('spotMaxMarginUsd', Math.max(25, Math.min(500, Number(e.target.value) || 150))) })),
         h('label', { style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: s.multiTf !== false, onchange: (e) => update('multiTf', e.target.checked) }), 'Multi-TF (5m/15m/1H)'),
         h('label', {}, 'Perp Lev', h('input', { class: 'input', type: 'number', min: '1', max: '25', value: String(s.maxLev), onchange: (e) => update('maxLev', Number(e.target.value) || 20) })),
         h('label', {}, 'FX Lev', h('select', { class: 'select', style: 'width:76px', onchange: (e) => update('fxMaxLev', Number(e.target.value) || 100) }, [
@@ -575,7 +575,7 @@ export default {
           r.costEst ? buildCostBar(r.costEst) : null,
           // Collapsible Full Quant Analysis (Pillars, SMC/IFVG/BPR/Breaker/SMT, 9-Step Checklist & DipProfit Playbook)
           (r.pillars?.length || r.winProb?.factors?.length || r.smcDetail || r.playbookRefs?.length) ? h('details', { class: 'ad-det' },
-            h('summary', { text: `${String(r.engine || '').startsWith('QUANT_FULL_V2') ? `Full Quant Brain (${r.engine === 'QUANT_FULL_V27' ? 'v27 Strict' : 'v26'})` : '6-Pillar Analysis'} · SMC, SMT, 9-Step & Playbook` }),
+            h('summary', { text: `${String(r.engine || '').startsWith('QUANT_FULL_V2') ? `Full Quant Brain (${r.engine === 'QUANT_FULL_V28' ? 'v28 · $1K' : r.engine === 'QUANT_FULL_V27' ? 'v27 Strict' : 'v26'})` : '6-Pillar Analysis'} · SMC, SMT, 9-Step & Playbook` }),
             h('div', { class: 'ad-det-b' },
               r.pillars?.length ? buildPillarBars(r.pillars) : null,
               r.smcDetail ? h('div', { class: 'muted', style: 'font-size:10.5px;margin-top:6px;line-height:1.45', text: `SMC: OB ${r.smcDetail.obs} · FVG ${r.smcDetail.fvgs} · IFVG ${r.smcDetail.ifvgs} · BPR ${r.smcDetail.bprs} · BRK ${r.smcDetail.breakers} · IDM ${r.smcDetail.idms} · MS: ${r.smcDetail.bosChoch} · SMT: ${r.smcDetail.smt} · KZ: ${r.smcDetail.killzone} · Div: ${r.smcDetail.rsiDiv} · Pat: ${r.smcDetail.pattern} · Candle: ${r.smcDetail.candle} · BB: ${r.smcDetail.bbState}` }) : null,
@@ -590,7 +590,7 @@ export default {
               class: 'btn sm primary',
               disabled: isClosed || isSizeBlocked,
               title: isClosed ? (r.marketReason || '') : (r.sizeBlockReason || ''),
-              text: isClosed ? 'Market Closed' : isSizeBlocked ? 'Size > $100 Budget' : 'Take Demo Now',
+              text: isClosed ? 'Market Closed' : isSizeBlocked ? `Size > $${Math.round(state.account?.startingBalance || 1000)} Budget` : 'Take Demo Now',
               onclick: async () => {
                 const res = mode === 'server' ? await srvTakeRec(r.recId) : await manualTakeRec(r.recId);
                 app.toast?.(res.ok ? `Opened ${res.trade.side} ${r.display} ${res.trade.lotLabel || ''} + OPEN screenshot saved!` : res.reason, res.ok ? 'ok' : 'warn');
@@ -615,7 +615,7 @@ export default {
 
       put(bodyEl,
         h('div', { class: 'ad-note', text: mode === 'server'
-          ? `24×7 SERVER STRICT QUANT v27 (${SERVER_DEMO_URL}): Chart AI Gate (>=64 BUY / <=36 SELL, >=6/9, no BB Squeeze), B+/A (5m A/A+), Cost <=18% (5m <=15%), 1 Open/Sym, 60m Post-Close Cooldown, D1 Self-Learner & $1–$10 Conviction.`
+          ? `24×7 SERVER STRICT QUANT v28 ($${Math.round(state.account?.startingBalance || 1000).toLocaleString('en-US')}): Chart AI (>=64/<=36, >=6/9, no BB Squeeze), B+/A (5m A/A+), Cost <=18% (5m <=15%), 0.5%–2.5% Dyn Risk ($5–$25), 5% Daily Cap ($50), 1 Open/Sym, 60m Cooldown & D1 Self-Learner.`
           : 'Local Browser Mode: Har trade mein real Commission + Spread + Slippage charge hota hai. Signed-in hone par JPEG screenshots Firebase Firestore mein sync hote hain.' }),
         fBar,
         ...cards,
@@ -809,14 +809,14 @@ export default {
 
       const eqCard = h('div', { class: 'ad-card' },
         h('div', { class: 'ad-row-top' },
-          h('b', { text: '$100 Equity Curve & Cost Impact' }),
+          h('b', { text: `$${Math.round(acc.startingBalance || 1000).toLocaleString('en-US')} Equity Curve & Cost Impact` }),
           h('span', { class: 'muted', style: 'font-size:10.5px', text: `Gross ${usdFmt(acc.grossRealizedPnlUsd || 0)} − Comm $${Number(acc.totalFeesUsd || 0).toFixed(2)} − Spread $${Number(acc.totalSpreadUsd || 0).toFixed(2)} − Slip $${Number(acc.totalSlippageUsd || 0).toFixed(2)} = NET ${usdFmt(acc.realizedPnlUsd || 0)}` }),
         ),
-        buildEquityCurveSvg(acc.startingBalance || 100, closed, live.equityUsd),
+        buildEquityCurveSvg(acc.startingBalance || 1000, closed, live.equityUsd),
       );
 
       const flowCard = h('div', { class: 'ad-card' },
-        h('b', { text: 'Agent Kaise Kaam Karta Hai & $100 Fund Kaise Save Karta Hai' }),
+        h('b', { text: `Agent Kaise Kaam Karta Hai & $${Math.round(acc.startingBalance || 1000).toLocaleString('en-US')} Fund Kaise Save Karta Hai` }),
         h('div', { class: 'ad-flow' },
           ...['1. Scan 30 Pairs (60s)', '→', '2. 6-Layer Score + SMC + SMT', '→', '3. High-News & Daily Loss Cap Block', '→', '4. Risk % Size + Comm/Spread Calc', '→', '5. Win% vs BE + EV Projection', '→', '6. Auto OPEN / ARM + Screenshot', '→', '7. TP1 (50% Book + SL→BE)', '→', '8. CLOSE + Shot + Self-Learn'].map((txt) =>
             txt === '→' ? h('span', { class: 'ad-arrow', text: '→' }) : h('span', { class: 'ad-step', text: txt })),

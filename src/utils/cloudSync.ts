@@ -1,11 +1,10 @@
 import { doc, getDoc, setDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 
-// Debounce timer
 let syncTimeout: any = null;
 let isSyncingToCloud = false;
+let pendingResync = false;
 
-// Store original localStorage methods so we don't cause infinite loops
 const originalSetItem = localStorage.setItem.bind(localStorage);
 const originalRemoveItem = localStorage.removeItem.bind(localStorage);
 const originalClear = localStorage.clear.bind(localStorage);
@@ -13,38 +12,34 @@ const originalClear = localStorage.clear.bind(localStorage);
 let currentUserId: string | null = null;
 let isInterceptorActive = false;
 
-// We track the last time we pulled from the cloud so we don't overwrite newer local data with older cloud data during a session
-const SYNC_KEY = 'cloud_sync_updated_at';
+const getSyncKey = (uid: string) => `cloud_sync_updated_at_${uid}`;
+const isSensitiveSyncKey = (key: string) =>
+  key.startsWith('cloud_sync_updated_at') ||
+  key === 'investmant_unlocked' ||
+  /custom_google|oauth|access_token|api_secret|api_key|privatekey|totp|metaapi|smartapi|angel_pin/i.test(key);
 
 export async function restoreFromCloud(userId: string): Promise<boolean> {
   try {
     currentUserId = userId;
+    const syncKey = getSyncKey(userId);
     const docRef = doc(db, 'users', userId, 'cloudSync', 'localStorage');
     const docSnap = await getDoc(docRef);
 
     if (docSnap.exists()) {
       const data = docSnap.data();
       const cloudUpdatedAt = data.updatedAt ? (data.updatedAt as Timestamp).toMillis() : 0;
-      
-      const localUpdatedAt = parseInt(localStorage.getItem(SYNC_KEY) || '0');
+      const localUpdatedAt = parseInt(localStorage.getItem(syncKey) || '0', 10) || 0;
 
-      // If cloud is newer, overwrite local storage
       if (cloudUpdatedAt > localUpdatedAt) {
         console.log('[CloudSync] Cloud is newer. Restoring data to local storage...');
-        
-        // Optional: clear local storage first for user-specific keys if we want a pristine state
-        // But merging is safer in case some keys were not synced.
-        
         const payload = data.payload || {};
         for (const [key, value] of Object.entries(payload)) {
-          if (typeof value === 'string') {
+          if (typeof value === 'string' && !isSensitiveSyncKey(key) && (key.includes(userId) || key.includes('tax_') || key.includes('theme'))) {
             originalSetItem(key, value);
           }
         }
-        
-        // Update local timestamp to match cloud
-        originalSetItem(SYNC_KEY, cloudUpdatedAt.toString());
-        return true; // Indicates we restored data (should reload UI)
+        originalSetItem(syncKey, cloudUpdatedAt.toString());
+        return true;
       } else {
         console.log('[CloudSync] Local data is up to date.');
       }
@@ -58,54 +53,49 @@ export async function restoreFromCloud(userId: string): Promise<boolean> {
 }
 
 function triggerDebouncedSync() {
-  // Double-check userId is valid before scheduling any sync
   if (!currentUserId || currentUserId.startsWith('guest_offline_')) return;
-  
-  if (syncTimeout) {
-    clearTimeout(syncTimeout);
-  }
+  if (syncTimeout) clearTimeout(syncTimeout);
 
-  // Debounce for 2 seconds to batch rapid consecutive writes
   syncTimeout = setTimeout(async () => {
-    // Re-check inside the timeout in case user logged out during the debounce window
-    if (!currentUserId || currentUserId.startsWith('guest_offline_')) return;
-    if (isSyncingToCloud) return;
+    const uid = currentUserId;
+    if (!uid || uid.startsWith('guest_offline_')) return;
+    if (isSyncingToCloud) {
+      pendingResync = true;
+      return;
+    }
     isSyncingToCloud = true;
-    
+    const syncKey = getSyncKey(uid);
+
     try {
-      // Gather all user-specific keys from localStorage
       const payload: Record<string, string> = {};
-      
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (!key) continue;
-        
-        const isUserKey = key.includes(currentUserId);
-        const isCommonKey = key === 'investmant_unlocked' || key.includes('tax_') || key.includes('theme');
-        const isSensitive = key.includes('custom_google') || key.includes('oauth') || key === SYNC_KEY;
-        
-        if ((isUserKey || isCommonKey) && !isSensitive) {
+        if (!key || isSensitiveSyncKey(key)) continue;
+        const isUserKey = key.includes(uid);
+        const isCommonKey = key.includes('tax_') || key.includes('theme');
+        if (isUserKey || isCommonKey) {
           payload[key] = localStorage.getItem(key) || '';
         }
       }
 
-      if (Object.keys(payload).length === 0) {
-        console.log('[CloudSync] No data to sync, skipping.');
-        return;
-      }
+      if (Object.keys(payload).length === 0) return;
 
-      const docRef = doc(db, 'users', currentUserId, 'cloudSync', 'localStorage');
+      const docRef = doc(db, 'users', uid, 'cloudSync', 'localStorage');
       await setDoc(docRef, {
         payload,
         updatedAt: serverTimestamp()
       }, { merge: true });
 
-      originalSetItem(SYNC_KEY, Date.now().toString());
+      originalSetItem(syncKey, Date.now().toString());
       console.log(`[CloudSync] ✅ Successfully backed up ${Object.keys(payload).length} keys to cloud.`);
     } catch (error) {
-      console.error('[CloudSync] ❌ Failed to sync to cloud. Check Firebase auth and rules:', error);
+      console.error('[CloudSync] ❌ Failed to sync to cloud:', error);
     } finally {
       isSyncingToCloud = false;
+      if (pendingResync && currentUserId === uid) {
+        pendingResync = false;
+        triggerDebouncedSync();
+      }
     }
   }, 2000);
 }
@@ -123,15 +113,14 @@ export function initCloudSyncInterceptor(userId: string) {
 
   localStorage.setItem = function(key: string, value: string) {
     originalSetItem(key, value);
-    // Only trigger sync for non-system keys
-    if (key !== SYNC_KEY && !key.includes('custom_google') && !key.includes('oauth')) {
+    if (!isSensitiveSyncKey(key)) {
       triggerDebouncedSync();
     }
   };
 
   localStorage.removeItem = function(key: string) {
     originalRemoveItem(key);
-    if (key !== SYNC_KEY && !key.includes('custom_google') && !key.includes('oauth')) {
+    if (!isSensitiveSyncKey(key)) {
       triggerDebouncedSync();
     }
   };
@@ -146,9 +135,13 @@ export function initCloudSyncInterceptor(userId: string) {
  * Call this on logout to reset the sync interceptor state.
  */
 export function resetCloudSyncInterceptor() {
+  if (syncTimeout) {
+    clearTimeout(syncTimeout);
+    syncTimeout = null;
+  }
+  pendingResync = false;
   currentUserId = null;
   isInterceptorActive = false;
-  // Restore original methods so next user starts fresh
   localStorage.setItem = originalSetItem;
   localStorage.removeItem = originalRemoveItem;
   localStorage.clear = originalClear;

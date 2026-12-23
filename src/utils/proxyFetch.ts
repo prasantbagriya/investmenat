@@ -84,39 +84,38 @@ export async function proxyFetch(url: string | URL | Request, options: RequestIn
 
       const isDev = import.meta.env.DEV;
       if (isDev) {
-        backendUrl = 'http://10.0.2.2:8000';
+        backendUrl = 'http://10.0.2.2:3000';
       } else {
-        console.warn('[proxyFetch] No VITE_BACKEND_URL set for native build. Skipping backend call:', urlStr);
-        return new Response(JSON.stringify({ skipped: true }), { status: 200 });
+        console.warn('[proxyFetch] No VITE_BACKEND_URL set for native build. Backend unavailable:', urlStr);
+        return new Response(JSON.stringify({ error: 'Backend URL not configured' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' }
+        });
       }
     }
 
-    // On Web DEV, we MUST ignore VITE_BACKEND_URL so it hits the local Vite proxy/Express server.
+    // On Web DEV, ignore VITE_BACKEND_URL so requests hit the local Vite proxy/Express server.
     if (import.meta.env.DEV && !Capacitor.isNativePlatform()) {
       backendUrl = '';
     }
     if (!backendUrl && !import.meta.env.DEV && isCfMarketRoute) {
       backendUrl = CF_MARKET_PROXY;
     }
+    backendUrl = backendUrl.replace(/\/+$/, '');
 
-    // On Web with no VITE_BACKEND_URL, it fetches '/api/...' directly, which Vite's proxy handles.
-    // On static Firebase Hosting, '/api/...' returns index.html (text/html), so fall back to http://localhost:3000.
     const finalUrl = backendUrl ? `${backendUrl}${urlStr}` : urlStr;
     try {
       const resp = await fetch(finalUrl, options);
-      // Check if the response is actually valid JSON or if Firebase Hosting returned index.html (fallback rewrite)
       const contentType = resp.headers.get('content-type') || '';
-      if (!resp.ok || (!contentType.includes('application/json') && isAiRoute)) {
-        if (isAiRoute) {
-          console.log('[proxyFetch] Backend not handling AI route, executing via Client Gemini API:', urlStr);
-          const clientRes = await handleClientAiRoute(urlStr, options);
-          if (clientRes) return clientRes;
-        }
+      // Fall back to client BYOK/Firebase AI Logic ONLY when static host served HTML (not on HTTP 4xx/5xx API errors!)
+      if (isAiRoute && !contentType.includes('application/json') && resp.ok) {
+        const clientRes = await handleClientAiRoute(urlStr, options);
+        if (clientRes) return clientRes;
       }
-      if (!backendUrl && !Capacitor.isNativePlatform() && !contentType.includes('application/json')) {
+      // Never replay auth/broker headers to localhost outside DEV mode
+      if (import.meta.env.DEV && !backendUrl && !Capacitor.isNativePlatform() && !contentType.includes('application/json')) {
         try {
-          const localResp = await fetch(`http://localhost:3000${urlStr}`, { ...options, mode: 'cors' });
-          return localResp;
+          return await fetch(`http://localhost:3000${urlStr}`, { ...options, mode: 'cors' });
         } catch {
           // ignore if local server is unreachable
         }
@@ -124,11 +123,11 @@ export async function proxyFetch(url: string | URL | Request, options: RequestIn
       return resp;
     } catch (err) {
       if (isAiRoute) {
-        console.log('[proxyFetch] Network failed for AI route, falling back to Client Gemini API:', urlStr);
+        console.warn('[proxyFetch] Network failed for AI route, trying client AI fallback:', urlStr);
         const clientRes = await handleClientAiRoute(urlStr, options);
         if (clientRes) return clientRes;
       }
-      if (!backendUrl && !Capacitor.isNativePlatform()) {
+      if (import.meta.env.DEV && !backendUrl && !Capacitor.isNativePlatform()) {
         try {
           return await fetch(`http://localhost:3000${urlStr}`, { ...options, mode: 'cors' });
         } catch {

@@ -31,12 +31,12 @@ async function syncFcmToken(swReg?: ServiceWorkerRegistration): Promise<string |
       vapidKey: VAPID_KEY,
       ...(reg ? { serviceWorkerRegistration: reg } : {}),
     });
-    if (token) {
+    if (token && auth.currentUser?.uid) {
       await setDoc(
         doc(db, 'fcmTokens', token),
         {
           token,
-          userId: auth.currentUser?.uid || 'shared_user_session',
+          userId: auth.currentUser.uid,
           deviceType: /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)
             ? 'Mobile Web / PWA'
             : 'Desktop Web',
@@ -199,21 +199,22 @@ export function usePushNotifications() {
     };
     init();
 
-    // Bridge alerts & permission requests from embedded MWS Charts iframe
+    // Bridge alerts & permission requests from same-origin embedded MWS Charts iframe
     const onIframeMsg = (ev: MessageEvent) => {
+      if (ev.origin !== window.location.origin) return;
       const d = ev?.data;
       if (!d || typeof d !== 'object') return;
       if (d.type === 'INVESTMANT_NOTIFY' && d.title) {
-        sendNotification(String(d.title), {
-          body: String(d.body || ''),
-          tag: d.tag ? String(d.tag) : `${d.kind || 'alert'}_${String(d.title).slice(0, 24)}`,
+        sendNotification(String(d.title).slice(0, 120), {
+          body: String(d.body || '').slice(0, 400),
+          tag: d.tag ? String(d.tag).slice(0, 64) : `${d.kind || 'alert'}_${String(d.title).slice(0, 24)}`,
         });
-      } else if (d.type === 'INVESTMANT_NOTIFY_PERM_REQ') {
+      } else if (d.type === 'INVESTMANT_NOTIFY_PERM_REQ' && ev.source) {
         requestPermission().then((ok) => {
           try {
-            (ev.source as Window | null)?.postMessage(
+            (ev.source as Window).postMessage(
               { type: 'INVESTMANT_NOTIFY_PERM_RES', granted: ok },
-              '*'
+              ev.origin
             );
           } catch {}
         });

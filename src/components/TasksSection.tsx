@@ -293,11 +293,11 @@ Please write a short, professional, and optimized description (2-3 sentences max
           try {
             const messaging = getMessaging(app);
             const token = await getToken(messaging, { vapidKey: vapidKeyString });
-            if (token) {
+            if (token && auth.currentUser?.uid) {
               const tokenRef = doc(db, 'fcmTokens', token);
               await setDoc(tokenRef, {
                 token: token,
-                userId: auth.currentUser?.uid || 'shared_user_session',
+                userId: auth.currentUser.uid,
                 deviceType: 'Web Console',
                 registeredAt: serverTimestamp(),
                 lastActive: serverTimestamp()
@@ -333,20 +333,21 @@ Please write a short, professional, and optimized description (2-3 sentences max
         // Retrieve messaging Token
         const token = await getToken(messaging, { vapidKey: vapidKeyString });
 
-        if (token) {
+        if (token && auth.currentUser?.uid) {
           // Store token in user's /fcmTokens collection securely
           const tokenRef = doc(db, 'fcmTokens', token);
-          const currentUser = app.name ? app : null;
 
           await setDoc(tokenRef, {
             token: token,
-            userId: auth.currentUser?.uid || 'shared_user_session',
+            userId: auth.currentUser.uid,
             deviceType: 'Web Console',
             registeredAt: serverTimestamp(),
             lastActive: serverTimestamp()
           });
 
           setTokenStatusMessage('✅ Push Alerts registered successfully on this device!');
+        } else if (token) {
+          setTokenStatusMessage('⚠️ Please sign in first to register Push Alerts for your account.');
         } else {
           setTokenStatusMessage('⚠️ Authorization generated but couldn\'t secure FCM registration token.');
         }

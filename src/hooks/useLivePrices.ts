@@ -65,20 +65,29 @@ export function useLivePrices(holdings: Holding[], watchlist: WatchlistItem[]) {
 
       const cryptoPromises = Array.from(cryptoAssets).map(async asset => {
         try {
-          if (asset === 'USDT' || asset === 'USDC' || asset === 'BUSD' || asset === 'FDUSD' || asset === 'INR') {
+          const upper = String(asset).trim().toUpperCase();
+          if (upper === 'INR') {
             prices[`crypto_${asset}`] = {
-              currentPrice: 88, // rough INR peg
+              currentPrice: 1, // 1 INR === 1 INR (previously erroneously pegged to USD/INR!)
+              dayChange: 0,
+              name: asset
+            };
+            return;
+          }
+          if (upper === 'USDT' || upper === 'USDC' || upper === 'BUSD' || upper === 'FDUSD') {
+            prices[`crypto_${asset}`] = {
+              currentPrice: 88, // approximate USD/INR peg for USD stablecoins
               dayChange: 0,
               name: asset
             };
             return;
           }
           
-          const info = await getBinanceTicker24hr(getBinanceSymbol(asset));
+          const info = await getBinanceTicker24hr(getBinanceSymbol(upper));
           if (info && info.lastPrice) {
             prices[`crypto_${asset}`] = {
-              currentPrice: parseFloat(info.lastPrice) * 88, // Convert USDT price to approximate INR
-              dayChange: parseFloat(info.priceChangePercent),
+              currentPrice: parseFloat(info.lastPrice) * 88,
+              dayChange: parseFloat(info.priceChangePercent) || 0,
               name: asset
             };
           }
@@ -88,7 +97,7 @@ export function useLivePrices(holdings: Holding[], watchlist: WatchlistItem[]) {
       });
 
       await Promise.allSettled([...stockPromises, ...mfPromises, ...cryptoPromises]);
-      setLivePrices(prev => ({ ...prev, ...prices }));
+      setLivePrices(prices);
     } catch (err) {
       console.error("Error updating portfolio prices:", err);
     } finally {

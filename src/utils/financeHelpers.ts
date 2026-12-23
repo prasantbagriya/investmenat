@@ -57,33 +57,37 @@ export function calculateXIRR(cashflows: number[], datesStr: string[]): number {
   }
 
   let low = -0.99;
-  let high = 10.0; // Max 1000%
-  let guess = 0.1;
+  let high = 10.0;
   const maxIterations = 150;
-  const precision = 1e-5;
+  const precision = 1e-7;
 
+  let npvLow = xirrNpv(low, sortedCashflows, sortedDates);
+  let npvHigh = xirrNpv(high, sortedCashflows, sortedDates);
+  for (let expand = 0; expand < 10 && npvLow * npvHigh > 0 && high < 1000; expand++) {
+    high *= 2;
+    npvHigh = xirrNpv(high, sortedCashflows, sortedDates);
+  }
+  if (!Number.isFinite(npvLow) || !Number.isFinite(npvHigh) || npvLow * npvHigh > 0) {
+    return 0;
+  }
+
+  let guess = (low + high) / 2;
   for (let i = 0; i < maxIterations; i++) {
+    guess = (low + high) / 2;
     const npv = xirrNpv(guess, sortedCashflows, sortedDates);
-    if (Math.abs(npv) < precision) {
+    if (!Number.isFinite(npv)) return 0;
+    if (Math.abs(npv) < precision || Math.abs(high - low) < 1e-9) {
       return guess * 100;
     }
-
-    const npvLow = xirrNpv(low, sortedCashflows, sortedDates);
-    const npvHigh = xirrNpv(high, sortedCashflows, sortedDates);
-
     if (npv * npvLow < 0) {
       high = guess;
-    } else if (npv * npvHigh < 0) {
-      low = guess;
+      npvHigh = npv;
     } else {
-      // In case we are out of initial bounds, expand
-      high += 1.0;
-      low -= 0.05;
+      low = guess;
+      npvLow = npv;
     }
-    guess = (low + high) / 2;
   }
-  // Return rate
-  return isNaN(guess) ? 0 : guess * 100;
+  return Number.isFinite(guess) ? guess * 100 : 0;
 }
 
 /**
@@ -409,21 +413,23 @@ export function parseBankSMS(text: string): {
 
   // Find amount
   // Rs. 100, INR 500, Rs 5,000, debited Rs. 500, credited INR 1,000
-  const amountRegex = /(?:rs|inr|usd)\.?\s*([0-9,]+(?:\.[0-9]{2})?)/i;
+  const amountRegex = /\b(?:rs|inr|usd)\.?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/i;
   const matchAmount = sms.match(amountRegex);
   if (matchAmount) {
     const amtStr = matchAmount[1].replace(/,/g, '');
-    result.amount = parseFloat(amtStr);
-    result.detected = true;
+    const parsed = parseFloat(amtStr);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      result.amount = parsed;
+      result.detected = true;
+    }
   }
 
-  // Detect type (Credit vs Debit)
-  if (sms.includes('credited') || sms.includes('received') || sms.includes('added to')) {
-    result.type = 'income';
-    result.category = 'Other Income';
-  } else if (sms.includes('debited') || sms.includes('spent') || sms.includes('paid to') || sms.includes('withdrawn')) {
+  if (sms.includes('debited') || sms.includes('spent') || sms.includes('paid to') || sms.includes('withdrawn') || sms.includes('deducted')) {
     result.type = 'expense';
     result.category = 'Others';
+  } else if (sms.includes('credited') || sms.includes('received') || sms.includes('added to') || sms.includes('deposited')) {
+    result.type = 'income';
+    result.category = 'Other Income';
   }
 
   // Detect Bank Name

@@ -1,4 +1,4 @@
-// Full Institutional Quant Engine Adapter for InvestMant 24x7 Cloudflare Worker (v28 — $1,000 Dynamic Account)
+// Full Institutional Quant Engine Adapter for InvestMant 24x7 Cloudflare Worker (v31 — $100K FX · $100-$200 All-In Risk Cap)
 // Imports the EXACT same modules used by Chart AI & Local Browser Mode — zero rule drift!
 // Bundled into a single zero-dependency ESM file via esbuild before upload.
 
@@ -178,7 +178,7 @@ export async function analyzePairFullQuant({
     riskUsd: minRiskUsd, rewardUsd: minRew1Usd, costUsd: minCostEst.totalCostUsd,
   });
 
-  const dailyCapUsd = (account.startingBalance || 100000) * ((Number(s.dailyLossCapPct) || 3) / 100);
+  const dailyCapUsd = (account.startingBalance || 100000) * ((Number(s.dailyLossCapPct) || 1) / 100);
   const emaAligned = (side === 'LONG' && snap.tr?.alignment === 'bull') || (side === 'SHORT' && snap.tr?.alignment === 'bear');
   const macdAligned = (side === 'LONG' && snap.indSig?.macd?.histMomentum === 'expanding_bull') ||
     (side === 'SHORT' && snap.indSig?.macd?.histMomentum === 'expanding_bear');
@@ -194,11 +194,13 @@ export async function analyzePairFullQuant({
     recentLossStreak: lossStreak, equityUsd, dailyCapUsd, dailyLossUsd, settings: effSettings,
   });
 
+  const costPerUnitUsd = spec.minUnits > 0 ? (minCostEst.totalCostUsd / spec.minUnits) : 0;
   const sz = sizePositionForAsset({
     pair, entry, sl, quoteToUsd: qUsd, equityUsd, freeMarginUsd,
     targetRiskUsdOverride: conv.targetRiskUsd || 0,
     maxFlexRiskUsd: conv.maxFlexRiskUsd || 0,
     convictionGrade: conv.grade,
+    estCostPerUnitUsd: costPerUnitUsd,
     settings: effSettings,
   });
   const previewUnits = sz.ok ? sz.units : spec.minUnits;
@@ -304,7 +306,7 @@ export async function analyzePairFullQuant({
   const nowIso = new Date().toISOString();
   return {
     recId: `${pair.key}|${tf}`,
-    engine: 'QUANT_FULL_V30',
+    engine: 'QUANT_FULL_V31',
     symbol: pair.key,
     display: pair.label,
     group: pair.group,

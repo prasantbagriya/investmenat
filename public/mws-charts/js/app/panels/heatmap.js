@@ -6,7 +6,7 @@
 import { panelHead, iconBtn, textBtn, menu, TI } from '../../quant/ui.js';
 import { rowsToBars } from '../../quant/mtf.js';
 import { analyzeSingleTf } from '../../quant/mtfBrain.js';
-import { indicatorSignals } from '../../quant/smc.js?v=30';
+import { indicatorSignals } from '../../quant/smc.js?v=31';
 import { saveBars, evaluateOutcomes } from '../../quant/trainerStore.js';
 import { getLastAnalysis } from '../../quant/analysisHistory.js';
 import { notifyConfluenceSetup } from '../notifyEngine.js';

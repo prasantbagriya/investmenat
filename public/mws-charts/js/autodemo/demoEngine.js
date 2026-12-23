@@ -5,13 +5,13 @@
 // sends real-time notifications, and feeds every outcome back into selfLearner.js.
 
 import { runDeepRuleScan } from '../quant/deepScanner.js';
-import { correlatedPairFor, relevantCurrencies } from '../quant/smc.js?v=30';
+import { correlatedPairFor, relevantCurrencies } from '../quant/smc.js?v=31';
 import { rowsToBars } from '../quant/mtf.js';
 import { recordDemoTradeOutcome, getCombinedLearningSummary } from '../quant/selfLearner.js';
 import { ACTIVE_PAIRS, PAIR_BY_KEY } from './symbols.js';
 import { getMarketStatus } from './marketHours.js';
-import { sizePositionForAsset, getLotSpec, formatMinSpec } from './lotSpecs.js';
-import { evaluateConviction } from './convictionEngine.js';
+import { sizePositionForAsset, getLotSpec, formatMinSpec } from './lotSpecs.js?v=31';
+import { evaluateConviction } from './convictionEngine.js?v=31';
 import { estimateMarketCosts, computeWinProbability } from './demoCosts.js';
 import { renderTradeScreenshot, fmtIstFull, syncShotToCloud, syncLedgerToCloud } from './chartShot.js';
 import {
@@ -122,6 +122,7 @@ export function usdFmt(v) {
 export function computeDemoSize({ account, pair, entry, sl, freeMarginUsd, equityUsd, targetRiskUsdOverride = 0, maxFlexRiskUsd = 0, convictionGrade = '' }) {
   const s = account.settings || {};
   const qUsd = quoteToUsdRate(pair, entry, s);
+  const unitCost = estimateMarketCosts(pair, { entry, sl, units: 1, quoteToUsd: qUsd, settings: s });
   return sizePositionForAsset({
     pair,
     entry,
@@ -132,6 +133,7 @@ export function computeDemoSize({ account, pair, entry, sl, freeMarginUsd, equit
     targetRiskUsdOverride,
     maxFlexRiskUsd,
     convictionGrade,
+    estCostPerUnitUsd: unitCost.totalCostUsd,
     settings: s,
   });
 }
@@ -352,7 +354,7 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
   }
   const today = new Date().toISOString().slice(0, 10);
   if (account.dailyLossDate === today) {
-    const capPct = Number(account.settings?.dailyLossCapPct) || 3.0;
+    const capPct = Number(account.settings?.dailyLossCapPct) || 1.0;
     const capUsd = (account.startingBalance || 100000) * (capPct / 100);
     if ((account.dailyLossUsd || 0) >= capUsd) {
       return { ok: false, reason: `Fund Guard: Daily loss cap (-$${capUsd.toFixed(2)} / ${capPct}%) hit!` };
@@ -928,7 +930,7 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           htfBias: record.htfBias, side: sidePlan, adx: snap.tr?.adx ?? null, newsRisk: record.newsRisk,
           learnedSummary: learned, features: featTags, riskUsd: Math.max(0.5, minRisk1), rewardUsd: Math.max(1, minRew1), costUsd: minCostEst?.totalCostUsd || 0,
         });
-        const capPct = Number(s.dailyLossCapPct) || 3.0;
+        const capPct = Number(s.dailyLossCapPct) || 1.0;
         const dailyCapUsd = (account.startingBalance || 100000) * (capPct / 100);
         const today = new Date().toISOString().slice(0, 10);
         const conv = evaluateConviction({

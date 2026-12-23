@@ -30,13 +30,14 @@ export function evaluateConviction({
   const baseEquity = Math.max(1, Number(equityUsd) || 100000);
   const isProp = baseEquity >= 20000;
   const isMicro = baseEquity < 300;
-  const defaultMinRisk = isMicro ? 1.0 : isProp ? Number((baseEquity * 0.0025).toFixed(2)) : Number((baseEquity * 0.005).toFixed(2));
-  const defaultMaxRisk = isMicro ? 10.0 : isProp ? Number((baseEquity * 0.01).toFixed(2)) : Number((baseEquity * 0.025).toFixed(2));
+  const defaultMinRisk = isMicro ? 1.0 : isProp ? Number(Math.min(100, baseEquity * 0.001).toFixed(2)) : Number((baseEquity * 0.005).toFixed(2));
+  const defaultMaxRisk = isMicro ? 10.0 : isProp ? Number(Math.min(200, baseEquity * 0.002).toFixed(2)) : Number((baseEquity * 0.025).toFixed(2));
   const eqCapPct = isMicro ? 0.10 : isProp ? 0.01 : 0.03;
   const eqHardCap = Math.min(Math.max(1, Number(settings.maxRiskUsd) || defaultMaxRisk), baseEquity * eqCapPct);
   const minRiskUsd = Math.max(0.5, Math.min(eqHardCap, Number(settings.minRiskUsd) || defaultMinRisk));
   const maxRiskUsd = Math.max(minRiskUsd, Math.min(eqHardCap, Number(settings.maxRiskUsd) || defaultMaxRisk));
-  const flatRiskPct = Math.max(0.1, Math.min(isProp ? 1.0 : 10, Number(settings.riskPct) || (isProp ? 0.75 : 1.5)));
+  const riskSpan = Math.max(0, maxRiskUsd - minRiskUsd);
+  const flatRiskPct = Math.max(0.05, Math.min(isProp ? 1.0 : 10, Number(settings.riskPct) || (isProp ? 0.15 : 1.5)));
   const edgeVsBe = Number(winProbPct) - Number(beWrPct);
   const dist = Math.abs((Number(score) || 50) - 50);
   const htf = String(htfBias || '').toUpperCase();
@@ -114,27 +115,27 @@ export function evaluateConviction({
   if (pts >= 74 && checklistPassed >= 8 && htfAligned && newsRisk === 'LOW' && edgeVsBe >= 12 && recentLossStreak < 2) {
     grade = 'A+'; tier = 'MAX CONVICTION'; autoMode = 'LIVE';
     rawRisk = isProp
-      ? Math.min(maxRiskUsd, baseEquity * 0.0085 + (pts - 74) * (baseEquity * 0.00015))
+      ? minRiskUsd + riskSpan * (0.80 + 0.20 * Math.min(1, (pts - 74) / 16))
       : Math.min(maxRiskUsd, baseEquity * (isMicro ? 0.08 : 0.020) + (pts - 74) * (baseEquity * 0.0004));
     flexCap = maxRiskUsd;
   } else if (pts >= 60 && checklistPassed >= 7 && htfAligned && newsRisk === 'LOW' && edgeVsBe >= 9) {
     grade = 'A'; tier = 'HIGH CONVICTION'; autoMode = 'LIVE';
     rawRisk = isProp
-      ? baseEquity * 0.0065 + ((pts - 60) / 14) * (baseEquity * 0.0020)
+      ? minRiskUsd + riskSpan * (0.55 + 0.25 * Math.min(1, (pts - 60) / 14))
       : baseEquity * (isMicro ? 0.05 : 0.015) + ((pts - 60) / 14) * (baseEquity * (isMicro ? 0.025 : 0.005));
-    flexCap = Math.min(maxRiskUsd, baseEquity * (isProp ? 0.0095 : isMicro ? 0.08 : 0.022));
+    flexCap = isProp ? (minRiskUsd + riskSpan * 0.90) : Math.min(maxRiskUsd, baseEquity * (isMicro ? 0.08 : 0.022));
   } else if (pts >= 42 && checklistPassed >= 6 && (htfAligned || dist >= 16) && edgeVsBe >= 5.5) {
     grade = 'B'; tier = 'STRONG SETUP'; autoMode = (dist >= 16 && checklistPassed >= 7 && htfAligned) ? 'LIVE' : 'ARM';
     rawRisk = isProp
-      ? baseEquity * 0.0040 + ((pts - 42) / 18) * (baseEquity * 0.0025)
+      ? minRiskUsd + riskSpan * (0.25 + 0.30 * Math.min(1, (pts - 42) / 18))
       : baseEquity * (isMicro ? 0.025 : 0.008) + ((pts - 42) / 18) * (baseEquity * (isMicro ? 0.02 : 0.006));
-    flexCap = Math.min(maxRiskUsd, baseEquity * (isProp ? 0.0075 : isMicro ? 0.05 : 0.016));
+    flexCap = isProp ? (minRiskUsd + riskSpan * 0.70) : Math.min(maxRiskUsd, baseEquity * (isMicro ? 0.05 : 0.016));
   } else if (pts >= 30 && checklistPassed >= 5 && dist >= 7 && htfAligned && edgeVsBe >= 4.0 && (emaAligned || hasSweep || hasFvg)) {
     grade = 'C'; tier = 'STANDARD SETUP'; autoMode = 'ARM';
     rawRisk = isProp
-      ? baseEquity * 0.0025 + ((pts - 30) / 12) * (baseEquity * 0.0015)
+      ? minRiskUsd + riskSpan * (0.25 * Math.min(1, (pts - 30) / 12))
       : baseEquity * (isMicro ? 0.01 : 0.005) + ((pts - 30) / 12) * (baseEquity * (isMicro ? 0.01 : 0.003));
-    flexCap = Math.min(maxRiskUsd, baseEquity * (isProp ? 0.0050 : isMicro ? 0.0275 : 0.010));
+    flexCap = isProp ? (minRiskUsd + riskSpan * 0.45) : Math.min(maxRiskUsd, baseEquity * (isMicro ? 0.0275 : 0.010));
   } else {
     return {
       ...base,
@@ -145,12 +146,12 @@ export function evaluateConviction({
 
   // Throttle slightly during losing streak so capital stays safe
   if (recentLossStreak >= 2) {
-    rawRisk *= 0.65;
-    flexCap = Math.min(flexCap, baseEquity * (isProp ? 0.0050 : isMicro ? 0.04 : 0.012));
+    rawRisk = isProp ? (minRiskUsd + (rawRisk - minRiskUsd) * 0.40) : (rawRisk * 0.65);
+    flexCap = Math.min(flexCap, isProp ? (minRiskUsd + riskSpan * 0.35) : (baseEquity * (isMicro ? 0.04 : 0.012)));
     reasons.push('Loss-streak guard (-35%)');
   }
 
-  // Cap by equity %, hard user maxRiskUsd ceiling ($1,000 on $100K), and remaining daily budget
+  // Cap by equity %, hard user maxRiskUsd ceiling ($200 default on $100K), and remaining daily budget
   const capNow = Math.max(0, Math.min(eqHardCap, remDaily));
   const maxFlexRiskUsd = Number(Math.min(flexCap, capNow).toFixed(2));
   const targetRiskUsd = Number(Math.max(Math.min(minRiskUsd, maxFlexRiskUsd), Math.min(rawRisk, maxFlexRiskUsd)).toFixed(2));

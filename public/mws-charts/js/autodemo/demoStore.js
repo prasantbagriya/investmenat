@@ -1,4 +1,4 @@
-// Dedicated Isolated Storage for AI Demo ($100,000 · FX-Only · Max Risk $1,000) Paper Trader.
+// Dedicated Isolated Storage for AI Demo ($100,000 · FX-Only · $100-$200 All-In Risk) Paper Trader.
 // Uses its OWN IndexedDB database ('investmant_autodemo_v1') with localStorage fallback
 // so main app data & files stay completely untouched.
 
@@ -31,9 +31,9 @@ export const DEFAULT_ACCOUNT = () => ({
     reentryCooldownMin: 60,
     spotMaxMarginUsd: 1500.0,
     dynamicRisk: true,
-    minRiskUsd: 250.0,
-    maxRiskUsd: 1000.0,
-    riskPct: 0.75,
+    minRiskUsd: 100.0,
+    maxRiskUsd: 200.0,
+    riskPct: 0.15,
     maxOpen: 5,
     maxLev: 20,
     fxMaxLev: 100,
@@ -44,7 +44,7 @@ export const DEFAULT_ACCOUNT = () => ({
     maxScoreSell: 36,
     minChecklist: 6,
     allowConditionalArm: true,
-    dailyLossCapPct: 3.0,
+    dailyLossCapPct: 1.0,
     fxCommissionMode: 'standard',
     intervalSec: 60,
   },

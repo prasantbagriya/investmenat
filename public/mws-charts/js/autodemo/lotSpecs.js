@@ -270,6 +270,7 @@ export function sizePositionForAsset({
   targetRiskUsdOverride = 0,
   maxFlexRiskUsd = 0,
   convictionGrade = '',
+  estCostPerUnitUsd = 0,
   settings = {},
 }) {
   const spec = getLotSpec(pair);
@@ -278,6 +279,8 @@ export function sizePositionForAsset({
   const qUsd = Math.max(0, Number(quoteToUsd) || 1);
   const stopDistQuote = Math.abs(px - stop);
   const stopDistUsd = stopDistQuote * qUsd;
+  const costPerUnitUsd = Math.max(0, Number(estCostPerUnitUsd) || 0);
+  const effStopDistUsd = stopDistUsd + costPerUnitUsd;
 
   if (!Number.isFinite(px) || px <= 0 || !Number.isFinite(stopDistUsd) || stopDistUsd <= 0) {
     return { ok: false, blocked: 'INVALID_SL', spec, minSpecLabel: formatMinSpec(spec), reason: 'Invalid entry/SL distance' };
@@ -286,9 +289,9 @@ export function sizePositionForAsset({
   const lev = resolveAssetLeverage(spec, settings);
   const baseEquity = Math.max(1, Number(equityUsd) || 100000);
   const isProp = baseEquity >= 20000;
-  const riskPct = Math.max(0.1, Math.min(isProp ? 1.0 : 10, Number(settings.riskPct) || (isProp ? 0.75 : 1.5)));
-  const defaultMaxRisk = baseEquity < 300 ? 10.0 : isProp ? Number((baseEquity * 0.01).toFixed(2)) : Number((baseEquity * 0.025).toFixed(2));
-  const riskCeiling = isProp ? Math.min(defaultMaxRisk, Number(settings.maxRiskUsd) || defaultMaxRisk) : Math.max(10, baseEquity * 0.10);
+  const riskPct = Math.max(0.05, Math.min(isProp ? 1.0 : 10, Number(settings.riskPct) || (isProp ? 0.15 : 1.5)));
+  const defaultMaxRisk = baseEquity < 300 ? 10.0 : isProp ? Number(Math.min(200, baseEquity * 0.002).toFixed(2)) : Number((baseEquity * 0.025).toFixed(2));
+  const riskCeiling = isProp ? Number((baseEquity * 0.01).toFixed(2)) : Math.max(10, baseEquity * 0.10);
   const hardMaxRisk = Math.max(1, Math.min(riskCeiling, Number(settings.maxRiskUsd) || defaultMaxRisk));
   const targetRiskUsd = targetRiskUsdOverride > 0
     ? Math.min(hardMaxRisk, Number(targetRiskUsdOverride))
@@ -302,10 +305,11 @@ export function sizePositionForAsset({
   const minLotNotionalUsd = spec.minUnits * notionalPerUnitUsd;
   const minLotMarginUsd = spec.minUnits * marginPerUnitUsd;
   const minLotRiskUsd = spec.minUnits * stopDistUsd;
+  const minLotAllInRiskUsd = spec.minUnits * effStopDistUsd;
   const minLotLabel = formatLotLabel(spec, spec.minLot, spec.minUnits);
 
-  // Raw units that fit target risk AND usable margin (85% safety buffer of free cash; Spot 1x capped per coin so 1 coin never eats the whole account)
-  let rawUnits = targetRiskUsd / stopDistUsd;
+  // Raw units sized so ALL-IN risk (SL + est spread/comm/slippage) stays inside targetRiskUsd!
+  let rawUnits = targetRiskUsd / effStopDistUsd;
   const spotMaxAllowed = Math.max(100, baseEquity * 0.50);
   const defaultSpotCap = baseEquity < 300 ? 25 : isProp ? Number((baseEquity * 0.05).toFixed(2)) : Number((baseEquity * 0.15).toFixed(2));
   const spotCapUsd = Math.max(5, Math.min(spotMaxAllowed, Number(settings.spotMaxMarginUsd) || defaultSpotCap));
@@ -318,33 +322,33 @@ export function sizePositionForAsset({
     capped = true;
   }
 
-  // Floor snap down to broker's real step size; only flex to EXACT minUnits if conviction flexCapUsd covers it!
+  // Floor snap down to broker's real step size; only flex to EXACT minUnits if ALL-IN risk stays <= flexCapUsd!
   let units = snapDown(rawUnits, spec.unitStep);
   let flexed = false;
   let flexNote = '';
-  if (units < spec.minUnits && minLotRiskUsd <= flexCapUsd && minLotMarginUsd <= usableMarginUsd && freeMarginUsd >= minReserveUsd) {
+  if (units < spec.minUnits && minLotAllInRiskUsd <= flexCapUsd && minLotMarginUsd <= usableMarginUsd && freeMarginUsd >= minReserveUsd) {
     units = spec.minUnits;
     flexed = true;
-    flexNote = `Adjusted $${targetRiskUsd.toFixed(2)}→$${minLotRiskUsd.toFixed(2)} (min ${minLotLabel}${convictionGrade ? `, ${convictionGrade}-grade` : ''})`;
+    flexNote = `Adjusted $${targetRiskUsd.toFixed(2)}→$${minLotAllInRiskUsd.toFixed(2)} all-in (min ${minLotLabel}${convictionGrade ? `, ${convictionGrade}-grade` : ''})`;
   }
   const lots = snapDown(units / spec.contractSize, spec.lotStep);
 
   // Gate 1: Minimum lot/step affordability check
   if (units < spec.minUnits) {
-    if (minLotRiskUsd > flexCapUsd && minLotMarginUsd > usableMarginUsd) {
+    if (minLotAllInRiskUsd > flexCapUsd && minLotMarginUsd > usableMarginUsd) {
       return {
         ok: false, blocked: 'LOT_TOO_BIG', spec, leverageUsed: lev,
         minSpecLabel: formatMinSpec(spec), minLotRiskUsd: Number(minLotRiskUsd.toFixed(2)),
         minLotMarginUsd: Number(minLotMarginUsd.toFixed(2)), minLotNotionalUsd: Number(minLotNotionalUsd.toFixed(2)),
-        reason: `SKIP: Min ${minLotLabel} needs $${minLotMarginUsd.toFixed(2)} margin (free $${freeMarginUsd.toFixed(2)}) & SL risk $${minLotRiskUsd.toFixed(2)} > $${flexCapUsd.toFixed(2)} max cap`,
+        reason: `SKIP: Min ${minLotLabel} needs $${minLotMarginUsd.toFixed(2)} margin (free $${freeMarginUsd.toFixed(2)}) & SL risk $${minLotAllInRiskUsd.toFixed(2)} > $${flexCapUsd.toFixed(2)} max cap`,
       };
     }
-    if (minLotRiskUsd > flexCapUsd) {
+    if (minLotAllInRiskUsd > flexCapUsd) {
       return {
         ok: false, blocked: 'LOT_TOO_BIG', spec, leverageUsed: lev,
         minSpecLabel: formatMinSpec(spec), minLotRiskUsd: Number(minLotRiskUsd.toFixed(2)),
         minLotMarginUsd: Number(minLotMarginUsd.toFixed(2)), minLotNotionalUsd: Number(minLotNotionalUsd.toFixed(2)),
-        reason: `SKIP: Min ${minLotLabel} SL risk $${minLotRiskUsd.toFixed(2)} > $${flexCapUsd.toFixed(2)} cap${convictionGrade ? ` (${convictionGrade})` : ''}`,
+        reason: `SKIP: Min ${minLotLabel} SL risk $${minLotAllInRiskUsd.toFixed(2)} (incl. costs) > $${flexCapUsd.toFixed(2)} cap${convictionGrade ? ` (${convictionGrade})` : ''}`,
       };
     }
     return {
@@ -358,6 +362,8 @@ export function sizePositionForAsset({
   const notionalUsd = units * notionalPerUnitUsd;
   const marginUsd = notionalUsd / lev;
   const actualRiskUsd = units * stopDistUsd;
+  const estCostUsd = units * costPerUnitUsd;
+  const allInRiskUsd = actualRiskUsd + estCostUsd;
 
   // Gate 2: Exchange minimum notional (e.g. $50 BTCUSDT.P, $20 ETHUSDT.P, $5 Binance Spot)
   if (spec.minNotionalUsd > 0 && notionalUsd < spec.minNotionalUsd) {
@@ -405,6 +411,8 @@ export function sizePositionForAsset({
     notionalUsd: Number(notionalUsd.toFixed(2)),
     marginUsd: Number(marginUsd.toFixed(2)),
     riskUsd: Number(actualRiskUsd.toFixed(2)),
+    estCostUsd: Number(estCostUsd.toFixed(2)),
+    allInRiskUsd: Number(allInRiskUsd.toFixed(2)),
     targetRiskUsd: Number(targetRiskUsd.toFixed(2)),
     minLotRiskUsd: Number(minLotRiskUsd.toFixed(2)),
     minLotMarginUsd: Number(minLotMarginUsd.toFixed(2)),

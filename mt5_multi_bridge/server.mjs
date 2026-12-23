@@ -162,7 +162,7 @@ async function triggerScan(tf = 'ALL', triggerSource = 'timer') {
   scanBusy = true;
   try {
     if (tf === 'ALL' || tf === 'BOTH' || tf === 'MTF') {
-      const tfs = ['1H', '15m', '5m', '3m'];
+      const tfs = ['15m', '5m', '3m', '1m'];
       const results = [];
       for (const t of tfs) {
         results.push(await runAutoCycle({ registry, liveState, barCache, enqueueCmd, auditLog, tf: t, triggerSource }));
@@ -171,7 +171,7 @@ async function triggerScan(tf = 'ALL', triggerSource = 'timer') {
       lastCycle = {
         startedAt: results[0]?.startedAt || new Date().toISOString(),
         finishedAt: results[results.length - 1]?.finishedAt || new Date().toISOString(),
-        tf: '3m+5m+15m+1H',
+        tf: '1m+3m+5m+15m',
         triggerSource,
         count: merged.length,
         liveReady: merged.filter((s) => s.statusLabel === 'LIVE READY').length,
@@ -188,9 +188,9 @@ async function triggerScan(tf = 'ALL', triggerSource = 'timer') {
   return lastCycle;
 }
 
-// Run first full multi-TF (3m + 5m + 15m + 1H) signal scan on startup + every 60 seconds
+// Run first Gold-only scalping (1m + 3m + 5m + 15m) scan on startup + every 30 seconds
 setTimeout(() => { triggerScan('ALL', 'startup').catch(() => {}); }, 2500);
-setInterval(() => { triggerScan('ALL', 'cron60s').catch(() => {}); }, 60_000);
+setInterval(() => { triggerScan('ALL', 'cron30s').catch(() => {}); }, 30_000);
 
 // Zero-config local MT5 File Bridge poll (works on EC2/PC with NO WebRequest whitelist required!)
 async function pollFileBridge() {
@@ -276,7 +276,7 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/mt5-hub/scan-now' && req.method === 'POST') {
       const b = await readJson(req);
-      const tf = ['3m', '5m', '15m', '1H', '4H', 'ALL', 'BOTH'].includes(b.tf) ? b.tf : 'ALL';
+      const tf = ['1m', '3m', '5m', '15m', '1H', '4H', 'ALL', 'BOTH'].includes(b.tf) ? b.tf : 'ALL';
       const out = await triggerScan(tf, 'manual');
       return sendJson(res, 200, { ok: true, ...out });
     }

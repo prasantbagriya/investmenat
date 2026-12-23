@@ -11,12 +11,6 @@ import {
 
 export const FX_PAIRS = [
   { key: 'MT5:XAUUSD', label: 'XAUUSD', group: 'forex', tag: 'FX', yahoo: 'GC=F', cur: ['USD'] },
-  { key: 'MT5:XAGUSD', label: 'XAGUSD', group: 'forex', tag: 'FX', yahoo: 'SI=F', cur: ['USD'] },
-  { key: 'MT5:EURUSD', label: 'EURUSD', group: 'forex', tag: 'FX', yahoo: 'EURUSD=X', cur: ['EUR', 'USD'] },
-  { key: 'MT5:GBPUSD', label: 'GBPUSD', group: 'forex', tag: 'FX', yahoo: 'GBPUSD=X', cur: ['GBP', 'USD'] },
-  { key: 'MT5:USDJPY', label: 'USDJPY', group: 'forex', tag: 'FX', yahoo: 'USDJPY=X', cur: ['USD', 'JPY'] },
-  { key: 'MT5:GBPJPY', label: 'GBPJPY', group: 'forex', tag: 'FX', yahoo: 'GBPJPY=X', cur: ['GBP', 'JPY'] },
-  { key: 'MT5:AUDUSD', label: 'AUDUSD', group: 'forex', tag: 'FX', yahoo: 'AUDUSD=X', cur: ['AUD', 'USD'] },
 ];
 const PAIR_MAP = Object.fromEntries(FX_PAIRS.map((p) => [p.key, p]));
 
@@ -26,12 +20,12 @@ const lastAutoEntryMs = new Map(); // `${accountId}|${symKey}` -> ts
 const dayStartEquity = new Map();  // `${accountId}|${YYYY-MM-DD}` -> equity
 
 function tfToYahoo(tf) {
-  if (tf === '3m') return { interval: '1m', range: '1d' };
+  if (tf === '1m' || tf === '3m') return { interval: '1m', range: '1d' };
   if (tf === '5m') return { interval: '5m', range: '5d' };
   if (tf === '15m') return { interval: '15m', range: '5d' };
   if (tf === '1H') return { interval: '60m', range: '1mo' };
   if (tf === '1D') return { interval: '1d', range: '1y' };
-  return { interval: '60m', range: '1mo' };
+  return { interval: '5m', range: '5d' };
 }
 
 function aggregateBars(bars, bucketSec) {
@@ -57,7 +51,7 @@ function aggregateBars(bars, bucketSec) {
 async function fetchYahooBars(ticker, tf) {
   const k = `${ticker}|${tf}`;
   const hit = yahooCache.get(k);
-  const ttl = tf === '1D' ? 30 * 60_000 : tf === '1H' ? 5 * 60_000 : 2 * 60_000;
+  const ttl = tf === '1D' ? 30 * 60_000 : tf === '1H' ? 5 * 60_000 : 30_000;
   if (hit && Date.now() - hit.ts < ttl) return hit.bars;
   const { interval, range } = tfToYahoo(tf);
   const ctrl = new AbortController();
@@ -173,7 +167,8 @@ export async function runAutoCycle({ registry, liveState, barCache, enqueueCmd, 
   const jpyBars = await fetchYahooBars('USDJPY=X', '1H');
   const usdJpy = jpyBars?.length ? jpyBars[jpyBars.length - 1][4] : 155;
 
-  const htfTf = tf === '1H' ? '1D' : tf === '15m' ? '1H' : '15m';
+  const isScalp = tf === '1m' || tf === '3m' || tf === '5m';
+  const htfTf = tf === '1H' ? '1D' : tf === '15m' ? '1H' : tf === '1m' ? '5m' : '15m';
   const signals = [];
 
   for (const pair of FX_PAIRS) {
@@ -190,10 +185,10 @@ export async function runAutoCycle({ registry, liveState, barCache, enqueueCmd, 
 
     const settings = {
       strictChartAi: true,
-      minScoreBuy: 64,
-      maxScoreSell: 36,
-      minChecklist: 5,
-      maxCostPctOfRisk: 18,
+      minScoreBuy: isScalp ? 62 : 64,
+      maxScoreSell: isScalp ? 38 : 36,
+      minChecklist: isScalp ? 4 : 5,
+      maxCostPctOfRisk: 22,
       dailyLossCapPct: 1.0,
       riskPct: 0.15,
       minRiskUsd: Math.min(100, Math.max(2, refEquity * 0.001)),
@@ -284,7 +279,7 @@ export async function runAutoCycle({ registry, liveState, barCache, enqueueCmd, 
     const maxLots = Math.max(0.01, Math.min(Number(rec.maxOrderLots) || 0.1, Number(st.maxOrderLots) || 0.1));
     const riskPct = Math.max(0.05, Math.min(1.0, Number(rec.riskPct) || 0.2));
     const maxRiskUsd = Math.max(2, Math.min(500, Number(rec.maxRiskUsd) || Math.min(200, eq * 0.002)));
-    const cooldownMin = Math.max(15, Number(rec.reentryCooldownMin) || 60);
+    const cooldownMin = Math.max(2, Number(rec.reentryCooldownMin) || 5);
 
     for (const sig of signals) {
       if (openPositions.length >= maxOpen) break;

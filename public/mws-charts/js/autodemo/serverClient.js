@@ -17,7 +17,8 @@ export function clearShotBlobCache() {
   _shotBlobCache.clear();
 }
 let _fbTokCache = { tok: '', expMs: 0 };
-function requestParentIdToken(timeoutMs = 2500) {
+let _fbTokNegUntil = 0;
+function requestParentIdToken(timeoutMs = 1200) {
   return new Promise((resolve) => {
     if (typeof window === 'undefined' || !window.parent || window.parent === window) return resolve('');
     const requestId = 'fbtok_' + Math.random().toString(36).slice(2, 9);
@@ -36,11 +37,14 @@ function requestParentIdToken(timeoutMs = 2500) {
 }
 async function getAutoAuthToken(forceRefresh = false) {
   if (!forceRefresh && _fbTokCache.tok && Date.now() < _fbTokCache.expMs) return _fbTokCache.tok;
+  if (!forceRefresh && Date.now() < _fbTokNegUntil) return getServerDemoToken();
   const fbTok = await requestParentIdToken();
   if (fbTok) {
     _fbTokCache = { tok: fbTok, expMs: Date.now() + 25 * 60_000 };
+    _fbTokNegUntil = 0;
     return fbTok;
   }
+  _fbTokNegUntil = Date.now() + 30_000;
   return getServerDemoToken();
 }
 
@@ -75,6 +79,7 @@ export function setServerDemoToken(token) {
     if (clean) sessionStorage.setItem(TOKEN_KEY, clean);
     else { sessionStorage.removeItem(TOKEN_KEY); localStorage.removeItem(TOKEN_KEY); }
     _fbTokCache = { tok: '', expMs: 0 };
+    _fbTokNegUntil = 0;
     clearShotBlobCache();
   } catch {}
 }

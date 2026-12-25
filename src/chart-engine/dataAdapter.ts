@@ -215,6 +215,21 @@ export function rawArrayToMwsBars(data: any[]): MwsBars {
   return candlesToMwsBars(mapped);
 }
 
+const _MWS_BARS_CACHE = new Map<string, { ts: number; bars: MwsBars; source: string }>();
+const _MWS_BARS_INFLIGHT = new Map<string, Promise<{ bars: MwsBars; source: string }>>();
+const _MT5_DOWN_KEY = 'mws_mt5_bridge_down_until';
+let _mt5DownUntil = (() => {
+  try { return Number(sessionStorage.getItem(_MT5_DOWN_KEY) || 0); } catch { return 0; }
+})();
+
+function isLocalOrigin(): boolean {
+  return typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+}
+
+function barsTtlMs(tf: string): number {
+  return ['1D', 'D', '1W', 'W', '1M', 'M'].includes(tf) ? 60_000 : 20_000;
+}
+
 export async function loadMwsBars(
   symbol: string,
   timeframe: string,
@@ -222,6 +237,8 @@ export async function loadMwsBars(
 ): Promise<{ bars: MwsBars; meta: MwsMeta; unsubscribe: (() => void) | null; source: string }> {
   const meta = parseInstrumentMeta(symbol, timeframe);
   const { span, type } = parseTimeframe(timeframe);
+  const cacheKey = `${symbol.toUpperCase()}|${timeframe}`;
+  const cached = _MWS_BARS_CACHE.get(cacheKey);
   let limit = 1500;
   if (type === 'hour') limit = 2000;
   if (type === 'day' || type === 'week' || type === 'month') limit = 3000;
@@ -244,8 +261,12 @@ export async function loadMwsBars(
   // 2. Crypto via Binance REST + WebSocket
   if (isCryptoSymbol(symbol)) {
     const cleanSym = getBinanceSymbol(symbol.includes(':') ? symbol.split(':')[1] : symbol);
-    const candles = (await fetchBinanceBars(cleanSym, span, type, limit)) || [];
-    const bars = candlesToMwsBars(candles);
+    const bars = (cached && Date.now() - cached.ts < barsTtlMs(timeframe))
+      ? cached.bars
+      : candlesToMwsBars((await fetchBinanceBars(cleanSym, span, type, limit)) || []);
+    if (bars.time.length > 0 && (!cached || Date.now() - cached.ts >= barsTtlMs(timeframe))) {
+      _MWS_BARS_CACHE.set(cacheKey, { ts: Date.now(), bars, source: 'Binance Live' });
+    }
     let unsubscribe: (() => void) | null = null;
     if (onTick) {
       unsubscribe = subscribeToBinanceTicks(cleanSym, span, type, (c: any) => {
@@ -262,51 +283,56 @@ export async function loadMwsBars(
     return { bars, meta, unsubscribe, source: 'Binance Live' };
   }
 
-  // 2.5 Forex / MT5: try Local MWS_Feed MT5 bridge first (works on localhost AND Firebase when local server runs), then MetaApi SDK
+  // 2.5 Forex / MT5: fast single-probe local bridge (with 90s negative circuit breaker), then MetaApi SDK, then BiQuote MT5
   if (isForexSymbol(symbol)) {
     const cleanFx = symbol.includes(':') ? symbol.split(':')[1] : symbol;
-    const bridgeBases = [
-      ...(typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? [''] : []),
-      'http://localhost:3000',
-      'http://127.0.0.1:3000',
-    ];
-    for (const base of bridgeBases) {
-      try {
-        const ctrl = new AbortController();
-        const timerId = setTimeout(() => ctrl.abort(), 8000);
-        const r = await fetch(`${base}/api/mt5/history?symbol=${encodeURIComponent(cleanFx)}&tf=${encodeURIComponent(timeframe)}&count=1000`, {
-          signal: ctrl.signal,
-          mode: 'cors',
-        });
-        clearTimeout(timerId);
-        if (r.ok) {
-          const j = await r.json();
-          if (Array.isArray(j?.bars) && j.bars.length > 0) {
-            const bars = candlesToMwsBars(
-              j.bars.map((b: any) => ({ timestamp: b[0], open: b[1], high: b[2], low: b[3], close: b[4], volume: b[5] }))
-            );
-            let unsubscribe: (() => void) | null = null;
-            if (onTick) {
-              const poll = setInterval(async () => {
-                try {
-                  const tr = await fetch(`${base}/api/mt5/ticks`);
-                  if (!tr.ok) return;
-                  const td = await tr.json();
-                  const m = td?.t?.find((x: any) => x.s === cleanFx || String(x.s).toUpperCase().startsWith(cleanFx.toUpperCase()));
-                  if (m && m.b > 0) {
-                    const tSec = Math.floor((m.ms || Date.now()) / 1000);
-                    const bt = Math.floor(tSec / meta.tfSec) * meta.tfSec;
-                    onTick({ time: bt, open: m.b, high: m.b, low: m.b, close: m.b, volume: m.v || 0 });
-                  }
-                } catch {}
-              }, 500);
-              unsubscribe = () => clearInterval(poll);
+    if (Date.now() >= _mt5DownUntil) {
+      const bridgeBases = isLocalOrigin() ? ['', 'http://localhost:3000'] : ['http://localhost:3000'];
+      const probeMs = isLocalOrigin() ? 1600 : 700;
+      for (const base of bridgeBases) {
+        try {
+          const ctrl = new AbortController();
+          const timerId = setTimeout(() => ctrl.abort(), probeMs);
+          const r = await fetch(`${base}/api/mt5/history?symbol=${encodeURIComponent(cleanFx)}&tf=${encodeURIComponent(timeframe)}&count=1000`, {
+            signal: ctrl.signal,
+            mode: 'cors',
+          });
+          clearTimeout(timerId);
+          if (r.ok) {
+            const j = await r.json();
+            if (Array.isArray(j?.bars) && j.bars.length > 0) {
+              _mt5DownUntil = 0;
+              try { sessionStorage.removeItem(_MT5_DOWN_KEY); } catch {}
+              const bars = candlesToMwsBars(
+                j.bars.map((b: any) => ({ timestamp: b[0], open: b[1], high: b[2], low: b[3], close: b[4], volume: b[5] }))
+              );
+              let unsubscribe: (() => void) | null = null;
+              if (onTick) {
+                const poll = setInterval(async () => {
+                  if (document.hidden) return;
+                  try {
+                    const tr = await fetch(`${base}/api/mt5/ticks`, { signal: AbortSignal.timeout(1500) });
+                    if (!tr.ok) return;
+                    const td = await tr.json();
+                    const m = td?.t?.find((x: any) => x.s === cleanFx || String(x.s).toUpperCase().startsWith(cleanFx.toUpperCase()));
+                    if (m && m.b > 0) {
+                      const tSec = Math.floor((m.ms || Date.now()) / 1000);
+                      const bt = Math.floor(tSec / meta.tfSec) * meta.tfSec;
+                      onTick({ time: bt, open: m.b, high: m.b, low: m.b, close: m.b, volume: m.v || 0 });
+                    }
+                  } catch {}
+                }, 650);
+                unsubscribe = () => clearInterval(poll);
+              }
+              return { bars, meta, unsubscribe, source: 'MT5 MWS_Feed Live' };
             }
-            return { bars, meta, unsubscribe, source: 'MT5 MWS_Feed Live' };
           }
+          _mt5DownUntil = Date.now() + 90_000;
+          try { sessionStorage.setItem(_MT5_DOWN_KEY, String(_mt5DownUntil)); } catch {}
+        } catch {
+          _mt5DownUntil = Date.now() + 90_000;
+          try { sessionStorage.setItem(_MT5_DOWN_KEY, String(_mt5DownUntil)); } catch {}
         }
-      } catch {
-        // try next bridge
       }
     }
 
@@ -339,41 +365,62 @@ export async function loadMwsBars(
       const cleanSym = symbol.replace(/^(MT5|FX):/i, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
       const ivMap: Record<string, string> = { '1m': '1m', '3m': '5m', '5m': '5m', '10m': '15m', '15m': '15m', '30m': '30m', '1h': '1h', '1H': '1h', '4h': '4h', '4H': '4h', '1W': '1w', 'W': '1w', '1M': '1M', 'M': '1M' };
       const iv = ivMap[timeframe] || '1d';
-      const r = await fetch(`https://biquote.io/api/${encodeURIComponent(cleanSym)}/ohlc?interval=${encodeURIComponent(iv)}&limit=500`);
-      if (r.ok) {
-        const d = await r.json();
-        const rows = Array.isArray(d?.bars) ? d.bars : [];
-        const candles = rows
-          .map((b: any) => ({
-            timestamp: new Date(b.openTime).getTime(),
-            open: Number(b.open),
-            high: Number(b.high),
-            low: Number(b.low),
-            close: Number(b.close),
-            volume: Number(b.tickVolume || b.volume || 0),
-          }))
-          .filter((c: any) => Number.isFinite(c.timestamp) && c.close > 0)
-          .sort((a: any, b: any) => a.timestamp - b.timestamp);
-        if (candles.length > 0) {
-          let unsubscribe: (() => void) | null = null;
-          if (onTick) {
-            const poll = setInterval(async () => {
-              try {
-                const qr = await fetch(`https://biquote.io/api/${encodeURIComponent(cleanSym)}`);
-                if (!qr.ok) return;
-                const qd = await qr.json();
-                const ltp = Number(qd?.bid || qd?.mid || qd?.ask || 0);
-                if (ltp > 0) {
-                  const tSec = Math.floor(Date.now() / 1000);
-                  const bt = Math.floor(tSec / meta.tfSec) * meta.tfSec;
-                  onTick({ time: bt, open: ltp, high: ltp, low: ltp, close: ltp, volume: 0 });
-                }
-              } catch {}
-            }, 2000);
-            unsubscribe = () => clearInterval(poll);
-          }
-          return { bars: candlesToMwsBars(candles), meta, unsubscribe, source: 'BiQuote MT5 Live' };
+      const fresh = cached && Date.now() - cached.ts < barsTtlMs(timeframe) ? cached : null;
+      let bars: MwsBars | null = fresh ? fresh.bars : null;
+      if (!bars) {
+        let p = _MWS_BARS_INFLIGHT.get(cacheKey);
+        if (!p) {
+          p = fetch(`https://biquote.io/api/${encodeURIComponent(cleanSym)}/ohlc?interval=${encodeURIComponent(iv)}&limit=500`, { signal: AbortSignal.timeout(5000) })
+            .then(async (r) => {
+              if (!r.ok) return { bars: candlesToMwsBars([]), source: 'BiQuote MT5 Live' };
+              const d = await r.json();
+              const rows = Array.isArray(d?.bars) ? d.bars : [];
+              const candles = rows
+                .map((b: any) => ({
+                  timestamp: new Date(b.openTime).getTime(),
+                  open: Number(b.open),
+                  high: Number(b.high),
+                  low: Number(b.low),
+                  close: Number(b.close),
+                  volume: Number(b.tickVolume || b.volume || 0),
+                }))
+                .filter((c: any) => Number.isFinite(c.timestamp) && c.close > 0)
+                .sort((a: any, b: any) => a.timestamp - b.timestamp);
+              return { bars: candlesToMwsBars(candles), source: 'BiQuote MT5 Live' };
+            })
+            .finally(() => { _MWS_BARS_INFLIGHT.delete(cacheKey); });
+          _MWS_BARS_INFLIGHT.set(cacheKey, p);
         }
+        const loaded = await p;
+        if (loaded.bars.time.length > 0) {
+          bars = loaded.bars;
+          if (_MWS_BARS_CACHE.size >= 60) {
+            const k0 = _MWS_BARS_CACHE.keys().next().value;
+            if (k0 !== undefined) _MWS_BARS_CACHE.delete(k0);
+          }
+          _MWS_BARS_CACHE.set(cacheKey, { ts: Date.now(), bars, source: loaded.source });
+        }
+      }
+      if (bars && bars.time.length > 0) {
+        let unsubscribe: (() => void) | null = null;
+        if (onTick) {
+          const poll = setInterval(async () => {
+            if (document.hidden) return;
+            try {
+              const qr = await fetch(`https://biquote.io/api/${encodeURIComponent(cleanSym)}`, { signal: AbortSignal.timeout(3500) });
+              if (!qr.ok) return;
+              const qd = await qr.json();
+              const ltp = Number(qd?.bid || qd?.mid || qd?.ask || 0);
+              if (ltp > 0) {
+                const tSec = Math.floor(Date.now() / 1000);
+                const bt = Math.floor(tSec / meta.tfSec) * meta.tfSec;
+                onTick({ time: bt, open: ltp, high: ltp, low: ltp, close: ltp, volume: 0 });
+              }
+            } catch {}
+          }, 2500);
+          unsubscribe = () => clearInterval(poll);
+        }
+        return { bars, meta, unsubscribe, source: 'BiQuote MT5 Live' };
       }
     } catch {
       // BiQuote fallback failed
@@ -510,7 +557,7 @@ export async function loadMwsBars(
     ];
     for (const pUrl of proxyUrls) {
       try {
-        const r = await fetch(pUrl);
+        const r = await fetch(pUrl, { signal: AbortSignal.timeout(5000) });
         if (!r.ok) continue;
         const data = await r.json();
         const result = data?.chart?.result?.[0];

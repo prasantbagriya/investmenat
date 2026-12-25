@@ -80,12 +80,14 @@ const INSTRUMENTS = [
 let mt5SymbolsCache = null;
 async function getMt5Catalog() {
   if (mt5SymbolsCache) return mt5SymbolsCache;
+  if (!shouldProbeLocalBridge()) return [];
   for (const base of getMt5BridgeUrls()) {
     try {
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 3000);
+      const t = setTimeout(() => ctrl.abort(), bridgeProbeTimeoutMs());
       const r = await fetch(`${base}/api/mt5/symbols`, { signal: ctrl.signal, mode: 'cors' });
       clearTimeout(t);
+      markBridgeResult(r.ok);
       if (!r.ok) continue;
       const d = await r.json();
       if (Array.isArray(d?.symbols) && d.symbols.length > 0) {
@@ -110,7 +112,7 @@ async function getMt5Catalog() {
         return mt5SymbolsCache;
       }
     } catch {
-      // try next
+      markBridgeResult(false);
     }
   }
   return [];
@@ -328,10 +330,40 @@ async function fetchTradingViewIndiaQuotes(keys) {
 
 const CF_MARKET_PROXY = 'https://investmant-market-proxy.prashantbagriya7877.workers.dev';
 
+const _BRIDGE_DOWN_KEY = 'mws_mt5_bridge_down_until';
+const _BRIDGE_DOWN_TTL_MS = 90_000;
+let _bridgeUp = null;
+let _bridgeDownUntil = (() => {
+  try { return Number(sessionStorage.getItem(_BRIDGE_DOWN_KEY) || 0); } catch { return 0; }
+})();
+
+function isLocalHostname() {
+  return typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+}
+
+function shouldProbeLocalBridge() {
+  return Date.now() >= _bridgeDownUntil;
+}
+
+function bridgeProbeTimeoutMs() {
+  return (_bridgeUp === true || isLocalHostname()) ? 1600 : 700;
+}
+
+function markBridgeResult(ok) {
+  if (ok) {
+    _bridgeUp = true;
+    _bridgeDownUntil = 0;
+    try { sessionStorage.removeItem(_BRIDGE_DOWN_KEY); } catch {}
+  } else {
+    _bridgeUp = false;
+    _bridgeDownUntil = Date.now() + _BRIDGE_DOWN_TTL_MS;
+    try { sessionStorage.setItem(_BRIDGE_DOWN_KEY, String(_bridgeDownUntil)); } catch {}
+  }
+}
+
 function getMarketQuoteBases() {
-  const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-  const localBases = getMt5BridgeUrls();
-  return isLocal ? [...localBases, CF_MARKET_PROXY] : [CF_MARKET_PROXY, ...localBases];
+  const localBases = shouldProbeLocalBridge() ? getMt5BridgeUrls() : [];
+  return isLocalHostname() ? [...localBases, CF_MARKET_PROXY] : [CF_MARKET_PROXY, ...localBases];
 }
 
 async function fetchYahooQuote(key) {
@@ -420,51 +452,58 @@ function mapBinanceTf(tf) {
 }
 
 function getMt5BridgeUrls() {
-  const custom = localStorage.getItem('mws_local_mt5_url');
+  const custom = (() => { try { return localStorage.getItem('mws_local_mt5_url'); } catch { return ''; } })();
   const list = [];
   if (custom) list.push(custom.replace(/\/$/, ''));
-  if (typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  if (isLocalHostname()) {
     list.push('');
+    list.push('http://localhost:3000');
+  } else {
+    // Single fast loopback probe instead of double sequential timeouts on HTTPS hosting
+    list.push('http://localhost:3000');
   }
-  list.push('http://localhost:3000');
-  list.push('http://127.0.0.1:3000');
   return [...new Set(list)];
 }
 
 async function fetchLocalMt5Bars(symbol, tf) {
+  if (!shouldProbeLocalBridge()) return null;
   for (const base of getMt5BridgeUrls()) {
     try {
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 8000);
+      const t = setTimeout(() => ctrl.abort(), bridgeProbeTimeoutMs());
       const r = await fetch(`${base}/api/mt5/history?symbol=${encodeURIComponent(symbol)}&tf=${encodeURIComponent(tf)}&count=1000`, {
         signal: ctrl.signal,
         mode: 'cors',
       });
       clearTimeout(t);
-      if (!r.ok) continue;
+      if (!r.ok) { markBridgeResult(false); continue; }
       const j = await r.json();
       if (Array.isArray(j?.bars) && j.bars.length > 0) {
+        markBridgeResult(true);
         return { bars: j.bars, source: j.source || 'MT5 Terminal Live', src: 'mt5', native: tf, aggregated: false, tz_offset: j.tz_offset || 0 };
       }
+      markBridgeResult(false);
     } catch {
-      // try next bridge URL
+      markBridgeResult(false);
     }
   }
   return null;
 }
 
 async function fetchLocalMt5Ticks() {
+  if (!shouldProbeLocalBridge()) return null;
   for (const base of getMt5BridgeUrls()) {
     try {
       const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 3000);
+      const t = setTimeout(() => ctrl.abort(), bridgeProbeTimeoutMs());
       const r = await fetch(`${base}/api/mt5/ticks`, { signal: ctrl.signal, mode: 'cors' });
       clearTimeout(t);
-      if (!r.ok) continue;
+      if (!r.ok) { markBridgeResult(false); continue; }
       const j = await r.json();
-      if (Array.isArray(j?.t)) return { base, data: j };
+      if (Array.isArray(j?.t)) { markBridgeResult(true); return { base, data: j }; }
+      markBridgeResult(false);
     } catch {
-      // try next
+      markBridgeResult(false);
     }
   }
   return null;
@@ -567,9 +606,11 @@ async function fetchBiquoteBars(symbol, tf) {
   }
 }
 
-async function fetchMt5MetaApiBars(symbol, tf) {
-  const localMt5 = await fetchLocalMt5Bars(symbol, tf);
-  if (localMt5) return localMt5;
+async function fetchMt5MetaApiBars(symbol, tf, skipLocal = false) {
+  if (!skipLocal) {
+    const localMt5 = await fetchLocalMt5Bars(symbol, tf);
+    if (localMt5) return localMt5;
+  }
 
   const token = localStorage.getItem('mws_metaapi_token') || '';
   const accountId = localStorage.getItem('mws_metaapi_account_id') || '';
@@ -1218,12 +1259,31 @@ async function fetchMudrexQuotes(keys) {
   return out;
 }
 
+const _barsCache = new Map();
+const _barsInflight = new Map();
+const _BARS_CACHE_MAX = 80;
+
+function barsCacheTtlMs(tf) {
+  return ['1D', 'D', '1W', 'W', '1M', 'M'].includes(tf) ? 60_000 : 20_000;
+}
+
 async function fetchLiveBars(key, tf, opts = {}) {
   const ins = findInstrument(key);
   const startSec = Number.isFinite(Number(opts.start)) && Number(opts.start) > 0 ? Math.floor(Number(opts.start)) : null;
   const endSec = Number.isFinite(Number(opts.end)) && Number(opts.end) > 0 ? Math.floor(Number(opts.end)) : null;
   const hasRange = startSec != null || endSec != null;
 
+  const cacheKey = hasRange ? null : `${ins.key}|${tf}`;
+  if (cacheKey) {
+    const hit = _barsCache.get(cacheKey);
+    if (hit && Date.now() - hit.ts < barsCacheTtlMs(tf) && hit.res?.bars?.length) {
+      return hit.res;
+    }
+    const inflight = _barsInflight.get(cacheKey);
+    if (inflight) return inflight;
+  }
+
+  const run = (async () => {
   // Angel One Live first (when connected), then Upstox Live for Indian markets
   if (['NSE', 'BSE', 'NFO', 'BFO', 'MCX', 'CDS'].includes(ins.exch)) {
     const angRes = await fetchAngelBars(ins.key, tf, { startSec, endSec });
@@ -1235,7 +1295,7 @@ async function fetchLiveBars(key, tf, opts = {}) {
     if (!hasRange) {
       const localMt5 = await fetchLocalMt5Bars(ins.symbol, tf);
       if (localMt5) return localMt5;
-      const mt5Res = await fetchMt5MetaApiBars(ins.symbol, tf);
+      const mt5Res = await fetchMt5MetaApiBars(ins.symbol, tf, true);
       if (mt5Res) return mt5Res;
       const bqRes = await fetchBiquoteBars(ins.symbol, tf);
       if (bqRes) return bqRes;
@@ -1369,6 +1429,23 @@ async function fetchLiveBars(key, tf, opts = {}) {
   }
 
   return { bars: [], source: 'No data', src: 'free', native: tf, aggregated: false };
+  })();
+
+  if (!cacheKey) return run;
+  _barsInflight.set(cacheKey, run);
+  try {
+    const res = await run;
+    if (res?.bars?.length) {
+      if (_barsCache.size >= _BARS_CACHE_MAX) {
+        const oldest = _barsCache.keys().next().value;
+        if (oldest !== undefined) _barsCache.delete(oldest);
+      }
+      _barsCache.set(cacheKey, { ts: Date.now(), res });
+    }
+    return res;
+  } finally {
+    _barsInflight.delete(cacheKey);
+  }
 }
 
 async function fetchLiveQuotes(keysCsv) {
@@ -1378,20 +1455,23 @@ async function fetchLiveQuotes(keysCsv) {
   if (!hasIndianBroker) {
     const indianKeys = keys.filter((k) => ['NSE', 'BSE', 'NFO', 'BFO', 'MCX', 'CDS'].includes(findInstrument(k).exch));
     if (indianKeys.length > 0) {
-      await fetchTradingViewIndiaQuotes(indianKeys);
+      const tvMap = await fetchTradingViewIndiaQuotes(indianKeys);
+      Object.assign(quotes, tvMap);
     }
   }
   const mudrexKeys = keys.filter((k) => findInstrument(k).exch === 'MUDREX');
   if (mudrexKeys.length > 0) {
     Object.assign(quotes, await fetchMudrexQuotes(mudrexKeys));
   }
+  const hasFxKeys = keys.some((k) => { const ex = findInstrument(k).exch; return ex === 'MT5' || ex === 'FX'; });
+  const sharedLocalTicks = hasFxKeys ? await fetchLocalMt5Ticks() : null;
   await Promise.all(keys.map(async (k) => {
     if (quotes[k]) return;
     const ins = findInstrument(k);
     if (ins.exch === 'MUDREX') return;
     if (ins.exch === 'BINANCE') {
       try {
-        const r = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${ins.symbol}`);
+        const r = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${ins.symbol}`, { signal: AbortSignal.timeout(4500) });
         if (r.ok) {
           const t = await r.json();
           const ltp = parseFloat(t.lastPrice);
@@ -1415,13 +1495,12 @@ async function fetchLiveQuotes(keysCsv) {
       }
     }
     if (ins.exch === 'MT5' || ins.exch === 'FX') {
-      const local = await fetchLocalMt5Ticks();
-      const match = local?.data?.t?.find((x) => x.s === ins.symbol || String(x.s).toUpperCase().startsWith(ins.symbol.toUpperCase()));
+      const match = sharedLocalTicks?.data?.t?.find((x) => x.s === ins.symbol || String(x.s).toUpperCase().startsWith(ins.symbol.toUpperCase()));
       if (match && match.b > 0) {
         const prev = match.pc || match.o || match.b;
         const chg = match.b - prev;
         const chgp = prev ? (chg / prev) * 100 : 0;
-        const off = local.data.off || 0;
+        const off = sharedLocalTicks.data.off || 0;
         quotes[k] = {
           ltp: match.b,
           bid: match.b,
@@ -1834,7 +1913,7 @@ class Live extends Emitter {
       let busy = false;
       let tickCount = 0;
       const timer = setInterval(async () => {
-        if (busy) return;
+        if (busy || document.hidden) return;
         busy = true;
         try {
           const angelJwt = localStorage.getItem('angel_access_token') || '';
@@ -1864,8 +1943,11 @@ class Live extends Emitter {
       return;
     }
     if (ins.exch === 'MT5' || ins.exch === 'FX') {
-      // Poll local MWS_Feed MT5 bridge (500ms) first, else MetaApi REST (2s)
+      let fxBusy = false;
+      let lastBqMs = 0;
       const timer = setInterval(async () => {
+        if (fxBusy || document.hidden) return;
+        fxBusy = true;
         try {
           const local = await fetchLocalMt5Ticks();
           if (local && Array.isArray(local.data.t)) {
@@ -1897,9 +1979,11 @@ class Live extends Emitter {
           const token = localStorage.getItem('mws_metaapi_token') || '';
           const accountId = localStorage.getItem('mws_metaapi_account_id') || '';
           if (token && accountId) {
+            if (Date.now() - lastBqMs < 1800) return;
+            lastBqMs = Date.now();
             const reg = await getMetaApiRegion(token, accountId);
             const url = `https://mt-client-api-v1.${reg}.agiliumtrade.ai/users/current/accounts/${encodeURIComponent(accountId)}/symbols/${encodeURIComponent(ins.symbol)}/current-price`;
-            const r = await fetch(url, { headers: { 'auth-token': token } });
+            const r = await fetch(url, { headers: { 'auth-token': token }, signal: AbortSignal.timeout(3500) });
             if (!r.ok) return;
             const p = await r.json();
             const ltp = p.bid ?? p.ask;
@@ -1912,6 +1996,8 @@ class Live extends Emitter {
             this.emit('ticks', { [k]: tick });
             return;
           }
+          if (Date.now() - lastBqMs < 2400) return;
+          lastBqMs = Date.now();
           const bq = await fetchBiquoteQuote(ins.symbol);
           if (bq) {
             this.lastMsg = Date.now();
@@ -1921,8 +2007,10 @@ class Live extends Emitter {
           }
         } catch {
           // ignore
+        } finally {
+          fxBusy = false;
         }
-      }, 500);
+      }, 650);
       this._sockets.set(k, { close: () => clearInterval(timer) });
       return;
     }

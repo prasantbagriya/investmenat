@@ -60,6 +60,27 @@ const PRESET_SYMBOLS = [
   { symbol: 'MT5:GBPJPY', name: 'British Pound / Japanese Yen', exchange: 'MT5' },
 ];
 
+const IstClock = React.memo(function IstClock() {
+  const [istClock, setIstClock] = useState('');
+  useEffect(() => {
+    const updateClock = () => {
+      if (document.hidden) return;
+      const s = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+      }).format(new Date());
+      setIstClock(`${s} UTC+5:30`);
+    };
+    updateClock();
+    const id = window.setInterval(updateClock, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  return <span className="hidden sm:inline font-mono tabular-nums text-[11px] opacity-80">{istClock}</span>;
+});
+
 export default function MwsChartTerminal({
   symbol: propSymbol = 'NSE:NIFTY',
   onSymbolChange,
@@ -79,6 +100,7 @@ export default function MwsChartTerminal({
   const storeRef = useRef<any>(null);
   const dmRef = useRef<any>(null);
   const unsubRef = useRef<(() => void) | null>(null);
+  const reqIdRef = useRef(0);
 
   const [symbol, setSymbol] = useState(propSymbol);
   const [timeframe, setTimeframe] = useState(defaultTimeframe);
@@ -92,7 +114,6 @@ export default function MwsChartTerminal({
   const [logScale, setLogScale] = useState(false);
   const [scaleMode, setScaleMode] = useState<'normal' | 'percent'>('normal');
   const [autoScale, setAutoScale] = useState(true);
-  const [istClock, setIstClock] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [dataSource, setDataSource] = useState('');
@@ -115,23 +136,6 @@ export default function MwsChartTerminal({
   useEffect(() => {
     setTheme(propTheme);
   }, [propTheme]);
-
-  // Live IST clock for bottom range bar
-  useEffect(() => {
-    const updateClock = () => {
-      const s = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Asia/Kolkata',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hourCycle: 'h23',
-      }).format(new Date());
-      setIstClock(`${s} UTC+5:30`);
-    };
-    updateClock();
-    const id = window.setInterval(updateClock, 1000);
-    return () => window.clearInterval(id);
-  }, []);
 
   // Initialize Chart + DrawingManager once
   useEffect(() => {
@@ -210,6 +214,7 @@ export default function MwsChartTerminal({
   const fetchAndSetData = useCallback(async () => {
     const ch = chartRef.current;
     if (!ch) return;
+    const myReq = ++reqIdRef.current;
 
     if (unsubRef.current) {
       unsubRef.current();
@@ -228,10 +233,14 @@ export default function MwsChartTerminal({
     setErrorMsg(null);
     try {
       const { bars, meta, unsubscribe, source } = await loadMwsBars(symbol, timeframe, (tickBar) => {
-        if (chartRef.current) {
+        if (chartRef.current && reqIdRef.current === myReq) {
           chartRef.current.upsertBar(tickBar);
         }
       });
+      if (reqIdRef.current !== myReq) {
+        unsubscribe?.();
+        return;
+      }
       unsubRef.current = unsubscribe;
       setDataSource(source);
       if (bars.time.length > 0) {
@@ -241,9 +250,13 @@ export default function MwsChartTerminal({
         setErrorMsg(`No historical bars returned for ${symbol}`);
       }
     } catch (e: any) {
-      setErrorMsg(e?.message || 'Failed to load chart data');
+      if (reqIdRef.current === myReq) {
+        setErrorMsg(e?.message || 'Failed to load chart data');
+      }
     } finally {
-      setLoading(false);
+      if (reqIdRef.current === myReq) {
+        setLoading(false);
+      }
     }
   }, [symbol, timeframe, externalBars]);
 
@@ -797,7 +810,7 @@ export default function MwsChartTerminal({
             ))}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="hidden sm:inline font-mono tabular-nums text-[11px] opacity-80">{istClock}</span>
+            <IstClock />
             <div className={`w-px h-3.5 ${isDark ? 'bg-[#2a2e39]' : 'bg-slate-200'}`} />
             <button
               type="button"

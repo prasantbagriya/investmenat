@@ -1279,16 +1279,44 @@ export default {
       ].filter(Boolean).join('\n\n');
     }
 
+    async function askStandaloneGemini(question, context) {
+      let key = '';
+      try { key = (localStorage.getItem('custom_gemini_api_key') || '').trim(); } catch (_) {}
+      if (!key) throw new Error('Standalone chart tab mein parent AI bridge unavailable hai. App (investstment.web.app) ke andar se open karein ya Settings ➔ Gemini AI mein key add karein.');
+      const prompt = `Decisive chart analysis (BUY / SELL / WAIT, Top 3 reasons, Risk/Trap, Exact Action). Simple Hinglish if asked in Hinglish, short bullets.\n\n${context}\n\nUser Question: ${question}`;
+      let lastErr = '';
+      for (const m of ['gemini-2.5-flash', 'gemini-2.5-flash-lite']) {
+        try {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(key)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(15000),
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2 } }),
+          });
+          if (!r.ok) {
+            const ej = await r.json().catch(() => null);
+            lastErr = ej?.error?.message || `HTTP ${r.status}`;
+            if (r.status === 401 || r.status === 403) break;
+            continue;
+          }
+          const d = await r.json();
+          const txt = (d?.candidates?.[0]?.content?.parts || []).filter((p) => p && !p.thought && typeof p.text === 'string').map((p) => p.text).join('').trim();
+          if (txt) return txt;
+        } catch (e) { lastErr = e?.message || String(e); }
+      }
+      throw new Error(`Gemini API failed: ${lastErr || 'empty response'}`);
+    }
+
     function askParentAi(question, context) {
+      if (!window.parent || window.parent === window) {
+        return askStandaloneGemini(question, context);
+      }
       return new Promise((resolve, reject) => {
-        if (!window.parent || window.parent === window) {
-          return reject(new Error('Parent AI bridge not available in standalone view.'));
-        }
         const requestId = 'ai_' + Math.random().toString(36).slice(2, 10);
         const timer = setTimeout(() => {
           window.removeEventListener('message', onMsg);
-          reject(new Error('AI request timed out.'));
-        }, 30000);
+          reject(new Error('AI request timed out (22s). Dubara try karein ya Settings ➔ Gemini AI key check karein.'));
+        }, 22000);
         function onMsg(ev) {
           if (ev.origin !== window.location.origin || ev.source !== window.parent) return;
           const d = ev.data;
@@ -1340,11 +1368,12 @@ export default {
         h('div', { class: 'ai-title', text: 'Deep 6-Pillar AI Analysis (Gemini)' }),
         h('div', { class: 'muted', text: `Collecting S/R, SMC, SMT, Patterns & Forex Factory News for ${c.ins?.display || c.ins?.symbol} (${c.tf})…` }),
       );
+      let aiCard = null;
       put(out, h('div', { class: 'ai-asked muted', text: `Q: ${text}` }), loadingCard);
       try {
         const snap = await collectFullSnapshot(c, b);
         const scoreCard = activeMode === 'brain' && lastBrain && lastBrain.ins?.key === snap.ins?.key ? renderBrainFunnel(lastBrain) : renderConfluenceCard(snap);
-        const aiCard = h('div', { class: 'card ai-card' },
+        aiCard = h('div', { class: 'card ai-card' },
           h('div', { class: 'ai-title', text: 'AI Master Synthesis (Gemini)' }),
           h('div', { class: 'muted', text: 'Synthesizing all 6 pillars…' }),
         );
@@ -1363,7 +1392,16 @@ export default {
           reply,
         }).then(() => refreshDsStatus()).catch(() => {});
       } catch (err) {
-        loadingCard.replaceWith(na('AI Analysis', err?.message || String(err)));
+        const errCard = h('div', { class: 'card ai-card' },
+          h('div', { class: 'ai-title', text: 'AI Reply Unavailable' }),
+          h('div', { class: 'down', style: 'font-size:11.5px;line-height:1.45', text: err?.message || String(err) }),
+          h('div', { class: 'ai-actions', style: 'margin-top:6px' },
+            h('button', { class: 'btn sm primary', text: 'Retry AI', onclick: () => askAi(text) }),
+          ),
+        );
+        if (aiCard?.isConnected) aiCard.replaceWith(errCard);
+        else if (loadingCard.isConnected) loadingCard.replaceWith(errCard);
+        else out.append(errCard);
       }
     }
 

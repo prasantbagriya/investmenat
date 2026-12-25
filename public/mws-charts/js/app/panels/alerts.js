@@ -24,17 +24,26 @@ export default {
   id: 'alerts', title: 'Alerts', area: 'right', icon: ICON.alert,
   mount(el, app) {
     let tab = 'list';
-    el.innerHTML = `<div class="row" style="padding:8px 10px"><div class="tabs grow"><button class="tab on" data-t="list">Alerts</button><button class="tab" data-t="log">Log</button></div><button class="btn sm primary" id="al-new">${ICON.plus} New</button></div><div style="padding:0 10px 6px"><input class="input" id="al-q" placeholder="Search alerts" style="width:100%;height:30px"></div><div id="al-body"></div>`;
+    el.innerHTML = `<div class="row" style="padding:8px 10px"><div class="tabs grow"><button class="tab on" data-t="list">Alerts</button><button class="tab" data-t="log">Log</button></div><button class="btn sm" id="al-chk" title="Evaluate active alerts now">Check</button><button class="btn sm primary" id="al-new">${ICON.plus} New</button></div><div id="al-mode" style="padding:0 10px 6px;font-size:11px"></div><div style="padding:0 10px 6px"><input class="input" id="al-q" placeholder="Search alerts" style="width:100%;height:30px"></div><div id="al-body"></div>`;
     const body = el.querySelector('#al-body');
+    const modeEl = el.querySelector('#al-mode');
     async function draw() {
       try {
+        const ch = await app.api.get('/api/alerts/channels').catch(() => ({ mode: 'local', botConfigured: false, telegram: false }));
+        const isCloud = ch?.mode === 'cloud';
+        const tgLabel = ch?.telegram ? ' · Telegram Ready' : ch?.botConfigured ? ' · Telegram (Chat ID needed)' : ' · Telegram Bot off';
+        if (modeEl) {
+          modeEl.innerHTML = isCloud
+            ? `<span class="chip up">24×7 Cloud</span><span class="muted">${esc(tgLabel)}</span>`
+            : `<span class="chip warn">Local Only</span> <span class="muted">Sign in / unlock AI Demo for 24×7 Telegram alerts</span>`;
+        }
         if (tab === 'list') {
           const q = (el.querySelector('#al-q')?.value || '').toLowerCase();
           const rows = (await app.api.get('/api/alerts')).filter(a => !q || (a.symbol + ' ' + describe(a) + ' ' + (a.message || '')).toLowerCase().includes(q));
-          body.innerHTML = rows.length ? rows.map(a => `<div class="ot-row" data-id="${a.id}" style="align-items:flex-start;border-bottom:1px solid var(--border)"><div class="grow"><div><b>${esc(a.symbol || a.key)}</b> <span class="chip ${a.status === 'active' ? 'up' : a.status === 'triggered' ? 'warn' : ''}">${esc(a.status)}</span></div>
+          body.innerHTML = rows.length ? rows.map(a => `<div class="ot-row" data-id="${a.id}" style="align-items:flex-start;border-bottom:1px solid var(--border)"><div class="grow"><div><b>${esc(a.display || a.symbol || a.key)}</b> <span class="chip ${a.status === 'active' ? 'up' : a.status === 'triggered' ? 'warn' : ''}">${esc(a.status)}</span></div>
             <div class="muted" style="font-size:12px">${esc(describe(a))} · ${a.repeat === 'once' ? 'once' : 'every time'}${a.expires ? ' · until ' + fmtDateTime(a.expires) : ''}</div>
-            <div class="muted" style="font-size:11px">${esc(a.channels.join(', '))}${a.last_trigger ? ' · last ' + fmtDateTime(a.last_trigger) : ''}${a.message ? ' · ' + esc(a.message) : ''}</div></div>
-            <button class="icon-btn" data-act="more" title="Actions">⋯</button></div>`).join('') : '<div class="empty">No alerts. Create one from the toolbar, the chart menu, a horizontal line or a watchlist symbol.<br>Alerts are evaluated on the server, so they fire even when this page is closed.</div>';
+            <div class="muted" style="font-size:11px">${esc((a.channels || []).join(', '))}${a.last_trigger ? ' · last ' + fmtDateTime(a.last_trigger) : ''}${a.message ? ' · ' + esc(a.message) : ''}</div></div>
+            <button class="icon-btn" data-act="more" title="Actions">⋯</button></div>`).join('') : `<div class="empty">No alerts yet. Create one from the toolbar, chart menu, a horizontal line, or watchlist.<br>${isCloud ? 'Active alerts run every 1 min on Cloudflare Worker (even when browser is closed).' : 'Currently local only — sign in with owner Google account or unlock AI Demo for 24×7 server alerts.'}</div>`;
         } else {
           const ev = await app.api.get('/api/alerts/events');
           body.innerHTML = ev.length ? `<table class="tbl"><tbody>${ev.map(e => `<tr><td style="white-space:normal">${esc(e.message)}<div class="muted" style="font-size:11px">${fmtDateTime(e.ts)} · ${esc(Object.entries(JSON.parse(e.delivered || '{}')).map(([k, v]) => k + ': ' + v).join(', '))}</div></td></tr>`).join('')}</tbody></table>` : '<div class="empty">No alerts have fired yet.</div>';
@@ -44,6 +53,14 @@ export default {
     el.onclick = async e => {
       const t = e.target.closest('.tab'); if (t) { tab = t.dataset.t; el.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t)); return draw(); }
       if (e.target.closest('#al-new')) return app.dialogs.alert(app.active());
+      if (e.target.closest('#al-chk')) {
+        try {
+          const r = await app.api.post('/api/alerts/check', {});
+          toast(r?.checked != null ? `Checked ${r.checked} alert(s), ${r.fired || 0} fired` : 'Cloud alerts check requires login/unlock', r?.fired ? 'ok' : 'info');
+          draw();
+        } catch (err) { toast(err.message || 'Check failed', 'error'); }
+        return;
+      }
       const r = e.target.closest('[data-id]'); if (!r) return;
       const id = +r.dataset.id, rows = await app.api.get('/api/alerts'), a = rows.find(x => x.id === id);
       if (e.target.closest('[data-act]')) menu(e.target, [

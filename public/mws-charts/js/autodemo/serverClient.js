@@ -102,9 +102,30 @@ async function reqJson(path, opts = {}, retried = false) {
     return reqJson(path, opts, true);
   }
   const data = await res.json().catch(() => ({ ok: false, reason: `HTTP ${res.status}` }));
-  if (!res.ok && data.ok !== false) data.ok = false;
+  if (!res.ok && data && typeof data === 'object' && data.ok !== false) data.ok = false;
   return data;
 }
+
+export async function srvAlertsReq(path, { method = 'GET', body = undefined } = {}) {
+  const tok = await getAutoAuthToken(false);
+  if (!tok) return { ok: false, fallback: true, status: 401, error: 'Not signed in' };
+  const sep = path.includes('?') ? '&' : '?';
+  const url = `${SERVER_DEMO_URL}${path}${method === 'GET' ? `${sep}_t=${Date.now()}` : ''}`;
+  const headers = { Authorization: `Bearer ${tok}` };
+  const init = { method, cache: 'no-store', headers, signal: AbortSignal.timeout(12000) };
+  if (body !== undefined && method !== 'GET' && method !== 'DELETE') {
+    headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+  const res = await fetch(url, init);
+  const data = await res.json().catch(() => null);
+  if (res.status === 401 || res.status === 503) return { ok: false, fallback: true, status: res.status, error: data?.error || `HTTP ${res.status}` };
+  if (!res.ok) return { ok: false, fallback: false, status: res.status, error: data?.error || `HTTP ${res.status}` };
+  return { ok: true, status: res.status, data };
+}
+
+export const srvAlertsTest = (chatId = '') => reqJson('/api/alerts/test', { method: 'POST', body: JSON.stringify(chatId ? { chatId } : {}) });
+export const srvAlertsCheck = () => reqJson('/api/alerts/check', { method: 'POST', body: '{}' });
 
 export const srvGetState = () => reqJson('/api/state');
 export const srvScanNext = () => reqJson('/api/scan-now', { method: 'POST', body: '{}' });

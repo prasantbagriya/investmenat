@@ -83,9 +83,40 @@ CREATE TABLE IF NOT EXISTS cycle_lock (
   owner TEXT,
   expires_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  symbol TEXT NOT NULL,
+  display TEXT DEFAULT '',
+  key_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  repeat_mode TEXT NOT NULL DEFAULT 'once',
+  cooldown_sec INTEGER NOT NULL DEFAULT 60,
+  expires_at INTEGER,
+  message TEXT DEFAULT '',
+  params_json TEXT NOT NULL,
+  channels_json TEXT NOT NULL,
+  webhook TEXT,
+  telegram_chat TEXT,
+  last_value REAL,
+  last_trigger_ts INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS alert_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  alert_id INTEGER,
+  symbol TEXT DEFAULT '',
+  message TEXT NOT NULL,
+  price REAL,
+  delivered_json TEXT NOT NULL,
+  ts INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_trades_status_updated ON trades(status, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_trades_symbol_status ON trades(symbol, status);
 CREATE INDEX IF NOT EXISTS idx_recs_priority ON recommendations(priority DESC);
 CREATE INDEX IF NOT EXISTS idx_events_at ON events_log(at DESC);
 CREATE INDEX IF NOT EXISTS idx_shots_captured ON screenshots(captured_at DESC);
 CREATE INDEX IF NOT EXISTS idx_learned_recorded ON learned_edge(recorded_at DESC);
+CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status);
+CREATE INDEX IF NOT EXISTS idx_alert_events_ts ON alert_events(ts DESC);

@@ -19,6 +19,17 @@ import {
   getHtfForTf,
   checkLiveExecutionGate,
 } from './quantEngine.js';
+import {
+  VALID_ALERT_KINDS,
+  VALID_ALERT_STATUSES,
+  isValidTelegramChatId,
+  isSafeWebhookUrl,
+  sanitizeChannels,
+  resolveDynamicAlertPair,
+  evaluateAlertCondition,
+  rowToClientAlert,
+  rowToClientAlertEvent,
+} from './alertsCore.js';
 
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://investstment.web.app',
@@ -33,7 +44,7 @@ function buildCors(request, env) {
   const extra = String(env?.ALLOWED_ORIGINS || '').split(',').map((x) => x.trim()).filter(Boolean);
   const allowed = new Set([...DEFAULT_ALLOWED_ORIGINS, ...extra]);
   const headers = {
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Token',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin',
@@ -139,7 +150,8 @@ async function checkAdminAuth(request, env) {
   return { ok: false, status: 401, error: 'Unauthorized' };
 }
 function isValidSettingValue(k, v) {
-  if (['autoTrade', 'allowConditionalArm', 'strictChartAi', 'multiTf', 'dynamicRisk'].includes(k)) return typeof v === 'boolean';
+  if (['autoTrade', 'allowConditionalArm', 'strictChartAi', 'multiTf', 'dynamicRisk', 'telegramTradeAlerts'].includes(k)) return typeof v === 'boolean';
+  if (k === 'telegramChatId') return v === '' || v == null || isValidTelegramChatId(v);
   if (k === 'allowedMarkets') return Array.isArray(v) && v.length <= 4;
   if (k === 'tf') return ['5m', '15m', '1H', '4H', '1D'].includes(String(v));
   if (k === 'fxCommissionMode') return ['standard', 'zero', 'raw', 'ecn'].includes(String(v));
@@ -162,7 +174,7 @@ function jsonResCors(data, status, cors) {
   });
 }
 const CORS = {
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Token',
   'Access-Control-Max-Age': '86400',
 };
@@ -242,6 +254,8 @@ const DEFAULT_SETTINGS = {
   maxScoreSell: ALIGNED_DEFAULTS.maxScoreSell,
   minChecklist: ALIGNED_DEFAULTS.minChecklist,
   fxCommissionMode: 'standard',
+  telegramChatId: '',
+  telegramTradeAlerts: true,
 };
 
 function getEnforcedRules(s = {}) {
@@ -409,9 +423,199 @@ async function saveAccount(env, a) {
     a.lastScanAt || '', a.lastCronAt || '', a.cronRuns || 0, a.updatedAt,
   ).run();
 }
+async function ensureAlertsSchema(env) {
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS alerts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      symbol TEXT NOT NULL,
+      display TEXT DEFAULT '',
+      key_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      repeat_mode TEXT NOT NULL DEFAULT 'once',
+      cooldown_sec INTEGER NOT NULL DEFAULT 60,
+      expires_at INTEGER,
+      message TEXT DEFAULT '',
+      params_json TEXT NOT NULL,
+      channels_json TEXT NOT NULL,
+      webhook TEXT,
+      telegram_chat TEXT,
+      last_value REAL,
+      last_trigger_ts INTEGER,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`
+  ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS alert_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      alert_id INTEGER,
+      symbol TEXT DEFAULT '',
+      message TEXT NOT NULL,
+      price REAL,
+      delivered_json TEXT NOT NULL,
+      ts INTEGER NOT NULL
+    )`
+  ).run();
+}
+function getDefaultTelegramChatId(env, settings = null) {
+  const sChat = String(settings?.telegramChatId || '').trim();
+  if (isValidTelegramChatId(sChat)) return sChat;
+  const eChat = String(env?.TELEGRAM_CHAT_ID || '').trim();
+  if (isValidTelegramChatId(eChat)) return eChat;
+  return '';
+}
+async function sendTelegramMessage(env, chatId, text) {
+  const botToken = String(env?.TELEGRAM_BOT_TOKEN || '').trim();
+  if (!botToken) return { ok: false, status: 'bot_not_configured' };
+  const target = String(chatId || '').trim();
+  if (!isValidTelegramChatId(target)) return { ok: false, status: 'invalid_chat_id' };
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: target, text: String(text || '').slice(0, 3800), disable_web_page_preview: true }),
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      return { ok: false, status: errData?.description || `http_${res.status}` };
+    }
+    return { ok: true, status: 'sent' };
+  } catch (e) {
+    return { ok: false, status: e?.message || 'network_error' };
+  }
+}
+async function sendSafeWebhook(url, payload) {
+  if (!isSafeWebhookUrl(url)) return { ok: false, status: 'blocked_url' };
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'InvestMantAlerts/1.0' },
+      body: JSON.stringify(payload),
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+    });
+    return { ok: res.ok, status: res.ok ? 'sent' : `http_${res.status}` };
+  } catch (e) {
+    return { ok: false, status: e?.message || 'network_error' };
+  }
+}
+async function notifyTelegramTradeEvent(env, kind, symbol, message) {
+  if (!['open', 'arm', 'tp1', 'win', 'loss'].includes(kind)) return;
+  if (!String(env?.TELEGRAM_BOT_TOKEN || '').trim()) return;
+  try {
+    const row = await env.DB.prepare('SELECT settings_json FROM account WHERE id = ?').bind('main').first();
+    let settings = {};
+    try { settings = JSON.parse(row?.settings_json || '{}'); } catch {}
+    if (settings.telegramTradeAlerts === false) return;
+    const chatId = getDefaultTelegramChatId(env, settings);
+    if (!chatId) return;
+    const tag = { open: 'OPEN', arm: 'ARMED', tp1: 'TP1 HIT', win: 'WIN', loss: 'LOSS' }[kind] || kind.toUpperCase();
+    await sendTelegramMessage(env, chatId, `[InvestMant AI Demo · ${tag}]\n${message}\n${fmtIst()}`);
+  } catch {}
+}
+async function runAlertsEvaluation(env, memMap = new Map(), budget = { used: 0, max: 36 }, portfolioUnrealized = 0, settings = null) {
+  await ensureAlertsSchema(env);
+  const res = await env.DB.prepare("SELECT * FROM alerts WHERE status = 'active' ORDER BY id ASC LIMIT 50").all();
+  const rows = res.results || [];
+  if (!rows.length) return { checked: 0, fired: 0, expired: 0 };
+
+  // Fetch missing unique symbols within subrequest cap (+8 max)
+  let extraFetches = 0;
+  const needPairs = new Map();
+  for (const row of rows) {
+    if (row.kind === 'portfolio' || row.kind === 'watchlist') continue;
+    let params = {};
+    try { params = JSON.parse(row.params_json || '{}'); } catch {}
+    const tf = ['5m', '15m', '1H', '1D'].includes(params.tf) ? params.tf : (row.kind === 'indicator' ? '15m' : '5m');
+    const pair = resolveDynamicAlertPair(row.key_id, PAIR_MAP);
+    if (!pair) continue;
+    const id = `${pair.key}|${tf}`;
+    if (!memMap.has(id) && !needPairs.has(id)) {
+      if (extraFetches < 8) {
+        needPairs.set(id, { pair, tf });
+        extraFetches++;
+      }
+    }
+  }
+  if (needPairs.size) {
+    await Promise.allSettled([...needPairs.values()].map(({ pair, tf }) =>
+      fetchBarsCached(pair, tf, memMap, budget, { allowMissFetch: budget.used < budget.max, ttlOverride: 45 })
+    ));
+  }
+
+  let fired = 0;
+  let expired = 0;
+  const nowMs = Date.now();
+  const defaultChat = getDefaultTelegramChatId(env, settings);
+
+  for (const row of rows) {
+    let params = {};
+    let channels = ['app', 'browser'];
+    try { params = JSON.parse(row.params_json || '{}'); } catch {}
+    try { channels = JSON.parse(row.channels_json || '["app","browser"]'); } catch {}
+    const tf = ['5m', '15m', '1H', '1D'].includes(params.tf) ? params.tf : (row.kind === 'indicator' ? '15m' : '5m');
+    const pair = resolveDynamicAlertPair(row.key_id, PAIR_MAP);
+    let bars = pair ? (memMap.get(`${pair.key}|${tf}`) || memMap.get(`${pair.key}|1H`) || memMap.get(`${pair.key}|15m`) || memMap.get(`${pair.key}|5m`) || null) : null;
+    const currPrice = bars?.length ? Number(bars[bars.length - 1].c) : NaN;
+    const prevClose = bars?.length >= 2 ? Number(bars[bars.length - 2].c) : NaN;
+
+    const ev = evaluateAlertCondition(row, { bars, currPrice, prevClose, portfolioUnrealized, nowMs });
+    if (ev.skip) continue;
+
+    if (ev.expired) {
+      expired++;
+      await env.DB.prepare('UPDATE alerts SET status = ?, updated_at = ? WHERE id = ?').bind('paused', nowMs, row.id).run();
+      await env.DB.prepare('INSERT INTO alert_events (alert_id, symbol, message, price, delivered_json, ts) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(row.id, row.symbol, `${row.display || row.symbol}: Alert expired`, Number.isFinite(currPrice) ? currPrice : null, JSON.stringify({ status: 'expired' }), nowMs).run();
+      continue;
+    }
+
+    if (ev.triggered) {
+      fired++;
+      const delivered = { app: 'logged' };
+      const msgText = (row.message && row.message.trim()) ? `${row.message.trim()}\n${ev.reason}` : ev.reason;
+      if (channels.includes('telegram')) {
+        const chatId = isValidTelegramChatId(row.telegram_chat) ? String(row.telegram_chat).trim() : defaultChat;
+        if (chatId) {
+          const tg = await sendTelegramMessage(env, chatId, `[InvestMant Alert]\n${msgText}\n${fmtIst(nowMs)}`);
+          delivered.telegram = tg.ok ? 'sent' : tg.status;
+        } else {
+          delivered.telegram = 'no_chat_id';
+        }
+      }
+      if (channels.includes('webhook') && row.webhook) {
+        const wh = await sendSafeWebhook(row.webhook, {
+          event: 'investmant_alert',
+          id: row.id,
+          key: row.key_id,
+          symbol: row.symbol,
+          kind: row.kind,
+          message: row.message || ev.reason,
+          reason: ev.reason,
+          price: Number.isFinite(ev.value) ? ev.value : null,
+          ts: nowMs,
+          ist: fmtIst(nowMs),
+        });
+        delivered.webhook = wh.ok ? 'sent' : wh.status;
+      }
+      await env.DB.prepare('UPDATE alerts SET status = ?, last_value = ?, last_trigger_ts = ?, updated_at = ? WHERE id = ?')
+        .bind(ev.nextStatus, ev.nextValue ?? null, nowMs, nowMs, row.id).run();
+      await env.DB.prepare('INSERT INTO alert_events (alert_id, symbol, message, price, delivered_json, ts) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(row.id, row.symbol, msgText.slice(0, 500), Number.isFinite(ev.value) ? ev.value : null, JSON.stringify(delivered), nowMs).run();
+    } else if (ev.nextValue != null && ev.nextValue !== row.last_value) {
+      await env.DB.prepare('UPDATE alerts SET last_value = ?, updated_at = ? WHERE id = ?')
+        .bind(ev.nextValue, nowMs, row.id).run();
+    }
+  }
+  return { checked: rows.length, fired, expired };
+}
+
 async function addEvent(env, kind, symbol, message) {
   await env.DB.prepare('INSERT INTO events_log (id, at, kind, symbol, message) VALUES (?, ?, ?, ?, ?)')
     .bind(uid('ev'), new Date().toISOString(), kind, symbol || '', String(message).slice(0, 400)).run();
+  await notifyTelegramTradeEvent(env, kind, symbol, message);
 }
 async function getAllTrades(env) {
   const [activeRes, recentRes] = await Promise.all([
@@ -1277,8 +1481,16 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
       }
     }
 
-    // 3. Peak Equity & Drawdown
+    // 3. Evaluate 24x7 User Alerts (reusing memMap bars — minimal subrequests!)
     const eqEnd = liveEquityOf(account, trades);
+    let alertsRes = { checked: 0, fired: 0, expired: 0 };
+    try {
+      alertsRes = await runAlertsEvaluation(env, memMap, budget, eqEnd.unrealizedUsd, account.settings);
+    } catch (e) {
+      console.error(JSON.stringify({ event: 'alerts_eval_error', msg: e?.message || String(e) }));
+    }
+
+    // 4. Peak Equity & Drawdown
     if (eqEnd.equityUsd > account.peakEquityUsd) account.peakEquityUsd = eqEnd.equityUsd;
     const dd = account.peakEquityUsd > 0 ? ((account.peakEquityUsd - eqEnd.equityUsd) / account.peakEquityUsd) * 100 : 0;
     if (dd > account.maxDrawdownPct) account.maxDrawdownPct = Number(dd.toFixed(2));
@@ -1289,8 +1501,8 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
     await saveAccount(env, account);
 
     const batchLabels = batchScans.map((sc) => `${sc.pair.label}:${sc.tf}`);
-    console.log(JSON.stringify({ event: 'autodemo_cycle_v32', source, scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount }));
-    return { scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount };
+    console.log(JSON.stringify({ event: 'autodemo_cycle_v32', source, scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount, alertsChecked: alertsRes.checked, alertsFired: alertsRes.fired }));
+    return { scanned, subreqs: budget.used, totalScans: scans.length, batch: batchLabels, equity: eqEnd.equityUsd, open: eqEnd.openCount, armed: eqEnd.armedCount, alertsChecked: alertsRes.checked, alertsFired: alertsRes.fired };
   } finally {
     await releaseCycleLock(env, lockOwner);
   }
@@ -1327,7 +1539,18 @@ export default {
           getD1LearnedSummary(env),
         ]);
         const live = liveEquityOf(account, trades);
-        return jsonResCors({ ok: true, engine: ALIGNED_ENGINE_VERSION, enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, recommendations: recs, trades, events: evRes.results || [], shots: shRes.results || [] }, 200, cors);
+        let activeAlerts = 0;
+        try {
+          await ensureAlertsSchema(env);
+          const cntRow = await env.DB.prepare("SELECT COUNT(*) AS c FROM alerts WHERE status = 'active'").first();
+          activeAlerts = Number(cntRow?.c) || 0;
+        } catch {}
+        const alertsSummary = {
+          botConfigured: Boolean(String(env?.TELEGRAM_BOT_TOKEN || '').trim()),
+          defaultChatSet: Boolean(getDefaultTelegramChatId(env, account.settings)),
+          activeCount: activeAlerts,
+        };
+        return jsonResCors({ ok: true, engine: ALIGNED_ENGINE_VERSION, enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, alertsSummary, recommendations: recs, trades, events: evRes.results || [], shots: shRes.results || [] }, 200, cors);
       }
 
       if (path.startsWith('/api/shot/')) {
@@ -1350,6 +1573,139 @@ export default {
             'Cache-Control': 'private, max-age=86400',
           },
         });
+      }
+
+      if (path.startsWith('/api/alerts')) {
+        const auth = await checkAdminAuth(request, env);
+        if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
+        await ensureAlertsSchema(env);
+        const nowMs = Date.now();
+
+        if (path === '/api/alerts/channels' && request.method === 'GET') {
+          const account = await getAccount(env);
+          const botConfigured = Boolean(String(env?.TELEGRAM_BOT_TOKEN || '').trim());
+          const defaultChatId = getDefaultTelegramChatId(env, account.settings);
+          return jsonResCors({
+            ok: true,
+            channels: ['app', 'browser', 'sound', 'telegram', 'webhook'],
+            botConfigured,
+            telegram: botConfigured && Boolean(defaultChatId),
+            defaultChatSet: Boolean(defaultChatId),
+            email: false,
+          }, 200, cors);
+        }
+
+        if (path === '/api/alerts/events' && request.method === 'GET') {
+          const { results } = await env.DB.prepare('SELECT * FROM alert_events ORDER BY ts DESC LIMIT 100').all();
+          return jsonResCors((results || []).map(rowToClientAlertEvent), 200, cors);
+        }
+
+        if (path === '/api/alerts/test' && request.method === 'POST') {
+          const body = await request.json().catch(() => ({}));
+          const account = await getAccount(env);
+          const botConfigured = Boolean(String(env?.TELEGRAM_BOT_TOKEN || '').trim());
+          if (!botConfigured) {
+            return jsonResCors({ ok: false, error: 'TELEGRAM_BOT_TOKEN secret Worker par set nahi hai. @BotFather se token lekar `wrangler secret put TELEGRAM_BOT_TOKEN` chalayein.' }, 400, cors);
+          }
+          const target = body?.chatId ? String(body.chatId).trim() : getDefaultTelegramChatId(env, account.settings);
+          if (!isValidTelegramChatId(target)) {
+            return jsonResCors({ ok: false, error: 'Valid numeric Telegram Chat ID enter karein (e.g. 123456789 ya -100...).' }, 400, cors);
+          }
+          const sent = await sendTelegramMessage(env, target, `[InvestMant 24x7 Alerts]\nTelegram test OK! Ab aapke price alerts aur AI Demo trade open/TP1/close alerts yahan aayenge.\n${fmtIst(nowMs)}`);
+          return jsonResCors(sent.ok ? { ok: true, status: 'sent' } : { ok: false, error: `Telegram error: ${sent.status}` }, sent.ok ? 200 : 502, cors);
+        }
+
+        if (path === '/api/alerts/check' && request.method === 'POST') {
+          const [account, trades] = await Promise.all([getAccount(env), getAllTrades(env)]);
+          const eq = liveEquityOf(account, trades);
+          const checkRes = await runAlertsEvaluation(env, new Map(), { used: 0, max: 20 }, eq.unrealizedUsd, account.settings);
+          return jsonResCors({ ok: true, ...checkRes }, 200, cors);
+        }
+
+        if (path === '/api/alerts' && request.method === 'GET') {
+          const { results } = await env.DB.prepare('SELECT * FROM alerts ORDER BY created_at DESC LIMIT 200').all();
+          return jsonResCors((results || []).map(rowToClientAlert), 200, cors);
+        }
+
+        if (path === '/api/alerts' && request.method === 'POST') {
+          const body = await request.json().catch(() => null);
+          if (!body || typeof body !== 'object') return jsonResCors({ ok: false, error: 'Invalid JSON' }, 400, cors);
+          const kind = String(body.kind || 'price').trim().toLowerCase();
+          if (!VALID_ALERT_KINDS.includes(kind)) return jsonResCors({ ok: false, error: 'Invalid alert kind' }, 400, cors);
+          const keyId = String(body.key || '').trim().toUpperCase().slice(0, 48);
+          if (!keyId) return jsonResCors({ ok: false, error: 'Symbol key required' }, 400, cors);
+          if (!['PORTFOLIO', 'WATCHLIST'].includes(keyId) && !resolveDynamicAlertPair(keyId, PAIR_MAP)) {
+            return jsonResCors({ ok: false, error: `Unsupported alert symbol: ${keyId}` }, 400, cors);
+          }
+          const symbol = String(body.symbol || keyId.split(':').pop() || keyId).trim().slice(0, 32);
+          const display = String(body.display || symbol).trim().slice(0, 32);
+          const repeat = body.repeat === 'every' ? 'every' : 'once';
+          const cooldown = Math.max(30, Math.min(86400, Number(body.cooldown) || 60));
+          const expires = body.expires && Number.isFinite(Number(body.expires)) ? Math.floor(Number(body.expires)) : null;
+          const message = String(body.message || '').trim().slice(0, 400);
+          const params = body.params && typeof body.params === 'object' ? body.params : {};
+          const channels = sanitizeChannels(body.channels);
+          const webhook = body.webhook ? String(body.webhook).trim() : null;
+          if (webhook && !isSafeWebhookUrl(webhook)) {
+            return jsonResCors({ ok: false, error: 'Webhook must be a public https:// URL' }, 400, cors);
+          }
+          const tgChat = body.telegram_chat ? String(body.telegram_chat).trim() : null;
+          if (tgChat && !isValidTelegramChatId(tgChat)) {
+            return jsonResCors({ ok: false, error: 'Invalid Telegram Chat ID (must be numeric)' }, 400, cors);
+          }
+          const cntRow = await env.DB.prepare('SELECT COUNT(*) AS c FROM alerts').first();
+          if ((Number(cntRow?.c) || 0) >= 100) return jsonResCors({ ok: false, error: 'Max 100 alerts allowed' }, 400, cors);
+
+          const ins = await env.DB.prepare(
+            `INSERT INTO alerts (symbol, display, key_id, kind, status, repeat_mode, cooldown_sec, expires_at, message, params_json, channels_json, webhook, telegram_chat, created_at, updated_at)
+             VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).bind(
+            symbol, display, keyId, kind, repeat, cooldown, expires, message,
+            JSON.stringify(params), JSON.stringify(channels), webhook, tgChat, nowMs, nowMs,
+          ).run();
+          const created = await env.DB.prepare('SELECT * FROM alerts WHERE id = ?').bind(ins.meta.last_row_id).first();
+          return jsonResCors(rowToClientAlert(created), 201, cors);
+        }
+
+        const idMatch = path.match(/^\/api\/alerts\/(\d{1,12})$/);
+        if (idMatch && request.method === 'PUT') {
+          const alertId = Number(idMatch[1]);
+          const existing = await env.DB.prepare('SELECT * FROM alerts WHERE id = ?').bind(alertId).first();
+          if (!existing) return jsonResCors({ ok: false, error: 'Alert not found' }, 404, cors);
+          const body = await request.json().catch(() => null);
+          if (!body || typeof body !== 'object') return jsonResCors({ ok: false, error: 'Invalid JSON' }, 400, cors);
+          const status = body.status && VALID_ALERT_STATUSES.includes(body.status) ? body.status : existing.status;
+          const repeat = body.repeat === 'every' ? 'every' : body.repeat === 'once' ? 'once' : existing.repeat_mode;
+          const cooldown = body.cooldown != null ? Math.max(30, Math.min(86400, Number(body.cooldown) || 60)) : existing.cooldown_sec;
+          const expires = 'expires' in body ? (body.expires && Number.isFinite(Number(body.expires)) ? Math.floor(Number(body.expires)) : null) : existing.expires_at;
+          const message = 'message' in body ? String(body.message || '').trim().slice(0, 400) : existing.message;
+          const paramsJson = body.params && typeof body.params === 'object' ? JSON.stringify(body.params) : existing.params_json;
+          const channelsJson = Array.isArray(body.channels) ? JSON.stringify(sanitizeChannels(body.channels)) : existing.channels_json;
+          let webhook = existing.webhook;
+          if ('webhook' in body) {
+            webhook = body.webhook ? String(body.webhook).trim() : null;
+            if (webhook && !isSafeWebhookUrl(webhook)) return jsonResCors({ ok: false, error: 'Webhook must be a public https:// URL' }, 400, cors);
+          }
+          let tgChat = existing.telegram_chat;
+          if ('telegram_chat' in body) {
+            tgChat = body.telegram_chat ? String(body.telegram_chat).trim() : null;
+            if (tgChat && !isValidTelegramChatId(tgChat)) return jsonResCors({ ok: false, error: 'Invalid Telegram Chat ID' }, 400, cors);
+          }
+          const resetLast = status === 'active' && existing.status !== 'active';
+          await env.DB.prepare(
+            `UPDATE alerts SET status=?, repeat_mode=?, cooldown_sec=?, expires_at=?, message=?, params_json=?, channels_json=?, webhook=?, telegram_chat=?, last_value=?, updated_at=? WHERE id=?`
+          ).bind(status, repeat, cooldown, expires, message, paramsJson, channelsJson, webhook, tgChat, resetLast ? null : existing.last_value, nowMs, alertId).run();
+          const updated = await env.DB.prepare('SELECT * FROM alerts WHERE id = ?').bind(alertId).first();
+          return jsonResCors(rowToClientAlert(updated), 200, cors);
+        }
+
+        if (idMatch && request.method === 'DELETE') {
+          const alertId = Number(idMatch[1]);
+          await env.DB.prepare('DELETE FROM alerts WHERE id = ?').bind(alertId).run();
+          return jsonResCors({ ok: true, id: alertId }, 200, cors);
+        }
+
+        return jsonResCors({ ok: false, error: 'Alerts route not found' }, 404, cors);
       }
 
       if (path.startsWith('/api/') && request.method === 'POST') {
@@ -1465,7 +1821,7 @@ export default {
           const body = await request.json().catch(() => ({}));
           if (!body || typeof body !== 'object') return jsonResCors({ ok: false, error: 'Invalid settings payload' }, 400, cors);
           const account = await getAccount(env);
-          const allowed = ['autoTrade', 'allowConditionalArm', 'strictChartAi', 'multiTf', 'allowedMarkets', 'maxOpenPerSymbol', 'maxPerSymbol', 'maxCostPctOfRisk', 'reentryCooldownMin', 'minScoreBuy', 'maxScoreSell', 'minChecklist', 'spotMaxMarginUsd', 'dynamicRisk', 'minRiskUsd', 'maxRiskUsd', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'fxMaxLev', 'usdInr', 'tf', 'fxCommissionMode'];
+          const allowed = ['autoTrade', 'allowConditionalArm', 'strictChartAi', 'multiTf', 'allowedMarkets', 'maxOpenPerSymbol', 'maxPerSymbol', 'maxCostPctOfRisk', 'reentryCooldownMin', 'minScoreBuy', 'maxScoreSell', 'minChecklist', 'spotMaxMarginUsd', 'dynamicRisk', 'minRiskUsd', 'maxRiskUsd', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'fxMaxLev', 'usdInr', 'tf', 'fxCommissionMode', 'telegramChatId', 'telegramTradeAlerts'];
           const next = { ...account.settings };
           for (const k of allowed) {
             if (!(k in body)) continue;

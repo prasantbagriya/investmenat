@@ -1,8 +1,8 @@
 // MWS Charts application shell.
-import { api, get, post, put, del, live, log, logLine, ApiError } from './api.js';
+import { api, get, post, put, del, live, log, logLine, ApiError } from './api.js?v=44';
 import { ICON, toast, menu, modal, promptText, confirm, download, closePop } from './ui.js';
 import { Cell } from './cell.js';
-import { makeDialogs } from './dialogs.js';
+import { makeDialogs } from './dialogs.js?v=44';
 import { DrawingStore } from '../drawings/manager.js';
 import { playAlertSound } from './sound.js';
 import { TOOL_GROUPS, TOOLS } from '../drawings/tools.js';
@@ -14,7 +14,7 @@ import { CHART_TYPES } from '../core/series.js';
 import { tfSeconds, toArrays, tfLabel } from './feed.js';
 const toHexColor = c => { if (!c) return '#2962ff'; if (c.startsWith('#')) return c.slice(0, 7); const m = c.match(/[\d.]+/g); return m ? '#' + m.slice(0, 3).map(x => (+x).toString(16).padStart(2, '0')).join('') : '#2962ff'; };
 const tfShort = tf => { const n = parseInt(tf), u = tf.slice(-1); return u === 'm' ? n + 'm' : u === 'H' ? n + 'h' : u === 's' ? n + 's' : n === 1 ? u : n + u; };
-import { PANELS } from './panels/index.js?v=43';
+import { PANELS } from './panels/index.js?v=44';
 import { leg as chargeLeg } from './charges.js';
 import { orderTypeAt, roundTick, qtyStep, fmtQty, isGlobal } from './paper-math.js';
 import { scriptToIndicatorDef } from '../quant/script/interp.js';

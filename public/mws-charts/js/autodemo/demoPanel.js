@@ -52,12 +52,14 @@ import {
   srvCloseTrade,
   srvUpdateSettings,
   srvReset,
+  srvAlertsTest,
+  srvAlertsCheck,
   srvFetchShotBlobUrl,
   clearShotBlobCache,
   getServerDemoToken,
   setServerDemoToken,
   getNewAlertEvents,
-} from './serverClient.js?v=35';
+} from './serverClient.js?v=44';
 
 const SERVER_POLL_MS = 20_000;
 const LOCAL_LEARN_TTL_MS = 60_000;
@@ -360,6 +362,7 @@ export default {
               state = {
                 account: res.account,
                 serverLive: res.live || null,
+                alertsSummary: res.alertsSummary || null,
                 recs: res.recommendations || [],
                 trades: res.trades || [],
                 aiLogs: [],
@@ -762,6 +765,51 @@ export default {
             }),
           ) : null,
         ),
+        mode === 'server' ? h('div', { class: 'ad-cfg-group' },
+          h('span', { class: 'ad-cfg-label', text: 'Alerts & Telegram' }),
+          h('span', {
+            class: 'ad-note',
+            style: `color:${state.alertsSummary?.botConfigured ? '#10b981' : '#f59e0b'}`,
+            text: state.alertsSummary?.botConfigured
+              ? `Bot: Connected · Active alerts: ${state.alertsSummary?.activeCount ?? 0}`
+              : `Bot: Not set (run wrangler secret put TELEGRAM_BOT_TOKEN) · Active alerts: ${state.alertsSummary?.activeCount ?? 0}`,
+          }),
+          h('label', { style: 'cursor:pointer' },
+            h('input', { type: 'checkbox', checked: s.telegramTradeAlerts !== false, onchange: (e) => update('telegramTradeAlerts', e.target.checked) }),
+            'Trade alerts (Open/Arm/TP1/Close)'),
+          h('label', {}, 'Chat ID',
+            h('input', {
+              class: 'input',
+              type: 'text',
+              style: 'width:140px',
+              placeholder: 'e.g. 123456789',
+              value: String(s.telegramChatId || ''),
+              onchange: async (e) => {
+                const v = e.target.value.trim();
+                if (v && !/^-?\d{5,20}$/.test(v)) { app.toast?.('Numeric Telegram Chat ID enter karein.', 'warn'); return; }
+                await update('telegramChatId', v);
+              },
+            }),
+          ),
+          h('button', {
+            class: 'btn sm',
+            type: 'button',
+            text: 'Test TG',
+            onclick: async () => {
+              const r = await srvAlertsTest(String(s.telegramChatId || '').trim());
+              app.toast?.(r?.ok ? 'Telegram test message sent!' : (r?.error || 'Telegram test failed'), r?.ok ? 'ok' : 'error');
+            },
+          }),
+          h('button', {
+            class: 'btn sm',
+            type: 'button',
+            text: 'Check Alerts',
+            onclick: async () => {
+              const r = await srvAlertsCheck();
+              app.toast?.(r?.ok ? `Checked ${r.checked} alert(s), ${r.fired} fired` : (r?.error || 'Alert check failed'), r?.fired ? 'ok' : 'info');
+            },
+          }),
+        ) : null,
       );
     }
 

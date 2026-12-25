@@ -3,9 +3,9 @@ import { ICON } from '../ui.js';
 const P = (id, title, area, icon, load, extra = {}) => ({ id, title, area, icon, load, ...extra });
 export const PANELS = [
   P('watchlist', 'Watchlist, details and news', 'right', ICON.watchlist, () => import('./watchlist.js')),
-  P('alerts', 'Alerts', 'right', ICON.alert, () => import('./alerts.js')),
+  P('alerts', 'Alerts', 'right', ICON.alert, () => import('./alerts.js?v=44')),
   P('objects', 'Object tree and data window', 'right', ICON.objects, () => import('./objects.js')),
-  P('ai', 'Chart assistant', 'right', ICON.ai, () => import('./ai.js?v=43')),
+  P('ai', 'Chart assistant', 'right', ICON.ai, () => import('./ai.js?v=44')),
   P('details', 'Symbol details', 'right', ICON.details, () => import('./details.js')),
   P('depth', 'Market depth', 'right', ICON.depth, () => import('./depth.js')),
   P('trade', 'Order panel (paper)', 'right', ICON.trade, () => import('./trade.js')),
@@ -15,7 +15,7 @@ export const PANELS = [
   P('builder', 'Strategy builder', 'bottom', ICON.indicators, () => import('./builder.js')),
   P('tester', 'Strategy tester', 'bottom', ICON.indicators, () => import('./tester.js')),
   P('paper', 'Paper trading', 'bottom', ICON.paper, () => import('./paper.js')),
-  P('autodemo', 'AI Demo ($100K FX)', 'bottom', ICON.ai, () => import('../../autodemo/demoPanel.js?v=38')),
+  P('autodemo', 'AI Demo ($100K FX)', 'bottom', ICON.ai, () => import('../../autodemo/demoPanel.js?v=44')),
   P('mt5live', 'MT5 Live Accounts', 'bottom', ICON.trade, () => import('./mt5Live.js?v=33')),
   P('broker', 'Broker account', 'bottom', ICON.trade, () => import('./broker.js')),
   P('options', 'Options', 'bottom', ICON.candles, () => import('./options.js')),

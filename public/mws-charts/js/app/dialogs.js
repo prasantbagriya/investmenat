@@ -358,7 +358,7 @@ export function makeDialogs(app) {
     <div data-p="m" class="al-p hidden"><div class="al-l">Alert name</div><input class="input" id="a-name" value="${esc(name0)}" style="width:100%">
       <div class="al-l" style="margin-top:12px">Message</div><textarea class="input" id="a-msg" rows="6" style="width:100%">${esc(preset.edit?.message || name0)}</textarea></div>
     <div data-p="n" class="al-p hidden">
-      ${[['app', 'Notify in app', true, true], ['browser', 'Show pop-up / desktop notification', true, true], ['email', 'Send email' + (chans.email ? '' : ' (server email not configured)'), false, chans.email], ['telegram', 'Send Telegram message' + (chans.telegram ? '' : ' (bot not configured)'), false, chans.telegram], ['webhook', 'Webhook URL', false, true]].map(([k, l, on, en]) => `<label class="cs-row"><input type="checkbox" data-ch="${k}" ${on ? 'checked' : ''} ${en ? '' : 'disabled'} ${k === 'app' ? 'disabled' : ''}><span>${esc(l)}</span></label>`).join('')}
+      ${[['app', 'Notify in app', true, true], ['browser', 'Show pop-up / desktop notification', true, true], ['email', 'Send email' + (chans.email ? '' : ' (server email not configured)'), false, chans.email], ['telegram', 'Send Telegram message' + (chans.telegram ? '' : chans.botConfigured ? ' (enter Chat ID below or in AI Demo Settings)' : ' (bot token not set on Worker)'), Boolean(chans.telegram), Boolean(chans.telegram || chans.botConfigured)], ['webhook', 'Webhook URL (https:// only)', false, true]].map(([k, l, on, en]) => `<label class="cs-row"><input type="checkbox" data-ch="${k}" ${on ? 'checked' : ''} ${en ? '' : 'disabled'} ${k === 'app' ? 'disabled' : ''}><span>${esc(l)}</span></label>`).join('')}
       <input class="input" id="a-hook" placeholder="https://…" style="width:100%;margin:4px 0 8px"><input class="input" id="a-tg" placeholder="Telegram chat id" style="width:100%">
       <div class="al-l" style="margin-top:12px">Play sound</div>
       <div class="row"><select class="select" id="a-snd">${ALERT_SOUNDS.map(([v, l]) => `<option value="${v}" ${v === snd0.name ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -381,6 +381,7 @@ export function makeDialogs(app) {
       if (E.expires) { const d = new Date(E.expires * 1000 - new Date().getTimezoneOffset() * 60000); box.querySelector('#a-exp').value = d.toISOString().slice(0, 16); }
       if (Array.isArray(E.channels)) box.querySelectorAll('[data-ch]').forEach(c => { if (c.dataset.ch !== 'app' && !c.disabled) c.checked = E.channels.includes(c.dataset.ch); });
       if (E.webhook) box.querySelector('#a-hook').value = E.webhook;
+      if (E.telegram_chat) box.querySelector('#a-tg').value = E.telegram_chat;
     }
     const v = await modal({ title: preset.edit ? `Edit alert on ${ins?.display || preset.edit.symbol || ''}` : `Create alert on ${ins?.display || ''}`, body: box, cls: 'al-modal', buttons: [{ label: 'Cancel', value: null }, { label: preset.edit ? 'Save' : 'Create', primary: true, value: 1 }] });
     if (!v) return;
@@ -391,7 +392,7 @@ export function makeDialogs(app) {
     const opName = { cross: 'Crossing', cross_up: 'Crossing Up', cross_down: 'Crossing Down', above: 'Greater Than', below: 'Less Than' }[op] || 'Crossing';
     const autoMsg = `${ins?.display || ''} ${src === 'price' ? opName + ' ' + val : src === 'line' ? opName + ' ' + (preset.label || 'Trend line') : ''}`.trim();
     const msg0 = g('#a-msg'), msg = !msg0 || (msg0 === name0 && !preset.edit) ? autoMsg || g('#a-name') : msg0;
-    const body = { key: ins?.key, channels, repeat: rep, cooldown: +g('#a-cool') || 60, message: msg, webhook: g('#a-hook') || null, telegram_chat: g('#a-tg') || null, expires: g('#a-exp') ? Date.parse(g('#a-exp')) / 1000 : null };
+    const body = { key: ins?.key, symbol: ins?.symbol, display: ins?.display, channels, repeat: rep, cooldown: +g('#a-cool') || 60, message: msg, webhook: g('#a-hook') || null, telegram_chat: g('#a-tg') || null, expires: g('#a-exp') ? Date.parse(g('#a-exp')) / 1000 : null };
     const dir = op === 'below' || op === 'cross_down' ? 'below' : 'above';
     const sound = { name: g('#a-snd'), volume: +g('#a-svol'), duration: +g('#a-sdur') };
     try { localStorage.setItem('mws.alertSound', JSON.stringify(sound)); } catch (_) { /* private mode */ }
@@ -411,7 +412,7 @@ export function makeDialogs(app) {
     if ('Notification' in window && Notification.permission === 'default' && channels.includes('browser')) Notification.requestPermission();
     if (preset.edit) {
       if (body.kind !== preset.edit.kind) return toast('The condition type of an existing alert cannot change; create a new alert instead', 'warn');
-      try { await put('/api/alerts/' + preset.edit.id, { params: body.params, message: body.message, status: 'active', repeat: body.repeat, cooldown: body.cooldown, expires: body.expires, channels: body.channels, webhook: body.webhook }); toast('Alert updated', 'ok'); app.emit('alerts'); } catch (e) { toast(e.message, 'error'); }
+      try { await put('/api/alerts/' + preset.edit.id, { params: body.params, message: body.message, status: 'active', repeat: body.repeat, cooldown: body.cooldown, expires: body.expires, channels: body.channels, webhook: body.webhook, telegram_chat: body.telegram_chat }); toast('Alert updated', 'ok'); app.emit('alerts'); } catch (e) { toast(e.message, 'error'); }
       return;
     }
     try { await post('/api/alerts', body); toast(`Alert on ${ins?.display || ''} created`, 'ok'); app.emit('alerts'); } catch (e) { toast(e.message, 'error'); }

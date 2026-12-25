@@ -1,5 +1,6 @@
 // Standalone + Live Data API Adapter for MWS Charts inside InvestMant
 import { Emitter } from '../core/util.js';
+import { srvAlertsReq } from '../autodemo/serverClient.js?v=44';
 
 export class ApiError extends Error {
   constructor(msg, status, code) {
@@ -1793,10 +1794,22 @@ async function handleLocalApi(rawPath, opts = {}) {
     return presetList;
   }
 
-  // Alerts
+  // Alerts (24x7 Cloudflare Worker + D1 when signed in / unlocked; localStorage fallback otherwise)
   if (p.startsWith('/api/alerts')) {
+    try {
+      const srv = await srvAlertsReq(p, { method, body });
+      if (srv.ok) {
+        if (p === '/api/alerts/channels' && srv.data && typeof srv.data === 'object') {
+          return { ...srv.data, mode: 'cloud' };
+        }
+        return srv.data;
+      }
+      if (!srv.fallback) throw new ApiError(srv.error || 'Alert request failed', srv.status || 400);
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+    }
     const alerts = readStore('alerts', []);
-    if (p === '/api/alerts/channels') return { channels: ['browser', 'sound'] };
+    if (p === '/api/alerts/channels') return { channels: ['app', 'browser', 'sound'], telegram: false, botConfigured: false, email: false, mode: 'local' };
     if (p === '/api/alerts/events') return [];
     if (method === 'GET') return alerts;
     if (method === 'POST') {

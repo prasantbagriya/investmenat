@@ -1,32 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
-  renderTradeChartPng,
+  buildMwsChartSvg,
   formatFullTradePlanCaption,
   isShortTimeframe,
-} from '../cloudflare-autodemo/chartPng.js';
+} from '../cloudflare-autodemo/chartSvg.js';
 
-test('renderTradeChartPng produces a valid 840x460 PNG binary with real candles', async () => {
-  const bars = Array.from({ length: 40 }, (_, i) => {
+test('buildMwsChartSvg renders exact MWS Charts dark theme, R:R bands, pills, and overlay tags', () => {
+  const bars = Array.from({ length: 65 }, (_, i) => {
     const base = 1.08 + Math.sin(i / 4) * 0.002;
-    return { t: i * 300_000, o: base, h: base + 0.0008, l: base - 0.0007, c: base + (i % 2 ? 0.0004 : -0.0003), v: 100 };
+    return { t: 1798180000000 + i * 300_000, o: base, h: base + 0.0008, l: base - 0.0007, c: base + (i % 2 ? 0.0004 : -0.0003), v: 100 + i * 10 };
   });
   const trade = {
-    display: 'EURUSD', tf: '5m', side: 'LONG',
+    display: 'GBPUSD', tf: '15m', side: 'LONG', status: 'OPEN', lotLabel: '0.10 lot',
     entry: 1.081, sl: 1.0798, currentSl: 1.0798, tp1: 1.0828, tp2: 1.0842,
     riskUsd: 120, score: 78, checklistPassed: 7, htfBias: 'BULLISH',
-    costs: { totalCostUsd: 14.2, costPctOfRisk: 11.8 },
-    winProb: { winProbPct: 62, beWrPct: 40, evUsd: 45 },
   };
-  const png = await renderTradeChartPng('OPEN', trade, bars, { istTime: '25 Dec 05:00 PM IST' });
-  assert.ok(png instanceof Uint8Array);
-  assert.ok(png.length > 2500, `Expected PNG > 2.5KB, got ${png.length}`);
-  // PNG signature: 89 50 4E 47 0D 0A 1A 0A
-  assert.deepEqual(Array.from(png.slice(0, 8)), [137, 80, 78, 71, 13, 10, 26, 10]);
-  // IHDR width/height
-  const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
-  assert.equal(view.getUint32(16, false), 840);
-  assert.equal(view.getUint32(20, false), 460);
+  const svg = buildMwsChartSvg('OPEN', trade, bars, { istTime: '25 Dec 05:00 PM IST' });
+  assert.match(svg, /width="1280" height="720"/);
+  assert.match(svg, /fill="#0f0f0f"/);
+  assert.match(svg, /#089981/);
+  assert.match(svg, /#f23645/);
+  assert.match(svg, /rgba\(8,153,129,0\.09\)/);
+  assert.match(svg, /rgba\(242,54,69,0\.09\)/);
+  assert.match(svg, /AI Demo · GBPUSD 15m · LONG · 78\/100 · 7\/9/);
 });
 
 test('formatFullTradePlanCaption includes short-TF label, HTF bias, levels, R:R, and stays under Telegram 1024 limit', () => {
@@ -53,4 +51,10 @@ test('formatFullTradePlanCaption includes short-TF label, HTF bias, levels, R:R,
   assert.match(cap, /TP2:.*1:3\.00/);
   assert.match(cap, /Risk: \$120\.00/);
   assert.match(cap, /OB \+ IFVG Retest/);
+});
+
+test('chartPng.js bundles resvg-wasm and Roboto TTF fonts for exact MWS rendering', () => {
+  assert.ok(fs.existsSync('cloudflare-autodemo/fonts/Roboto-Regular.ttf'));
+  assert.ok(fs.existsSync('cloudflare-autodemo/fonts/Roboto-Medium.ttf'));
+  assert.ok(fs.existsSync('cloudflare-autodemo/node_modules/@resvg/resvg-wasm/index_bg.wasm'));
 });

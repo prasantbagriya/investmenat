@@ -30,6 +30,10 @@ import {
   rowToClientAlert,
   rowToClientAlertEvent,
 } from './alertsCore.js';
+import {
+  renderTradeChartPng,
+  formatFullTradePlanCaption,
+} from './chartPng.js';
 
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://investstment.web.app',
@@ -676,10 +680,51 @@ async function runAlertsEvaluation(env, memMap = new Map(), budget = { used: 0, 
   return { checked: rows.length, fired, expired, samples };
 }
 
-async function addEvent(env, kind, symbol, message) {
+async function sendTelegramPhoto(env, chatId, pngBytes, caption) {
+  const botToken = String(env?.TELEGRAM_BOT_TOKEN || '').trim();
+  if (!botToken) return { ok: false, status: 'bot_not_configured' };
+  const target = String(chatId || '').trim();
+  if (!isValidTelegramChatId(target)) return { ok: false, status: 'invalid_chat_id' };
+  try {
+    const fd = new FormData();
+    fd.append('chat_id', target);
+    fd.append('caption', String(caption || '').slice(0, 1020));
+    fd.append('photo', new Blob([pngBytes], { type: 'image/png' }), 'trade-chart.png');
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+      method: 'POST',
+      body: fd,
+      signal: AbortSignal.timeout(9000),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      const fallback = await sendTelegramMessage(env, target, caption);
+      return { ok: fallback.ok, status: fallback.ok ? 'fallback_text' : (errData?.description || `http_${res.status}`) };
+    }
+    return { ok: true, status: 'photo_sent' };
+  } catch (e) {
+    const fallback = await sendTelegramMessage(env, target, caption);
+    return { ok: fallback.ok, status: fallback.ok ? 'fallback_text' : (e?.message || 'network_error') };
+  }
+}
+async function notifyTelegramTradePlan(env, settings, phase, trade, bars = []) {
+  if (!String(env?.TELEGRAM_BOT_TOKEN || '').trim()) return { ok: false, status: 'bot_not_configured' };
+  if (settings?.telegramTradeAlerts === false) return { ok: false, status: 'disabled' };
+  const chatId = getDefaultTelegramChatId(env, settings);
+  if (!chatId) return { ok: false, status: 'no_chat_id' };
+  try {
+    const istTime = fmtIst();
+    const caption = formatFullTradePlanCaption(phase, trade, { istTime });
+    const png = await renderTradeChartPng(phase, trade, bars, { istTime });
+    return await sendTelegramPhoto(env, chatId, png, caption);
+  } catch (e) {
+    console.error(JSON.stringify({ event: 'tg_photo_error', msg: e?.message || String(e) }));
+    return { ok: false, status: e?.message || 'render_error' };
+  }
+}
+async function addEvent(env, kind, symbol, message, skipTelegram = false) {
   await env.DB.prepare('INSERT INTO events_log (id, at, kind, symbol, message) VALUES (?, ?, ?, ?, ?)')
     .bind(uid('ev'), new Date().toISOString(), kind, symbol || '', String(message).slice(0, 400)).run();
-  await notifyTelegramTradeEvent(env, kind, symbol, message);
+  if (!skipTelegram) await notifyTelegramTradeEvent(env, kind, symbol, message);
 }
 async function getAllTrades(env) {
   const [activeRes, recentRes] = await Promise.all([
@@ -1223,11 +1268,12 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
   trade.openShotId = await saveSvgShot(env, 'OPEN', trade, bars);
   await upsertTrade(env, trade);
   trades.unshift(trade);
-  await addEvent(env, 'open', trade.symbol, `OPEN [${trade.convictionGrade || 'STD'}] ${trade.side} ${trade.display} (${recTf}) ${sz.lotLabel} @ ${fmtPx(entry)} (${sz.venue} ${sz.leverageUsed}x · Risk $${riskUsd.toFixed(2)}) | SL ${fmtPx(sl)} | TP1 ${fmtPx(tp1)}`);
+  await addEvent(env, 'open', trade.symbol, `OPEN [${trade.convictionGrade || 'STD'}] ${trade.side} ${trade.display} (${recTf}) ${sz.lotLabel} @ ${fmtPx(entry)} (${sz.venue} ${sz.leverageUsed}x · Risk $${riskUsd.toFixed(2)}) | SL ${fmtPx(sl)} | TP1 ${fmtPx(tp1)}`, true);
+  await notifyTelegramTradePlan(env, account.settings, 'OPEN', trade, bars);
   return { ok: true, trade };
 }
 
-async function armPlan(env, account, trades, rec) {
+async function armPlan(env, account, trades, rec, bars = null) {
   const pair = PAIR_MAP[rec.symbol] || rec.symbol;
   if (typeof pair === 'object' && !isMarketAllowed(pair.group, account.settings)) {
     return { ok: false, reason: `Market '${pair.group}' disabled (Forex-only mode)` };
@@ -1289,7 +1335,8 @@ async function armPlan(env, account, trades, rec) {
   };
   await upsertTrade(env, trade);
   trades.unshift(trade);
-  await addEvent(env, 'arm', trade.symbol, `ARMED ${trade.side} ${trade.display} (${recTf}) @ ${fmtPx(rec.entry)} (waiting trigger)`);
+  await addEvent(env, 'arm', trade.symbol, `ARMED ${trade.side} ${trade.display} (${recTf}) @ ${fmtPx(rec.entry)} (waiting trigger)`, true);
+  await notifyTelegramTradePlan(env, account.settings, 'ARMED', trade, bars);
   return { ok: true, trade };
 }
 
@@ -1331,11 +1378,13 @@ async function closeSlice(env, account, t, exitPrice, fraction, reason, bars) {
     t.postMortem = buildPostMortem(t);
     t.closeShotId = await saveSvgShot(env, 'CLOSE', t, bars);
     await recordD1LearnedOutcome(env, t);
-    await addEvent(env, t.postMortem.outcome === 'WIN' ? 'win' : 'loss', t.symbol, `CLOSE ${t.postMortem.outcome} ${t.display} (${t.tf}) @ ${fmtPx(exitPrice)} | NET ${usdFmt(t.totalPnlUsd)} (${reason})`);
+    await addEvent(env, t.postMortem.outcome === 'WIN' ? 'win' : 'loss', t.symbol, `CLOSE ${t.postMortem.outcome} ${t.display} (${t.tf}) @ ${fmtPx(exitPrice)} | NET ${usdFmt(t.totalPnlUsd)} (${reason})`, true);
+    await notifyTelegramTradePlan(env, account.settings, 'CLOSE', t, bars);
   } else {
     t.status = 'PARTIAL'; t.tp1Hit = true; t.currentSl = t.entry;
     await saveSvgShot(env, 'TP1', t, bars);
-    await addEvent(env, 'tp1', t.symbol, `TP1 HIT ${t.display} (${t.tf}) @ ${fmtPx(exitPrice)} | 50% booked NET ${usdFmt(net)} · SL->BE`);
+    await addEvent(env, 'tp1', t.symbol, `TP1 HIT ${t.display} (${t.tf}) @ ${fmtPx(exitPrice)} | 50% booked NET ${usdFmt(net)} · SL->BE`, true);
+    await notifyTelegramTradePlan(env, account.settings, 'TP1', t, bars);
   }
   await upsertTrade(env, t);
 }
@@ -1499,7 +1548,8 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
             t.status = 'PARTIAL'; t.tp1Hit = true; t.currentSl = t.entry;
             await saveSvgShot(env, 'TP1', t, bars);
             await upsertTrade(env, t);
-            await addEvent(env, 'tp1', t.symbol, `TP1 HIT ${t.display} (${tTf}) @ ${fmtPx(t.tp1)} | Min lot (${t.lotLabel || ''}) cannot split — SL->BE`);
+            await addEvent(env, 'tp1', t.symbol, `TP1 HIT ${t.display} (${tTf}) @ ${fmtPx(t.tp1)} | Min lot (${t.lotLabel || ''}) cannot split — SL->BE`, true);
+            await notifyTelegramTradePlan(env, account.settings, 'TP1', t, bars);
           } else {
             const tp1Frac = t.initialUnits > 0 ? Math.min(0.95, t.tp1CloseUnits / t.initialUnits) : 0.5;
             await closeSlice(env, account, t, t.tp1, tp1Frac, 'TP1', bars);
@@ -1557,7 +1607,7 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
         if (rec.statusLabel === 'LIVE READY') {
           await openTrade(env, account, trades, rec, rec.price, bars, `24x7 QUANT ${sc.tf}`, { isAuto: true });
         } else if (rec.statusLabel === 'ARM PLAN' && account.settings.allowConditionalArm) {
-          await armPlan(env, account, trades, rec);
+          await armPlan(env, account, trades, rec, bars);
         }
       }
     }
@@ -1694,6 +1744,66 @@ export default {
           }
           const sent = await sendTelegramMessage(env, target, `[InvestMant 24x7 Alerts]\nTelegram test OK! Ab aapke price alerts aur AI Demo trade open/TP1/close alerts yahan aayenge.\n${fmtIst(nowMs)}`);
           return jsonResCors(sent.ok ? { ok: true, status: 'sent' } : { ok: false, error: `Telegram error: ${sent.status}` }, sent.ok ? 200 : 502, cors);
+        }
+
+        if (path === '/api/alerts/test-plan' && request.method === 'POST') {
+          const body = await request.json().catch(() => ({}));
+          const account = await getAccount(env);
+          const recs = await getAllRecs(env);
+          const botConfigured = Boolean(String(env?.TELEGRAM_BOT_TOKEN || '').trim());
+          if (!botConfigured) return jsonResCors({ ok: false, error: 'TELEGRAM_BOT_TOKEN not configured' }, 400, cors);
+          const chatId = body?.chatId ? String(body.chatId).trim() : getDefaultTelegramChatId(env, account.settings);
+          if (!isValidTelegramChatId(chatId)) return jsonResCors({ ok: false, error: 'Invalid Telegram Chat ID' }, 400, cors);
+          const picked = (body?.recId ? recs.find((r) => r.recId === body.recId) : null)
+            || recs.find((r) => r.tf === '5m' || r.tf === '15m')
+            || recs[0]
+            || null;
+          let sampleTrade;
+          let bars = [];
+          if (picked && PAIR_MAP[picked.symbol]) {
+            bars = (await fetchBarsForPair(PAIR_MAP[picked.symbol], picked.tf || '15m')) || [];
+            const px = bars.length ? bars[bars.length - 1].c : picked.price;
+            sampleTrade = {
+              symbol: picked.symbol,
+              display: picked.display,
+              tf: picked.tf || '15m',
+              side: picked.side || 'LONG',
+              entry: picked.entry || px,
+              sl: picked.sl || px * 0.996,
+              currentSl: picked.sl || px * 0.996,
+              tp1: picked.tp1 || px * 1.006,
+              tp2: picked.tp2 || px * 1.011,
+              lotLabel: picked.lotLabel || '0.10 lot',
+              riskUsd: picked.targetRiskUsd || 120,
+              score: picked.score ?? 72,
+              checklistPassed: picked.checklistPassed ?? 6,
+              htfBias: picked.htfBias || 'BULLISH',
+              newsRisk: picked.newsRisk || 'LOW',
+              convictionGrade: picked.convictionGrade || 'SAMPLE',
+              tradeType: picked.tradeType || 'Quant Setup Preview',
+              planReason: picked.planReason || 'Live chart screenshot preview (no trade opened).',
+              winProb: picked.winProb || null,
+              costs: picked.costEst || { totalCostUsd: 12.5, costPctOfRisk: 10.4 },
+              entryMeta: picked.entryMeta || null,
+              triggerNote: 'Manual screenshot preview (no trade placed)',
+            };
+          } else {
+            bars = (await fetchBarsForPair(PAIR_MAP['MT5:EURUSD'], '15m')) || [];
+            const px = bars.length ? bars[bars.length - 1].c : 1.085;
+            sampleTrade = {
+              symbol: 'MT5:EURUSD', display: 'EURUSD', tf: '15m', side: 'LONG',
+              entry: px, sl: px - 0.0012, currentSl: px - 0.0012, tp1: px + 0.0018, tp2: px + 0.003,
+              lotLabel: '0.10 lot', riskUsd: 120, score: 70, checklistPassed: 6, htfBias: 'BULLISH',
+              convictionGrade: 'SAMPLE', tradeType: 'Preview (No Trade)',
+              planReason: 'Live 15m chart screenshot test — jab bhi real AI Demo trade OPEN/ARM/TP1/CLOSE hoga, aisa hi full plan + chart photo aayega.',
+              costs: { totalCostUsd: 8.5, costPctOfRisk: 7.1 },
+            };
+          }
+          const istTime = fmtIst(nowMs);
+          const png = await renderTradeChartPng('TEST', sampleTrade, bars, { istTime });
+          const caption = formatFullTradePlanCaption('TEST', sampleTrade, { istTime });
+          const sent = await sendTelegramPhoto(env, chatId, png, caption);
+          return jsonResCors({ ok: sent.ok, status: sent.status, symbol: sampleTrade.display, tf: sampleTrade.tf, pngBytes: png.length, barsCount: bars.length }, sent.ok ? 200 : 502, cors);
         }
 
         if (path === '/api/alerts/check' && request.method === 'POST') {
@@ -1874,7 +1984,8 @@ export default {
           const [account, trades, recs] = await Promise.all([getAccount(env), getAllTrades(env), getAllRecs(env)]);
           const rec = recs.find((r) => r.recId === body.recId);
           if (!rec) return jsonResCors({ ok: false, reason: 'Recommendation not found' }, 404, cors);
-          const res = await armPlan(env, account, trades, rec);
+          const bars = PAIR_MAP[rec.symbol] ? await fetchBarsForPair(PAIR_MAP[rec.symbol], rec.tf) : null;
+          const res = await armPlan(env, account, trades, rec, bars);
           return jsonResCors(res, res.ok ? 200 : 400, cors);
         } finally {
           await releaseCycleLock(env, lockOwner);

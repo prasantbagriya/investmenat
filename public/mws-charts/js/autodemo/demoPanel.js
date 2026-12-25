@@ -55,6 +55,8 @@ import {
   srvUpdateSettings,
   srvReset,
   srvShotUrl,
+  srvFetchShotBlobUrl,
+  clearShotBlobCache,
   getServerDemoToken,
   setServerDemoToken,
   getNewAlertEvents,
@@ -162,9 +164,15 @@ export default {
       back.append(modal);
       document.body.append(back);
       if (!shot.dataUrl && shot.shotId) {
-        fetchCloudShotImage(shot.shotId).then((res) => {
-          if (res?.ok && res.shot?.dataUrl) imgEl.src = res.shot.dataUrl;
-        });
+        if (shot.isServerShot) {
+          srvFetchShotBlobUrl(shot.shotId).then((blobUrl) => {
+            if (blobUrl) imgEl.src = blobUrl;
+          });
+        } else {
+          fetchCloudShotImage(shot.shotId).then((res) => {
+            if (res?.ok && res.shot?.dataUrl) imgEl.src = res.shot.dataUrl;
+          });
+        }
       }
     }
 
@@ -211,7 +219,8 @@ export default {
               costUsd: s.cost_usd,
               score: s.score,
               winProbPct: s.win_prob_pct,
-              dataUrl: srvShotUrl(s.shot_id),
+              dataUrl: '',
+              isServerShot: true,
               synced: true,
               cloudPath: `Cloudflare D1 (${SERVER_DEMO_URL})`,
             }));
@@ -811,17 +820,30 @@ export default {
       }
       const all = [...byId.values()].sort((a, b) => String(b.capturedAt || '').localeCompare(String(a.capturedAt || '')));
 
-      const grid = all.length ? h('div', { class: 'ad-shots-grid' }, all.map((sh) => h('div', { class: 'ad-shot-card', onclick: () => openShotModal(sh) },
-        sh.dataUrl ? h('img', { class: 'ad-shot-img', src: sh.dataUrl, alt: `${sh.display} ${sh.phase}` }) : h('div', { class: 'ad-shot-img', style: 'display:grid;place-items:center;color:#94a3b8;font-size:11px', text: 'Click to load from server' }),
-        h('div', { class: 'ad-shot-meta' },
-          h('div', { class: 'ad-row-top' },
-            h('b', { text: `${sh.phase} · ${sh.display} (${sh.tf})` }),
-            h('span', { class: `ad-pill ${sh.synced ? 'on' : 'warn'}`, text: sh.synced ? 'Server ✓' : 'Local' }),
+      const grid = all.length ? h('div', { class: 'ad-shots-grid' }, all.map((sh) => {
+        let thumbEl;
+        if (sh.dataUrl) {
+          thumbEl = h('img', { class: 'ad-shot-img', src: sh.dataUrl, alt: `${sh.display} ${sh.phase}` });
+        } else if (sh.isServerShot && sh.shotId) {
+          thumbEl = h('img', { class: 'ad-shot-img', alt: `${sh.display} ${sh.phase}` });
+          srvFetchShotBlobUrl(sh.shotId).then((blobUrl) => {
+            if (blobUrl) thumbEl.src = blobUrl;
+          });
+        } else {
+          thumbEl = h('div', { class: 'ad-shot-img', style: 'display:grid;place-items:center;color:#94a3b8;font-size:11px', text: 'Click to load from server' });
+        }
+        return h('div', { class: 'ad-shot-card', onclick: () => openShotModal(sh) },
+          thumbEl,
+          h('div', { class: 'ad-shot-meta' },
+            h('div', { class: 'ad-row-top' },
+              h('b', { text: `${sh.phase} · ${sh.display} (${sh.tf})` }),
+              h('span', { class: `ad-pill ${sh.synced ? 'on' : 'warn'}`, text: sh.synced ? 'Server ✓' : 'Local' }),
+            ),
+            h('div', { class: 'muted', text: sh.capturedIst || fmtIstFull(sh.capturedAt) }),
+            h('div', { text: `Side ${sh.side} · Fees $${Number(sh.costUsd || 0).toFixed(2)}${sh.pnlUsd != null ? ` · NET ${usdFmt(sh.pnlUsd)}` : ''}` }),
           ),
-          h('div', { class: 'muted', text: sh.capturedIst || fmtIstFull(sh.capturedAt) }),
-          h('div', { text: `Side ${sh.side} · Fees $${Number(sh.costUsd || 0).toFixed(2)}${sh.pnlUsd != null ? ` · NET ${usdFmt(sh.pnlUsd)}` : ''}` }),
-        ),
-      ))) : h('div', { class: 'ad-note', text: 'Abhi koi trade screenshot nahi hai. Jab koi Demo trade OPEN, TP1 ya CLOSE hoga, annotated chart screenshot automatically yahan aur Firebase server (users/{uid}/cloudSync) mein save ho jayega!' });
+        );
+      })) : h('div', { class: 'ad-note', text: 'Abhi koi trade screenshot nahi hai. Jab koi Demo trade OPEN, TP1 ya CLOSE hoga, annotated chart screenshot automatically yahan aur Firebase server (users/{uid}/cloudSync) mein save ho jayega!' });
 
       put(bodyEl, bar, grid);
     }
@@ -963,6 +985,7 @@ export default {
       hide() {},
       destroy() {
         destroyed = true;
+        clearShotBlobCache();
         clearInterval(clockTimer);
         clearInterval(tickTimer);
         clearInterval(scanTimer);

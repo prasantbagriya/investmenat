@@ -9,11 +9,44 @@ const TOKEN_KEY = 'investmant_autodemo_admin_token';
 export function getServerDemoToken() {
   try { return (sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || '').trim(); } catch { return ''; }
 }
+const _shotBlobCache = new Map();
+export function clearShotBlobCache() {
+  for (const url of _shotBlobCache.values()) {
+    try { URL.revokeObjectURL(url); } catch {}
+  }
+  _shotBlobCache.clear();
+}
+export async function srvFetchShotBlobUrl(shotId) {
+  const id = String(shotId || '');
+  if (!id) return null;
+  if (_shotBlobCache.has(id)) return _shotBlobCache.get(id);
+  const tok = getServerDemoToken();
+  const headers = tok ? { Authorization: `Bearer ${tok}` } : {};
+  try {
+    const res = await fetch(srvShotUrl(id), { headers, cache: 'no-store', signal: AbortSignal.timeout(12000) });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    if (_shotBlobCache.size > 60) {
+      const oldestKey = _shotBlobCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        try { URL.revokeObjectURL(_shotBlobCache.get(oldestKey)); } catch {}
+        _shotBlobCache.delete(oldestKey);
+      }
+    }
+    _shotBlobCache.set(id, url);
+    return url;
+  } catch {
+    return null;
+  }
+}
+
 export function setServerDemoToken(token) {
   try {
     const clean = String(token || '').trim();
     if (clean) sessionStorage.setItem(TOKEN_KEY, clean);
     else { sessionStorage.removeItem(TOKEN_KEY); localStorage.removeItem(TOKEN_KEY); }
+    clearShotBlobCache();
   } catch {}
 }
 

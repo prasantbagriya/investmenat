@@ -515,15 +515,67 @@ async function notifyTelegramTradeEvent(env, kind, symbol, message) {
     await sendTelegramMessage(env, chatId, `[InvestMant AI Demo · ${tag}]\n${message}\n${fmtIst()}`);
   } catch {}
 }
-async function runAlertsEvaluation(env, memMap = new Map(), budget = { used: 0, max: 36 }, portfolioUnrealized = 0, settings = null) {
+async function fetchLiveSpotTicker(pair, budget = null) {
+  if (!pair) return null;
+  if (pair.binance) {
+    for (const host of ['https://data-api.binance.vision', 'https://api.binance.com']) {
+      if (budget && budget.used >= budget.max) break;
+      try {
+        if (budget) budget.used++;
+        const r = await fetch(`${host}/api/v3/ticker/price?symbol=${encodeURIComponent(pair.binance)}`, {
+          signal: AbortSignal.timeout(3500),
+          headers: { Accept: 'application/json' },
+        });
+        if (r.ok) {
+          const d = await r.json();
+          const px = Number(d?.price);
+          if (Number.isFinite(px) && px > 0) return { price: px, source: host.includes('vision') ? 'binance-vision' : 'binance' };
+        }
+      } catch {}
+    }
+    const okxMatch = String(pair.binance).match(/^([A-Z0-9]+)USDT$/);
+    if (okxMatch && (!budget || budget.used < budget.max)) {
+      try {
+        if (budget) budget.used++;
+        const r = await fetch(`https://www.okx.com/api/v5/market/ticker?instId=${okxMatch[1]}-USDT`, {
+          signal: AbortSignal.timeout(3500),
+          headers: { Accept: 'application/json' },
+        });
+        if (r.ok) {
+          const d = await r.json();
+          const px = Number(d?.data?.[0]?.last);
+          if (Number.isFinite(px) && px > 0) return { price: px, source: 'okx' };
+        }
+      } catch {}
+    }
+    if (okxMatch && (!budget || budget.used < budget.max)) {
+      try {
+        if (budget) budget.used++;
+        const r = await fetch(`https://api.kraken.com/0/public/Ticker?pair=${okxMatch[1]}USDT`, {
+          signal: AbortSignal.timeout(3500),
+          headers: { Accept: 'application/json' },
+        });
+        if (r.ok) {
+          const d = await r.json();
+          const firstKey = Object.keys(d?.result || {})[0];
+          const px = Number(firstKey ? d.result[firstKey]?.c?.[0] : NaN);
+          if (Number.isFinite(px) && px > 0) return { price: px, source: 'kraken' };
+        }
+      } catch {}
+    }
+  }
+  return null;
+}
+async function runAlertsEvaluation(env, memMap = new Map(), budget = { used: 0, max: 36 }, portfolioUnrealized = 0, settings = null, { forceFresh = false } = {}) {
   await ensureAlertsSchema(env);
   const res = await env.DB.prepare("SELECT * FROM alerts WHERE status = 'active' ORDER BY id ASC LIMIT 50").all();
   const rows = res.results || [];
-  if (!rows.length) return { checked: 0, fired: 0, expired: 0 };
+  if (!rows.length) return { checked: 0, fired: 0, expired: 0, samples: [] };
 
   // Fetch missing unique symbols within subrequest cap (+8 max)
   let extraFetches = 0;
   const needPairs = new Map();
+  const tickerCache = new Map();
   for (const row of rows) {
     if (row.kind === 'portfolio' || row.kind === 'watchlist') continue;
     let params = {};
@@ -531,24 +583,33 @@ async function runAlertsEvaluation(env, memMap = new Map(), budget = { used: 0, 
     const tf = ['5m', '15m', '1H', '1D'].includes(params.tf) ? params.tf : (row.kind === 'indicator' ? '15m' : '5m');
     const pair = resolveDynamicAlertPair(row.key_id, PAIR_MAP);
     if (!pair) continue;
+    if (pair.binance && row.kind === 'price' && !tickerCache.has(pair.key) && extraFetches < 8) {
+      tickerCache.set(pair.key, 'pending');
+      extraFetches++;
+    }
     const id = `${pair.key}|${tf}`;
-    if (!memMap.has(id) && !needPairs.has(id)) {
-      if (extraFetches < 8) {
+    if ((forceFresh || !memMap.has(id)) && !needPairs.has(id)) {
+      if (extraFetches < 10) {
         needPairs.set(id, { pair, tf });
         extraFetches++;
       }
     }
   }
-  if (needPairs.size) {
-    await Promise.allSettled([...needPairs.values()].map(({ pair, tf }) =>
-      fetchBarsCached(pair, tf, memMap, budget, { allowMissFetch: budget.used < budget.max, ttlOverride: 45 })
-    ));
+  const tasks = [];
+  for (const [k] of tickerCache.entries()) {
+    const pair = resolveDynamicAlertPair(k, PAIR_MAP);
+    if (pair) tasks.push(fetchLiveSpotTicker(pair, budget).then((tk) => tickerCache.set(k, tk)));
   }
+  for (const { pair, tf } of needPairs.values()) {
+    tasks.push(fetchBarsCached(pair, tf, memMap, budget, { allowMissFetch: budget.used < budget.max, ttlOverride: forceFresh ? 1 : 20 }));
+  }
+  if (tasks.length) await Promise.allSettled(tasks);
 
   let fired = 0;
   let expired = 0;
   const nowMs = Date.now();
   const defaultChat = getDefaultTelegramChatId(env, settings);
+  const samples = [];
 
   for (const row of rows) {
     let params = {};
@@ -557,9 +618,12 @@ async function runAlertsEvaluation(env, memMap = new Map(), budget = { used: 0, 
     try { channels = JSON.parse(row.channels_json || '["app","browser"]'); } catch {}
     const tf = ['5m', '15m', '1H', '1D'].includes(params.tf) ? params.tf : (row.kind === 'indicator' ? '15m' : '5m');
     const pair = resolveDynamicAlertPair(row.key_id, PAIR_MAP);
-    let bars = pair ? (memMap.get(`${pair.key}|${tf}`) || memMap.get(`${pair.key}|1H`) || memMap.get(`${pair.key}|15m`) || memMap.get(`${pair.key}|5m`) || null) : null;
-    const currPrice = bars?.length ? Number(bars[bars.length - 1].c) : NaN;
+    const liveTk = pair && tickerCache.get(pair.key) && tickerCache.get(pair.key) !== 'pending' ? tickerCache.get(pair.key) : null;
+    const bars = pair ? (memMap.get(`${pair.key}|${tf}`) || memMap.get(`${pair.key}|1H`) || memMap.get(`${pair.key}|15m`) || memMap.get(`${pair.key}|5m`) || null) : null;
+    const currPrice = liveTk?.price || (bars?.length ? Number(bars[bars.length - 1].c) : NaN);
+    const priceSource = liveTk?.source || (bars?.length ? (pair?.yahoo ? 'bars/yahoo' : 'bars') : 'none');
     const prevClose = bars?.length >= 2 ? Number(bars[bars.length - 2].c) : NaN;
+    if (samples.length < 10) samples.push({ id: row.id, key: row.key_id, price: currPrice, source: priceSource, target: params.value ?? null });
 
     const ev = evaluateAlertCondition(row, { bars, currPrice, prevClose, portfolioUnrealized, nowMs });
     if (ev.skip) continue;
@@ -609,7 +673,7 @@ async function runAlertsEvaluation(env, memMap = new Map(), budget = { used: 0, 
         .bind(ev.nextValue, nowMs, row.id).run();
     }
   }
-  return { checked: rows.length, fired, expired };
+  return { checked: rows.length, fired, expired, samples };
 }
 
 async function addEvent(env, kind, symbol, message) {
@@ -736,11 +800,28 @@ async function fetchBarsForPair(pair, tf = '1H', budget = null) {
       try {
         if (budget) { if (budget.used >= budget.max) return null; budget.used++; }
         const url = `${host}/api/v3/klines?symbol=${pair.binance}&interval=${iv}&limit=180`;
-        const r = await fetch(url, { signal: AbortSignal.timeout(4500), headers: { 'User-Agent': 'Mozilla/5.0' } });
+        const r = await fetch(url, { signal: AbortSignal.timeout(4500), headers: { Accept: 'application/json' } });
         if (r.ok) {
           const arr = await r.json();
           if (Array.isArray(arr) && arr.length >= 25) {
             return arr.map((k) => ({ t: k[0], o: Number(k[1]), h: Number(k[2]), l: Number(k[3]), c: Number(k[4]), v: Number(k[5]) }));
+          }
+        }
+      } catch {}
+    }
+    // OKX USDT spot fallback (works cleanly from CF edge & tracks Binance USDT within cents)
+    const okxMatch = String(pair.binance).match(/^([A-Z0-9]+)USDT$/);
+    if (okxMatch && (!budget || budget.used < budget.max)) {
+      try {
+        if (budget) budget.used++;
+        const okxBar = tf === '5m' ? '5m' : tf === '15m' ? '15m' : tf === '1D' ? '1D' : '1H';
+        const url = `https://www.okx.com/api/v5/market/candles?instId=${okxMatch[1]}-USDT&bar=${okxBar}&limit=100`;
+        const r = await fetch(url, { signal: AbortSignal.timeout(4500), headers: { Accept: 'application/json' } });
+        if (r.ok) {
+          const d = await r.json();
+          const rows = Array.isArray(d?.data) ? d.data.slice().reverse() : [];
+          if (rows.length >= 25) {
+            return rows.map((k) => ({ t: Number(k[0]), o: Number(k[1]), h: Number(k[2]), l: Number(k[3]), c: Number(k[4]), v: Number(k[5]) }));
           }
         }
       } catch {}
@@ -1618,7 +1699,7 @@ export default {
         if (path === '/api/alerts/check' && request.method === 'POST') {
           const [account, trades] = await Promise.all([getAccount(env), getAllTrades(env)]);
           const eq = liveEquityOf(account, trades);
-          const checkRes = await runAlertsEvaluation(env, new Map(), { used: 0, max: 20 }, eq.unrealizedUsd, account.settings);
+          const checkRes = await runAlertsEvaluation(env, new Map(), { used: 0, max: 24 }, eq.unrealizedUsd, account.settings, { forceFresh: true });
           return jsonResCors({ ok: true, ...checkRes }, 200, cors);
         }
 
@@ -1656,12 +1737,20 @@ export default {
           const cntRow = await env.DB.prepare('SELECT COUNT(*) AS c FROM alerts').first();
           if ((Number(cntRow?.c) || 0) >= 100) return jsonResCors({ ok: false, error: 'Max 100 alerts allowed' }, 400, cors);
 
+          let initLastVal = null;
+          if (kind === 'price') {
+            const pObj = resolveDynamicAlertPair(keyId, PAIR_MAP);
+            if (pObj?.binance) {
+              const tk = await fetchLiveSpotTicker(pObj, { used: 0, max: 6 });
+              if (tk?.price) initLastVal = tk.price;
+            }
+          }
           const ins = await env.DB.prepare(
-            `INSERT INTO alerts (symbol, display, key_id, kind, status, repeat_mode, cooldown_sec, expires_at, message, params_json, channels_json, webhook, telegram_chat, created_at, updated_at)
-             VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            `INSERT INTO alerts (symbol, display, key_id, kind, status, repeat_mode, cooldown_sec, expires_at, message, params_json, channels_json, webhook, telegram_chat, last_value, created_at, updated_at)
+             VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           ).bind(
             symbol, display, keyId, kind, repeat, cooldown, expires, message,
-            JSON.stringify(params), JSON.stringify(channels), webhook, tgChat, nowMs, nowMs,
+            JSON.stringify(params), JSON.stringify(channels), webhook, tgChat, initLastVal, nowMs, nowMs,
           ).run();
           const created = await env.DB.prepare('SELECT * FROM alerts WHERE id = ?').bind(ins.meta.last_row_id).first();
           return jsonResCors(rowToClientAlert(created), 201, cors);

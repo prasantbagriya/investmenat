@@ -3,24 +3,9 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRe
 import { Capacitor } from '@capacitor/core';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { getFirestore, doc, getDoc, getDocFromServer, setDoc, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache } from 'firebase/firestore';
-import { getAI, getGenerativeModel, GoogleAIBackend } from 'firebase/ai';
 import firebaseConfig from '../firebase-applet-config.json';
 
 export const app = initializeApp(firebaseConfig);
-
-// Secondary Firebase app ('peh-management') dedicated to Firebase AI Logic (Gemini Developer API)
-const pehAiConfig = {
-  apiKey: "AIzaSyA8F76PUkMfZWip8c2mOFlhDOtkCIOLklc",
-  authDomain: "peh-management.firebaseapp.com",
-  projectId: "peh-management",
-  storageBucket: "peh-management.firebasestorage.app",
-  messagingSenderId: "1049460003770",
-  appId: "1:1049460003770:web:8b53af56a56540f8c00383",
-  measurementId: "G-D2GSYS1HM2",
-};
-export const aiApp = initializeApp(pehAiConfig, 'peh-ai-logic');
-export const firebaseAi = getAI(aiApp, { backend: new GoogleAIBackend() });
-export const getFirebaseAiModel = (modelName = 'gemini-2.5-flash') => getGenerativeModel(firebaseAi, { model: modelName });
 // Only pass a custom database ID if it is explicitly defined in the config.
 // Passing `undefined` as the third argument to initializeFirestore silently
 // prevents writes on some SDK versions — so we must guard against it.

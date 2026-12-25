@@ -1,8 +1,6 @@
-import { getFirebaseAiModel } from '../firebase';
-
 /**
- * Client-side Gemini AI Service (Firebase AI Logic primary + REST fallback)
- * Enables direct AI inference in Browser, AWS Amplify, Firebase Hosting & Native APK.
+ * Client-side Gemini AI Service (strictly BYOK — user's personal Gemini API key only).
+ * Enables direct AI inference in Browser, Firebase Hosting & Native APK without embedding secrets.
  */
 
 // Optional BYOK Gemini key from localStorage only (NEVER embed secrets in client bundle!)
@@ -29,92 +27,77 @@ function extractGeminiText(data: any): string {
 export async function testGeminiApiKey(keyToTest?: string): Promise<{ success: boolean; message: string }> {
   const key = (keyToTest || getApiKey()).trim();
   if (!key) {
-    return { success: false, message: 'Gemini API key is empty. Please enter a valid key.' };
+    return { success: false, message: 'Gemini API key is empty. Please enter your personal key.' };
   }
-  try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${key}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: 'Hello' }] }] })
-    });
+  let lastMsg = '';
+  for (const modelName of GEMINI_FALLBACK_MODELS) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(key)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined,
+        body: JSON.stringify({ contents: [{ parts: [{ text: 'Hello' }] }] })
+      });
 
-    if (!res.ok) {
-      const errJson = await res.json().catch(() => ({}));
-      const msg = errJson?.error?.message || `HTTP ${res.status}`;
-      return { success: false, message: msg };
-    }
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        lastMsg = errJson?.error?.message || `HTTP ${res.status}`;
+        if (res.status === 401 || res.status === 403 || /not valid|expired/i.test(lastMsg)) {
+          return { success: false, message: lastMsg };
+        }
+        continue;
+      }
 
-    const data = await res.json();
-    const reply = extractGeminiText(data);
-    if (reply) {
-      return { success: true, message: `Connected successfully to ${GEMINI_MODEL}!` };
+      const data = await res.json();
+      const reply = extractGeminiText(data);
+      if (reply) {
+        return { success: true, message: `Connected successfully to ${modelName}!` };
+      }
+      lastMsg = 'Empty response received from Gemini.';
+    } catch (err: any) {
+      lastMsg = err?.message || 'Network error while testing Gemini API.';
     }
-    return { success: false, message: 'Empty response received from Gemini.' };
-  } catch (err: any) {
-    return { success: false, message: err.message || 'Network error while testing Gemini API.' };
   }
+  return { success: false, message: lastMsg || 'Could not connect to Gemini.' };
 }
 
 async function callGeminiRest(payload: any): Promise<any> {
-  // 1. Try Gemini Developer REST API using configured BYOK key & active models
   const apiKey = getApiKey();
+  if (!apiKey) {
+    throw new Error('Personal Gemini API key missing hai. Settings ➔ Gemini AI mein apni key add karein.');
+  }
+
   let lastErrMsg = '';
-  let invalidKey = false;
-  if (apiKey) {
-    for (const modelName of GEMINI_FALLBACK_MODELS) {
-      try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined,
-          body: JSON.stringify(payload)
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const text = extractGeminiText(data);
-          if (text) return text;
-        } else {
-          const errData = await res.json().catch(() => null);
-          lastErrMsg = errData?.error?.message || `HTTP ${res.status}`;
-          if (res.status === 401 || res.status === 403 || lastErrMsg.toLowerCase().includes('not valid') || lastErrMsg.toLowerCase().includes('api key expired')) {
-            invalidKey = true;
-            break;
-          }
+  for (const modelName of GEMINI_FALLBACK_MODELS) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined,
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const text = extractGeminiText(data);
+        if (text) return text;
+        lastErrMsg = 'Empty response received from Gemini.';
+      } else {
+        const errData = await res.json().catch(() => null);
+        lastErrMsg = errData?.error?.message || `HTTP ${res.status}`;
+        if (res.status === 401 || res.status === 403 || /not valid|api key expired/i.test(lastErrMsg)) {
+          throw new Error(`Personal Gemini API key invalid/expired hai (${lastErrMsg}). Settings ➔ Gemini AI mein nayi key save karein.`);
         }
-      } catch (e: any) {
-        lastErrMsg = e?.message || String(e);
       }
-    }
-    if (invalidKey) {
-      console.warn('[clientGemini] BYOK key rejected, trying Firebase AI Logic:', lastErrMsg);
-    } else {
-      console.warn('[clientGemini] REST models failed, trying Firebase AI Logic:', lastErrMsg);
+    } catch (e: any) {
+      const msg = e?.message || String(e);
+      if (/invalid\/expired/i.test(msg)) throw e;
+      lastErrMsg = msg;
     }
   }
 
-  // 2. Fallback to Firebase AI Logic (active 2.5 models only — 2.0-flash is EOL)
-  const parts = payload?.contents?.[0]?.parts || [];
-  const promptInput = parts.length === 1 && typeof parts[0]?.text === 'string'
-    ? parts[0].text
-    : parts.map((p: any) => (p.text ? p.text : p));
-  let fbErrMsg = '';
-  for (const modelName of GEMINI_FALLBACK_MODELS) {
-    try {
-      const model = getFirebaseAiModel(modelName);
-      const fbRes = await model.generateContent(promptInput);
-      const fbText = fbRes?.response?.text?.() || '';
-      if (fbText) return fbText;
-    } catch (fbErr: any) {
-      fbErrMsg = fbErr?.message || String(fbErr);
-    }
-  }
-  const detail = [
-    invalidKey ? `Custom Gemini API key invalid/expired (${lastErrMsg})` : lastErrMsg,
-    fbErrMsg ? `Firebase AI Logic: ${fbErrMsg}` : '',
-  ].filter(Boolean).join(' · ');
-  throw new Error(detail ? `Gemini AI failed — ${detail}. Settings ➔ Gemini AI mein valid API key add karein.` : 'Empty response received from Gemini.');
+  throw new Error(lastErrMsg ? `Gemini AI failed — ${lastErrMsg}. Settings ➔ Gemini AI mein apni key check karein.` : 'Empty response received from Gemini.');
 }
 
 export async function clientChat(message: string, context: string = ''): Promise<{ reply: string }> {

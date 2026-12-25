@@ -841,6 +841,23 @@ export default {
 
       const snap = { ins: c.ins, tf: c.tf, barsCount: b.close.length, price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, kz, checklist, smt: corrRes, events: relEvents, news, conf, verdict, fundamentals, tradeType, enrichedPlan, mtfAlign, delta };
       lastSnapshot = snap;
+      if (enrichedPlan && c?.ins?.key) {
+        app.setAiChartPlan?.({
+          kind: 'ai',
+          symbol: c.ins.key,
+          display: c.ins.display || c.ins.symbol || c.ins.key,
+          tf: c.tf,
+          side: enrichedPlan.side,
+          entry: enrichedPlan.entry,
+          sl: enrichedPlan.sl,
+          tp1: enrichedPlan.tp1,
+          tp2: enrichedPlan.tp2,
+          score: conf?.score,
+          checklistPassed: checklist?.passed,
+          checklistTotal: checklist?.total ?? 9,
+          statusLabel: verdict?.action === 'BUY' || verdict?.action === 'SELL' ? `AI ${verdict.action}` : 'AI WAIT',
+        });
+      }
       // Non-blocking auto-save for personal AI agent training + WIN/LOSS outcome labeling
       const lastBarT = b.time[b.time.length - 1];
       Promise.allSettled([
@@ -1339,23 +1356,6 @@ export default {
       put(out, load);
       const snap = await collectFullSnapshot(c, b);
       put(out, renderConfluenceCard(snap));
-      if (snap?.enrichedPlan && c?.ins?.key) {
-        app.setAiChartPlan?.({
-          kind: 'ai',
-          symbol: c.ins.key,
-          display: c.ins.display || c.ins.symbol || c.ins.key,
-          tf: c.tf,
-          side: snap.enrichedPlan.side,
-          entry: snap.enrichedPlan.entry,
-          sl: snap.enrichedPlan.sl,
-          tp1: snap.enrichedPlan.tp1,
-          tp2: snap.enrichedPlan.tp2,
-          score: snap.conf?.score,
-          checklistPassed: snap.checklist?.passed,
-          checklistTotal: snap.checklist?.total ?? 9,
-          statusLabel: snap.verdict?.action === 'BUY' || snap.verdict?.action === 'SELL' ? `AI ${snap.verdict.action}` : 'AI WAIT',
-        });
-      }
       if (autoDraw) await drawSolidLevels(snap);
     }
 

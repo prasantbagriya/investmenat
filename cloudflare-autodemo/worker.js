@@ -1357,6 +1357,47 @@ export default {
         if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
       }
 
+      if (path === '/api/ai/generate' && request.method === 'POST') {
+        const apiKey = String(env.GEMINI_API_KEY || '').trim();
+        if (!apiKey) return jsonResCors({ ok: false, error: 'GEMINI_API_KEY secret not configured on Worker' }, 503, cors);
+        const rawText = await request.text();
+        if (rawText.length > 48000) return jsonResCors({ ok: false, error: 'Payload too large' }, 413, cors);
+        let body = null;
+        try { body = JSON.parse(rawText); } catch { return jsonResCors({ ok: false, error: 'Invalid JSON' }, 400, cors); }
+        if (!Array.isArray(body?.contents) || !body.contents.length) {
+          return jsonResCors({ ok: false, error: 'contents array required' }, 400, cors);
+        }
+        const payload = { contents: body.contents };
+        if (body.generationConfig && typeof body.generationConfig === 'object') {
+          payload.generationConfig = body.generationConfig;
+        }
+        let lastErr = '';
+        for (const modelName of ['gemini-3.5-flash-lite', 'gemini-3.5-flash']) {
+          try {
+            const gRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+              body: JSON.stringify(payload),
+              signal: AbortSignal.timeout(20000),
+            });
+            if (gRes.ok) {
+              const gData = await gRes.json();
+              const parts = gData?.candidates?.[0]?.content?.parts || [];
+              const text = parts.filter((p) => p && !p.thought && typeof p.text === 'string').map((p) => p.text).join('').trim();
+              if (text) return jsonResCors({ ok: true, model: modelName, text }, 200, cors);
+              lastErr = 'Empty model response';
+            } else {
+              const errJson = await gRes.json().catch(() => null);
+              lastErr = errJson?.error?.message || `HTTP ${gRes.status}`;
+              if (gRes.status === 401 || gRes.status === 403) break;
+            }
+          } catch (e) {
+            lastErr = e?.message || String(e);
+          }
+        }
+        return jsonResCors({ ok: false, error: lastErr || 'Gemini proxy request failed' }, 502, cors);
+      }
+
       if (path === '/api/scan-now' && request.method === 'POST') {
         const res = await runBatchCycle(env, 'manual', 5);
         return jsonResCors({ ok: true, ...res }, 200, cors);

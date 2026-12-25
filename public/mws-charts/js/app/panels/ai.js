@@ -1298,17 +1298,31 @@ export default {
 
     async function askStandaloneGemini(question, context) {
       let key = '';
+      let adminTok = '';
       try { key = (localStorage.getItem('custom_gemini_api_key') || '').trim(); } catch (_) {}
-      if (!key) throw new Error('Standalone chart tab mein parent AI bridge unavailable hai. App (investstment.web.app) ke andar se open karein ya Settings ➔ Gemini AI mein key add karein.');
+      try { adminTok = (sessionStorage.getItem('investmant_autodemo_admin_token') || '').trim(); } catch (_) {}
       const prompt = `Decisive chart analysis (BUY / SELL / WAIT, Top 3 reasons, Risk/Trap, Exact Action). Simple Hinglish if asked in Hinglish, short bullets.\n\n${context}\n\nUser Question: ${question}`;
+      const payload = { contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2 } };
+      if (!key) {
+        if (!adminTok) throw new Error('App (investstment.web.app) mein Google login karke Chart AI open karein, ya AI Demo unlock / Settings ➔ Gemini AI mein key add karein.');
+        const pr = await fetch('https://investmant-autodemo-cron.prashantbagriya7877.workers.dev/api/ai/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminTok}` },
+          signal: AbortSignal.timeout(22000),
+          body: JSON.stringify(payload),
+        });
+        const pd = await pr.json().catch(() => null);
+        if (pr.ok && pd?.ok && pd?.text) return pd.text;
+        throw new Error(pd?.error || `Worker AI proxy failed (HTTP ${pr.status})`);
+      }
       let lastErr = '';
-      for (const m of ['gemini-2.5-flash', 'gemini-2.5-flash-lite']) {
+      for (const m of ['gemini-3.5-flash-lite', 'gemini-3.5-flash']) {
         try {
           const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
             signal: AbortSignal.timeout(15000),
-            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2 } }),
+            body: JSON.stringify(payload),
           });
           if (!r.ok) {
             const ej = await r.json().catch(() => null);

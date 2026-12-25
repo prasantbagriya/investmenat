@@ -1,7 +1,13 @@
+import { auth } from '../firebase';
+
 /**
- * Client-side Gemini AI Service (strictly BYOK — user's personal Gemini API key only).
- * Enables direct AI inference in Browser, Firebase Hosting & Native APK without embedding secrets.
+ * Client-side Gemini AI Service:
+ * 1) Uses user's personal BYOK key from localStorage (if set)
+ * 2) Otherwise routes through the owner-authenticated Cloudflare Worker proxy
+ *    (/api/ai/generate, where GEMINI_API_KEY lives encrypted as a Wrangler secret).
  */
+
+const WORKER_AI_URL = 'https://investmant-autodemo-cron.prashantbagriya7877.workers.dev/api/ai/generate';
 
 // Optional BYOK Gemini key from localStorage only (NEVER embed secrets in client bundle!)
 export const getApiKey = (): string => {
@@ -11,8 +17,8 @@ export const getApiKey = (): string => {
   }
   return '';
 };
-export const GEMINI_MODEL = 'gemini-2.5-flash';
-const GEMINI_FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+export const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'];
 
 function extractGeminiText(data: any): string {
   const parts = data?.candidates?.[0]?.content?.parts;
@@ -62,10 +68,34 @@ export async function testGeminiApiKey(keyToTest?: string): Promise<{ success: b
   return { success: false, message: lastMsg || 'Could not connect to Gemini.' };
 }
 
+async function callWorkerGeminiProxy(payload: any): Promise<string> {
+  let tok = '';
+  try {
+    if (auth.currentUser) tok = await auth.currentUser.getIdToken();
+  } catch {}
+  if (!tok && typeof window !== 'undefined') {
+    try { tok = (sessionStorage.getItem('investmant_autodemo_admin_token') || '').trim(); } catch {}
+  }
+  if (!tok) {
+    throw new Error('AI proxy ke liye owner Google login karein ya Settings ➔ Gemini AI mein apni key add karein.');
+  }
+  const res = await fetch(WORKER_AI_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+    signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(22000) : undefined,
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok || !data?.text) {
+    throw new Error(data?.error || `HTTP ${res.status}`);
+  }
+  return String(data.text);
+}
+
 async function callGeminiRest(payload: any): Promise<any> {
   const apiKey = getApiKey();
   if (!apiKey) {
-    throw new Error('Personal Gemini API key missing hai. Settings ➔ Gemini AI mein apni key add karein.');
+    return await callWorkerGeminiProxy(payload);
   }
 
   let lastErrMsg = '';
@@ -97,7 +127,12 @@ async function callGeminiRest(payload: any): Promise<any> {
     }
   }
 
-  throw new Error(lastErrMsg ? `Gemini AI failed — ${lastErrMsg}. Settings ➔ Gemini AI mein apni key check karein.` : 'Empty response received from Gemini.');
+  try {
+    return await callWorkerGeminiProxy(payload);
+  } catch (proxyErr: any) {
+    const detail = [lastErrMsg, proxyErr?.message].filter(Boolean).join(' · ');
+    throw new Error(detail ? `Gemini AI failed — ${detail}` : 'Empty response received from Gemini.');
+  }
 }
 
 export async function clientChat(message: string, context: string = ''): Promise<{ reply: string }> {

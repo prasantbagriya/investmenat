@@ -246,7 +246,7 @@ async function triggerScan(tf = 'ALL', triggerSource = 'timer') {
       const tfs = ['15m', '5m', '3m', '1m'];
       const results = [];
       for (const t of tfs) {
-        results.push(await runAutoCycle({ registry, liveState, barCache, cmdQueues, enqueueCmd, auditLog, tf: t, triggerSource }));
+        results.push(await runAutoCycle({ registry, liveState, barCache, cmdQueues, enqueueCmd, auditLog, tf: t, triggerSource, dataDir: DATA_DIR }));
       }
       const merged = results.flatMap((r) => r.signals || []).sort((a, b) => (b.priority || 0) - (a.priority || 0));
       lastCycle = {
@@ -260,7 +260,7 @@ async function triggerScan(tf = 'ALL', triggerSource = 'timer') {
         signals: merged,
       };
     } else {
-      lastCycle = await runAutoCycle({ registry, liveState, barCache, cmdQueues, enqueueCmd, auditLog, tf, triggerSource });
+      lastCycle = await runAutoCycle({ registry, liveState, barCache, cmdQueues, enqueueCmd, auditLog, tf, triggerSource, dataDir: DATA_DIR });
     }
     if (auditLog.length > 250) auditLog.splice(0, auditLog.length - 250);
   } finally {

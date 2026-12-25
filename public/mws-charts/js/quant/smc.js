@@ -919,7 +919,8 @@ export function dipprofitChecklist({ price = 0, atr = 0, side = null, tr, rng, l
   const wantType = wantSide === 'LONG' ? 'bull' : wantSide === 'SHORT' ? 'bear' : null;
   const wantDir = wantSide === 'LONG' ? 'up' : wantSide === 'SHORT' ? 'down' : null;
   const px = Number(price) || 0;
-  const prox = Math.max((Number(atr) || 0) * 3.0, px * 0.015);
+  const baseAtr = Number(atr) > 0 ? Number(atr) : px * 0.002;
+  const prox = Math.min(baseAtr * 1.2, px * 0.008);
   const nearZone = (z) => !px || ((px >= z.bot - prox) && (px <= z.top + prox));
 
   const zoneOk = !!(tr?.available && rng?.available && (
@@ -933,7 +934,7 @@ export function dipprofitChecklist({ price = 0, atr = 0, side = null, tr, rng, l
   const alignedBos = recentMs.find((e) => e.kind === 'BOS' && (!wantDir || e.dir === wantDir)) || null;
   const alignedFvgs = (fvg?.active || []).filter((z) => (!wantType || z.type === wantType) && nearZone(z));
   const alignedIfvgs = (ifvgData?.ifvgs || []).filter((z) => (!wantType || z.type === wantType) && nearZone(z));
-  const nearBprs = (ifvgData?.bprs || []).filter((z) => nearZone(z));
+  const nearBprs = (ifvgData?.bprs || []).filter((z) => (!wantType || !z.type || z.type === wantType) && nearZone(z));
   const alignedObs = (ob?.active || []).filter((z) => (!wantType || z.type === wantType) && nearZone(z));
   const alignedBrks = (brkData?.blocks || []).filter((z) => (!wantType || z.type === wantType) && nearZone(z));
   const alignedIdmSwept = (idms || []).some((x) => x.swept && (!wantType || x.type === wantType));

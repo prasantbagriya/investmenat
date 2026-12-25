@@ -5,6 +5,7 @@
 // sends real-time notifications, and feeds every outcome back into selfLearner.js.
 
 import { runDeepRuleScan } from '../quant/deepScanner.js';
+import { getAlignedThresholds, checkMtfAlignment, checkLiveExecutionGate } from '../quant/alignedRules.js';
 import { correlatedPairFor, relevantCurrencies } from '../quant/smc.js?v=32';
 import { computeMarketSentiment } from '../quant/mtfBrain.js?v=32';
 import { rowsToBars } from '../quant/mtf.js';
@@ -339,7 +340,7 @@ function updatePeakDrawdown(account, equityUsd) {
   if (dd > (account.maxDrawdownPct || 0)) account.maxDrawdownPct = Number(dd.toFixed(2));
 }
 
-export async function openTradeFromRec(rec, triggerPrice, { account, trades, triggerNote = 'AUTO TRIGGER' }) {
+export async function openTradeFromRec(rec, triggerPrice, { account, trades, triggerNote = 'AUTO TRIGGER', isAuto = true }) {
   const pair = PAIR_BY_KEY[rec.symbol] || { key: rec.symbol, label: rec.display, group: rec.group || 'forex' };
   const allowedMkts = Array.isArray(account.settings?.allowedMarkets) && account.settings.allowedMarkets.length ? account.settings.allowedMarkets : ['forex'];
   if (!allowedMkts.includes(String(pair.group || '').toLowerCase())) {
@@ -347,11 +348,36 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
   }
   const mkt = getMarketStatus(pair);
   if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Market closed / near close` };
+  const recTf = rec.tf || account.settings?.tf || '1H';
+  const th = getAlignedThresholds(account.settings || {}, recTf);
   const existingOpen = trades.find((t) => t.symbol === rec.symbol && (t.status === 'OPEN' || t.status === 'PARTIAL'));
   if (existingOpen) return { ok: false, reason: 'Already open on this symbol' };
-  const pf = checkPortfolioGuard(trades, { symbol: rec.symbol, side: rec.side, maxActivePerSymbol: 1, maxMetalsSameDir: 1, maxUsdSameDir: 2 });
+  if (isAuto && th.reentryCooldownMin > 0) {
+    const lastClosed = trades
+      .filter((t) => t.symbol === rec.symbol && t.status === 'CLOSED' && t.closedAt)
+      .sort((a, b) => Date.parse(b.closedAt) - Date.parse(a.closedAt))[0];
+    if (lastClosed) {
+      const elapsedMin = (Date.now() - Date.parse(lastClosed.closedAt)) / 60000;
+      if (elapsedMin >= 0 && elapsedMin < th.reentryCooldownMin) {
+        return { ok: false, reason: `Cooldown active on ${rec.display} (${Math.ceil(th.reentryCooldownMin - elapsedMin)}m left)` };
+      }
+    }
+  }
+  const pf = checkPortfolioGuard(trades, { symbol: rec.symbol, side: rec.side, maxActivePerSymbol: th.maxOpenPerSymbol, maxMetalsSameDir: 1, maxJpySameDir: 1, maxUsdSameDir: 2 });
   if (!pf.ok) return { ok: false, blocked: pf.blocked, reason: pf.reason };
-  if (rec.mtfAlign && !rec.mtfAlign.aligned) {
+  if (isAuto) {
+    const gate = checkLiveExecutionGate({
+      score: rec.score,
+      checklistPassed: rec.checklistPassed,
+      convictionGrade: rec.convictionGrade,
+      newsRisk: rec.newsRisk || 'LOW',
+      mtfAlign: rec.mtfAlign || null,
+      costPctOfRisk: Number(rec.costEst?.costPctOfRisk) || 0,
+      tf: recTf,
+      settings: account.settings || {},
+    });
+    if (!gate.ok) return { ok: false, reason: gate.reason };
+  } else if (rec.mtfAlign && !rec.mtfAlign.aligned) {
     return { ok: false, reason: `MTF/Overview conflict: ${(rec.mtfAlign.conflicts || [])[0] || 'unaligned'}` };
   }
 
@@ -360,12 +386,12 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
     return { ok: false, reason: `Max open trades (${account.settings?.maxOpen || 5}) reached` };
   }
   const today = new Date().toISOString().slice(0, 10);
-  if (account.dailyLossDate === today) {
-    const capPct = Number(account.settings?.dailyLossCapPct) || 1.0;
-    const capUsd = (account.startingBalance || 100000) * (capPct / 100);
-    if ((account.dailyLossUsd || 0) >= capUsd) {
-      return { ok: false, reason: `Fund Guard: Daily loss cap (-$${capUsd.toFixed(2)} / ${capPct}%) hit!` };
-    }
+  const capPct = Number(account.settings?.dailyLossCapPct) || 1.0;
+  const capUsd = (account.startingBalance || 100000) * (capPct / 100);
+  const realizedDailyLoss = account.dailyLossDate === today ? (Number(account.dailyLossUsd) || 0) : 0;
+  const floatingLoss = Math.max(0, -(liveStats.unrealizedUsd || 0));
+  if (realizedDailyLoss + floatingLoss >= capUsd) {
+    return { ok: false, reason: `Fund Guard: Daily loss cap (-$${capUsd.toFixed(2)} / ${capPct}%) hit (realized $${realizedDailyLoss.toFixed(2)} + floating $${floatingLoss.toFixed(2)})!` };
   }
   if (rec.newsRisk === 'HIGH') {
     return { ok: false, reason: 'Blocked: High-Impact news risk' };
@@ -863,7 +889,7 @@ export async function manualTakeRec(recId) {
   const rec = recs.find((r) => r.recId === recId);
   if (!rec) return { ok: false, reason: 'Recommendation not found' };
   const px = _lastPrices.get(rec.symbol) || rec.price;
-  return openTradeFromRec(rec, px, { account, trades, triggerNote: 'MANUAL TAKE DEMO' });
+  return openTradeFromRec(rec, px, { account, trades, triggerNote: 'MANUAL TAKE DEMO', isAuto: false });
 }
 
 export async function manualArmRec(recId) {
@@ -918,12 +944,12 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           .sort((a, b) => (a.timeMs || Infinity) - (b.timeMs || Infinity))
           .slice(0, 8);
 
-        const strictChartAi = s.strictChartAi !== false;
-        const minScoreBuy = strictChartAi ? Math.max(64, Number(s.minScoreBuy) || 64) : Math.max(55, Number(s.minScoreBuy) || 62);
-        const maxScoreSell = strictChartAi ? Math.min(36, Number(s.maxScoreSell) || 36) : Math.min(45, Number(s.maxScoreSell) || 38);
-        const minChecklist = strictChartAi ? Math.max(5, Number(s.minChecklist) || 5) : Math.max(4, Number(s.minChecklist) || 4);
-        const maxCostPct = Math.max(8, Math.min(35, Number(s.maxCostPctOfRisk) || 18));
-        const tfMaxCostPct = tf === '5m' ? Math.min(15, maxCostPct) : maxCostPct;
+        const th = getAlignedThresholds(s, tf);
+        const strictChartAi = th.strictChartAi;
+        const minScoreBuy = th.minScoreBuy;
+        const maxScoreSell = th.maxScoreSell;
+        const minChecklist = th.minChecklist;
+        const tfMaxCostPct = th.maxCostPctForTf;
 
         const res = await runDeepRuleScan({
           ins: { key: pair.key, symbol: pair.label, display: pair.label },
@@ -967,21 +993,7 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
         const rsi14L = snap.indSig?.rsi14;
         const rsiExtremeL = Number.isFinite(rsi14L) && ((sidePlan === 'SHORT' && rsi14L < 28) || (sidePlan === 'LONG' && rsi14L > 72));
         const sentL = computeMarketSentiment({ tfReports: [curReport, htfReport].filter((r) => r?.available), news: news || [], smt: snap.smt });
-        const mtfConfL = [];
-        const sideBiasL = sidePlan === 'LONG' ? 'bull' : 'bear';
-        if (!htfReport?.available) mtfConfL.push('HTF bars missing');
-        else if (htfReport.pa?.bias && htfReport.pa.bias !== 'neutral' && htfReport.pa.bias !== sideBiasL) mtfConfL.push(`HTF ${htfReport.pa.label} opposes ${sidePlan}`);
-        else if (htfReport.pa?.bias === 'neutral' && htfReport.emaRsi?.bias !== sideBiasL) mtfConfL.push(`HTF NEUTRAL`);
-        if (curReport?.matchStatus === 'CONFLICT') mtfConfL.push(`PA vs EMA+RSI conflict`);
-        if (sentL.bias !== 'neutral' && sentL.bias !== sideBiasL) mtfConfL.push(`Sentiment ${sentL.label} opposes ${sidePlan}`);
-        if (snap.smt?.available && snap.smt?.bias && snap.smt.bias !== 'neutral' && snap.smt.bias !== sideBiasL) mtfConfL.push(`SMT opposes ${sidePlan}`);
-        const mtfAlign = {
-          curPa: curReport?.available ? curReport.pa.label : '—',
-          curEmaRsi: curReport?.available ? curReport.emaRsi.label : '—',
-          curMatch: curReport?.available ? curReport.matchStatus : 'MISSING',
-          htfPa: htfReport?.available ? htfReport.pa.label : 'MISSING',
-          sentimentScore: sentL.score, sentimentLabel: sentL.label, conflicts: mtfConfL, aligned: mtfConfL.length === 0,
-        };
+        const mtfAlign = checkMtfAlignment({ side: sidePlan, curReport, htfReport, sentiment: sentL, smt: snap.smt });
         const conv = evaluateConviction({
           score: record.score, side: sidePlan, checklistPassed: record.checklistPassed, checklistTotal: record.checklistTotal,
           htfBias: record.htfBias, adx: snap.tr?.adx ?? null, winProbPct: winProbInit.winProbPct, beWrPct: winProbInit.beWrPct,
@@ -1043,7 +1055,7 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
         const costOkL = costPctL <= tfMaxCostPct;
         const scoreArmOkL = record.score >= minScoreBuy || record.score <= maxScoreSell;
         const chkArmOkL = record.checklistPassed >= minChecklist;
-        const newsOkL = tf === '5m' ? record.newsRisk === 'LOW' : record.newsRisk !== 'HIGH';
+        const newsOkL = record.newsRisk === 'LOW';
         const statusLabel = !mkt.canEnter
           ? 'MKT CLOSED'
           : record.newsRisk === 'HIGH'

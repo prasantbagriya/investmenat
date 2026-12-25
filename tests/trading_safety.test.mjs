@@ -3,9 +3,18 @@ import assert from 'node:assert/strict';
 import { adx } from '../public/mws-charts/js/quant/rules.js';
 import {
   computeConfluence,
+  dipprofitChecklist,
   relevantCurrencies,
   smtDivergence,
 } from '../public/mws-charts/js/quant/smc.js';
+import {
+  ALIGNED_ENGINE_VERSION,
+  sliceClosedBars,
+  checkMtfAlignment,
+  checkLiveExecutionGate,
+  getAlignedThresholds,
+} from '../public/mws-charts/js/quant/alignedRules.js';
+import fs from 'node:fs';
 import {
   checkPortfolioGuard,
   getJpyExposure,
@@ -146,4 +155,83 @@ test('pine/builtins.js guards str.replace empty target, str.repeat cap, ReDoS, a
   const arr1 = new PArray('int', new Array(60000).fill(1));
   const arr2 = new PArray('int', new Array(50000).fill(2));
   assert.throws(() => FUNCS['array.concat'].f(null, null, arr1, arr2), /max size|exceed/i);
+});
+
+test('alignedRules sliceClosedBars strips live forming candle to prevent repainting', () => {
+  const closes = Array.from({ length: 40 }, (_, i) => 100 + i * 0.1);
+  const bars = makeBarsFromCloses(closes);
+  const closed = sliceClosedBars(bars);
+  assert.equal(closed.close.length, 39);
+  assert.equal(closed.close[38], closes[38]);
+  // Mutating live forming candle (index 39) must not alter closed series
+  bars.close[39] = 99999;
+  assert.equal(sliceClosedBars(bars).close[38], closes[38]);
+});
+
+test('dipprofitChecklist rejects distant OB/FVG zones (>1.2x ATR) instead of inflating 9/9', () => {
+  // EURUSD ~1.0700 with ATR 0.0010 (10 pips): a zone at 1.0550 (~150 pips / 1.4% away) must NOT count as near!
+  const chk = dipprofitChecklist({
+    price: 1.0700,
+    atr: 0.0010,
+    side: 'LONG',
+    tr: { available: true, bias: 'uptrend' },
+    rng: { available: true, zone: 'Discount', pct: 35 },
+    liq: { sweeps: [] },
+    ms: { events: [] },
+    fvg: { active: [{ type: 'bull', top: 1.0555, bot: 1.0545 }] },
+    ob: { active: [{ type: 'bull', top: 1.0552, bot: 1.0542 }] },
+    ifvgData: { ifvgs: [], bprs: [] },
+    brkData: { blocks: [] },
+    idms: [],
+    candle: { bias: 'neutral', signal: 'None' },
+    conf: { setup: null },
+  });
+  const fvgStep = chk.steps.find((s) => s.label.startsWith('FVG'));
+  const obStep = chk.steps.find((s) => s.label.startsWith('Valid OB'));
+  assert.equal(fvgStep.ok, false);
+  assert.equal(obStep.ok, false);
+});
+
+test('aligned MTF and LIVE gates block B-grade, MEDIUM news, HTF conflict, and excessive cost drag', () => {
+  // Mimic losing live Worker V31 EURUSD SHORT (htf: BULL) & XAGUSD LONG (htf: BEAR)
+  const bearHtf = { available: true, pa: { bias: 'bear', label: 'BEAR' }, emaRsi: { bias: 'bear', label: 'BEAR' } };
+  const bullHtf = { available: true, pa: { bias: 'bull', label: 'BULL' }, emaRsi: { bias: 'bull', label: 'BULL' } };
+  const okCur = { available: true, pa: { bias: 'bull', label: 'BULL' }, emaRsi: { bias: 'bull', label: 'BULL' }, matchStatus: 'MATCH' };
+
+  const mtfBadLong = checkMtfAlignment({ side: 'LONG', curReport: okCur, htfReport: bearHtf });
+  assert.equal(mtfBadLong.aligned, false);
+
+  const mtfBadShort = checkMtfAlignment({ side: 'SHORT', curReport: okCur, htfReport: bullHtf });
+  assert.equal(mtfBadShort.aligned, false);
+
+  const mtfGoodLong = checkMtfAlignment({ side: 'LONG', curReport: okCur, htfReport: bullHtf });
+  assert.equal(mtfGoodLong.aligned, true);
+
+  // B-grade blocked
+  assert.equal(checkLiveExecutionGate({ score: 68, checklistPassed: 6, convictionGrade: 'B', newsRisk: 'LOW', mtfAlign: mtfGoodLong, costPctOfRisk: 8, tf: '15m' }).ok, false);
+  // MEDIUM news blocked (fixes AUDUSD V31 loss)
+  assert.equal(checkLiveExecutionGate({ score: 68, checklistPassed: 6, convictionGrade: 'A', newsRisk: 'MEDIUM', mtfAlign: mtfGoodLong, costPctOfRisk: 8, tf: '1H' }).ok, false);
+  // HTF conflict blocked (fixes EURUSD V31 loss)
+  assert.equal(checkLiveExecutionGate({ score: 28, checklistPassed: 7, convictionGrade: 'A', newsRisk: 'LOW', mtfAlign: mtfBadShort, costPctOfRisk: 8, tf: '15m' }).ok, false);
+  // 5m cost drag >15% blocked
+  assert.equal(checkLiveExecutionGate({ score: 70, checklistPassed: 6, convictionGrade: 'A', newsRisk: 'LOW', mtfAlign: mtfGoodLong, costPctOfRisk: 16, tf: '5m' }).ok, false);
+  // Aligned A-grade setup passes
+  assert.equal(checkLiveExecutionGate({ score: 70, checklistPassed: 6, convictionGrade: 'A', newsRisk: 'LOW', mtfAlign: mtfGoodLong, costPctOfRisk: 10, tf: '1H' }).ok, true);
+
+  // Thresholds unified across 1m/3m/5m/15m/1H
+  assert.equal(getAlignedThresholds({}, '5m').minChecklist, 5);
+  assert.equal(getAlignedThresholds({}, '5m').maxCostPctForTf, 15);
+  assert.equal(getAlignedThresholds({}, '1H').maxCostPctForTf, 18);
+  assert.equal(ALIGNED_ENGINE_VERSION, 'QUANT_FULL_V33_ALIGNED');
+});
+
+test('mt5_multi_bridge/autoExec.mjs uses aligned rules, FF calendar, and deal-based guards', () => {
+  const src = fs.readFileSync('mt5_multi_bridge/autoExec.mjs', 'utf8');
+  assert.equal(src.includes('ffEvents: []'), false);
+  assert.equal(src.includes('lossStreak: 0'), false);
+  assert.equal(src.includes('dailyLossUsd: 0'), false);
+  assert.equal(src.includes("https://biquote.io/api/news'"), false);
+  assert.ok(src.includes('https://nfs.faireconomy.media/ff_calendar_thisweek.json'));
+  assert.ok(src.includes('checkLiveExecutionGate'));
+  assert.ok(src.includes('runtime_state.json'));
 });

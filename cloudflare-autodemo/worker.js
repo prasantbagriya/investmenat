@@ -12,6 +12,10 @@ import {
   estimateMarketCosts,
   analyzePairFullQuant,
   checkPortfolioGuard,
+  ALIGNED_ENGINE_VERSION,
+  ALIGNED_DEFAULTS,
+  getAlignedThresholds,
+  checkLiveExecutionGate,
 } from './quantEngine.js';
 
 const DEFAULT_ALLOWED_ORIGINS = [
@@ -135,47 +139,47 @@ function isMarketAllowed(group, settings = {}) {
 const DEFAULT_SETTINGS = {
   autoTrade: true,
   allowConditionalArm: true,
-  strictChartAi: true,
+  strictChartAi: ALIGNED_DEFAULTS.strictChartAi,
   multiTf: true,
   allowedMarkets: ['forex'],
-  maxOpenPerSymbol: 1,
+  maxOpenPerSymbol: ALIGNED_DEFAULTS.maxOpenPerSymbol,
   maxPerSymbol: 2,
-  maxCostPctOfRisk: 18,
-  reentryCooldownMin: 60,
+  maxCostPctOfRisk: ALIGNED_DEFAULTS.maxCostPctOfRisk,
+  reentryCooldownMin: ALIGNED_DEFAULTS.reentryCooldownMin,
   spotMaxMarginUsd: 1500.0,
   dynamicRisk: true,
-  minRiskUsd: 100.0,
-  maxRiskUsd: 200.0,
-  riskPct: 0.15,
-  dailyLossCapPct: 1.0,
+  minRiskUsd: ALIGNED_DEFAULTS.minRiskUsd,
+  maxRiskUsd: ALIGNED_DEFAULTS.maxRiskUsd,
+  riskPct: ALIGNED_DEFAULTS.riskPct,
+  dailyLossCapPct: ALIGNED_DEFAULTS.dailyLossCapPct,
   maxOpen: 5,
   maxLev: 20,
   fxMaxLev: 100,
   usdInr: 85.0,
   usdJpy: 155.0,
   tf: '1H',
-  minScoreBuy: 64,
-  maxScoreSell: 36,
-  minChecklist: 5,
+  minScoreBuy: ALIGNED_DEFAULTS.minScoreBuy,
+  maxScoreSell: ALIGNED_DEFAULTS.maxScoreSell,
+  minChecklist: ALIGNED_DEFAULTS.minChecklist,
   fxCommissionMode: 'standard',
 };
 
 function getEnforcedRules(s = {}) {
-  const strictChartAi = s.strictChartAi !== false;
-  const maxCostPctOfRisk = Math.max(8, Math.min(35, Number(s.maxCostPctOfRisk) || 18));
+  const th = getAlignedThresholds(s, s.tf || '1H');
   return {
-    strictChartAi,
+    strictChartAi: th.strictChartAi,
     allowedMarkets: normalizeAllowedMarkets(s.allowedMarkets),
-    maxRiskUsd: Number(s.maxRiskUsd) || 200,
-    minRiskUsd: Number(s.minRiskUsd) || 100,
-    dailyLossCapPct: Number(s.dailyLossCapPct) || 1,
-    minScoreBuy: strictChartAi ? Math.max(64, Number(s.minScoreBuy) || 64) : Math.max(55, Number(s.minScoreBuy) || 62),
-    maxScoreSell: strictChartAi ? Math.min(36, Number(s.maxScoreSell) || 36) : Math.min(45, Number(s.maxScoreSell) || 38),
-    minChecklist: strictChartAi ? Math.max(5, Number(s.minChecklist) || 5) : Math.max(4, Number(s.minChecklist) || 4),
-    maxCostPctOfRisk,
-    maxCostPct5m: Math.min(15, maxCostPctOfRisk),
-    maxOpenPerSymbol: Math.max(1, Math.min(2, Number(s.maxOpenPerSymbol ?? 1))),
-    reentryCooldownMin: Math.max(0, Math.min(240, Number(s.reentryCooldownMin ?? 60))),
+    maxRiskUsd: Number(s.maxRiskUsd) || ALIGNED_DEFAULTS.maxRiskUsd,
+    minRiskUsd: Number(s.minRiskUsd) || ALIGNED_DEFAULTS.minRiskUsd,
+    dailyLossCapPct: Number(s.dailyLossCapPct) || ALIGNED_DEFAULTS.dailyLossCapPct,
+    minScoreBuy: th.minScoreBuy,
+    maxScoreSell: th.maxScoreSell,
+    minChecklist: th.minChecklist,
+    maxCostPctOfRisk: th.maxCostPctOfRisk,
+    maxCostPct5m: th.maxCostPct5m,
+    maxOpenPerSymbol: th.maxOpenPerSymbol,
+    reentryCooldownMin: th.reentryCooldownMin,
+    requireLowNewsForLive: th.requireLowNewsForLive,
     fxMaxLev: Number(s.fxMaxLev) || 100,
     fxCommissionMode: s.fxCommissionMode || 'standard',
   };
@@ -753,22 +757,18 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
     maxUsdSameDir: 2,
   });
   if (!pf.ok) return { ok: false, blocked: pf.blocked, reason: pf.reason };
-  if (isAuto && rules.strictChartAi) {
-    const sc = Number(rec.score);
-    const chk = Number(rec.checklistPassed) || 0;
-    const cg = String(rec.convictionGrade || '').toUpperCase();
-    if (!(sc >= rules.minScoreBuy || sc <= rules.maxScoreSell)) {
-      return { ok: false, reason: `Strict Chart AI: score ${sc} outside >=${rules.minScoreBuy}/<=${rules.maxScoreSell}` };
-    }
-    if (chk < rules.minChecklist) {
-      return { ok: false, reason: `Strict Chart AI: SMC ${chk}/9 < ${rules.minChecklist}/9` };
-    }
-    if (!(cg === 'A+' || cg === 'A')) {
-      return { ok: false, reason: `Strict Chart AI: LIVE requires A/A+ conviction (got ${cg || 'NONE'})` };
-    }
-    if (rec.mtfAlign && !rec.mtfAlign.aligned) {
-      return { ok: false, reason: `MTF/Overview conflict: ${(rec.mtfAlign.conflicts || [])[0] || 'unaligned'}` };
-    }
+  if (isAuto) {
+    const gate = checkLiveExecutionGate({
+      score: rec.score,
+      checklistPassed: rec.checklistPassed,
+      convictionGrade: rec.convictionGrade,
+      newsRisk: rec.newsRisk || 'LOW',
+      mtfAlign: rec.mtfAlign || null,
+      costPctOfRisk: Number(rec.costEst?.costPctOfRisk) || 0,
+      tf: recTf,
+      settings: account.settings,
+    });
+    if (!gate.ok) return { ok: false, reason: gate.reason };
   }
   const eq = liveEquityOf(account, trades);
   if (eq.openCount >= (account.settings.maxOpen || 5)) return { ok: false, reason: 'Max open reached' };
@@ -889,6 +889,9 @@ async function armPlan(env, account, trades, rec) {
   if (rules.strictChartAi) {
     const chk = Number(rec.checklistPassed) || 0;
     if (chk < rules.minChecklist) return { ok: false, reason: `Strict Chart AI: SMC ${chk}/9 < ${rules.minChecklist}/9` };
+    if (rec.mtfAlign && !rec.mtfAlign.aligned) {
+      return { ok: false, reason: `MTF/Overview conflict: ${(rec.mtfAlign.conflicts || [])[0] || 'unaligned'}` };
+    }
   }
   const qUsd = quoteToUsd(typeof pair === 'object' ? pair : { group: rec.group, label: rec.display }, rec.entry, account.settings);
   const unitCostArm = estimateMarketCosts(pair, { entry: rec.entry, sl: rec.sl, units: 1, quoteToUsd: qUsd, settings: account.settings });
@@ -1225,7 +1228,7 @@ export default {
 
       if (path === '/' || path === '/health') {
         const a = await getAccount(env);
-        return jsonResCors({ ok: true, engine: 'QUANT_FULL_V32', service: 'investmant-autodemo-cron', enforcedRules: getEnforcedRules(a.settings), cronRuns: a.cronRuns, lastCronAt: a.lastCronAt, serverTimeIst: fmtIst() }, 200, cors);
+        return jsonResCors({ ok: true, engine: ALIGNED_ENGINE_VERSION, service: 'investmant-autodemo-cron', enforcedRules: getEnforcedRules(a.settings), cronRuns: a.cronRuns, lastCronAt: a.lastCronAt, serverTimeIst: fmtIst() }, 200, cors);
       }
 
       if (path === '/api/state') {
@@ -1240,7 +1243,7 @@ export default {
           getD1LearnedSummary(env),
         ]);
         const live = liveEquityOf(account, trades);
-        return jsonResCors({ ok: true, engine: 'QUANT_FULL_V32', enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, recommendations: recs, trades, events: evRes.results || [], shots: shRes.results || [] }, 200, cors);
+        return jsonResCors({ ok: true, engine: ALIGNED_ENGINE_VERSION, enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, recommendations: recs, trades, events: evRes.results || [], shots: shRes.results || [] }, 200, cors);
       }
 
       if (path.startsWith('/api/shot/')) {

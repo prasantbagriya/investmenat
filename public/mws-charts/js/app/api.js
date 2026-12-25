@@ -78,9 +78,12 @@ const INSTRUMENTS = [
 ];
 
 let mt5SymbolsCache = null;
+let _mt5CatalogInflight = null;
 async function getMt5Catalog() {
   if (mt5SymbolsCache) return mt5SymbolsCache;
   if (!shouldProbeLocalBridge()) return [];
+  if (_mt5CatalogInflight) return _mt5CatalogInflight;
+  _mt5CatalogInflight = (async () => {
   for (const base of getMt5BridgeUrls()) {
     try {
       const ctrl = new AbortController();
@@ -116,6 +119,12 @@ async function getMt5Catalog() {
     }
   }
   return [];
+  })();
+  try {
+    return await _mt5CatalogInflight;
+  } finally {
+    _mt5CatalogInflight = null;
+  }
 }
 
 const FX_CURRENCIES = new Set([
@@ -1731,10 +1740,16 @@ async function handleLocalApi(rawPath, opts = {}) {
     return matches.slice(0, limit);
   }
   if (p === '/api/instruments/get') {
-    const k = q.get('key');
-    const mt5List = await getMt5Catalog();
-    const foundMt5 = mt5List.find((x) => x.key === k || x.symbol === k);
-    return foundMt5 || findInstrument(k);
+    const k = String(q.get('key') || '');
+    const kUp = k.toUpperCase();
+    const builtIn = INSTRUMENTS.find((x) => x.key === kUp || x.symbol === kUp);
+    if (builtIn) return builtIn;
+    if (kUp.startsWith('MT5:') || kUp.startsWith('FX:')) {
+      const mt5List = await getMt5Catalog();
+      const foundMt5 = mt5List.find((x) => x.key === k || x.symbol === k);
+      if (foundMt5) return foundMt5;
+    }
+    return findInstrument(k);
   }
   if (p === '/api/universe/NIFTY500') {
     return INSTRUMENTS.filter((i) => i.exch === 'NSE' || i.exch === 'BSE');

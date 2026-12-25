@@ -365,7 +365,7 @@ export default {
               };
             } else {
               serverErr = res?.error || res?.reason || 'Could not reach 24x7 server';
-              if (/unauthorized|401/i.test(serverErr)) showCfg = true;
+              if (/unauthorized|401/i.test(serverErr)) showCfg = false;
             }
           } catch (e) {
             serverErr = e?.message || 'Server unreachable';
@@ -643,8 +643,9 @@ export default {
 
     function renderCfg() {
       const acc = state.account;
-      cfgEl.hidden = !showCfg;
-      if (!showCfg) return;
+      const lockedView = mode === 'server' && !acc && !!serverErr;
+      cfgEl.hidden = !showCfg || lockedView;
+      if (!showCfg || lockedView) return;
       if (!acc) {
         if (mode === 'server') {
           const tokInput = h('input', {

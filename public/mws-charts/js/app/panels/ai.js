@@ -33,6 +33,7 @@ async function fetchParentForexFactory() {
     const requestId = 'ff_' + Math.random().toString(36).slice(2, 9);
     const tm = setTimeout(() => { window.removeEventListener('message', onMsg); resolve([]); }, 3500);
     function onMsg(ev) {
+      if (ev.origin !== window.location.origin || ev.source !== window.parent) return;
       if (ev.data?.type === 'INVESTMANT_FF_CALENDAR_RES' && ev.data.requestId === requestId) {
         clearTimeout(tm);
         window.removeEventListener('message', onMsg);
@@ -40,7 +41,7 @@ async function fetchParentForexFactory() {
       }
     }
     window.addEventListener('message', onMsg);
-    window.parent.postMessage({ type: 'INVESTMANT_FF_CALENDAR_REQ', requestId }, '*');
+    window.parent.postMessage({ type: 'INVESTMANT_FF_CALENDAR_REQ', requestId }, window.location.origin);
   });
 }
 
@@ -1292,6 +1293,7 @@ export default {
           reject(new Error('AI request timed out.'));
         }, 30000);
         function onMsg(ev) {
+          if (ev.origin !== window.location.origin || ev.source !== window.parent) return;
           const d = ev.data;
           if (!d || d.type !== 'INVESTMANT_AI_CHART_REPLY' || d.requestId !== requestId) return;
           clearTimeout(timer);
@@ -1300,7 +1302,7 @@ export default {
           else resolve(d.reply || '');
         }
         window.addEventListener('message', onMsg);
-        window.parent.postMessage({ type: 'INVESTMANT_AI_CHART_ASK', requestId, question, context }, '*');
+        window.parent.postMessage({ type: 'INVESTMANT_AI_CHART_ASK', requestId, question, context }, window.location.origin);
       });
     }
 

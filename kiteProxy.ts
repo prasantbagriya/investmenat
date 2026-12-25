@@ -1,6 +1,11 @@
 import express from "express";
 import crypto from "crypto";
 
+const safeJson = async (response: Response) => {
+  const txt = await response.text();
+  try { return JSON.parse(txt); } catch { return { status: 'error', message: `Upstream returned non-JSON (${response.status})` }; }
+};
+
 export function setupKiteRoutes(app: express.Application) {
   // 1. Token Exchange (Session Generation)
   app.post("/api/kite/token", async (req, res) => {
@@ -25,17 +30,19 @@ export function setupKiteRoutes(app: express.Application) {
           'X-Kite-Version': '3',
           'Content-Type': 'application/x-www-form-urlencoded',
         },
+        signal: AbortSignal.timeout(10000),
         body: params
       });
 
-      const data = await response.json();
+      const data = await safeJson(response);
       if (!response.ok || data.status === 'error') {
-        throw new Error(data.message || 'Failed to generate Kite session');
+        const status = !response.ok ? response.status : 400;
+        return res.status(status).json(data);
       }
       res.json(data);
     } catch (err: any) {
-      console.error("[Kite API] Token Error:", err);
-      res.status(500).json({ error: err.message });
+      console.error("[Kite API] Token Error:", err?.message || err);
+      res.status(500).json({ error: "Failed to generate Kite session" });
     }
   });
 
@@ -83,18 +90,25 @@ export function setupKiteRoutes(app: express.Application) {
       const authHeader = req.headers.authorization;
       if (!authHeader) return res.status(401).json({ error: "Missing authorization token" });
 
-      const { tradingsymbol, exchange, transaction_type, order_type, quantity, product, price, trigger_price } = req.body;
+      const { tradingsymbol, exchange, transaction_type, order_type, quantity, product, price, trigger_price } = req.body || {};
+      const qtyNum = Number(quantity);
+      if (!tradingsymbol || !exchange || !['BUY', 'SELL'].includes(transaction_type) || !['MARKET', 'LIMIT', 'SL', 'SL-M'].includes(order_type) || !Number.isFinite(qtyNum) || qtyNum <= 0) {
+        return res.status(400).json({ error: "Invalid Kite order parameters" });
+      }
+      if ((order_type === 'SL' || order_type === 'SL-M') && !(Number(trigger_price) > 0)) {
+        return res.status(400).json({ error: "trigger_price must be > 0 for SL / SL-M orders" });
+      }
 
       const params = new URLSearchParams();
-      params.append('tradingsymbol', tradingsymbol);
-      params.append('exchange', exchange);
-      params.append('transaction_type', transaction_type); // BUY or SELL
-      params.append('order_type', order_type); // MARKET, LIMIT, SL, SL-M
-      if (quantity != null) params.append('quantity', quantity.toString());
-      if (product) params.append('product', product); // CNC, MIS, NRML
+      params.append('tradingsymbol', String(tradingsymbol));
+      params.append('exchange', String(exchange));
+      params.append('transaction_type', transaction_type);
+      params.append('order_type', order_type);
+      params.append('quantity', String(Math.floor(qtyNum)));
+      if (product) params.append('product', String(product));
       params.append('validity', 'DAY');
-      if (price != null) params.append('price', price.toString());
-      if (trigger_price != null) params.append('trigger_price', trigger_price.toString());
+      if (price != null && Number.isFinite(Number(price))) params.append('price', String(Number(price)));
+      if (trigger_price != null && Number.isFinite(Number(trigger_price))) params.append('trigger_price', String(Number(trigger_price)));
 
       const response = await fetch('https://api.kite.trade/orders/regular', {
         method: 'POST',
@@ -103,16 +117,17 @@ export function setupKiteRoutes(app: express.Application) {
           'Authorization': authHeader,
           'Content-Type': 'application/x-www-form-urlencoded'
         },
+        signal: AbortSignal.timeout(10000),
         body: params
       });
       
-      const data = await response.json();
+      const data = await safeJson(response);
       if (!response.ok || data.status === 'error') {
-        throw new Error(data.message || 'Failed to place Kite order');
+        return res.status(!response.ok ? response.status : 400).json(data);
       }
       res.status(response.status).json(data);
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: "Failed to place Kite order" });
     }
   });
 

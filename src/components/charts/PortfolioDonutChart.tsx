@@ -41,8 +41,10 @@ const PortfolioDonutChart: React.FC<PortfolioDonutChartProps> = ({ holdings, the
       tooltip: {
         trigger: 'item',
         formatter: (params: any) => {
-          const pct = total > 0 ? ((params.value / total) * 100).toFixed(1) : 0;
-          return `<b>${params.name}</b><br/>₹${params.value.toLocaleString('en-IN')}<br/><b>${pct}%</b>`;
+          const esc = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+          const val = Number(params.value) || 0;
+          const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
+          return `<b>${esc(params.name)}</b><br/>₹${val.toLocaleString('en-IN')}<br/><b>${pct}%</b>`;
         }
       },
       legend: {

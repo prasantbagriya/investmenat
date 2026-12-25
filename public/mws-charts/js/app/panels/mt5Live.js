@@ -37,6 +37,7 @@ export default {
   mount(el, app) {
     const st = {
       hubUrl: (localStorage.getItem('mws_local_mt5_url') || 'http://127.0.0.1:3000').replace(/\/$/, ''),
+      adminToken: (sessionStorage.getItem('mws_mt5_admin_token') || '').trim(),
       tab: 'signals',
       accounts: [],
       signals: [],
@@ -80,7 +81,9 @@ export default {
     el.append(head, tabs, body);
 
     async function api(path, opts = {}) {
-      const r = await fetch(`${st.hubUrl}${path}`, { mode: 'cors', ...opts });
+      const headers = { ...(opts.headers || {}) };
+      if (st.adminToken && !headers['X-MT5-Admin-Token']) headers['X-MT5-Admin-Token'] = st.adminToken;
+      const r = await fetch(`${st.hubUrl}${path}`, { mode: 'cors', ...opts, headers });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
       return j;
@@ -273,6 +276,7 @@ export default {
 
     function renderConnect() {
       const hubIn = h('input', { value: st.hubUrl, style: 'min-width:260px' });
+      const tokIn = h('input', { type: 'password', value: st.adminToken, placeholder: 'MT5 Hub Admin Token (data/admin.token)', style: 'min-width:220px' });
       const idIn = h('input', { placeholder: 'account_id' });
       const lblIn = h('input', { placeholder: 'Display Label' });
       const lotIn = h('input', { type: 'number', step: '0.01', value: '0.10', style: 'width:76px' });
@@ -284,7 +288,15 @@ export default {
       return h('div', { style: 'font-size:12px;display:flex;flex-direction:column;gap:10px' },
         h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center' },
           h('b', { text: 'MT5 Hub URL:' }), hubIn,
-          h('button', { class: 'btn sm primary', text: 'Save & Link Charts', onclick: () => { st.hubUrl = hubIn.value.trim().replace(/\/$/, ''); localStorage.setItem('mws_local_mt5_url', st.hubUrl); refresh(); } }),
+          h('b', { text: 'Admin Token:' }), tokIn,
+          h('button', { class: 'btn sm primary', text: 'Save & Link Charts', onclick: () => {
+            st.hubUrl = hubIn.value.trim().replace(/\/$/, '');
+            st.adminToken = tokIn.value.trim();
+            localStorage.setItem('mws_local_mt5_url', st.hubUrl);
+            if (st.adminToken) sessionStorage.setItem('mws_mt5_admin_token', st.adminToken);
+            else sessionStorage.removeItem('mws_mt5_admin_token');
+            refresh();
+          } }),
         ),
         cur ? h('div', { style: 'border:1px solid var(--border);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:6px' },
           h('b', { text: `v32 Bot Controls: ${cur.label}` }),

@@ -69,6 +69,7 @@ function askParentGemini(question, context) {
       reject(new Error('AI timeout'));
     }, 30000);
     function onMsg(ev) {
+      if (ev.origin !== window.location.origin || ev.source !== window.parent) return;
       const d = ev.data;
       if (!d || d.type !== 'INVESTMANT_AI_CHART_REPLY' || d.requestId !== requestId) return;
       clearTimeout(tm);
@@ -77,7 +78,7 @@ function askParentGemini(question, context) {
       else resolve(d.reply || '');
     }
     window.addEventListener('message', onMsg);
-    window.parent.postMessage({ type: 'INVESTMANT_AI_CHART_ASK', requestId, question, context }, '*');
+    window.parent.postMessage({ type: 'INVESTMANT_AI_CHART_ASK', requestId, question, context }, window.location.origin);
   });
 }
 
@@ -896,7 +897,7 @@ export default {
       if (elClock) elClock.textContent = fmtIstFull(Date.now());
       const elSync = headEl.querySelector('#ad-last-sync');
       if (elSync && lastSyncMs) elSync.textContent = `Synced ${Math.max(0, Math.round((Date.now() - lastSyncMs) / 1000))}s ago`;
-      const autoPill = headEl.querySelectorAll('.ad-pill')[mode === 'server' ? 1 : 0];
+      const autoPill = headEl.querySelectorAll('.ad-pill')[mode === 'server' ? 2 : 1];
       if (autoPill && state.account?.settings?.autoTrade !== false && !busy) {
         const left = Math.max(0, Math.ceil((nextScanAt - Date.now()) / 1000));
         autoPill.textContent = mode === 'server' ? `SYNC · ${left}s` : `AUTO ON · ${left}s`;

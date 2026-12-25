@@ -288,7 +288,7 @@ export default function App() {
   // Advanced Custom settings state for Welcome screen OAuth
   const [showCustomLoginConfig, setShowCustomLoginConfig] = useState(false);
   const [customLoginClientId, setCustomLoginClientId] = useState(() => localStorage.getItem('custom_google_client_id') || import.meta.env.VITE_GOOGLE_CLIENT_ID || '');
-  const [customLoginClientSecret, setCustomLoginClientSecret] = useState(() => localStorage.getItem('custom_google_client_secret') || import.meta.env.VITE_GOOGLE_CLIENT_SECRET || '');
+  const [customLoginClientSecret, setCustomLoginClientSecret] = useState('');
   const [loginManualToken, setLoginManualToken] = useState('');
 
   const handleCustomOauthLogin = () => {
@@ -297,7 +297,7 @@ export default function App() {
       return;
     }
     localStorage.setItem('custom_google_client_id', customLoginClientId.trim());
-    localStorage.setItem('custom_google_client_secret', customLoginClientSecret.trim());
+    localStorage.removeItem('custom_google_client_secret');
 
     const redirectUri = window.location.origin;
     const scopes = encodeURIComponent('https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/contacts https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/presentations');
@@ -422,7 +422,7 @@ export default function App() {
           // If this window is a popup authentication child, notify the opener layout and close
           if (window.opener) {
             try {
-              window.opener.postMessage({ type: 'OAUTH_AUTH_SUCCESS', token }, '*');
+              window.opener.postMessage({ type: 'OAUTH_AUTH_SUCCESS', token }, window.location.origin);
               window.close();
             } catch (err) {
               console.error("Popup window opener communicate error:", err);
@@ -496,8 +496,8 @@ export default function App() {
   // Frame cross-tab popup listener
   useEffect(() => {
     const handleOauthMessage = (event: MessageEvent) => {
-      // Allow relative or standard run.app origins
-      if (event.data?.type === 'OAUTH_AUTH_SUCCESS' && event.data?.token) {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type === 'OAUTH_AUTH_SUCCESS' && typeof event.data?.token === 'string' && event.data.token.length > 0) {
         setAccessToken(event.data.token);
         // Dispatch custom event to trigger instant status updates in layout
         window.dispatchEvent(new Event('google-token-changed'));
@@ -719,7 +719,7 @@ export default function App() {
           smartApiPostbackUrl: '-',
           smartApiPrimaryIp: '127.0.0.1',
           smartApiSecondaryIp: '-',
-          smartApiKey: 'fy2JiRJ2',
+          smartApiKey: '',
           smartApiClientId: '',
           smartApiTotpSecret: '',
           smartApiIsActive: false
@@ -1875,6 +1875,8 @@ export default function App() {
 
   const handleLogout = () => {
     localStorage.removeItem('isOfflineMode');
+    resetCloudSyncInterceptor();
+    hasAppliedInitialLock.current = false;
     firebaseLogout().then(() => {
       setUser(null);
     }).catch((err) => {

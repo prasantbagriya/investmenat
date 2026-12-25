@@ -10,17 +10,29 @@ try {
     console.error('Failed to initialize passenger_debug.log:', e);
 }
 
+function redactSensitive(text) {
+    return String(text)
+        .replace(/-----BEGIN [A-Z0-9\s]+ PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9\s]+ PRIVATE KEY-----/g, '[REDACTED_PRIVATE_KEY]')
+        .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, '$1[REDACTED]')
+        .replace(/((?:api[_-]?key|token|secret|password|authorization)\s*[:=]\s*["']?)[^\s"',&}]+/gi, '$1[REDACTED]');
+}
+
+const MAX_LOG_BYTES = 2 * 1024 * 1024;
+
 function appendToLog(prefix, args) {
     const time = new Date().toISOString();
-    const message = args.map(arg => {
+    const message = redactSensitive(args.map(arg => {
         if (arg instanceof Error) return arg.stack || arg.toString();
         if (typeof arg === 'object') {
             try { return JSON.stringify(arg, null, 2); } catch (e) { return String(arg); }
         }
         return String(arg);
-    }).join(' ');
+    }).join(' '));
     
     try {
+        if (fs.existsSync(logPath) && fs.statSync(logPath).size > MAX_LOG_BYTES) {
+            fs.writeFileSync(logPath, `=== Log rotated ${time} ===\n`);
+        }
         fs.appendFileSync(logPath, `[${time}] [${prefix}] ${message}\n`);
     } catch (e) {
         // Fallback
@@ -58,15 +70,8 @@ server.on('request', (req, res) => {
     if (expressApp) {
         expressApp(req, res);
     } else if (appLoadError) {
-        res.writeHead(500, { 'Content-Type': 'text/html' });
-        res.end(`
-            <html>
-                <body style="font-family: monospace; background: #0f172a; color: #f43f5e; padding: 20px;">
-                    <h2>InvestMant Server Startup Failed</h2>
-                    <pre>${appLoadError.stack || appLoadError.message || String(appLoadError)}</pre>
-                </body>
-            </html>
-        `);
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Service failed to start. Check server logs.' }));
     } else {
         res.writeHead(503, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Service is starting. Please retry shortly.' }));

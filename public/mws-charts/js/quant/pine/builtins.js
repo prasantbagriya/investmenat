@@ -249,7 +249,7 @@ const ARRAY = {
   insert: { p: ['id', 'index', 'value'], f: (R, st, a, i, v) => { const A = arr(a, 'array.insert'); grow(A, 'array.insert'); A.splice(idx(A, i, 'array.insert', true), 0, v); } },
   remove: { p: ['id', 'index'], f: (R, st, a, i) => { const A = arr(a, 'array.remove'); return A.splice(idx(A, i, 'array.remove'), 1)[0]; } },
   clear: { p: ['id'], f: (R, st, a) => { arr(a, 'array.clear').length = 0; } },
-  concat: { p: ['id1', 'id2'], f: (R, st, a, b) => { const A = arr(a, 'array.concat'); A.push(...arr(b, 'array.concat')); return a; } },
+  concat: { p: ['id1', 'id2'], f: (R, st, a, b) => { const A = arr(a, 'array.concat'); const B = arr(b, 'array.concat'); if (A.length + B.length > MAX_ARRAY) rtErr(`array.concat: exceeds max size ${MAX_ARRAY}`); for (let i = 0; i < B.length; i++) A.push(B[i]); return a; } },
   slice: { p: ['id', 'index_from', 'index_to'], f: (R, st, a, i, j) => { const A = arr(a, 'array.slice'); return new PArray(a.type, A.slice(idx(A, i, 'array.slice', true), idx(A, j, 'array.slice', true))); } },
   reverse: { p: ['id'], f: (R, st, a) => { arr(a, 'array.reverse').reverse(); } },
   sort: { p: ['id', 'order'], f: (R, st, a, o) => { const A = arr(a, 'array.sort'); if (a.type === 'string') { A.sort(); if (o === 'descending') A.reverse(); } else sortNum(A, o === 'descending'); } },
@@ -421,14 +421,14 @@ const STR = {
   endswith: { p: ['source', 'str'], f: (R, st, s, x) => S(s).endsWith(S(x)) },
   pos: { p: ['source', 'str'], f: (R, st, s, x) => { const k = S(s).indexOf(S(x)); return k < 0 ? NaN_ : k; } },
   substring: { p: ['source', 'begin_pos', 'end_pos'], f: (R, st, s, a, b) => S(s).substring(a, b === undefined ? undefined : b) },
-  replace: { p: ['source', 'target', 'replacement', 'occurrence'], f: (R, st, s, t, r, occ = 0) => { s = S(s); t = S(t); let k = -1; for (let i = 0; i <= occ; i++) { k = s.indexOf(t, k + 1); if (k < 0) return s; } return s.slice(0, k) + S(r) + s.slice(k + t.length); } },
+  replace: { p: ['source', 'target', 'replacement', 'occurrence'], f: (R, st, s, t, r, occ = 0) => { s = S(s); t = S(t); if (!t) return s; const lim = Math.max(0, Math.min(Math.trunc(occ), s.length)); let k = -1; for (let i = 0; i <= lim; i++) { k = s.indexOf(t, k + 1); if (k < 0) return s; } return s.slice(0, k) + S(r) + s.slice(k + t.length); } },
   replace_all: { p: ['source', 'target', 'replacement'], f: (R, st, s, t, r) => (S(t) ? S(s).split(S(t)).join(S(r)) : S(s)) },
   lower: { p: ['source'], f: (R, st, s) => S(s).toLowerCase() },
   upper: { p: ['source'], f: (R, st, s) => S(s).toUpperCase() },
   split: { p: ['string', 'separator'], f: (R, st, s, sep) => new PArray('string', S(sep) === '' ? [...S(s)] : S(s).split(S(sep))) },
   trim: { p: ['source'], f: (R, st, s) => S(s).trim() },
-  repeat: { p: ['source', 'repeat', 'separator'], f: (R, st, s, n, sep = '') => Array.from({ length: Math.max(0, Math.trunc(n)) }, () => S(s)).join(S(sep)) },
-  match: { p: ['source', 'regex'], f: (R, st, s, re) => { try { const m = new RegExp(S(re)).exec(S(s)); return m ? m[0] : ''; } catch { rtErr(`str.match: bad regular expression "${re}"`); } } },
+  repeat: { p: ['source', 'repeat', 'separator'], f: (R, st, s, n, sep = '') => { const str = S(s), sp = S(sep), cnt = Math.max(0, Math.trunc(n)); if (cnt === 0) return ''; if (cnt * (str.length + sp.length) > 65536) rtErr('str.repeat: result exceeds 65536 char limit'); return Array.from({ length: cnt }, () => str).join(sp); } },
+  match: { p: ['source', 'regex'], f: (R, st, s, re) => { const pat = S(re), src = S(s); if (pat.length > 256 || src.length > 16384) rtErr('str.match: input exceeds length limit'); if (/(\([^)]*[+*][^)]*\)[+*])|(\.\*){3,}/.test(pat)) rtErr('str.match: potentially catastrophic regex rejected'); try { const m = new RegExp(pat).exec(src); return m ? m[0] : ''; } catch { rtErr(`str.match: bad regular expression "${re}"`); } } },
 };
 
 // ---------------------------------------------------------------- math

@@ -14,7 +14,13 @@ export default function QuickoCallback() {
       try {
         const params = new URLSearchParams(location.search);
         const code = params.get('request_token') || params.get('code');
-        
+        const state = params.get('state');
+        const expectedState = sessionStorage.getItem('quicko_oauth_state');
+        sessionStorage.removeItem('quicko_oauth_state');
+        if (!expectedState || !state || state !== expectedState) {
+          throw new Error('Invalid or missing OAuth state parameter. Please restart Quicko login.');
+        }
+
         if (!code) {
           throw new Error('No authorization code found in URL');
         }

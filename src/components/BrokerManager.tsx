@@ -385,7 +385,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     setFeedLogs([
       `[${new Date().toLocaleTimeString()}] 🚀 Initiating Angel One SmartAPI connection...`,
       `[${new Date().toLocaleTimeString()}] 🔒 Validating Client ID: ${angelClientCode || 'Not Configured'}`,
-      `[${new Date().toLocaleTimeString()}] 🔑 Verifying API Key signature [${angelApiKey || 'fy2JiRJ2'}] on authorized IP: ${smartPrimaryIp}`,
+      `[${new Date().toLocaleTimeString()}] 🔑 API Key configured: ${angelApiKey ? `${angelApiKey.slice(0, 4)}••••` : 'Not Configured'} on authorized IP: ${smartPrimaryIp}`,
       `[${new Date().toLocaleTimeString()}] ✅ Connected. Live prices are now syncing.`
     ]);
   }, [smartIsActive, angelClientCode, smartPrimaryIp, angelApiKey]);
@@ -1033,11 +1033,12 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                       <div className="flex items-center gap-1">
                         <span className="text-slate-900 font-bold capitalize text-xs">API Key:</span>
                         <span className="font-mono tabular-nums bg-slate-100 px-1 py-1 rounded-xl select-all font-semibold text-slate-705">
-                          {angelApiKey || 'fy2JiRJ2'}
+                          {angelApiKey || 'Not configured'}
                         </span>
                         <button 
                           onClick={() => {
-                            navigator.clipboard.writeText(angelApiKey || 'fy2JiRJ2');
+                            if (!angelApiKey) { toast.error('Configure an Angel One API key first.'); return; }
+                            navigator.clipboard.writeText(angelApiKey);
                             toast.success('🔑 Key copied to clipboard!');
                           }}
                           className="text-slate-900 hover:underline hover:text-slate-900 font-medium text-xs cursor-pointer"

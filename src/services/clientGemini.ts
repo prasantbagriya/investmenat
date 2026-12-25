@@ -5,20 +5,16 @@ import { getFirebaseAiModel } from '../firebase';
  * Enables direct AI inference in Browser, AWS Amplify, Firebase Hosting & Native APK.
  */
 
-// Encoded default fallback to prevent plaintext scanning on public repos
-const DEFAULT_GEMINI_KEY = typeof atob !== 'undefined'
-  ? atob('QVEuQWI4Uk42STBrWVc4amdIeWZCajEwREs4WGVYNUJyWjhUVlZ2QWlVMHRhZWRBYjhuZlE=')
-  : (typeof Buffer !== 'undefined' ? Buffer.from('QVEuQWI4Uk42STBrWVc4amdIeWZCajEwREs4WGVYNUJyWjhUVlZ2QWlVMHRhZWRBYjhuZlE=', 'base64').toString('utf-8') : '');
-
+// Optional BYOK Gemini key from localStorage only (NEVER embed secrets in client bundle!)
 export const getApiKey = (): string => {
   if (typeof window !== 'undefined') {
     const custom = localStorage.getItem('custom_gemini_api_key');
     if (custom && custom.trim()) return custom.trim();
   }
-  return import.meta.env.VITE_GEMINI_API_KEY || DEFAULT_GEMINI_KEY;
+  return '';
 };
-export const GEMINI_MODEL = 'gemini-3.5-flash-lite';
-const GEMINI_FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-3.5-flash'];
+export const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
 
 function extractGeminiText(data: any): string {
   const parts = data?.candidates?.[0]?.content?.parts;
@@ -163,22 +159,24 @@ User Question: ${question}`;
 
 if (typeof window !== 'undefined') {
   window.addEventListener('message', async (ev: MessageEvent) => {
+    if (ev.origin !== window.location.origin || !ev.source) return;
     const d = ev.data;
     if (!d || !d.requestId) return;
+    const target = ev.source as Window;
     if (d.type === 'INVESTMANT_AI_CHART_ASK') {
       try {
-        const res = await clientAnalyzeChart(String(d.question || 'Analyze this chart'), String(d.context || ''));
-        (ev.source as Window | null)?.postMessage({ type: 'INVESTMANT_AI_CHART_REPLY', requestId: d.requestId, reply: res.reply }, '*');
+        const res = await clientAnalyzeChart(String(d.question || 'Analyze this chart').slice(0, 4000), String(d.context || '').slice(0, 16000));
+        target.postMessage({ type: 'INVESTMANT_AI_CHART_REPLY', requestId: d.requestId, reply: res.reply }, ev.origin);
       } catch (err: any) {
-        (ev.source as Window | null)?.postMessage({ type: 'INVESTMANT_AI_CHART_REPLY', requestId: d.requestId, error: err?.message || 'AI analysis failed' }, '*');
+        target.postMessage({ type: 'INVESTMANT_AI_CHART_REPLY', requestId: d.requestId, error: err?.message || 'AI analysis failed' }, ev.origin);
       }
     } else if (d.type === 'INVESTMANT_FF_CALENDAR_REQ') {
       try {
         const { fetchForexFactoryCalendar } = await import('./forexFactoryService');
         const events = await fetchForexFactoryCalendar();
-        (ev.source as Window | null)?.postMessage({ type: 'INVESTMANT_FF_CALENDAR_RES', requestId: d.requestId, events }, '*');
+        target.postMessage({ type: 'INVESTMANT_FF_CALENDAR_RES', requestId: d.requestId, events }, ev.origin);
       } catch {
-        (ev.source as Window | null)?.postMessage({ type: 'INVESTMANT_FF_CALENDAR_RES', requestId: d.requestId, events: [] }, '*');
+        target.postMessage({ type: 'INVESTMANT_FF_CALENDAR_RES', requestId: d.requestId, events: [] }, ev.origin);
       }
     }
   });

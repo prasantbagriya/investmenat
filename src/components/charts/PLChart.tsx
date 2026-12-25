@@ -40,11 +40,13 @@ const PLChart: React.FC<PLChartProps> = ({ data, theme = 'light' }) => {
         trigger: 'axis',
         axisPointer: { type: 'cross' },
         formatter: (params: any[]) => {
-          let s = `<b>${params[0].axisValue}</b><br/>`;
+          const esc = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+          let s = `<b>${esc(params[0]?.axisValue)}</b><br/>`;
           params.forEach(p => {
-            const sign = p.value >= 0 ? '+' : '';
-            const color = p.value >= 0 ? '#10b981' : '#ef4444';
-            s += `${p.marker} ${p.seriesName}: <b style="color:${color}">${sign}₹${Math.abs(p.value).toLocaleString('en-IN')}</b><br/>`;
+            const val = Number(p.value) || 0;
+            const sign = val >= 0 ? '+' : '';
+            const color = val >= 0 ? '#10b981' : '#ef4444';
+            s += `${p.marker} ${esc(p.seriesName)}: <b style="color:${color}">${sign}₹${Math.abs(val).toLocaleString('en-IN')}</b><br/>`;
           });
           return s;
         }

@@ -1,17 +1,26 @@
-const functions = require('firebase-functions');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
 const admin = require('firebase-admin');
 const nodemailer = require('nodemailer');
 
 admin.initializeApp();
 const db = admin.firestore();
 
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /**
  * Scheduled function to monitor deadlines and send task overdue warnings
  * Runs every minute to guarantee real-time reminders.
+ * NOTE: Requires "nodemailer" in functions/package.json and re-export from functions/src/index.ts to deploy.
  */
-exports.scheduledTaskReminder = functions.pubsub.schedule('every 1 minutes').onRun(async (context) => {
+exports.scheduledTaskReminder = onSchedule('every 1 minutes', async () => {
   const now = admin.firestore.Timestamp.now();
-  const thirtyMinutesFromNow = new Date(Date.now() + 30 * 60 * 1000);
 
   console.log(`[TaskReminder] Running scheduler at ${new Date().toISOString()}`);
 
@@ -93,7 +102,7 @@ exports.scheduledTaskReminder = functions.pubsub.schedule('every 1 minutes').onR
             // Optional: Remove dead tokens
             if (err.code === 'messaging/invalid-registration-token' || err.code === 'messaging/registration-token-not-registered') {
               const deadTokenDocs = await db.collection('fcmTokens').where('token', '==', token).get();
-              deadTokenDocs.forEach(deadDoc => deadDoc.ref.delete());
+              await Promise.all(deadTokenDocs.docs.map(deadDoc => deadDoc.ref.delete()));
             }
           }
         }
@@ -113,12 +122,12 @@ exports.scheduledTaskReminder = functions.pubsub.schedule('every 1 minutes').onR
       const mailConfig = {
         service: 'gmail', // Standard configuration preset
         auth: {
-          user: process.env.SMTP_EMAIL || 'rapid.reminder.service@gmail.com',
-          pass: process.env.SMTP_PASSWORD || '' // Admin configured secret
+          user: process.env.SMTP_EMAIL || '',
+          pass: process.env.SMTP_PASSWORD || ''
         }
       };
 
-      if (process.env.SMTP_PASSWORD) {
+      if (mailConfig.auth.user && mailConfig.auth.pass) {
         const transporter = nodemailer.createTransport(mailConfig);
 
         for (const task of approachingTasks) {
@@ -128,44 +137,36 @@ exports.scheduledTaskReminder = functions.pubsub.schedule('every 1 minutes').onR
             const userEmail = userRecord.email;
 
             if (userEmail) {
+              const safeTitle = escapeHtml(task.title);
+              const safeDesc = task.description ? escapeHtml(task.description) : '';
               const htmlContent = `
                 <div style="font-family: sans-serif; padding: 20px; color: #1e293b;">
                   <h2 style="color: #475569;">⏰ Reminder: Task Deadline Approaching</h2>
                   <p>Hello,</p>
-                  <p>Your scheduled task <strong>"${task.title}"</strong> is due in 30 minutes.</p>
-                  <p><strong>Deadline:</strong> ${task.dueDate.toLocaleString()}</p>
-                  ${task.description ? `<p><strong>Details:</strong> ${task.description}</p>` : ''}
+                  <p>Your scheduled task <strong>"${safeTitle}"</strong> is due in 30 minutes.</p>
+                  <p><strong>Deadline:</strong> ${escapeHtml(task.dueDate.toLocaleString())}</p>
+                  ${safeDesc ? `<p><strong>Details:</strong> ${safeDesc}</p>` : ''}
                   <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
-                  <p style="font-size: 11px; color: #94a3b8;">This is an automated notification from Rapid Reminder Scheduler.</p>
+                  <p style="font-size: 11px; color: #94a3b8;">This is an automated notification from InvestMant Reminder Scheduler.</p>
                 </div>
               `;
 
               await transporter.sendMail({
-                from: `"FinTrack Reminders" <${mailConfig.auth.user}>`,
+                from: `"InvestMant Reminders" <${mailConfig.auth.user}>`,
                 to: userEmail,
-                subject: `⏰ 30 Minutes Left: ${task.title}`,
+                subject: `⏰ 30 Minutes Left: ${String(task.title || '').replace(/[\r\n]/g, ' ')}`,
                 html: htmlContent
               });
 
-              console.log(`[Email] Warning sent to ${userEmail} for task "${task.title}"`);
+              console.log(`[Email] Warning sent for task "${task.id}"`);
+              await db.collection('tasks').doc(task.id).update({ emailSent: true });
             }
-
-            // Mark task as emailed
-            await db.collection('tasks').doc(task.id).update({
-              emailSent: true
-            });
           } catch (mailError) {
-            console.error(`[Email] Error preparing or sending reminder mail:`, mailError);
+            console.error(`[Email] Error preparing or sending reminder mail:`, mailError?.message || mailError);
           }
         }
       } else {
-        console.log('[Email] Skipped email sending. SMTP_PASSWORD is not configured in Cloud Function environment.');
-        // Still update emailSent to true so it doesn't get repeatedly processed
-        for (const task of approachingTasks) {
-          await db.collection('tasks').doc(task.id).update({
-            emailSent: true
-          });
-        }
+        console.log('[Email] Skipped email sending. SMTP_EMAIL / SMTP_PASSWORD not configured.');
       }
     }
 

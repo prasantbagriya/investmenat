@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS account (
   total_fees_usd REAL NOT NULL DEFAULT 0,
   total_spread_usd REAL NOT NULL DEFAULT 0,
   total_slippage_usd REAL NOT NULL DEFAULT 0,
-  peak_equity_usd REAL NOT NULL DEFAULT 100,
+  peak_equity_usd REAL NOT NULL DEFAULT 100000,
   max_drawdown_pct REAL NOT NULL DEFAULT 0,
   daily_loss_date TEXT DEFAULT '',
   daily_loss_usd REAL NOT NULL DEFAULT 0,
@@ -66,3 +66,24 @@ CREATE TABLE IF NOT EXISTS screenshots (
   win_prob_pct REAL,
   svg TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS learned_edge (
+  id TEXT PRIMARY KEY,
+  symbol TEXT NOT NULL,
+  tf TEXT NOT NULL,
+  side TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  features_json TEXT NOT NULL,
+  pnl_r REAL,
+  recorded_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cycle_lock (
+  id TEXT PRIMARY KEY,
+  owner TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_trades_status_updated ON trades(status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_trades_symbol_status ON trades(symbol, status);
+CREATE INDEX IF NOT EXISTS idx_recs_priority ON recommendations(priority DESC);
+CREATE INDEX IF NOT EXISTS idx_events_at ON events_log(at DESC);
+CREATE INDEX IF NOT EXISTS idx_shots_captured ON screenshots(captured_at DESC);
+CREATE INDEX IF NOT EXISTS idx_learned_recorded ON learned_edge(recorded_at DESC);

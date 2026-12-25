@@ -51,7 +51,9 @@ async function sendNotifications(title, body) {
       console.error(`❌ Failed to send ${response.failureCount} messages.`);
       response.responses.forEach((resp, idx) => {
         if (!resp.success) {
-          console.error(`Token ${tokens[idx]} failed: ${resp.error.message}`);
+          const tok = String(tokens[idx] || '');
+          const masked = tok.length > 8 ? `${tok.slice(0, 4)}...${tok.slice(-4)}` : '[redacted]';
+          console.error(`Token ${masked} failed: ${resp.error?.message || 'Unknown error'}`);
           // You could optionally delete invalid tokens from Firestore here
         }
       });

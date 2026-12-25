@@ -1,5 +1,10 @@
 import express from "express";
 
+const safeJson = async (response: Response) => {
+  const txt = await response.text();
+  try { return JSON.parse(txt); } catch { return { error: `Upstream returned non-JSON (${response.status})` }; }
+};
+
 export function setupDhanRoutes(app: express.Application) {
   
   // 1. Fetch User Funds & Margin (Dhan)
@@ -17,12 +22,13 @@ export function setupDhanRoutes(app: express.Application) {
           'access-token': token as string,
           'client-id': clientId as string,
           'Accept': 'application/json'
-        }
+        },
+        signal: AbortSignal.timeout(10000)
       });
-      const data = await response.json();
+      const data = await safeJson(response);
       res.status(response.status).json(data);
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: "Failed to fetch Dhan funds" });
     }
   });
 
@@ -41,12 +47,13 @@ export function setupDhanRoutes(app: express.Application) {
           'access-token': token as string,
           'client-id': clientId as string,
           'Accept': 'application/json'
-        }
+        },
+        signal: AbortSignal.timeout(10000)
       });
-      const data = await response.json();
+      const data = await safeJson(response);
       res.status(response.status).json(data);
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: "Failed to fetch Dhan holdings" });
     }
   });
 
@@ -60,6 +67,10 @@ export function setupDhanRoutes(app: express.Application) {
         return res.status(401).json({ error: "Missing Dhan credentials" });
       }
 
+      if (!req.body || !req.body.securityId || !req.body.transactionType || !(Number(req.body.quantity) > 0)) {
+        return res.status(400).json({ error: "Invalid Dhan order payload (securityId, transactionType, positive quantity required)" });
+      }
+
       const response = await fetch('https://api.dhan.co/orders', {
         method: 'POST',
         headers: {
@@ -68,13 +79,14 @@ export function setupDhanRoutes(app: express.Application) {
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         },
+        signal: AbortSignal.timeout(10000),
         body: JSON.stringify(req.body)
       });
       
-      const data = await response.json();
+      const data = await safeJson(response);
       res.status(response.status).json(data);
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: "Failed to place Dhan order" });
     }
   });
 }

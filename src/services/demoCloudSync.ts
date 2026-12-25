@@ -127,30 +127,31 @@ export function initDemoCloudSyncBridge() {
   if (_mounted || typeof window === 'undefined') return;
   _mounted = true;
   window.addEventListener('message', async (ev: MessageEvent) => {
+    if (ev.origin !== window.location.origin || !ev.source) return;
     const d = ev.data;
     if (!d || !d.requestId || !String(d.type || '').startsWith('INVESTMANT_DEMO_')) return;
-    const src = ev.source as Window | null;
+    const src = ev.source as Window;
     try {
       if (d.type === 'INVESTMANT_DEMO_SAVE_SHOT') {
         const res = await handleSaveShot(d.shot);
-        src?.postMessage({ type: 'INVESTMANT_DEMO_SAVE_SHOT_RES', requestId: d.requestId, ...res }, '*');
+        src.postMessage({ type: 'INVESTMANT_DEMO_SAVE_SHOT_RES', requestId: d.requestId, ...res }, ev.origin);
       } else if (d.type === 'INVESTMANT_DEMO_SAVE_LEDGER') {
         const res = await handleSaveLedger(d.account, d.trades);
-        src?.postMessage({ type: 'INVESTMANT_DEMO_SAVE_LEDGER_RES', requestId: d.requestId, ...res }, '*');
+        src.postMessage({ type: 'INVESTMANT_DEMO_SAVE_LEDGER_RES', requestId: d.requestId, ...res }, ev.origin);
       } else if (d.type === 'INVESTMANT_DEMO_LIST_SHOTS') {
         const res = await handleListShots();
-        src?.postMessage({ type: 'INVESTMANT_DEMO_LIST_SHOTS_RES', requestId: d.requestId, ...res }, '*');
+        src.postMessage({ type: 'INVESTMANT_DEMO_LIST_SHOTS_RES', requestId: d.requestId, ...res }, ev.origin);
       } else if (d.type === 'INVESTMANT_DEMO_GET_SHOT') {
         const res = await handleGetShot(String(d.shotId || ''));
-        src?.postMessage({ type: 'INVESTMANT_DEMO_GET_SHOT_RES', requestId: d.requestId, ...res }, '*');
+        src.postMessage({ type: 'INVESTMANT_DEMO_GET_SHOT_RES', requestId: d.requestId, ...res }, ev.origin);
       }
     } catch (err: any) {
-      src?.postMessage({
+      src.postMessage({
         type: `${d.type}_RES`,
         requestId: d.requestId,
         ok: false,
         reason: err?.message || 'Cloud sync failed',
-      }, '*');
+      }, ev.origin);
     }
   });
 }

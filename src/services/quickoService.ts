@@ -114,7 +114,7 @@ export const verifyPan = async (panNumber: string): Promise<PanVerificationRespo
   }
 
   try {
-    const response = await fetch(`https://api.quicko.com/v1/verify/pan?pan=${panNumber.toUpperCase()}`, {
+    const response = await fetch(`https://api.quicko.com/v1/verify/pan?pan=${encodeURIComponent(panNumber.toUpperCase())}`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
@@ -383,10 +383,9 @@ export const connectQuickoOAuth = async (): Promise<void> => {
   // First, we need to authenticate the API user to get a request token, but in the browser,
   // we just redirect to the OAuth page. The user signs in and Quicko redirects back to our callback URI.
   const redirectUri = encodeURIComponent(window.location.origin + '/quicko-callback');
-  
-  // Construction of the standard OAuth authorize URL for Quicko
-  const authUrl = `https://api.quicko.com/oauth/authorize?client_id=${QUICKO_CLIENT_ID}&redirect_uri=${redirectUri}&response_type=code`;
-  
+  const state = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now());
+  sessionStorage.setItem('quicko_oauth_state', state);
+  const authUrl = `https://api.quicko.com/oauth/authorize?client_id=${encodeURIComponent(QUICKO_CLIENT_ID)}&redirect_uri=${redirectUri}&response_type=code&state=${encodeURIComponent(state)}`;
   window.location.href = authUrl;
 };
 
@@ -436,11 +435,11 @@ export const getUserDetails = async (token: string): Promise<OpenApiUserDetails>
     if (!response.ok) throw new Error("Failed to fetch user details");
     const data = await response.json();
     return {
-      firstName: data.first_name || "Rahul",
-      lastName: data.last_name || "Sharma",
-      email: data.email || "rahul.s@example.com",
-      mobile: data.mobile || "+919876543210",
-      userId: data.user_id || "USR-98234-XYZ"
+      firstName: data.first_name ?? '',
+      lastName: data.last_name ?? '',
+      email: data.email ?? '',
+      mobile: data.mobile ?? '',
+      userId: data.user_id ?? ''
     };
   } catch (error: any) {
     throw new Error(error.message);
@@ -460,11 +459,11 @@ export const getTaxPayer = async (token: string): Promise<OpenApiTaxPayer> => {
     if (!response.ok) throw new Error("Failed to fetch tax payer details");
     const data = await response.json();
     return {
-      pan: data.pan || "ABCDE1234F",
-      fullName: data.full_name || "RAHUL SHARMA",
-      dob: data.dob || "1990-08-15",
-      category: data.category || "INDIVIDUAL",
-      residentialStatus: data.residential_status || "RESIDENT"
+      pan: data.pan ?? '',
+      fullName: data.full_name ?? '',
+      dob: data.dob ?? '',
+      category: data.category ?? '',
+      residentialStatus: data.residential_status ?? ''
     };
   } catch (error: any) {
     throw new Error(error.message);
@@ -484,12 +483,12 @@ export const getItrDetails = async (token: string): Promise<OpenApiItrDetails> =
     if (!response.ok) throw new Error("Failed to fetch ITR details");
     const data = await response.json();
     return {
-      assessmentYear: data.assessment_year || "2024-25",
-      formType: data.itr_form_type || "ITR-2",
-      regime: data.tax_regime || "OLD",
-      status: data.filing_status || "FILED",
-      filingType: data.filing_type || "ORIGINAL",
-      ackNumber: data.acknowledgement_number || "982736451092837"
+      assessmentYear: data.assessment_year ?? '',
+      formType: data.itr_form_type ?? '',
+      regime: data.tax_regime ?? '',
+      status: data.filing_status ?? '',
+      filingType: data.filing_type ?? '',
+      ackNumber: data.acknowledgement_number ?? ''
     };
   } catch (error: any) {
     throw new Error(error.message);
@@ -509,15 +508,15 @@ export const getTaxComputation = async (token: string): Promise<OpenApiTaxComput
     if (!response.ok) throw new Error("Failed to fetch tax computation");
     const data = await response.json();
     return {
-      salaryIncome: data.salary_income || 1450000,
-      housePropertyIncome: data.house_property_income || -150000,
-      stcg: data.capital_gains?.stcg || 45000,
-      ltcg: data.capital_gains?.ltcg || 120000,
-      businessIncome: data.business_profession_income || 0,
-      otherSources: data.other_sources || 25000,
-      deductions: data.chapter_vi_a_deductions || 150000,
-      totalTaxable: data.total_taxable_income || 1340000,
-      taxPayable: data.tax_payable || 214500
+      salaryIncome: data.salary_income ?? 0,
+      housePropertyIncome: data.house_property_income ?? 0,
+      stcg: data.capital_gains?.stcg ?? 0,
+      ltcg: data.capital_gains?.ltcg ?? 0,
+      businessIncome: data.business_profession_income ?? 0,
+      otherSources: data.other_sources ?? 0,
+      deductions: data.chapter_vi_a_deductions ?? 0,
+      totalTaxable: data.total_taxable_income ?? 0,
+      taxPayable: data.tax_payable ?? 0
     };
   } catch (error: any) {
     throw new Error(error.message);

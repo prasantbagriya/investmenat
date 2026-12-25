@@ -165,12 +165,14 @@ export function useBrokerSync(userId: string | undefined) {
       }
     }
 
-    // 2. Fetch Dhan
-    if (dhanToken) {
+    // 2. Fetch Dhan (proxy requires both access-token and client-id headers)
+    const dhanClientId = localStorage.getItem('dhan_client_id');
+    if (dhanToken && dhanClientId) {
       try {
+        const dhanHeaders = { 'access-token': dhanToken, 'client-id': dhanClientId };
         const [fundsRes, holdingsRes] = await Promise.all([
-          proxyFetch('/api/dhan/funds', { headers: { 'Authorization': `Bearer ${dhanToken}` } }),
-          proxyFetch('/api/dhan/holdings', { headers: { 'Authorization': `Bearer ${dhanToken}` } })
+          proxyFetch('/api/dhan/funds', { headers: dhanHeaders }),
+          proxyFetch('/api/dhan/holdings', { headers: dhanHeaders })
         ]);
 
         if (fundsRes.ok) {
@@ -338,6 +340,21 @@ export function useBrokerSync(userId: string | undefined) {
   };
 
   useEffect(() => {
+    if (!userId) {
+      setBrokerHoldings([]);
+      setBrokerRealizedTrades([]);
+      setBrokerOrders([]);
+      setBrokerFunds({
+        upstox: { available: 0, utilized: 0 },
+        dhan: { available: 0, utilized: 0 },
+        angel: { available: 0, utilized: 0 },
+        zerodha: { available: 0, utilized: 0 },
+        binance: { available: 0, utilized: 0 },
+        totalAvailable: 0
+      });
+      setIsSyncing(false);
+      return;
+    }
     fetchBrokerData();
     const interval = setInterval(fetchBrokerData, 60000); // refresh every minute
     return () => clearInterval(interval);

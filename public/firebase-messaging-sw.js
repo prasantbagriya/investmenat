@@ -17,14 +17,14 @@ firebase.initializeApp({
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
-  console.log('[firebase-messaging-sw.js] Received background message: ', payload);
+  console.log('[firebase-messaging-sw.js] Received background message');
   
   const notificationTitle = payload.notification?.title || 'Task Overdue!';
   const notificationOptions = {
     body: payload.notification?.body || 'A task due time has completed.',
     icon: '/pwa-192x192.png', // PWA Icon
     badge: '/pwa-192x192.png', // PWA Icon
-    data: payload.data,
+    data: payload.data || {},
     actions: [
       { action: 'mark_paid', title: '✅ Mark Paid' },
       { action: 'remind_later', title: '⏰ Remind Later' }
@@ -36,25 +36,28 @@ messaging.onBackgroundMessage((payload) => {
 
 // Handle clicking of background push notifications
 self.addEventListener('notificationclick', (event) => {
-  console.log('[firebase-messaging-sw.js] Notification clicked: ', event.action, event.notification.data);
   event.notification.close();
 
-  // If action is mark_paid, we route the user to a special hash which the app picks up
-  let targetUrl = '/'; 
+  const data = event.notification.data || {};
+  let targetUrl = '/';
   
-  if (event.action === 'mark_paid' && event.notification.data && event.notification.data.id) {
-    targetUrl = `/#action=mark_paid&id=${event.notification.data.id}&type=${event.notification.data.type || 'payment'}`;
-  } else if (event.action === 'remind_later') {
-    targetUrl = `/#action=remind_later&id=${event.notification.data.id}&type=${event.notification.data.type || 'payment'}`;
+  if (event.action === 'mark_paid' && data.id) {
+    targetUrl = `/#action=mark_paid&id=${encodeURIComponent(String(data.id))}&type=${encodeURIComponent(String(data.type || 'payment'))}`;
+  } else if (event.action === 'remind_later' && data.id) {
+    targetUrl = `/#action=remind_later&id=${encodeURIComponent(String(data.id))}&type=${encodeURIComponent(String(data.type || 'payment'))}`;
   }
 
   // Handle URL redirect inside the client environment
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windowClients) => {
       for (let i = 0; i < windowClients.length; i++) {
         const client = windowClients[i];
-        if (client.url.includes(self.registration.scope) && 'focus' in client) {
-          client.navigate(targetUrl);
+        if (client.url.startsWith(self.registration.scope) && 'focus' in client) {
+          try {
+            if ('navigate' in client) await client.navigate(targetUrl);
+          } catch (_) {
+            // fallback to focus
+          }
           return client.focus();
         }
       }

@@ -4,17 +4,18 @@
 // and Gemini AI synthesis.
 import { h, put, sel, numIn, fmt, QI } from '../../quant/ui.js';
 import { trend, supportResistance, divergences, breakouts, marketStructure, patternMatch, riskReward, chartPatterns, trendlines, routeQuestion, parseIndicatorReadme, findIndicators, ANALYZERS } from '../../quant/analysis.js';
-import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from '../../quant/smc.js?v=32';
-import { retrievePlaybook, formatPlaybookContext } from '../../quant/knowledge.js?v=32';
+import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from '../../quant/smc.js?v=33';
+import { retrievePlaybook, formatPlaybookContext } from '../../quant/knowledge.js?v=33';
 import { saveBars, saveVerdict, evaluateOutcomes, saveAiQa, getTrainingStats, exportTrainingJsonl } from '../../quant/trainerStore.js';
-import { trainOnBars, getCombinedLearningSummary, formatLearnedContext } from '../../quant/selfLearner.js?v=32';
-import { runMtfBrain, analyzeSingleTf, computeMarketSentiment } from '../../quant/mtfBrain.js?v=32';
+import { trainOnBars, getCombinedLearningSummary, formatLearnedContext } from '../../quant/selfLearner.js?v=33';
+import { runMtfBrain, analyzeSingleTf, computeMarketSentiment } from '../../quant/mtfBrain.js?v=33';
 import { quickSizeSummary } from '../../quant/positionCalc.js';
-import { runDeepRuleScan, computeFundamentalsFromBars, classifyTradeType, enrichTradePlan } from '../../quant/deepScanner.js?v=32';
+import { runDeepRuleScan, computeFundamentalsFromBars, classifyTradeType, enrichTradePlan } from '../../quant/deepScanner.js?v=33';
 import { getLastAnalysis, saveAnalysisSnapshot, saveLastAiReply, compareWithPrevious } from '../../quant/analysisHistory.js';
 import { fetchLiveForexFactoryEvents, getAiWatchlist, isAiWatched, toggleAiWatch, saveAiWatchlist, notifyConfluenceSetup } from '../notifyEngine.js';
 import { toF64Bars } from '../../quant/rules.js';
 import { rowsToBars } from '../../quant/mtf.js';
+import { sliceClosedBars, checkMtfAlignment, getAlignedThresholds } from '../../quant/alignedRules.js';
 
 let README_ROWS = null;
 async function readmeRows() {
@@ -33,6 +34,7 @@ async function fetchParentForexFactory() {
     const requestId = 'ff_' + Math.random().toString(36).slice(2, 9);
     const tm = setTimeout(() => { window.removeEventListener('message', onMsg); resolve([]); }, 3500);
     function onMsg(ev) {
+      if (ev.origin !== window.location.origin || ev.source !== window.parent) return;
       if (ev.data?.type === 'INVESTMANT_FF_CALENDAR_RES' && ev.data.requestId === requestId) {
         clearTimeout(tm);
         window.removeEventListener('message', onMsg);
@@ -40,7 +42,7 @@ async function fetchParentForexFactory() {
       }
     }
     window.addEventListener('message', onMsg);
-    window.parent.postMessage({ type: 'INVESTMANT_FF_CALENDAR_REQ', requestId }, '*');
+    window.parent.postMessage({ type: 'INVESTMANT_FF_CALENDAR_REQ', requestId }, window.location.origin);
   });
 }
 
@@ -744,22 +746,23 @@ export default {
     // ---------- data snapshot across all 6 pillars
     async function collectFullSnapshot(c, b) {
       const price = b.close[b.close.length - 1];
-      const tr = trend(b);
-      const sr = supportResistance(b);
-      const div = divergences(b).slice(0, 4);
-      const bo = breakouts(b, { length: 20, volLength: 20, scan: 10 });
-      const ms = marketStructure(b);
-      const pat = chartPatterns(b);
-      const tls = trendlines(b);
-      const fvg = fairValueGaps(b);
-      const ob = orderBlocks(b);
-      const liq = liquiditySweeps(b);
-      const rng = dealingRange(b);
-      const ifvgData = inverseFvgAndBpr(b);
-      const brkData = breakerBlocks(b);
-      const idms = inducementPoints(b, ob.active || []);
-      const candle = candlestickTrigger(b);
-      const indSig = indicatorSignals(b);
+      const evalB = sliceClosedBars(b);
+      const tr = trend(evalB);
+      const sr = supportResistance(evalB);
+      const div = divergences(evalB).slice(0, 4);
+      const bo = breakouts(evalB, { length: 20, volLength: 20, scan: 10 });
+      const ms = marketStructure(evalB);
+      const pat = chartPatterns(evalB);
+      const tls = trendlines(evalB);
+      const fvg = fairValueGaps(evalB);
+      const ob = orderBlocks(evalB);
+      const liq = liquiditySweeps(evalB);
+      const rng = dealingRange(evalB);
+      const ifvgData = inverseFvgAndBpr(evalB);
+      const brkData = breakerBlocks(evalB);
+      const idms = inducementPoints(evalB, ob.active || []);
+      const candle = candlestickTrigger(evalB);
+      const indSig = indicatorSignals(evalB);
       const kz = sessionKillzone(c.ins);
 
       // Correlated pair SMT divergence + HTF daily fundamentals + live macro news in parallel
@@ -767,7 +770,7 @@ export default {
       const [corrRes, macro, dRes] = await Promise.all([
         corr
           ? app.api.get(`/api/history?key=${encodeURIComponent(corr.key)}&tf=${encodeURIComponent(c.tf)}`)
-            .then((r) => (r?.bars?.length ? smtDivergence(b, rowsToBars(r.bars), corr.label) : { available: false, reason: `${corr.label} data unavailable`, signals: [] }))
+            .then((r) => (r?.bars?.length ? smtDivergence(evalB, sliceClosedBars(rowsToBars(r.bars)), corr.label) : { available: false, reason: `${corr.label} data unavailable`, signals: [] }))
             .catch(() => ({ available: false, reason: `${corr.label} feed offline`, signals: [] }))
           : Promise.resolve({ available: false, reason: 'No correlated SMT pair mapped', signals: [] }),
         fetchMacroIntel(),
@@ -777,13 +780,18 @@ export default {
       ]);
 
       const curSet = new Set(relevantCurrencies(c.ins));
+      const nowMsEv = Date.now();
       const relEvents = (macro.events || [])
-        .filter((e) => !e.country || curSet.has(e.country) || /high/i.test(e.impact))
+        .filter((e) => (!e.country || curSet.has(String(e.country).toUpperCase())) && Number.isFinite(e?.timeMs) && e.timeMs >= nowMsEv - 30 * 60_000)
+        .sort((a, bEv) => (Number(a.timeMs) || Infinity) - (Number(bEv.timeMs) || Infinity))
         .slice(0, 8);
       const news = (macro.news || []).slice(0, 6);
-      const htfBars = dRes?.bars?.length >= 25 ? rowsToBars(dRes.bars) : null;
-      const fundamentals = computeFundamentalsFromBars(htfBars || b);
+      const htfBarsRaw = dRes?.bars?.length >= 25 ? rowsToBars(dRes.bars) : null;
+      const evalHtfBars = htfBarsRaw ? sliceClosedBars(htfBarsRaw) : null;
+      const fundamentals = computeFundamentalsFromBars(evalHtfBars || evalB);
+      if (fundamentals?.available && !evalHtfBars && c.tf !== '1D') fundamentals.isIntradayApprox = true;
 
+      const th = getAlignedThresholds({}, c.tf);
       const conf = computeConfluence({
         price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, smt: corrRes, events: relEvents,
       });
@@ -794,32 +802,18 @@ export default {
       });
       const verdict = solidVerdict({
         price, tr, sr, bo, ms, pat, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt: corrRes, kz, checklist, conf,
+        minScoreBuy: th.minScoreBuy, maxScoreSell: th.maxScoreSell, minChecklist: th.minChecklist,
       });
 
       const symKey = c.ins?.key || c.ins?.symbol || c.ins?.display;
       const tradeType = classifyTradeType({ ins: c.ins, tf: c.tf, price, tr, bo, ms, pat, liq, ob, fvg, ifvgData, brkData, indSig, verdict });
       const enrichedPlan = enrichTradePlan({ ins: c.ins, indSig, verdict });
-      // Cross-check MTF Brain + Sentiment (SAME alignment rule as Demo Engine & 24x7 Server Worker!)
-      const curReport = analyzeSingleTf(c.tf, b);
-      const htfReport = htfBars ? analyzeSingleTf('1D', htfBars) : null;
+      // Cross-check MTF Brain + Sentiment (SINGLE SOURCE OF TRUTH across Chart AI, Demo, Worker, and MT5 Hub!)
+      const curReport = analyzeSingleTf(c.tf, evalB);
+      const htfReport = evalHtfBars ? analyzeSingleTf('1D', evalHtfBars) : null;
       const sentiment = computeMarketSentiment({ tfReports: [curReport, htfReport].filter((r) => r?.available), news, smt: corrRes });
       const pSide = enrichedPlan?.side || (conf.score >= 50 ? 'LONG' : 'SHORT');
-      const sideBias = pSide === 'LONG' ? 'bull' : 'bear';
-      const mtfConflicts = [];
-      if (!htfReport?.available) mtfConflicts.push('HTF bars missing');
-      else if (htfReport.pa?.bias && htfReport.pa.bias !== 'neutral' && htfReport.pa.bias !== sideBias) mtfConflicts.push(`HTF ${htfReport.pa.label} opposes ${pSide}`);
-      else if (htfReport.pa?.bias === 'neutral' && htfReport.emaRsi?.bias !== sideBias) mtfConflicts.push('HTF NEUTRAL');
-      if (curReport?.matchStatus === 'CONFLICT') mtfConflicts.push(`PA (${curReport.pa.label}) vs EMA+RSI (${curReport.emaRsi.label}) conflict`);
-      if (sentiment.bias !== 'neutral' && sentiment.bias !== sideBias) mtfConflicts.push(`Sentiment ${sentiment.label} (${sentiment.score}/100) opposes ${pSide}`);
-      if (corrRes?.available && corrRes?.bias && corrRes.bias !== 'neutral' && corrRes.bias !== sideBias) mtfConflicts.push(`SMT opposes ${pSide}`);
-      const mtfAlign = {
-        curPa: curReport?.available ? curReport.pa.label : '—',
-        curEmaRsi: curReport?.available ? curReport.emaRsi.label : '—',
-        curMatch: curReport?.available ? curReport.matchStatus : 'MISSING',
-        htfPa: htfReport?.available ? htfReport.pa.label : 'MISSING',
-        sentimentScore: sentiment.score, sentimentLabel: sentiment.label,
-        conflicts: mtfConflicts, aligned: mtfConflicts.length === 0,
-      };
+      const mtfAlign = checkMtfAlignment({ side: pSide, curReport, htfReport, sentiment, smt: corrRes });
       const checklistMap = {};
       for (const s of checklist?.steps || []) checklistMap[s.label] = !!s.ok;
       const prevRec = getLastAnalysis(symKey, c.tf);
@@ -1292,6 +1286,7 @@ export default {
           reject(new Error('AI request timed out.'));
         }, 30000);
         function onMsg(ev) {
+          if (ev.origin !== window.location.origin || ev.source !== window.parent) return;
           const d = ev.data;
           if (!d || d.type !== 'INVESTMANT_AI_CHART_REPLY' || d.requestId !== requestId) return;
           clearTimeout(timer);
@@ -1300,7 +1295,7 @@ export default {
           else resolve(d.reply || '');
         }
         window.addEventListener('message', onMsg);
-        window.parent.postMessage({ type: 'INVESTMANT_AI_CHART_ASK', requestId, question, context }, '*');
+        window.parent.postMessage({ type: 'INVESTMANT_AI_CHART_ASK', requestId, question, context }, window.location.origin);
       });
     }
 

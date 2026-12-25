@@ -27,6 +27,7 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
   });
   const [quantity, setQuantity] = useState(1);
   const [price, setPrice] = useState('');
+  const [triggerPrice, setTriggerPrice] = useState('');
   const [transactionType, setTransactionType] = useState<'BUY' | 'SELL'>('BUY');
   const [orderType, setOrderType] = useState<'MARKET' | 'LIMIT' | 'SL' | 'SL-M'>('MARKET');
   const [product, setProduct] = useState<'D' | 'I'>('D'); // D = Delivery, I = Intraday
@@ -69,7 +70,27 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
       };
 
       if (orderType === 'LIMIT' || orderType === 'SL') {
-        payload.price = Number(price);
+        const px = Number(price);
+        if (!Number.isFinite(px) || px <= 0) {
+          toast.error('Please enter a valid positive limit price.');
+          setIsLoading(false);
+          return;
+        }
+        payload.price = px;
+      }
+      if (orderType === 'SL' || orderType === 'SL-M') {
+        const trig = Number(triggerPrice);
+        if (!Number.isFinite(trig) || trig <= 0) {
+          toast.error('Please enter a valid positive trigger price for Stop-Loss orders.');
+          setIsLoading(false);
+          return;
+        }
+        payload.trigger_price = trig;
+      }
+      if (!Number.isInteger(Number(quantity)) || Number(quantity) <= 0) {
+        toast.error('Quantity must be a positive whole number.');
+        setIsLoading(false);
+        return;
       }
 
       await upstoxApi.placeOrder(token, payload);
@@ -217,6 +238,20 @@ const UpstoxOrderTicket: React.FC<UpstoxOrderTicketProps> = ({ initialSymbol = '
               </button>
             ))}
           </div>
+          {(orderType === 'SL' || orderType === 'SL-M') && (
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Trigger Price (₹)</label>
+              <input
+                type="number"
+                step="0.05"
+                min="0"
+                value={triggerPrice}
+                onChange={(e) => setTriggerPrice(e.target.value)}
+                placeholder="Stop-loss trigger price"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900"
+              />
+            </div>
+          )}
         </div>
 
         {/* Action Button */}

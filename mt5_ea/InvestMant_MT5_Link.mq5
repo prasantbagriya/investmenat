@@ -53,13 +53,14 @@ string MaskLogin(long login)
 ENUM_TIMEFRAMES TfFromStr(string tf)
 {
    if(tf == "1m") return PERIOD_M1;
+   if(tf == "3m") return PERIOD_M3;
    if(tf == "5m") return PERIOD_M5;
    if(tf == "15m") return PERIOD_M15;
    if(tf == "30m") return PERIOD_M30;
    if(tf == "1H" || tf == "1h") return PERIOD_H1;
    if(tf == "4H" || tf == "4h") return PERIOD_H4;
    if(tf == "1D" || tf == "D") return PERIOD_D1;
-   return PERIOD_H1;
+   return PERIOD_CURRENT; // sentinel for invalid/unsupported TF (caller checks!)
 }
 
 string ExtractJsonStr(string json, string key)
@@ -399,17 +400,57 @@ void SendAck(string cmdId, bool ok, string message, ulong orderTicket = 0, uint 
    WebRequest("POST", InpHubUrl + "/api/mt5-hub/ack", "Content-Type: application/json\r\nX-MT5-Token: " + InpPairToken + "\r\n", 5000, data, res, resHdrs);
 }
 
+string g_seenCmdIds[64];
+int    g_seenCmdIdx = 0;
+
+bool IsDuplicateCmd(string cmdId)
+{
+   for(int i = 0; i < ArraySize(g_seenCmdIds); i++)
+      if(g_seenCmdIds[i] == cmdId) return true;
+   return false;
+}
+
+void RecordCmdId(string cmdId)
+{
+   g_seenCmdIds[g_seenCmdIdx % 64] = cmdId;
+   g_seenCmdIdx++;
+}
+
+double NormalizeVolumeForSymbol(string sym, double lots)
+{
+   double vmin  = SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN);
+   double vmax  = SymbolInfoDouble(sym, SYMBOL_VOLUME_MAX);
+   double vstep = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
+   if(vstep <= 0) vstep = 0.01;
+   double floored = MathFloor((lots + 1e-12) / vstep) * vstep;
+   if(floored < vmin || floored > vmax) return 0.0;
+   int digits = 0;
+   double s = vstep;
+   while(digits < 8 && MathAbs(s - MathRound(s)) > 1e-9) { s *= 10.0; digits++; }
+   return NormalizeDouble(floored, digits);
+}
+
 void HandleCommandJson(string cmdJson)
 {
    string cmdId = ExtractJsonStr(cmdJson, "cmdId");
    string kind  = ExtractJsonStr(cmdJson, "kind");
    if(cmdId == "" || kind == "") return;
+   if(IsDuplicateCmd(cmdId)) { SendAck(cmdId, false, "Duplicate cmdId ignored"); return; }
+   RecordCmdId(cmdId);
 
-   if(kind == "BARS") { PushBarsFor(ExtractJsonStr(cmdJson, "symbol"), ExtractJsonStr(cmdJson, "tf")); return; }
+   if(kind == "BARS")
+   {
+      string btf = ExtractJsonStr(cmdJson, "tf");
+      if(TfFromStr(btf) == PERIOD_CURRENT) { SendAck(cmdId, false, "Unsupported timeframe: " + btf); return; }
+      PushBarsFor(ExtractJsonStr(cmdJson, "symbol"), btf);
+      SendAck(cmdId, true, "Bars pushed for " + btf);
+      return;
+   }
    if(!InpAllowLiveOrders) { SendAck(cmdId, false, "EA READ_ONLY (InpAllowLiveOrders=false)"); return; }
 
-   MqlTradeRequest req; MqlTradeResult res;
-   ZeroMemory(req); ZeroMemory(res);
+   MqlTradeRequest req; MqlTradeResult res; MqlTradeCheckResult chk;
+   ZeroMemory(req); ZeroMemory(res); ZeroMemory(chk);
+   const ulong IM_MAGIC = 20261223;
 
    if(kind == "OPEN_MARKET")
    {
@@ -418,34 +459,56 @@ void HandleCommandJson(string cmdJson)
       double lots = ExtractJsonNum(cmdJson, "lots", 0.0);
       double sl   = ExtractJsonNum(cmdJson, "sl", 0.0);
       double tp   = ExtractJsonNum(cmdJson, "tp", 0.0);
+      if(side != "LONG" && side != "BUY" && side != "SHORT" && side != "SELL")
+      { SendAck(cmdId, false, "Blocked: invalid side '" + side + "'"); return; }
       if(lots <= 0 || lots > InpMaxOrderLots) { SendAck(cmdId, false, "Blocked: lots exceed InpMaxOrderLots"); return; }
       if(sl <= 0) { SendAck(cmdId, false, "Blocked: valid Stop Loss (SL > 0) required"); return; }
       SymbolSelect(sym, true);
+      double normLots = NormalizeVolumeForSymbol(sym, lots);
+      if(normLots <= 0 || normLots > InpMaxOrderLots)
+      { SendAck(cmdId, false, "Blocked: volume outside broker min/max/step"); return; }
       MqlTick tk;
-      if(!SymbolInfoTick(sym, tk)) { SendAck(cmdId, false, "Tick unavailable for " + sym); return; }
+      if(!SymbolInfoTick(sym, tk) || tk.bid <= 0 || tk.ask <= 0)
+      { SendAck(cmdId, false, "Tick unavailable/invalid for " + sym); return; }
       int dg = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+      double pt = SymbolInfoDouble(sym, SYMBOL_POINT);
+      double minStopDist = (double)SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * pt;
+      bool isBuy = (side == "LONG" || side == "BUY");
+      double px = isBuy ? tk.ask : tk.bid;
+      double normSl = NormalizeDouble(sl, dg);
+      double normTp = tp > 0 ? NormalizeDouble(tp, dg) : 0;
+      if(isBuy && (normSl >= tk.bid - minStopDist || (normTp > 0 && normTp <= tk.ask + minStopDist)))
+      { SendAck(cmdId, false, "Blocked: BUY SL/TP violates side or STOPS_LEVEL"); return; }
+      if(!isBuy && (normSl <= tk.ask + minStopDist || (normTp > 0 && normTp >= tk.bid - minStopDist)))
+      { SendAck(cmdId, false, "Blocked: SELL SL/TP violates side or STOPS_LEVEL"); return; }
+
       req.action       = TRADE_ACTION_DEAL;
       req.symbol       = sym;
-      req.volume       = lots;
-      req.type         = (side == "LONG" || side == "BUY") ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
-      req.price        = (req.type == ORDER_TYPE_BUY) ? tk.ask : tk.bid;
-      req.sl           = NormalizeDouble(sl, dg);
-      req.tp           = tp > 0 ? NormalizeDouble(tp, dg) : 0;
+      req.volume       = normLots;
+      req.type         = isBuy ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
+      req.price        = px;
+      req.sl           = normSl;
+      req.tp           = normTp;
       req.deviation    = InpSlippagePoints;
-      req.magic        = 20261223;
+      req.magic        = IM_MAGIC;
       req.comment      = "InvestMant_v32";
       req.type_filling = ResolveFillingMode(sym);
+      if(!OrderCheck(req, chk))
+      { SendAck(cmdId, false, "OrderCheck failed: " + chk.comment, 0, chk.retcode); return; }
       bool ok = OrderSend(req, res);
-      SendAck(cmdId, ok && res.retcode == TRADE_RETCODE_DONE, res.comment, res.order, res.retcode);
+      bool accepted = ok && (res.retcode == TRADE_RETCODE_DONE || res.retcode == TRADE_RETCODE_DONE_PARTIAL || res.retcode == TRADE_RETCODE_PLACED);
+      SendAck(cmdId, accepted, res.comment + " vol=" + DoubleToString(res.volume, 2), res.order, res.retcode);
       return;
    }
    if(kind == "CLOSE_POS")
    {
       ulong ticket = (ulong)StringToInteger(ExtractJsonStr(cmdJson, "ticket"));
       if(!PositionSelectByTicket(ticket)) { SendAck(cmdId, false, "Position not found"); return; }
+      if((ulong)PositionGetInteger(POSITION_MAGIC) != IM_MAGIC)
+      { SendAck(cmdId, false, "Blocked: refusing to close non-InvestMant position"); return; }
       string sym = PositionGetString(POSITION_SYMBOL);
       MqlTick tk;
-      if(!SymbolInfoTick(sym, tk)) { SendAck(cmdId, false, "Tick unavailable"); return; }
+      if(!SymbolInfoTick(sym, tk) || tk.bid <= 0 || tk.ask <= 0) { SendAck(cmdId, false, "Tick unavailable/invalid"); return; }
       req.action       = TRADE_ACTION_DEAL;
       req.position     = ticket;
       req.symbol       = sym;
@@ -455,20 +518,42 @@ void HandleCommandJson(string cmdJson)
       req.deviation    = InpSlippagePoints;
       req.type_filling = ResolveFillingMode(sym);
       bool ok = OrderSend(req, res);
-      SendAck(cmdId, ok && res.retcode == TRADE_RETCODE_DONE, res.comment, res.order, res.retcode);
+      bool accepted = ok && (res.retcode == TRADE_RETCODE_DONE || res.retcode == TRADE_RETCODE_DONE_PARTIAL);
+      SendAck(cmdId, accepted, res.comment, res.order, res.retcode);
       return;
    }
    if(kind == "MODIFY_SLTP")
    {
       ulong ticket = (ulong)StringToInteger(ExtractJsonStr(cmdJson, "ticket"));
       if(!PositionSelectByTicket(ticket)) { SendAck(cmdId, false, "Position not found"); return; }
+      if((ulong)PositionGetInteger(POSITION_MAGIC) != IM_MAGIC)
+      { SendAck(cmdId, false, "Blocked: refusing to modify non-InvestMant position"); return; }
       string sym = PositionGetString(POSITION_SYMBOL);
       int dg = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+      double pt = SymbolInfoDouble(sym, SYMBOL_POINT);
+      double minStopDist = (double)SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * pt;
+      double curSl = PositionGetDouble(POSITION_SL);
+      double curTp = PositionGetDouble(POSITION_TP);
+      double newSl = ExtractJsonNum(cmdJson, "sl", curSl);
+      double newTp = ExtractJsonNum(cmdJson, "tp", curTp);
+      // NEVER wipe an existing Stop Loss or Take Profit to 0!
+      if(newSl <= 0) newSl = curSl;
+      if(newTp <= 0) newTp = curTp;
+      if(newSl <= 0) { SendAck(cmdId, false, "Blocked: SL must be > 0"); return; }
+      MqlTick tk;
+      if(!SymbolInfoTick(sym, tk) || tk.bid <= 0 || tk.ask <= 0) { SendAck(cmdId, false, "Tick unavailable/invalid"); return; }
+      bool isBuy = (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY);
+      double normSl = NormalizeDouble(newSl, dg);
+      double normTp = newTp > 0 ? NormalizeDouble(newTp, dg) : 0;
+      if(isBuy && (normSl >= tk.bid - minStopDist || (normTp > 0 && normTp <= tk.ask + minStopDist)))
+      { SendAck(cmdId, false, "Blocked: BUY SL/TP violates STOPS_LEVEL"); return; }
+      if(!isBuy && (normSl <= tk.ask + minStopDist || (normTp > 0 && normTp >= tk.bid - minStopDist)))
+      { SendAck(cmdId, false, "Blocked: SELL SL/TP violates STOPS_LEVEL"); return; }
       req.action   = TRADE_ACTION_SLTP;
       req.position = ticket;
       req.symbol   = sym;
-      req.sl       = NormalizeDouble(ExtractJsonNum(cmdJson, "sl", PositionGetDouble(POSITION_SL)), dg);
-      req.tp       = NormalizeDouble(ExtractJsonNum(cmdJson, "tp", PositionGetDouble(POSITION_TP)), dg);
+      req.sl       = normSl;
+      req.tp       = normTp;
       bool ok = OrderSend(req, res);
       SendAck(cmdId, ok && res.retcode == TRADE_RETCODE_DONE, res.comment, ticket, res.retcode);
       return;

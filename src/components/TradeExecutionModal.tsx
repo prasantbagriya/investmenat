@@ -82,15 +82,29 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
         const token = localStorage.getItem('angel_access_token');
         const apiKey = localStorage.getItem('angel_api_key');
         if (!token || !apiKey) throw new Error('Angel One not connected.');
+        // Resolve exact broker symboltoken — NEVER substitute a hardcoded stock token like '3045' (SBIN)!
+        const searchRes = await proxyFetch(`/api/angel/search?q=${encodeURIComponent(symbol.replace(/^NSE:/i, '').replace(/-EQ$/i, ''))}`);
+        const matches = searchRes.ok ? await searchRes.json() : [];
+        const baseSym = symbol.replace(/^NSE:/i, '').replace(/-EQ$/i, '').toUpperCase();
+        const exact = Array.isArray(matches)
+          ? matches.find((m: any) => String(m.symbol || '').toUpperCase() === `${baseSym}-EQ` || String(m.name || '').toUpperCase() === baseSym)
+          : null;
+        if (!exact?.token || !exact?.symbol) {
+          throw new Error(`Could not resolve exact Angel One instrument token for "${symbol}". Order blocked for safety.`);
+        }
+        if (!window.confirm(`Confirm LIVE Angel One ${orderSide} order:\n${exact.symbol} (token ${exact.token})\nQty: ${quantity} | Type: ${orderType}${orderType === 'LIMIT' ? ` @ ₹${price}` : ''}`)) {
+          setIsExecuting(false);
+          return;
+        }
         endpoint = '/api/angel/order';
         headers['Authorization'] = `Bearer ${token}`;
         headers['x-privatekey'] = apiKey;
         payload = {
           variety: 'NORMAL',
-          tradingsymbol: symbol + '-EQ', // Simplified assumption for equity
-          symboltoken: '3045', // Need real token lookup in prod
+          tradingsymbol: exact.symbol,
+          symboltoken: String(exact.token),
           transactiontype: orderSide,
-          exchange: 'NSE',
+          exchange: exact.exch_seg || 'NSE',
           ordertype: orderType,
           producttype: productType === 'DELIVERY' ? 'DELIVERY' : 'INTRADAY',
           duration: 'DAY',
@@ -100,29 +114,16 @@ export default function TradeExecutionModal({ isOpen, onClose, symbol, ltp }: Tr
           quantity: quantity.toString()
         };
       } else if (selectedBroker === 'dhan') {
-        const token = localStorage.getItem('dhan_access_token');
-        const clientId = localStorage.getItem('dhan_client_id');
-        if (!token || !clientId) throw new Error('Dhan not connected.');
-        endpoint = '/api/dhan/order';
-        headers['access-token'] = token;
-        headers['client-id'] = clientId;
-        payload = {
-          dhanClientId: clientId,
-          correlationId: `trade_${Date.now()}`,
-          transactionType: orderSide,
-          exchangeSegment: 'NSE_EQ',
-          productType: productType === 'DELIVERY' ? 'CNC' : 'INTRADAY',
-          orderType: orderType,
-          validity: 'DAY',
-          tradingSymbol: symbol,
-          securityId: '1333', // Need real ID lookup
-          quantity: quantity,
-          price: orderType === 'LIMIT' ? price : 0
-        };
+        // NEVER hardcode securityId ('1333' = HDFCBANK) for arbitrary symbols!
+        throw new Error(`Dhan order execution requires exact securityId mapping from Dhan scrip master for "${symbol}". Hardcoded securityId fallback has been disabled to prevent wrong-stock live orders.`);
       } else if (selectedBroker === 'zerodha') {
         const token = localStorage.getItem('kite_access_token');
         const apiKey = localStorage.getItem('kite_api_key');
         if (!token || !apiKey) throw new Error('Zerodha not connected.');
+        if (!window.confirm(`Confirm LIVE Zerodha ${orderSide} order:\nNSE:${symbol}\nQty: ${quantity} | Type: ${orderType}${orderType === 'LIMIT' ? ` @ ₹${price}` : ''}`)) {
+          setIsExecuting(false);
+          return;
+        }
         endpoint = '/api/kite/order';
         headers['Authorization'] = `token ${apiKey}:${token}`;
         payload = {

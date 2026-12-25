@@ -18,7 +18,7 @@ import {
   addAiLog,
   resetDemoAccount,
   exportDemoJson,
-} from './demoStore.js?v=32';
+} from './demoStore.js?v=33';
 import {
   setDemoApiGet,
   scanAllMarketsAndAct,
@@ -32,7 +32,7 @@ import {
   manualCloseTrade,
   priceFmt,
   usdFmt,
-} from './demoEngine.js?v=32';
+} from './demoEngine.js?v=33';
 import {
   fmtIstFull,
   syncShotToCloud,
@@ -55,8 +55,12 @@ import {
   srvUpdateSettings,
   srvReset,
   srvShotUrl,
+  srvFetchShotBlobUrl,
+  clearShotBlobCache,
+  getServerDemoToken,
+  setServerDemoToken,
   getNewAlertEvents,
-} from './serverClient.js';
+} from './serverClient.js?v=34';
 
 function askParentGemini(question, context) {
   return new Promise((resolve, reject) => {
@@ -69,6 +73,7 @@ function askParentGemini(question, context) {
       reject(new Error('AI timeout'));
     }, 30000);
     function onMsg(ev) {
+      if (ev.origin !== window.location.origin || ev.source !== window.parent) return;
       const d = ev.data;
       if (!d || d.type !== 'INVESTMANT_AI_CHART_REPLY' || d.requestId !== requestId) return;
       clearTimeout(tm);
@@ -77,7 +82,7 @@ function askParentGemini(question, context) {
       else resolve(d.reply || '');
     }
     window.addEventListener('message', onMsg);
-    window.parent.postMessage({ type: 'INVESTMANT_AI_CHART_ASK', requestId, question, context }, '*');
+    window.parent.postMessage({ type: 'INVESTMANT_AI_CHART_ASK', requestId, question, context }, window.location.origin);
   });
 }
 
@@ -159,9 +164,15 @@ export default {
       back.append(modal);
       document.body.append(back);
       if (!shot.dataUrl && shot.shotId) {
-        fetchCloudShotImage(shot.shotId).then((res) => {
-          if (res?.ok && res.shot?.dataUrl) imgEl.src = res.shot.dataUrl;
-        });
+        if (shot.isServerShot) {
+          srvFetchShotBlobUrl(shot.shotId).then((blobUrl) => {
+            if (blobUrl) imgEl.src = blobUrl;
+          });
+        } else {
+          fetchCloudShotImage(shot.shotId).then((res) => {
+            if (res?.ok && res.shot?.dataUrl) imgEl.src = res.shot.dataUrl;
+          });
+        }
       }
     }
 
@@ -208,7 +219,8 @@ export default {
               costUsd: s.cost_usd,
               score: s.score,
               winProbPct: s.win_prob_pct,
-              dataUrl: srvShotUrl(s.shot_id),
+              dataUrl: '',
+              isServerShot: true,
               synced: true,
               cloudPath: `Cloudflare D1 (${SERVER_DEMO_URL})`,
             }));
@@ -241,7 +253,8 @@ export default {
               liveMap,
             };
           } else {
-            serverErr = res?.reason || 'Could not reach 24x7 server';
+            serverErr = res?.error || res?.reason || 'Could not reach 24x7 server';
+            if (/unauthorized|401/i.test(serverErr)) showCfg = true;
           }
         } catch (e) {
           serverErr = e?.message || 'Server unreachable';
@@ -457,7 +470,33 @@ export default {
     function renderCfg() {
       const acc = state.account;
       cfgEl.hidden = !showCfg;
-      if (!acc || !showCfg) return;
+      if (!showCfg) return;
+      if (!acc) {
+        if (mode === 'server') {
+          const tokInput = h('input', {
+            class: 'input',
+            type: 'password',
+            style: 'width:260px',
+            placeholder: 'Paste ADMIN_TOKEN here…',
+            value: getServerDemoToken(),
+          });
+          const saveBtn = h('button', {
+            class: 'btn sm primary',
+            text: 'Unlock 24×7 Server',
+            onclick: async () => { setServerDemoToken(tokInput.value); await refresh(); },
+          });
+          tokInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveBtn.click(); });
+          put(cfgEl,
+            h('label', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' },
+              h('b', { text: 'Admin Token:' }),
+              tokInput,
+              saveBtn,
+              h('span', { class: 'muted', style: 'font-size:11px', text: serverErr ? `(${serverErr})` : 'Saved in browser sessionStorage' }),
+            ),
+          );
+        }
+        return;
+      }
       const s = acc.settings;
       const update = async (k, v) => {
         s[k] = v;
@@ -500,6 +539,16 @@ export default {
           h('option', { value: 'ecn', selected: s.fxCommissionMode === 'ecn', text: 'ECN ($7)' }),
         ])),
         h('label', { style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: !!s.allowConditionalArm, onchange: (e) => update('allowConditionalArm', e.target.checked) }), 'Auto-Arm'),
+        mode === 'server' ? h('label', { style: 'display:flex;align-items:center;gap:4px' }, 'Admin Token',
+          h('input', {
+            class: 'input',
+            type: 'password',
+            style: 'width:150px',
+            placeholder: 'ADMIN_TOKEN',
+            value: getServerDemoToken(),
+            onchange: async (e) => { setServerDemoToken(e.target.value); await refresh(); },
+          }),
+        ) : null,
       );
     }
 
@@ -797,17 +846,30 @@ export default {
       }
       const all = [...byId.values()].sort((a, b) => String(b.capturedAt || '').localeCompare(String(a.capturedAt || '')));
 
-      const grid = all.length ? h('div', { class: 'ad-shots-grid' }, all.map((sh) => h('div', { class: 'ad-shot-card', onclick: () => openShotModal(sh) },
-        sh.dataUrl ? h('img', { class: 'ad-shot-img', src: sh.dataUrl, alt: `${sh.display} ${sh.phase}` }) : h('div', { class: 'ad-shot-img', style: 'display:grid;place-items:center;color:#94a3b8;font-size:11px', text: 'Click to load from server' }),
-        h('div', { class: 'ad-shot-meta' },
-          h('div', { class: 'ad-row-top' },
-            h('b', { text: `${sh.phase} · ${sh.display} (${sh.tf})` }),
-            h('span', { class: `ad-pill ${sh.synced ? 'on' : 'warn'}`, text: sh.synced ? 'Server ✓' : 'Local' }),
+      const grid = all.length ? h('div', { class: 'ad-shots-grid' }, all.map((sh) => {
+        let thumbEl;
+        if (sh.dataUrl) {
+          thumbEl = h('img', { class: 'ad-shot-img', src: sh.dataUrl, alt: `${sh.display} ${sh.phase}` });
+        } else if (sh.isServerShot && sh.shotId) {
+          thumbEl = h('img', { class: 'ad-shot-img', alt: `${sh.display} ${sh.phase}` });
+          srvFetchShotBlobUrl(sh.shotId).then((blobUrl) => {
+            if (blobUrl) thumbEl.src = blobUrl;
+          });
+        } else {
+          thumbEl = h('div', { class: 'ad-shot-img', style: 'display:grid;place-items:center;color:#94a3b8;font-size:11px', text: 'Click to load from server' });
+        }
+        return h('div', { class: 'ad-shot-card', onclick: () => openShotModal(sh) },
+          thumbEl,
+          h('div', { class: 'ad-shot-meta' },
+            h('div', { class: 'ad-row-top' },
+              h('b', { text: `${sh.phase} · ${sh.display} (${sh.tf})` }),
+              h('span', { class: `ad-pill ${sh.synced ? 'on' : 'warn'}`, text: sh.synced ? 'Server ✓' : 'Local' }),
+            ),
+            h('div', { class: 'muted', text: sh.capturedIst || fmtIstFull(sh.capturedAt) }),
+            h('div', { text: `Side ${sh.side} · Fees $${Number(sh.costUsd || 0).toFixed(2)}${sh.pnlUsd != null ? ` · NET ${usdFmt(sh.pnlUsd)}` : ''}` }),
           ),
-          h('div', { class: 'muted', text: sh.capturedIst || fmtIstFull(sh.capturedAt) }),
-          h('div', { text: `Side ${sh.side} · Fees $${Number(sh.costUsd || 0).toFixed(2)}${sh.pnlUsd != null ? ` · NET ${usdFmt(sh.pnlUsd)}` : ''}` }),
-        ),
-      ))) : h('div', { class: 'ad-note', text: 'Abhi koi trade screenshot nahi hai. Jab koi Demo trade OPEN, TP1 ya CLOSE hoga, annotated chart screenshot automatically yahan aur Firebase server (users/{uid}/cloudSync) mein save ho jayega!' });
+        );
+      })) : h('div', { class: 'ad-note', text: 'Abhi koi trade screenshot nahi hai. Jab koi Demo trade OPEN, TP1 ya CLOSE hoga, annotated chart screenshot automatically yahan aur Firebase server (users/{uid}/cloudSync) mein save ho jayega!' });
 
       put(bodyEl, bar, grid);
     }
@@ -875,6 +937,29 @@ export default {
     }
 
     function renderBody() {
+      if (mode === 'server' && !state.account && serverErr) {
+        const tokInput = h('input', {
+          class: 'input',
+          type: 'password',
+          style: 'width:min(360px,100%)',
+          placeholder: 'Paste ADMIN_TOKEN from C:\\Users\\1\\.investmant_autodemo_admin.token',
+          value: getServerDemoToken(),
+        });
+        const btn = h('button', {
+          class: 'btn sm primary',
+          text: 'Unlock 24×7 Server Demo',
+          onclick: async () => { setServerDemoToken(tokInput.value); await refresh(); },
+        });
+        tokInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') btn.click(); });
+        put(bodyEl, h('div', { class: 'ad-card', style: 'display:flex;flex-direction:column;gap:8px' },
+          h('b', { text: '🔒 24×7 Server Demo Locked (ADMIN_TOKEN Required)' }),
+          h('div', { class: 'muted', style: 'font-size:11.5px', text: `Server response: ${serverErr}. Paste your ADMIN_TOKEN below (stored only in this browser's sessionStorage, never in public code).` }),
+          h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, tokInput, btn,
+            h('button', { class: 'btn sm', text: 'Switch to Local Browser', onclick: () => { mode = 'local'; refresh(); } }),
+          ),
+        ));
+        return;
+      }
       if (tab === 'recs') renderRecs();
       else if (tab === 'active') renderActive();
       else if (tab === 'history') renderHistory();
@@ -896,7 +981,7 @@ export default {
       if (elClock) elClock.textContent = fmtIstFull(Date.now());
       const elSync = headEl.querySelector('#ad-last-sync');
       if (elSync && lastSyncMs) elSync.textContent = `Synced ${Math.max(0, Math.round((Date.now() - lastSyncMs) / 1000))}s ago`;
-      const autoPill = headEl.querySelectorAll('.ad-pill')[mode === 'server' ? 1 : 0];
+      const autoPill = headEl.querySelectorAll('.ad-pill')[mode === 'server' ? 2 : 1];
       if (autoPill && state.account?.settings?.autoTrade !== false && !busy) {
         const left = Math.max(0, Math.ceil((nextScanAt - Date.now()) / 1000));
         autoPill.textContent = mode === 'server' ? `SYNC · ${left}s` : `AUTO ON · ${left}s`;
@@ -949,6 +1034,7 @@ export default {
       hide() {},
       destroy() {
         destroyed = true;
+        clearShotBlobCache();
         clearInterval(clockTimer);
         clearInterval(tickTimer);
         clearInterval(scanTimer);

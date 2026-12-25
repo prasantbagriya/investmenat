@@ -15,6 +15,11 @@ function angelHeaders(apiKey: string, token?: string): Record<string, string> {
   return h;
 }
 
+const safeJson = async (response: Response) => {
+  const txt = await response.text();
+  try { return JSON.parse(txt); } catch { return { error: `Upstream returned non-JSON (${response.status})` }; }
+};
+
 export function setupAngelRoutes(app: express.Application) {
   
   // 1. Angel One SmartAPI Login (Generates JWT)
@@ -35,8 +40,8 @@ export function setupAngelRoutes(app: express.Application) {
           totp
         })
       });
-      const data = await response.json();
-      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ''}`);
+      const data = await safeJson(response);
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status}`);
       res.status(response.status).json(data);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -56,8 +61,8 @@ export function setupAngelRoutes(app: express.Application) {
       const response = await fetch('https://apiconnect.angelbroking.com/rest/secure/angelbroking/user/v1/getRMS', {
         headers: angelHeaders(apiKey as string, token)
       });
-      const data = await response.json();
-      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ''}`);
+      const data = await safeJson(response);
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status}`);
       res.status(response.status).json(data);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -77,8 +82,8 @@ export function setupAngelRoutes(app: express.Application) {
       const response = await fetch('https://apiconnect.angelbroking.com/rest/secure/angelbroking/portfolio/v1/getHolding', {
         headers: angelHeaders(apiKey as string, token)
       });
-      const data = await response.json();
-      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ''}`);
+      const data = await safeJson(response);
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status}`);
       res.status(response.status).json(data);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -99,8 +104,8 @@ export function setupAngelRoutes(app: express.Application) {
         body: JSON.stringify(req.body)
       });
       
-      const data = await response.json();
-      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ''}`);
+      const data = await safeJson(response);
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status}`);
       res.status(response.status).json(data);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -131,8 +136,8 @@ export function setupAngelRoutes(app: express.Application) {
         body: JSON.stringify(req.body) // { exchange, tradingsymbol, symboltoken }
       });
       
-      const data = await response.json();
-      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ''}`);
+      const data = await safeJson(response);
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status}`);
       res.status(response.status).json(data);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -163,8 +168,8 @@ export function setupAngelRoutes(app: express.Application) {
         body: JSON.stringify(req.body) // { exchange, symboltoken, interval, fromdate, todate }
       });
       
-      const data = await response.json();
-      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status} msg=${data?.message || ''}`);
+      const data = await safeJson(response);
+      console.log(`[AngelProxy] /login status=${response.status} ok=${data?.status}`);
       res.status(response.status).json(data);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -173,29 +178,38 @@ export function setupAngelRoutes(app: express.Application) {
 
   // 5. Search Scrips (Angel One)
   let scripCache: any[] | null = null;
+  let scripCacheAt = 0;
+  const SCRIP_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
   let isFetchingScrips = false;
 
   app.get("/api/angel/search", async (req, res) => {
     try {
-      const query = (req.query.q as string || '').toLowerCase();
+      const query = String(req.query.q || '').trim().toLowerCase();
       if (!query) return res.json([]);
 
-      if (!scripCache) {
+      if (!scripCache || Date.now() - scripCacheAt > SCRIP_CACHE_TTL_MS) {
         if (!isFetchingScrips) {
           isFetchingScrips = true;
           try {
             console.log("Fetching Angel One Scrip Master...");
-            const response = await fetch('https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json');
-            scripCache = await response.json();
-            console.log(`Loaded ${scripCache?.length} scrips from Angel One.`);
-          } catch (e) {
-            console.error("Failed to load Angel One scrips:", e);
+            const response = await fetch('https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json', {
+              signal: AbortSignal.timeout(20000)
+            });
+            if (response.ok) {
+              const parsed = await response.json();
+              if (Array.isArray(parsed)) {
+                scripCache = parsed;
+                scripCacheAt = Date.now();
+                console.log(`Loaded ${scripCache.length} scrips from Angel One.`);
+              }
+            }
+          } catch (e: any) {
+            console.error("Failed to load Angel One scrips:", e?.message || e);
           } finally {
             isFetchingScrips = false;
           }
         }
         
-        // If it's still fetching, we can wait a bit or just return empty for now
         let retries = 0;
         while (isFetchingScrips && retries < 10) {
           await new Promise(r => setTimeout(r, 500));
@@ -205,11 +219,12 @@ export function setupAngelRoutes(app: express.Application) {
 
       if (!scripCache) return res.json([]);
 
-      // Filter scrips based on query. Only NSE equity or NFO for simplicity, but let's stick to NSE EQ.
       const results = [];
       for (const scrip of scripCache) {
-        if (scrip.exch_seg === 'NSE' && scrip.instrumenttype === '') { // Regular stocks usually have empty instrumenttype or 'OPTIDX' etc. We want regular equity. But wait, some have 'OPTIDX'. We will just match symbol.
-           if (scrip.symbol.toLowerCase().includes(query) || scrip.name.toLowerCase().includes(query)) {
+        if (scrip?.exch_seg === 'NSE' && scrip?.instrumenttype === '') {
+           const sym = String(scrip.symbol || '').toLowerCase();
+           const nm = String(scrip.name || '').toLowerCase();
+           if (sym.includes(query) || nm.includes(query)) {
              results.push(scrip);
              if (results.length >= 20) break;
            }

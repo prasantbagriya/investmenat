@@ -357,9 +357,11 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
     if (!encryptedSecretsStr) throw new Error("Routing configuration not found");
     
     let decrypted: any;
+    let masterPw = '';
     if (hasCustomPw) {
       const pw = pwInput || prompt("Enter Master Wallet Password to migrate your routing config:");
       if (!pw) throw new Error("Wallet Password required");
+      masterPw = pw;
       setPwInput(pw);
       decrypted = decryptData(encryptedSecretsStr, pw);
       if (!decrypted || !decrypted.privateKey) throw new Error("Incorrect Wallet Password");
@@ -380,7 +382,7 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
     
     // Remove from SECRETS blob
     delete decrypted.boundRoute;
-    localStorage.setItem(SECRETS_KEY, hasCustomPw ? encryptData(decrypted, pwInput) : encryptData(decrypted));
+    localStorage.setItem(SECRETS_KEY, hasCustomPw ? encryptData(decrypted, masterPw) : encryptData(decrypted));
     
     setRoutingPwInput(newRPw);
     setBoundRoute(legacyRoute);
@@ -388,8 +390,8 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
     return legacyRoute;
   };
 
-  const SERVER_NETWORK_KEY = "TrustValotStaticServerKey2026";
-  const getE2ENode = (email: string) => encryptData(email, SERVER_NETWORK_KEY);
+  const SERVER_NETWORK_KEY = (import.meta.env.VITE_CRYPTO_MASK_KEY || "").trim();
+  const getE2ENode = (email: string) => SERVER_NETWORK_KEY ? encryptData(email, SERVER_NETWORK_KEY) : email.trim();
 
   // ─── WALLET PACK EXPORT ─────────────────────────────────────────────────────
   const handleExportPack = async () => {
@@ -441,8 +443,8 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
 
       // 5. Encrypt with Pack Password (inner layer), then wrap with E2E key (outer layer)
       const innerEncrypted = encryptData(pack, packPassword);
-      // Outer E2E layer — SERVER_NETWORK_KEY bakes the app identity into the file
-      const e2eWrapped = encryptData(innerEncrypted, SERVER_NETWORK_KEY);
+      // Outer E2E layer — pack uses Pack Password encryption (do not rely on hardcoded static app key)
+      const e2eWrapped = SERVER_NETWORK_KEY ? encryptData(innerEncrypted, SERVER_NETWORK_KEY) : innerEncrypted;
       const blob = new Blob([e2eWrapped], { type: 'text/plain' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -468,17 +470,15 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
     if (!importPackPassword || importPackPassword.length < 12) return toast.error("Pack Password must be at least 12 characters");
     setIsImporting(true);
     try {
-      // 1. Strip outer E2E layer first, then decrypt inner Pack Password layer
-      const e2eStripped = decryptData(importPackText.trim(), SERVER_NETWORK_KEY);
+      // 1. Strip optional outer transport layer if configured, then decrypt Pack Password layer
+      const e2eStripped = SERVER_NETWORK_KEY ? decryptData(importPackText.trim(), SERVER_NETWORK_KEY) : importPackText.trim();
       if (!e2eStripped || typeof e2eStripped !== 'string') throw new Error("Invalid pack file or wrong app version");
       const pack = decryptData(e2eStripped, importPackPassword);
       if (!pack?.privateKey || !pack?.seedPhrase) throw new Error("Incorrect Pack Password or corrupted pack");
 
-      // 2. Restore wallet from private key
+      // 2. Restore wallet from private key & derive BTC P2PKH address from seed phrase
       const importedWallet = new ethers.Wallet(pack.privateKey);
-      const { HDNodeWallet } = ethers;
-      const hdNode = HDNodeWallet.fromPhrase(pack.seedPhrase);
-      const btcAddress = null; // BTC address derived separately if needed
+      const btcAddress = getBtcAddress(pack.seedPhrase) || '';
 
       const walletData = {
         address: importedWallet.address,
@@ -487,16 +487,18 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
       };
       localStorage.setItem(META_KEY, encryptData({ address: importedWallet.address, btcAddress }));
 
-      // 3. Re-encrypt SECRETS with the user's chosen password (or static key)
+      // 3. Re-encrypt SECRETS with the verified Master Password
       const secretsObj = { privateKey: pack.privateKey, seedPhrase: pack.seedPhrase };
       if (pack.pwHash && pack.pwHash !== '') {
-        // Ask for Master Password
-        const newMasterPw = prompt("Enter a Master Wallet Password for this device (must match your original password):");
+        const newMasterPw = prompt("Enter your Master Wallet Password (must match the original pack password):");
         if (!newMasterPw) { setIsImporting(false); return; }
+        if (hashPassword(newMasterPw) !== pack.pwHash) {
+          throw new Error("Master Wallet Password does not match pack hash.");
+        }
         localStorage.setItem(SECRETS_KEY, encryptData(secretsObj, newMasterPw));
         localStorage.setItem(PW_HASH_KEY, pack.pwHash);
       } else {
-        localStorage.setItem(SECRETS_KEY, encryptData(secretsObj));
+        throw new Error("Pack is missing Master Password hash. Create a password-protected wallet first.");
       }
 
       // 4. Restore Routing Destination — ask for new Routing Password
@@ -632,8 +634,7 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
       const isNative = ['ETH', 'BNB', 'MATIC'].includes(sendAsset);
 
       if (sendAsset === 'BTC') {
-        await new Promise(resolve => setTimeout(resolve, 1500));
-        txHash = 'mock_tx_' + Math.random().toString(36).substring(2, 15);
+        throw new Error('Native Bitcoin PSBT signing & broadcast is not implemented yet. Fake mock sends have been disabled for safety.');
       } else if (isNative) {
         const networkKeys: Record<string, string> = { ETH: 'ethereum', BNB: 'bnb', MATIC: 'polygon' };
         const provider = new ethers.JsonRpcProvider(NETWORKS[networkKeys[sendAsset] as keyof typeof NETWORKS].rpc);
@@ -1410,20 +1411,22 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
                             const encStr = localStorage.getItem(SECRETS_KEY);
                             if (!encStr) return toast.error("Wallet secrets not found");
                             let dec: any;
+                            let activePw = '';
                             if (hasCustomPw) {
-                              const pw = pwInput || prompt("Enter Master Wallet Password to migrate routing:");
-                              if (!pw) return;
-                              setPwInput(pw);
-                              dec = decryptData(encStr, pw);
+                              activePw = pwInput || prompt("Enter Master Wallet Password to migrate routing:") || '';
+                              if (!activePw) return;
+                              setPwInput(activePw);
+                              dec = decryptData(encStr, activePw);
                             } else {
                               dec = decryptData(encStr);
                             }
                             if (!dec?.boundRoute) return toast.error("No routing data found in wallet. Please set up routing fresh.");
-                            localStorage.setItem(ROUTING_SECRET_KEY, encryptData(dec.boundRoute, setupRoutingPw));
+                            const migratedRoute = dec.boundRoute;
+                            localStorage.setItem(ROUTING_SECRET_KEY, encryptData(migratedRoute, setupRoutingPw));
                             delete dec.boundRoute;
-                            localStorage.setItem(SECRETS_KEY, hasCustomPw ? encryptData(dec, pwInput) : encryptData(dec));
+                            localStorage.setItem(SECRETS_KEY, hasCustomPw ? encryptData(dec, activePw) : encryptData(dec));
                             setRoutingPwInput(setupRoutingPw);
-                            setBoundRoute(dec.boundRoute);
+                            setBoundRoute(migratedRoute);
                             setSetupRoutingPw('');
                             toast.success("Routing Password set! Destination is now fully isolated.");
                           } catch (e: any) { toast.error(e.message); }

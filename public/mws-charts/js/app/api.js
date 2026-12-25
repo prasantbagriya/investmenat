@@ -1388,12 +1388,8 @@ async function fetchLiveQuotes(keysCsv) {
   await Promise.all(keys.map(async (k) => {
     if (quotes[k]) return;
     const ins = findInstrument(k);
-    if (ins.exch === 'MUDREX') {
-    const mx = await fetchMudrexBars(ins.symbol, tf, { startSec, endSec });
-    if (mx) return mx;
-    return { bars: [], source: 'Mudrex Futures Live', src: 'mudrex', native: tf, aggregated: false, pageable: false };
-  }
-  if (ins.exch === 'BINANCE') {
+    if (ins.exch === 'MUDREX') return;
+    if (ins.exch === 'BINANCE') {
       try {
         const r = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${ins.symbol}`);
         if (r.ok) {

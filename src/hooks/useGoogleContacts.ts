@@ -8,6 +8,11 @@ export function useGoogleContacts(user: any) {
   const [loadingContacts, setLoadingContacts] = useState(false);
 
   useEffect(() => {
+    if (!user?.uid) {
+      setContacts([]);
+      setLoadingContacts(false);
+      return;
+    }
     loadContactsList();
     
     const handleTokenChange = () => {
@@ -117,7 +122,7 @@ export function useGoogleContacts(user: any) {
       if (user && !user.uid.startsWith('guest_offline_')) {
         try {
           const docRef = doc(db, 'googleContacts', user.uid);
-          await setDoc(docRef, { contacts: parsedContacts }, { merge: true });
+          await setDoc(docRef, { userId: user.uid, contacts: parsedContacts, updatedAt: new Date().toISOString() }, { merge: true });
         } catch (e) {
           console.error('Failed to sync contacts to Firebase:', e);
         }

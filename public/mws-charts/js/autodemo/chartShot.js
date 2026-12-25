@@ -284,6 +284,7 @@ function postParentReq(type, payload, resType, timeoutMs = 10000) {
       resolve({ ok: false, reason: 'Server sync timeout' });
     }, timeoutMs);
     function onMsg(ev) {
+      if (ev.origin !== window.location.origin || ev.source !== window.parent) return;
       const d = ev.data;
       if (!d || d.type !== resType || d.requestId !== requestId) return;
       clearTimeout(tm);
@@ -291,7 +292,7 @@ function postParentReq(type, payload, resType, timeoutMs = 10000) {
       resolve(d);
     }
     window.addEventListener('message', onMsg);
-    window.parent.postMessage({ type, requestId, ...payload }, '*');
+    window.parent.postMessage({ type, requestId, ...payload }, window.location.origin);
   });
 }
 

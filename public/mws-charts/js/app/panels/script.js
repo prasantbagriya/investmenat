@@ -10,7 +10,7 @@ import { bus, openPanel } from '../../quant/bus.js';
 const LS_KEY = 'mws.scripts.onchart';  // def id -> source, so chart workspaces can restore script indicators
 const DRAFT_KEY = 'mws.script.draft';
 const ls = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } } };
-const escHtml = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KW = new Set(KEYWORD_LIST.concat(['var']));
 const NAMES = [...KEYWORD_LIST.map((k) => ({ name: k, kind: 'keyword', doc: '' })), ...Object.entries(BUILTINS).map(([k, v]) => ({ name: k, kind: v.kind, doc: `${k}(${v.params.join(', ')}) - ${v.doc}` })), ...Object.entries(BUILTIN_VARS).map(([k, v]) => ({ name: k, kind: 'variable', doc: v }))];
 

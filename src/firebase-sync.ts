@@ -9,18 +9,22 @@ import {
   PartialWithFieldValue,
   DocumentData
 } from "firebase/firestore";
+import { auth } from './firebase';
 import { proxyFetch } from './utils/proxyFetch';
 
 /**
  * Asynchronously posts data to the local Express SQLite backup server.
  * This is fire-and-forget — failure here does NOT affect Firebase write.
  */
-async function syncToSqlite(collectionName: string, docId: string, operation: 'set' | 'update' | 'delete', data?: any) {
+async function syncToSqlite(collectionName: string, docId: string, fullPath: string, operation: 'set' | 'update' | 'delete', data?: any) {
   try {
+    const idToken = await auth.currentUser?.getIdToken().catch(() => null);
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (idToken) headers['X-Firebase-Auth'] = `Bearer ${idToken}`;
     await proxyFetch('/api/sync-sqlite', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ collection: collectionName, id: docId, operation, data })
+      headers,
+      body: JSON.stringify({ collection: collectionName, id: docId, path: fullPath, operation, data })
     });
   } catch (err) {
     // SQLite sync is optional — never block or throw here
@@ -45,7 +49,7 @@ export async function setDoc<AppModelType, DbModelType extends DocumentData>(
     }
     // Only sync to SQLite after a successful Firebase write
     const collectionName = reference.parent.id;
-    syncToSqlite(collectionName, reference.id, 'set', data);
+    syncToSqlite(collectionName, reference.id, reference.path, 'set', data);
   } catch (err: any) {
     const msg = err?.message || String(err);
     // Log clearly so developer can see exactly what went wrong
@@ -68,7 +72,7 @@ export async function updateDoc<AppModelType, DbModelType extends DocumentData>(
   try {
     await fsUpdateDoc(reference, data);
     const collectionName = reference.parent.id;
-    syncToSqlite(collectionName, reference.id, 'update', data);
+    syncToSqlite(collectionName, reference.id, reference.path, 'update', data);
   } catch (err: any) {
     const msg = err?.message || String(err);
     console.error(
@@ -89,7 +93,7 @@ export async function deleteDoc<AppModelType, DbModelType extends DocumentData>(
   try {
     await fsDeleteDoc(reference);
     const collectionName = reference.parent.id;
-    syncToSqlite(collectionName, reference.id, 'delete');
+    syncToSqlite(collectionName, reference.id, reference.path, 'delete');
   } catch (err: any) {
     const msg = err?.message || String(err);
     console.error(

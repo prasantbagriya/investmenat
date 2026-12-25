@@ -1,10 +1,45 @@
 import express from "express";
 
+const ALLOWED_BINANCE_PREFIXES = [
+  '/api/v3/ping',
+  '/api/v3/time',
+  '/api/v3/exchangeInfo',
+  '/api/v3/ticker/',
+  '/api/v3/klines',
+  '/api/v3/depth',
+  '/api/v3/aggTrades',
+  '/api/v3/account',
+  '/api/v3/openOrders',
+  '/api/v3/allOrders',
+  '/api/v3/myTrades',
+  '/api/v3/order',
+  '/fapi/v1/ping',
+  '/fapi/v1/time',
+  '/fapi/v1/exchangeInfo',
+  '/fapi/v1/ticker/',
+  '/fapi/v1/klines',
+  '/fapi/v1/depth',
+  '/fapi/v1/openOrders',
+  '/fapi/v1/allOrders',
+  '/fapi/v1/order',
+  '/fapi/v2/account',
+  '/fapi/v2/balance',
+  '/fapi/v2/positionRisk',
+];
+
 export function setupBinanceRoutes(app: express.Application) {
   app.use("/api/binance", async (req, res) => {
     try {
-      // req.url contains everything after /api/binance
-      const endpoint = req.url;
+      const endpoint = req.url || '';
+      const pathname = endpoint.split('?')[0];
+      // Block protocol-relative URLs, path traversal, and dangerous endpoints (e.g., withdrawals/transfers)
+      if (!pathname.startsWith('/') || pathname.startsWith('//') || pathname.includes('..') || pathname.includes('\\')) {
+        return res.status(400).json({ error: "Invalid Binance proxy path" });
+      }
+      if (!ALLOWED_BINANCE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix))) {
+        return res.status(403).json({ error: "Binance endpoint not permitted via proxy" });
+      }
+
       const apiKey = req.headers['x-mbx-apikey'] as string;
       const isFutures = req.headers['x-binance-futures'] === 'true';
 
@@ -13,27 +48,40 @@ export function setupBinanceRoutes(app: express.Application) {
 
       const headers: Record<string, string> = {};
       if (apiKey) headers['X-MBX-APIKEY'] = apiKey;
-      if (req.headers['content-type']) headers['Content-Type'] = req.headers['content-type'] as string;
+      const contentType = String(req.headers['content-type'] || '');
 
-      const hasBody = req.body && Object.keys(req.body).length > 0;
+      let body: string | undefined;
+      if (req.method !== 'GET' && req.method !== 'HEAD' && req.body && Object.keys(req.body).length > 0) {
+        if (contentType.includes('application/x-www-form-urlencoded')) {
+          const params = new URLSearchParams();
+          for (const [k, v] of Object.entries(req.body)) {
+            if (v !== undefined && v !== null) params.append(k, String(v));
+          }
+          body = params.toString();
+          headers['Content-Type'] = 'application/x-www-form-urlencoded';
+        } else {
+          body = JSON.stringify(req.body);
+          headers['Content-Type'] = 'application/json';
+        }
+      }
+
       const response = await fetch(targetUrl, {
         method: req.method,
         headers,
-        body: req.method !== 'GET' && req.method !== 'HEAD' && hasBody ? JSON.stringify(req.body) : undefined
+        signal: AbortSignal.timeout(10000),
+        body
       });
 
-      // Pass through the exact status and JSON response from Binance
-      const data = await response.text(); // Parse as text first in case it's not JSON
+      const data = await response.text();
       try {
         const jsonData = JSON.parse(data);
         res.status(response.status).json(jsonData);
-      } catch (e) {
-        res.status(response.status).send(data);
+      } catch {
+        res.status(response.status).type('text/plain').send(data);
       }
-
     } catch (err: any) {
-      console.error("[Binance Proxy] Error:", err);
-      res.status(500).json({ error: err.message });
+      console.error("[Binance Proxy] Error:", err?.message || err);
+      res.status(500).json({ error: "Binance proxy request failed" });
     }
   });
 }

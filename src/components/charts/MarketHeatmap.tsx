@@ -162,9 +162,10 @@ const MarketHeatmap: React.FC<MarketHeatmapProps> = ({
       },
       tooltip: {
         formatter: (params: any) => {
-          const ch = params.data.value[1];
-          const px = params.data.price ? `<br/>Price: <b>${fmtPx(params.data.price)}</b>` : '';
-          return `<b>${params.name}</b> ${params.data.tag ? `(${params.data.tag})` : ''}${px}<br/>Change: <b style="color:${ch >= 0 ? '#10b981' : '#ef4444'}">${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%</b>`;
+          const esc = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+          const ch = Number(params.data.value[1]) || 0;
+          const px = params.data.price ? `<br/>Price: <b>${esc(fmtPx(params.data.price))}</b>` : '';
+          return `<b>${esc(params.name)}</b> ${params.data.tag ? `(${esc(params.data.tag)})` : ''}${px}<br/>Change: <b style="color:${ch >= 0 ? '#10b981' : '#ef4444'}">${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%</b>`;
         },
       },
       series: [

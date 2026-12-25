@@ -278,27 +278,44 @@ export function smtDivergence(primaryIn, corrIn, corrLabel = 'Correlated', { lef
   const cHighs = cPv.filter((x) => x.kind === 'high').slice(-2);
   const cLows = cPv.filter((x) => x.kind === 'low').slice(-2);
 
+  // Align pivot pairs by timestamp tolerance (max 3 bars skew) to avoid false SMT signals
+  const alignPivotPair = (prim, corrList) => {
+    if (prim.length < 2 || corrList.length < 2) return null;
+    const avgBarStep = Math.max(1, Math.abs(p.time[p.time.length - 1] - p.time[0]) / Math.max(1, p.time.length - 1));
+    const maxSkew = avgBarStep * 3;
+    const match = (pt) => corrList.reduce((best, cx) => {
+      const d = Math.abs(c.time[cx.i] - p.time[pt.i]);
+      return d <= maxSkew && (!best || d < best.d) ? { x: cx, d } : best;
+    }, null)?.x || null;
+    const c1 = match(prim[1]);
+    const c0 = match(prim[0]);
+    if (!c0 || !c1 || c0.i >= c1.i) return null;
+    return [c0, c1];
+  };
+
   const signals = [];
-  if (pHighs.length === 2 && cHighs.length === 2) {
+  const alignedHighs = alignPivotPair(pHighs, cHighs);
+  if (alignedHighs && pHighs[1].price !== pHighs[0].price && alignedHighs[1].price !== alignedHighs[0].price) {
     const pDir = pHighs[1].price > pHighs[0].price ? 'HH' : 'LH';
-    const cDir = cHighs[1].price > cHighs[0].price ? 'HH' : 'LH';
+    const cDir = alignedHighs[1].price > alignedHighs[0].price ? 'HH' : 'LH';
     if (pDir !== cDir) {
       signals.push({
         type: 'bear',
         label: 'Bearish SMT Divergence',
-        detail: `Primary ${pDir} (${pHighs[0].price.toFixed(2)} -> ${pHighs[1].price.toFixed(2)}) vs ${corrLabel} ${cDir} (${cHighs[0].price.toFixed(2)} -> ${cHighs[1].price.toFixed(2)})`,
+        detail: `Primary ${pDir} (${pHighs[0].price.toFixed(4)} -> ${pHighs[1].price.toFixed(4)}) vs ${corrLabel} ${cDir} (${alignedHighs[0].price.toFixed(4)} -> ${alignedHighs[1].price.toFixed(4)})`,
         time: p.time[pHighs[1].i],
       });
     }
   }
-  if (pLows.length === 2 && cLows.length === 2) {
+  const alignedLows = alignPivotPair(pLows, cLows);
+  if (alignedLows && pLows[1].price !== pLows[0].price && alignedLows[1].price !== alignedLows[0].price) {
     const pDir = pLows[1].price < pLows[0].price ? 'LL' : 'HL';
-    const cDir = cLows[1].price < cLows[0].price ? 'LL' : 'HL';
+    const cDir = alignedLows[1].price < alignedLows[0].price ? 'LL' : 'HL';
     if (pDir !== cDir) {
       signals.push({
         type: 'bull',
         label: 'Bullish SMT Divergence',
-        detail: `Primary ${pDir} (${pLows[0].price.toFixed(2)} -> ${pLows[1].price.toFixed(2)}) vs ${corrLabel} ${cDir} (${cLows[0].price.toFixed(2)} -> ${cLows[1].price.toFixed(2)})`,
+        detail: `Primary ${pDir} (${pLows[0].price.toFixed(4)} -> ${pLows[1].price.toFixed(4)}) vs ${corrLabel} ${cDir} (${alignedLows[0].price.toFixed(4)} -> ${alignedLows[1].price.toFixed(4)})`,
         time: p.time[pLows[1].i],
       });
     }
@@ -324,9 +341,15 @@ export function relevantCurrencies(ins) {
   const ex = String(ins?.exch || '').toUpperCase();
   if (s.includes('EURUSD')) return ['EUR', 'USD'];
   if (s.includes('GBPUSD')) return ['GBP', 'USD'];
+  if (s.includes('GBPJPY')) return ['GBP', 'JPY'];
+  if (s.includes('AUDUSD')) return ['AUD', 'USD'];
+  if (s.includes('NZDUSD')) return ['NZD', 'USD'];
+  if (s.includes('USDCAD')) return ['USD', 'CAD'];
+  if (s.includes('USDCHF')) return ['USD', 'CHF'];
   if (s.includes('USDJPY')) return ['USD', 'JPY'];
+  if (s.includes('EURJPY')) return ['EUR', 'JPY'];
   if (s.includes('XAU') || s.includes('XAG') || s.includes('WTI') || s.includes('OIL')) return ['USD'];
-  if (ex === 'BINANCE' || s.includes('BTC') || s.includes('ETH')) return ['USD'];
+  if (ex === 'BINANCE' || s.includes('BTC') || s.includes('ETH') || s.includes('SOL') || s.includes('BNB') || s.includes('XRP')) return ['USD'];
   if (['NSE', 'BSE', 'NFO', 'BFO', 'MCX', 'CDS'].includes(ex)) return ['INR', 'USD'];
   return ['USD', 'EUR', 'GBP', 'INR'];
 }
@@ -342,8 +365,9 @@ export function computeConfluence({ price, tr, sr, div, bo, ms, pat, tls, fvg, o
   let p1 = 0;
   let p1Note = 'Neutral';
   if (tr?.available) {
-    if (tr.bias?.includes('bull')) { p1 += tr.bias.includes('strong') ? 18 : 12; }
-    else if (tr.bias?.includes('bear')) { p1 -= tr.bias.includes('strong') ? 18 : 12; }
+    const bLow = String(tr.bias || '').toLowerCase();
+    if (bLow.includes('bull') || bLow.includes('up')) { p1 += bLow.includes('strong') ? 18 : 12; }
+    else if (bLow.includes('bear') || bLow.includes('down')) { p1 -= bLow.includes('strong') ? 18 : 12; }
     if (tr.adx >= 25) p1 *= 1.15;
     p1Note = `${tr.bias || 'mixed'} · ADX ${Number(tr.adx || 0).toFixed(1)}`;
   }
@@ -438,18 +462,19 @@ export function computeConfluence({ price, tr, sr, div, bo, ms, pat, tls, fvg, o
   pillars.push({ name: 'SMT Div', score: p5, bias: p5 > 0 ? 'bull' : p5 < 0 ? 'bear' : 'neutral', note: p5Note });
   raw += p5;
 
-  // 6. Macro / Forex Factory High-Impact News Risk
-  const highEvents = (events || []).filter((e) => /high/i.test(String(e.impact || e.importance || '')));
-  const imminentHigh = highEvents.filter((e) => {
-    const ms2 = e.timeMs - Date.now();
-    return ms2 > -30 * 60 * 1000 && ms2 < 6 * 3600 * 1000;
+  // 6. Macro / Forex Factory High-Impact News Risk (ignore already-passed events!)
+  const nowMs = Date.now();
+  const upcomingHighEvents = (events || []).filter((e) => {
+    if (!/high/i.test(String(e?.impact || e?.importance || ''))) return false;
+    return Number.isFinite(e?.timeMs) && e.timeMs > nowMs - 30 * 60 * 1000;
   });
-  const newsRisk = imminentHigh.length > 0 ? 'HIGH' : highEvents.length > 0 ? 'MEDIUM' : 'LOW';
+  const imminentHigh = upcomingHighEvents.filter((e) => (e.timeMs - nowMs) < 6 * 3600 * 1000);
+  const newsRisk = imminentHigh.length > 0 ? 'HIGH' : upcomingHighEvents.length > 0 ? 'MEDIUM' : 'LOW';
   pillars.push({
     name: 'News / FF',
     score: 0,
     bias: newsRisk === 'HIGH' ? 'warn' : 'neutral',
-    note: imminentHigh.length ? `${imminentHigh.length} High-Impact soon` : highEvents.length ? `${highEvents.length} High-Impact ahead` : 'Clear',
+    note: imminentHigh.length ? `${imminentHigh.length} High-Impact soon` : upcomingHighEvents.length ? `${upcomingHighEvents.length} High-Impact ahead` : 'Clear',
   });
 
   // Normalize score to 0..100 (50 = neutral)
@@ -894,7 +919,8 @@ export function dipprofitChecklist({ price = 0, atr = 0, side = null, tr, rng, l
   const wantType = wantSide === 'LONG' ? 'bull' : wantSide === 'SHORT' ? 'bear' : null;
   const wantDir = wantSide === 'LONG' ? 'up' : wantSide === 'SHORT' ? 'down' : null;
   const px = Number(price) || 0;
-  const prox = Math.max((Number(atr) || 0) * 3.0, px * 0.015);
+  const baseAtr = Number(atr) > 0 ? Number(atr) : px * 0.002;
+  const prox = Math.min(baseAtr * 1.2, px * 0.008);
   const nearZone = (z) => !px || ((px >= z.bot - prox) && (px <= z.top + prox));
 
   const zoneOk = !!(tr?.available && rng?.available && (
@@ -908,7 +934,7 @@ export function dipprofitChecklist({ price = 0, atr = 0, side = null, tr, rng, l
   const alignedBos = recentMs.find((e) => e.kind === 'BOS' && (!wantDir || e.dir === wantDir)) || null;
   const alignedFvgs = (fvg?.active || []).filter((z) => (!wantType || z.type === wantType) && nearZone(z));
   const alignedIfvgs = (ifvgData?.ifvgs || []).filter((z) => (!wantType || z.type === wantType) && nearZone(z));
-  const nearBprs = (ifvgData?.bprs || []).filter((z) => nearZone(z));
+  const nearBprs = (ifvgData?.bprs || []).filter((z) => (!wantType || !z.type || z.type === wantType) && nearZone(z));
   const alignedObs = (ob?.active || []).filter((z) => (!wantType || z.type === wantType) && nearZone(z));
   const alignedBrks = (brkData?.blocks || []).filter((z) => (!wantType || z.type === wantType) && nearZone(z));
   const alignedIdmSwept = (idms || []).some((x) => x.swept && (!wantType || x.type === wantType));

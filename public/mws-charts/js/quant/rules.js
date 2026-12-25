@@ -126,11 +126,19 @@ export function adx(bars, n = 14) {
     tr[i] = Math.max(h[i] - l[i], Math.abs(h[i] - pc), Math.abs(l[i] - pc));
   }
   const at = rmaServer(tr, n), sp = rmaServer(pdm, n), sm = rmaServer(mdm, n);
-  const pdi = new Float64Array(len), mdi = new Float64Array(len), dx = new Float64Array(len);
+  const pdi = nanArray(len), mdi = nanArray(len), dx = nanArray(len);
   for (let i = 0; i < len; i++) {
+    if (!Number.isFinite(at[i])) continue;
+    if (at[i] <= 0) {
+      pdi[i] = 0;
+      mdi[i] = 0;
+      dx[i] = 0;
+      continue;
+    }
     pdi[i] = (100 * sp[i]) / at[i];
     mdi[i] = (100 * sm[i]) / at[i];
-    dx[i] = (100 * Math.abs(pdi[i] - mdi[i])) / (pdi[i] + mdi[i]);
+    const sum = pdi[i] + mdi[i];
+    dx[i] = sum > 0 ? (100 * Math.abs(pdi[i] - mdi[i])) / sum : 0;
   }
   return { adx: rmaServer(dx, n), plusDI: pdi, minusDI: mdi };
 }

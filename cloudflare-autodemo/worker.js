@@ -12,12 +12,156 @@ import {
   estimateMarketCosts,
   analyzePairFullQuant,
   checkPortfolioGuard,
+  ALIGNED_ENGINE_VERSION,
+  ALIGNED_DEFAULTS,
+  getAlignedThresholds,
+  checkLiveExecutionGate,
 } from './quantEngine.js';
 
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://investstment.web.app',
+  'https://investstment.firebaseapp.com',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+];
+function buildCors(request, env) {
+  const origin = request?.headers?.get('Origin') || '';
+  const extra = String(env?.ALLOWED_ORIGINS || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const allowed = new Set([...DEFAULT_ALLOWED_ORIGINS, ...extra]);
+  const headers = {
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Token',
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin',
+  };
+  if (origin && allowed.has(origin)) headers['Access-Control-Allow-Origin'] = origin;
+  return headers;
+}
+async function timingSafeEqualStr(a, b) {
+  const enc = new TextEncoder();
+  const [ha, hb] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(String(a))),
+    crypto.subtle.digest('SHA-256', enc.encode(String(b))),
+  ]);
+  return crypto.subtle.timingSafeEqual(ha, hb);
+}
+const FIREBASE_JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+let _fbJwksCache = { ts: 0, keys: [] };
+
+function b64UrlToBytes(str) {
+  const pad = '='.repeat((4 - (str.length % 4)) % 4);
+  const b64 = (str + pad).replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function decodeJwtPart(str) {
+  return JSON.parse(new TextDecoder().decode(b64UrlToBytes(str)));
+}
+async function getFirebaseJwks(force = false) {
+  if (!force && _fbJwksCache.keys.length && Date.now() - _fbJwksCache.ts < 3600_000) {
+    return _fbJwksCache.keys;
+  }
+  const res = await fetch(FIREBASE_JWKS_URL, { signal: AbortSignal.timeout(6000) });
+  if (!res.ok) return _fbJwksCache.keys;
+  const data = await res.json();
+  const keys = Array.isArray(data?.keys) ? data.keys : [];
+  if (keys.length) _fbJwksCache = { ts: Date.now(), keys };
+  return keys;
+}
+async function verifyOwnerFirebaseJwt(token, env) {
+  const ownerList = String(env?.OWNER_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (!ownerList.length) return false;
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) return false;
+  let header, payload;
+  try {
+    header = decodeJwtPart(parts[0]);
+    payload = decodeJwtPart(parts[1]);
+  } catch {
+    return false;
+  }
+  if (header?.alg !== 'RS256' || typeof header?.kid !== 'string') return false;
+  const projectId = String(env?.FIREBASE_PROJECT_ID || 'investstment').trim();
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload?.iss !== `https://securetoken.google.com/${projectId}`) return false;
+  if (payload?.aud !== projectId) return false;
+  if (typeof payload?.sub !== 'string' || !payload.sub) return false;
+  if (!Number.isFinite(payload?.exp) || payload.exp <= nowSec) return false;
+  if (!Number.isFinite(payload?.iat) || payload.iat > nowSec + 300) return false;
+  if (payload?.email_verified !== true) return false;
+  const email = String(payload?.email || '').trim().toLowerCase();
+  if (!email || !ownerList.includes(email)) return false;
+
+  let keys = await getFirebaseJwks(false);
+  let jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) {
+    keys = await getFirebaseJwks(true);
+    jwk = keys.find((k) => k.kid === header.kid);
+  }
+  if (!jwk) return false;
+  try {
+    const key = await crypto.subtle.importKey(
+      'jwk',
+      jwk,
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify'],
+    );
+    const dataBytes = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+    const sigBytes = b64UrlToBytes(parts[2]);
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, sigBytes, dataBytes);
+  } catch {
+    return false;
+  }
+}
+async function checkAdminAuth(request, env) {
+  const expected = String(env?.ADMIN_TOKEN || '').trim();
+  const hasOwners = !!String(env?.OWNER_EMAILS || '').trim();
+  if (!expected && !hasOwners) {
+    return { ok: false, status: 503, error: 'Auth secrets (ADMIN_TOKEN / OWNER_EMAILS) not configured on worker' };
+  }
+  const auth = request.headers.get('Authorization') || '';
+  const bearer = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  const provided = bearer || (request.headers.get('X-Admin-Token') || '').trim();
+  if (!provided) return { ok: false, status: 401, error: 'Unauthorized' };
+  if (expected && (await timingSafeEqualStr(provided, expected))) {
+    return { ok: true, mode: 'admin_token' };
+  }
+  if (hasOwners && provided.split('.').length === 3 && (await verifyOwnerFirebaseJwt(provided, env))) {
+    return { ok: true, mode: 'firebase_jwt' };
+  }
+  return { ok: false, status: 401, error: 'Unauthorized' };
+}
+function isValidSettingValue(k, v) {
+  if (['autoTrade', 'allowConditionalArm', 'strictChartAi', 'multiTf', 'dynamicRisk'].includes(k)) return typeof v === 'boolean';
+  if (k === 'allowedMarkets') return Array.isArray(v) && v.length <= 4;
+  if (k === 'tf') return ['5m', '15m', '1H', '4H', '1D'].includes(String(v));
+  if (k === 'fxCommissionMode') return ['standard', 'zero', 'raw', 'ecn'].includes(String(v));
+  const n = Number(v);
+  if (!Number.isFinite(n)) return false;
+  const ranges = {
+    maxOpenPerSymbol: [1, 2], maxPerSymbol: [1, 3], maxCostPctOfRisk: [5, 35],
+    reentryCooldownMin: [0, 240], minScoreBuy: [55, 95], maxScoreSell: [5, 45],
+    minChecklist: [3, 9], spotMaxMarginUsd: [50, 50000], minRiskUsd: [5, 10000],
+    maxRiskUsd: [5, 10000], riskPct: [0.05, 5], dailyLossCapPct: [0.25, 10],
+    maxOpen: [1, 20], maxLev: [1, 100], fxMaxLev: [1, 200], usdInr: [10, 500],
+  };
+  const r = ranges[k];
+  return r ? (n >= r[0] && n <= r[1]) : false;
+}
+function jsonResCors(data, status, cors) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
+}
 const CORS = {
-  'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': '*',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Token',
   'Access-Control-Max-Age': '86400',
 };
 
@@ -73,47 +217,47 @@ function isMarketAllowed(group, settings = {}) {
 const DEFAULT_SETTINGS = {
   autoTrade: true,
   allowConditionalArm: true,
-  strictChartAi: true,
+  strictChartAi: ALIGNED_DEFAULTS.strictChartAi,
   multiTf: true,
   allowedMarkets: ['forex'],
-  maxOpenPerSymbol: 1,
+  maxOpenPerSymbol: ALIGNED_DEFAULTS.maxOpenPerSymbol,
   maxPerSymbol: 2,
-  maxCostPctOfRisk: 18,
-  reentryCooldownMin: 60,
+  maxCostPctOfRisk: ALIGNED_DEFAULTS.maxCostPctOfRisk,
+  reentryCooldownMin: ALIGNED_DEFAULTS.reentryCooldownMin,
   spotMaxMarginUsd: 1500.0,
   dynamicRisk: true,
-  minRiskUsd: 100.0,
-  maxRiskUsd: 200.0,
-  riskPct: 0.15,
-  dailyLossCapPct: 1.0,
+  minRiskUsd: ALIGNED_DEFAULTS.minRiskUsd,
+  maxRiskUsd: ALIGNED_DEFAULTS.maxRiskUsd,
+  riskPct: ALIGNED_DEFAULTS.riskPct,
+  dailyLossCapPct: ALIGNED_DEFAULTS.dailyLossCapPct,
   maxOpen: 5,
   maxLev: 20,
   fxMaxLev: 100,
   usdInr: 85.0,
   usdJpy: 155.0,
   tf: '1H',
-  minScoreBuy: 64,
-  maxScoreSell: 36,
-  minChecklist: 5,
+  minScoreBuy: ALIGNED_DEFAULTS.minScoreBuy,
+  maxScoreSell: ALIGNED_DEFAULTS.maxScoreSell,
+  minChecklist: ALIGNED_DEFAULTS.minChecklist,
   fxCommissionMode: 'standard',
 };
 
 function getEnforcedRules(s = {}) {
-  const strictChartAi = s.strictChartAi !== false;
-  const maxCostPctOfRisk = Math.max(8, Math.min(35, Number(s.maxCostPctOfRisk) || 18));
+  const th = getAlignedThresholds(s, s.tf || '1H');
   return {
-    strictChartAi,
+    strictChartAi: th.strictChartAi,
     allowedMarkets: normalizeAllowedMarkets(s.allowedMarkets),
-    maxRiskUsd: Number(s.maxRiskUsd) || 200,
-    minRiskUsd: Number(s.minRiskUsd) || 100,
-    dailyLossCapPct: Number(s.dailyLossCapPct) || 1,
-    minScoreBuy: strictChartAi ? Math.max(64, Number(s.minScoreBuy) || 64) : Math.max(55, Number(s.minScoreBuy) || 62),
-    maxScoreSell: strictChartAi ? Math.min(36, Number(s.maxScoreSell) || 36) : Math.min(45, Number(s.maxScoreSell) || 38),
-    minChecklist: strictChartAi ? Math.max(5, Number(s.minChecklist) || 5) : Math.max(4, Number(s.minChecklist) || 4),
-    maxCostPctOfRisk,
-    maxCostPct5m: Math.min(15, maxCostPctOfRisk),
-    maxOpenPerSymbol: Math.max(1, Math.min(2, Number(s.maxOpenPerSymbol ?? 1))),
-    reentryCooldownMin: Math.max(0, Math.min(240, Number(s.reentryCooldownMin ?? 60))),
+    maxRiskUsd: Number(s.maxRiskUsd) || ALIGNED_DEFAULTS.maxRiskUsd,
+    minRiskUsd: Number(s.minRiskUsd) || ALIGNED_DEFAULTS.minRiskUsd,
+    dailyLossCapPct: Number(s.dailyLossCapPct) || ALIGNED_DEFAULTS.dailyLossCapPct,
+    minScoreBuy: th.minScoreBuy,
+    maxScoreSell: th.maxScoreSell,
+    minChecklist: th.minChecklist,
+    maxCostPctOfRisk: th.maxCostPctOfRisk,
+    maxCostPct5m: th.maxCostPct5m,
+    maxOpenPerSymbol: th.maxOpenPerSymbol,
+    reentryCooldownMin: th.reentryCooldownMin,
+    requireLowNewsForLive: th.requireLowNewsForLive,
     fxMaxLev: Number(s.fxMaxLev) || 100,
     fxCommissionMode: s.fxCommissionMode || 'standard',
   };
@@ -268,8 +412,15 @@ async function addEvent(env, kind, symbol, message) {
     .bind(uid('ev'), new Date().toISOString(), kind, symbol || '', String(message).slice(0, 400)).run();
 }
 async function getAllTrades(env) {
-  const { results } = await env.DB.prepare('SELECT payload_json FROM trades ORDER BY updated_at DESC LIMIT 120').all();
-  return (results || []).map((r) => JSON.parse(r.payload_json));
+  const [activeRes, recentRes] = await Promise.all([
+    env.DB.prepare("SELECT payload_json FROM trades WHERE status IN ('OPEN', 'PARTIAL', 'ARMED') ORDER BY updated_at DESC").all(),
+    env.DB.prepare("SELECT payload_json FROM trades WHERE status NOT IN ('OPEN', 'PARTIAL', 'ARMED') ORDER BY updated_at DESC LIMIT 120").all(),
+  ]);
+  const out = [];
+  for (const r of [...(activeRes.results || []), ...(recentRes.results || [])]) {
+    try { out.push(JSON.parse(r.payload_json)); } catch {}
+  }
+  return out;
 }
 async function upsertTrade(env, t) {
   t.updatedAt = new Date().toISOString();
@@ -684,28 +835,27 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
     maxUsdSameDir: 2,
   });
   if (!pf.ok) return { ok: false, blocked: pf.blocked, reason: pf.reason };
-  if (isAuto && rules.strictChartAi) {
-    const sc = Number(rec.score);
-    const chk = Number(rec.checklistPassed) || 0;
-    const cg = String(rec.convictionGrade || '').toUpperCase();
-    if (!(sc >= rules.minScoreBuy || sc <= rules.maxScoreSell)) {
-      return { ok: false, reason: `Strict Chart AI: score ${sc} outside >=${rules.minScoreBuy}/<=${rules.maxScoreSell}` };
-    }
-    if (chk < rules.minChecklist) {
-      return { ok: false, reason: `Strict Chart AI: SMC ${chk}/9 < ${rules.minChecklist}/9` };
-    }
-    if (!(cg === 'A+' || cg === 'A')) {
-      return { ok: false, reason: `Strict Chart AI: LIVE requires A/A+ conviction (got ${cg || 'NONE'})` };
-    }
-    if (rec.mtfAlign && !rec.mtfAlign.aligned) {
-      return { ok: false, reason: `MTF/Overview conflict: ${(rec.mtfAlign.conflicts || [])[0] || 'unaligned'}` };
-    }
+  if (isAuto) {
+    const gate = checkLiveExecutionGate({
+      score: rec.score,
+      checklistPassed: rec.checklistPassed,
+      convictionGrade: rec.convictionGrade,
+      newsRisk: rec.newsRisk || 'LOW',
+      mtfAlign: rec.mtfAlign || null,
+      costPctOfRisk: Number(rec.costEst?.costPctOfRisk) || 0,
+      tf: recTf,
+      settings: account.settings,
+    });
+    if (!gate.ok) return { ok: false, reason: gate.reason };
   }
   const eq = liveEquityOf(account, trades);
   if (eq.openCount >= (account.settings.maxOpen || 5)) return { ok: false, reason: 'Max open reached' };
   const today = new Date().toISOString().slice(0, 10);
-  if (account.dailyLossDate === today && account.dailyLossUsd >= account.startingBalance * ((account.settings.dailyLossCapPct || 1) / 100)) {
-    return { ok: false, reason: `Daily loss cap hit — protecting $${Math.round(account.startingBalance || 100000).toLocaleString('en-US')} fund` };
+  const dailyCapUsd = (account.startingBalance || 100000) * ((account.settings.dailyLossCapPct || 1) / 100);
+  const realizedDailyLoss = account.dailyLossDate === today ? (Number(account.dailyLossUsd) || 0) : 0;
+  const floatingLoss = Math.max(0, -eq.unrealizedUsd);
+  if (realizedDailyLoss + floatingLoss >= dailyCapUsd) {
+    return { ok: false, reason: `Daily loss cap hit (realized ${realizedDailyLoss.toFixed(2)} + floating ${floatingLoss.toFixed(2)} >= ${dailyCapUsd.toFixed(2)}) — protecting fund` };
   }
   if (rec.newsRisk === 'HIGH') return { ok: false, reason: 'High-impact news block' };
 
@@ -806,6 +956,21 @@ async function armPlan(env, account, trades, rec) {
   });
   if (!pfArm.ok) return { ok: false, blocked: pfArm.blocked, reason: pfArm.reason };
   const eq = liveEquityOf(account, trades);
+  if (eq.openCount >= (account.settings.maxOpen || 5)) return { ok: false, reason: 'Max open reached' };
+  const todayArm = new Date().toISOString().slice(0, 10);
+  const dailyCapArm = (account.startingBalance || 100000) * ((account.settings.dailyLossCapPct || 1) / 100);
+  const realizedLossArm = account.dailyLossDate === todayArm ? (Number(account.dailyLossUsd) || 0) : 0;
+  if (realizedLossArm + Math.max(0, -eq.unrealizedUsd) >= dailyCapArm) {
+    return { ok: false, reason: 'Daily loss cap hit — arming blocked' };
+  }
+  if (rec.newsRisk === 'HIGH') return { ok: false, reason: 'High-impact news block' };
+  if (rules.strictChartAi) {
+    const chk = Number(rec.checklistPassed) || 0;
+    if (chk < rules.minChecklist) return { ok: false, reason: `Strict Chart AI: SMC ${chk}/9 < ${rules.minChecklist}/9` };
+    if (rec.mtfAlign && !rec.mtfAlign.aligned) {
+      return { ok: false, reason: `MTF/Overview conflict: ${(rec.mtfAlign.conflicts || [])[0] || 'unaligned'}` };
+    }
+  }
   const qUsd = quoteToUsd(typeof pair === 'object' ? pair : { group: rec.group, label: rec.display }, rec.entry, account.settings);
   const unitCostArm = estimateMarketCosts(pair, { entry: rec.entry, sl: rec.sl, units: 1, quoteToUsd: qUsd, settings: account.settings });
   const sz = sizePositionForAsset({
@@ -1026,9 +1191,19 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
         if (!bars?.length) continue;
         t.lastPrice = px;
         const isLong = t.side === 'LONG';
-        if (isLong ? px <= t.currentSl : px >= t.currentSl) {
+        const lastBar = bars[bars.length - 1];
+        const rawBarTs = Number(lastBar?.t) || 0;
+        const barMs = rawBarTs > 1e11 ? rawBarTs : rawBarTs * 1000;
+        const openedMs = Date.parse(t.openedAt || '') || 0;
+        const useWick = barMs > 0 && openedMs > 0 && barMs >= openedMs;
+        const hiCheck = useWick && Number.isFinite(lastBar.h) ? Math.max(px, lastBar.h) : px;
+        const loCheck = useWick && Number.isFinite(lastBar.l) ? Math.min(px, lastBar.l) : px;
+        const hitSl = isLong ? loCheck <= t.currentSl : hiCheck >= t.currentSl;
+        const hitTp1 = !t.tp1Hit && (isLong ? hiCheck >= t.tp1 : loCheck <= t.tp1);
+        const hitTp2 = t.tp1Hit && (isLong ? hiCheck >= t.tp2 : loCheck <= t.tp2);
+        if (hitSl) {
           await closeSlice(env, account, t, t.currentSl, 1.0, t.tp1Hit ? 'TP1_BE' : 'SL', bars);
-        } else if (!t.tp1Hit && (isLong ? px >= t.tp1 : px <= t.tp1)) {
+        } else if (hitTp1) {
           if (t.canPartialClose === false || !(t.tp1CloseUnits > 0)) {
             t.status = 'PARTIAL'; t.tp1Hit = true; t.currentSl = t.entry;
             await saveSvgShot(env, 'TP1', t, bars);
@@ -1038,7 +1213,7 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
             const tp1Frac = t.initialUnits > 0 ? Math.min(0.95, t.tp1CloseUnits / t.initialUnits) : 0.5;
             await closeSlice(env, account, t, t.tp1, tp1Frac, 'TP1', bars);
           }
-        } else if (t.tp1Hit && (isLong ? px >= t.tp2 : px <= t.tp2)) {
+        } else if (hitTp2) {
           await closeSlice(env, account, t, t.tp2, 1.0, 'TP2', bars);
         } else {
           await upsertTrade(env, t);
@@ -1123,143 +1298,180 @@ export default {
   },
 
   async fetch(request, env, ctx) {
-    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-    const url = new URL(request.url);
-    const path = url.pathname;
+    const cors = buildCors(request, env);
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    try {
+      const url = new URL(request.url);
+      const path = url.pathname;
 
-    if (path === '/' || path === '/health') {
-      const a = await getAccount(env);
-      return jsonRes({ ok: true, engine: 'QUANT_FULL_V32', service: 'investmant-autodemo-cron', enforcedRules: getEnforcedRules(a.settings), cronRuns: a.cronRuns, lastCronAt: a.lastCronAt, serverTimeIst: fmtIst() });
-    }
-
-    if (path === '/api/state') {
-      const [account, recs, trades, evRes, shRes, learned] = await Promise.all([
-        getAccount(env),
-        getAllRecs(env),
-        getAllTrades(env),
-        env.DB.prepare('SELECT id, at, kind, symbol, message FROM events_log ORDER BY at DESC LIMIT 40').all(),
-        env.DB.prepare('SELECT shot_id, trade_id, symbol, display, phase, captured_at, captured_ist, pnl_usd, cost_usd, score, win_prob_pct FROM screenshots ORDER BY captured_at DESC LIMIT 80').all(),
-        getD1LearnedSummary(env),
-      ]);
-      const live = liveEquityOf(account, trades);
-      return jsonRes({ ok: true, engine: 'QUANT_FULL_V32', enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, recommendations: recs, trades, events: evRes.results || [], shots: shRes.results || [] });
-    }
-
-    if (path.startsWith('/api/shot/')) {
-      const shotId = decodeURIComponent(path.slice('/api/shot/'.length));
-      const row = await env.DB.prepare('SELECT svg FROM screenshots WHERE shot_id = ?').bind(shotId).first();
-      if (!row?.svg) return new Response('Not found', { status: 404, headers: CORS });
-      return new Response(row.svg, { status: 200, headers: { ...CORS, 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=86400' } });
-    }
-
-    if (path === '/api/scan-now' && request.method === 'POST') {
-      const res = await runBatchCycle(env, 'manual', 5);
-      return jsonRes({ ok: true, ...res });
-    }
-
-    if (path === '/api/take' && request.method === 'POST') {
-      const lockOwner = await acquireCycleLock(env, 20000);
-      if (!lockOwner) return jsonRes({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409);
-      try {
-        const body = await request.json().catch(() => ({}));
-        const [account, trades, recs] = await Promise.all([getAccount(env), getAllTrades(env), getAllRecs(env)]);
-        const rec = recs.find((r) => r.recId === body.recId);
-        if (!rec) return jsonRes({ ok: false, reason: 'Recommendation not found' }, 404);
-        const bars = PAIR_MAP[rec.symbol] ? await fetchBarsForPair(PAIR_MAP[rec.symbol], rec.tf) : null;
-        const px = bars?.[bars.length - 1]?.c || rec.price;
-        const res = await openTrade(env, account, trades, rec, px, bars, 'MANUAL SERVER DEMO', { isAuto: false });
-        if (res.ok) await saveAccount(env, account);
-        return jsonRes(res, res.ok ? 200 : 400);
-      } finally {
-        await releaseCycleLock(env, lockOwner);
+      if (path === '/' || path === '/health') {
+        const a = await getAccount(env);
+        return jsonResCors({ ok: true, engine: ALIGNED_ENGINE_VERSION, service: 'investmant-autodemo-cron', enforcedRules: getEnforcedRules(a.settings), cronRuns: a.cronRuns, lastCronAt: a.lastCronAt, serverTimeIst: fmtIst() }, 200, cors);
       }
-    }
 
-    if (path === '/api/arm' && request.method === 'POST') {
-      const lockOwner = await acquireCycleLock(env, 20000);
-      if (!lockOwner) return jsonRes({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409);
-      try {
-        const body = await request.json().catch(() => ({}));
-        const [account, trades, recs] = await Promise.all([getAccount(env), getAllTrades(env), getAllRecs(env)]);
-        const rec = recs.find((r) => r.recId === body.recId);
-        if (!rec) return jsonRes({ ok: false, reason: 'Recommendation not found' }, 404);
-        const res = await armPlan(env, account, trades, rec);
-        return jsonRes(res, res.ok ? 200 : 400);
-      } finally {
-        await releaseCycleLock(env, lockOwner);
-      }
-    }
-
-    if (path === '/api/close' && request.method === 'POST') {
-      const lockOwner = await acquireCycleLock(env, 20000);
-      if (!lockOwner) return jsonRes({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409);
-      try {
-        const body = await request.json().catch(() => ({}));
-        const [account, trades] = await Promise.all([getAccount(env), getAllTrades(env)]);
-        const t = trades.find((x) => x.id === body.tradeId);
-        if (!t) return jsonRes({ ok: false, reason: 'Trade not found' }, 404);
-        if (t.status === 'ARMED') {
-          t.status = 'CANCELLED'; t.exitReason = 'MANUAL_CANCEL'; await upsertTrade(env, t);
-          return jsonRes({ ok: true, trade: t });
-        }
-        const bars = PAIR_MAP[t.symbol] ? await fetchBarsForPair(PAIR_MAP[t.symbol], t.tf) : null;
-        const px = bars?.[bars.length - 1]?.c || t.lastPrice || t.entry;
-        await closeSlice(env, account, t, px, 1.0, 'MANUAL', bars);
-        await saveAccount(env, account);
-        return jsonRes({ ok: true, trade: t });
-      } finally {
-        await releaseCycleLock(env, lockOwner);
-      }
-    }
-
-    if (path === '/api/settings' && request.method === 'POST') {
-      const lockOwner = await acquireCycleLock(env, 15000);
-      if (!lockOwner) return jsonRes({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409);
-      try {
-        const body = await request.json().catch(() => ({}));
-        const account = await getAccount(env);
-        const allowed = ['autoTrade', 'allowConditionalArm', 'strictChartAi', 'multiTf', 'allowedMarkets', 'maxOpenPerSymbol', 'maxPerSymbol', 'maxCostPctOfRisk', 'reentryCooldownMin', 'minScoreBuy', 'maxScoreSell', 'minChecklist', 'spotMaxMarginUsd', 'dynamicRisk', 'minRiskUsd', 'maxRiskUsd', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'fxMaxLev', 'usdInr', 'tf', 'fxCommissionMode'];
-        for (const k of allowed) {
-          if (k in body) account.settings[k] = k === 'allowedMarkets' ? normalizeAllowedMarkets(body[k]) : body[k];
-        }
-        await saveAccount(env, account);
-        return jsonRes({ ok: true, settings: account.settings });
-      } finally {
-        await releaseCycleLock(env, lockOwner);
-      }
-    }
-
-    if (path === '/api/reset' && request.method === 'POST') {
-      const lockOwner = await acquireCycleLock(env, 20000);
-      if (!lockOwner) return jsonRes({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409);
-      try {
-        const body = await request.json().catch(() => ({}));
-        const bal = Math.max(50, Number(body.balance) || 100000);
-        const now = new Date().toISOString();
-        await ensureLearnedSchema(env);
-        await Promise.all([
-          env.DB.prepare('DELETE FROM recommendations').run(),
-          env.DB.prepare('DELETE FROM trades').run(),
-          env.DB.prepare('DELETE FROM events_log').run(),
-          env.DB.prepare('DELETE FROM screenshots').run(),
-          env.DB.prepare('DELETE FROM learned_edge').run(),
+      if (path === '/api/state') {
+        const auth = await checkAdminAuth(request, env);
+        if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
+        const [account, recs, trades, evRes, shRes, learned] = await Promise.all([
+          getAccount(env),
+          getAllRecs(env),
+          getAllTrades(env),
+          env.DB.prepare('SELECT id, at, kind, symbol, message FROM events_log ORDER BY at DESC LIMIT 40').all(),
+          env.DB.prepare('SELECT shot_id, trade_id, symbol, display, phase, captured_at, captured_ist, pnl_usd, cost_usd, score, win_prob_pct FROM screenshots ORDER BY captured_at DESC LIMIT 80').all(),
+          getD1LearnedSummary(env),
         ]);
-        const acc = await getAccount(env);
-        acc.startingBalance = bal; acc.cashUsd = bal; acc.lockedMarginUsd = 0;
-        acc.grossRealizedPnlUsd = 0; acc.realizedPnlUsd = 0;
-        acc.totalFeesUsd = 0; acc.totalSpreadUsd = 0; acc.totalSlippageUsd = 0;
-        acc.peakEquityUsd = bal; acc.maxDrawdownPct = 0;
-        acc.dailyLossDate = now.slice(0, 10); acc.dailyLossUsd = 0; acc.cursorIdx = 0;
-        if (body.freshStart) acc.cronRuns = 0;
-        if (body.resetSettings !== false) acc.settings = { ...DEFAULT_SETTINGS };
-        await saveAccount(env, acc);
-        await addEvent(env, 'reset', '', `Fresh reset 24x7 server demo account to $${bal.toFixed(2)} (all old trades & learned data cleared)`);
-        return jsonRes({ ok: true, account: acc });
-      } finally {
-        await releaseCycleLock(env, lockOwner);
+        const live = liveEquityOf(account, trades);
+        return jsonResCors({ ok: true, engine: ALIGNED_ENGINE_VERSION, enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, recommendations: recs, trades, events: evRes.results || [], shots: shRes.results || [] }, 200, cors);
       }
-    }
 
-    return jsonRes({ error: 'Not found' }, 404);
+      if (path.startsWith('/api/shot/')) {
+        const auth = await checkAdminAuth(request, env);
+        if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
+        let shotId;
+        try { shotId = decodeURIComponent(path.slice('/api/shot/'.length)); } catch {
+          return new Response('Bad shot ID', { status: 400, headers: cors });
+        }
+        if (!/^[A-Za-z0-9_-]{4,80}$/.test(shotId)) return new Response('Bad shot ID', { status: 400, headers: cors });
+        const row = await env.DB.prepare('SELECT svg FROM screenshots WHERE shot_id = ?').bind(shotId).first();
+        if (!row?.svg) return new Response('Not found', { status: 404, headers: cors });
+        return new Response(row.svg, {
+          status: 200,
+          headers: {
+            ...cors,
+            'Content-Type': 'image/svg+xml; charset=utf-8',
+            'Content-Security-Policy': "default-src 'none'; sandbox",
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'private, max-age=86400',
+          },
+        });
+      }
+
+      if (path.startsWith('/api/') && request.method === 'POST') {
+        const auth = await checkAdminAuth(request, env);
+        if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
+      }
+
+      if (path === '/api/scan-now' && request.method === 'POST') {
+        const res = await runBatchCycle(env, 'manual', 5);
+        return jsonResCors({ ok: true, ...res }, 200, cors);
+      }
+
+      if (path === '/api/take' && request.method === 'POST') {
+        const lockOwner = await acquireCycleLock(env, 20000);
+        if (!lockOwner) return jsonResCors({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409, cors);
+        try {
+          const body = await request.json().catch(() => ({}));
+          const [account, trades, recs] = await Promise.all([getAccount(env), getAllTrades(env), getAllRecs(env)]);
+          const rec = recs.find((r) => r.recId === body.recId);
+          if (!rec) return jsonResCors({ ok: false, reason: 'Recommendation not found' }, 404, cors);
+          const bars = PAIR_MAP[rec.symbol] ? await fetchBarsForPair(PAIR_MAP[rec.symbol], rec.tf) : null;
+          const px = bars?.[bars.length - 1]?.c || rec.price;
+          const res = await openTrade(env, account, trades, rec, px, bars, 'MANUAL SERVER DEMO', { isAuto: false });
+          if (res.ok) await saveAccount(env, account);
+          return jsonResCors(res, res.ok ? 200 : 400, cors);
+        } finally {
+          await releaseCycleLock(env, lockOwner);
+        }
+      }
+
+      if (path === '/api/arm' && request.method === 'POST') {
+        const lockOwner = await acquireCycleLock(env, 20000);
+        if (!lockOwner) return jsonResCors({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409, cors);
+        try {
+          const body = await request.json().catch(() => ({}));
+          const [account, trades, recs] = await Promise.all([getAccount(env), getAllTrades(env), getAllRecs(env)]);
+          const rec = recs.find((r) => r.recId === body.recId);
+          if (!rec) return jsonResCors({ ok: false, reason: 'Recommendation not found' }, 404, cors);
+          const res = await armPlan(env, account, trades, rec);
+          return jsonResCors(res, res.ok ? 200 : 400, cors);
+        } finally {
+          await releaseCycleLock(env, lockOwner);
+        }
+      }
+
+      if (path === '/api/close' && request.method === 'POST') {
+        const lockOwner = await acquireCycleLock(env, 20000);
+        if (!lockOwner) return jsonResCors({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409, cors);
+        try {
+          const body = await request.json().catch(() => ({}));
+          const [account, trades] = await Promise.all([getAccount(env), getAllTrades(env)]);
+          const t = trades.find((x) => x.id === body.tradeId);
+          if (!t) return jsonResCors({ ok: false, reason: 'Trade not found' }, 404, cors);
+          if (t.status === 'ARMED') {
+            t.status = 'CANCELLED'; t.exitReason = 'MANUAL_CANCEL'; await upsertTrade(env, t);
+            return jsonResCors({ ok: true, trade: t }, 200, cors);
+          }
+          const bars = PAIR_MAP[t.symbol] ? await fetchBarsForPair(PAIR_MAP[t.symbol], t.tf) : null;
+          const px = bars?.[bars.length - 1]?.c || t.lastPrice || t.entry;
+          await closeSlice(env, account, t, px, 1.0, 'MANUAL', bars);
+          await saveAccount(env, account);
+          return jsonResCors({ ok: true, trade: t }, 200, cors);
+        } finally {
+          await releaseCycleLock(env, lockOwner);
+        }
+      }
+
+      if (path === '/api/settings' && request.method === 'POST') {
+        const lockOwner = await acquireCycleLock(env, 15000);
+        if (!lockOwner) return jsonResCors({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409, cors);
+        try {
+          const body = await request.json().catch(() => ({}));
+          if (!body || typeof body !== 'object') return jsonResCors({ ok: false, error: 'Invalid settings payload' }, 400, cors);
+          const account = await getAccount(env);
+          const allowed = ['autoTrade', 'allowConditionalArm', 'strictChartAi', 'multiTf', 'allowedMarkets', 'maxOpenPerSymbol', 'maxPerSymbol', 'maxCostPctOfRisk', 'reentryCooldownMin', 'minScoreBuy', 'maxScoreSell', 'minChecklist', 'spotMaxMarginUsd', 'dynamicRisk', 'minRiskUsd', 'maxRiskUsd', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'fxMaxLev', 'usdInr', 'tf', 'fxCommissionMode'];
+          const next = { ...account.settings };
+          for (const k of allowed) {
+            if (!(k in body)) continue;
+            if (!isValidSettingValue(k, body[k])) return jsonResCors({ ok: false, error: `Invalid value for ${k}` }, 400, cors);
+            next[k] = k === 'allowedMarkets' ? normalizeAllowedMarkets(body[k]) : body[k];
+          }
+          if (Number(next.minRiskUsd) > Number(next.maxRiskUsd)) {
+            return jsonResCors({ ok: false, error: 'minRiskUsd cannot exceed maxRiskUsd' }, 400, cors);
+          }
+          account.settings = next;
+          await saveAccount(env, account);
+          return jsonResCors({ ok: true, settings: account.settings }, 200, cors);
+        } finally {
+          await releaseCycleLock(env, lockOwner);
+        }
+      }
+
+      if (path === '/api/reset' && request.method === 'POST') {
+        const lockOwner = await acquireCycleLock(env, 20000);
+        if (!lockOwner) return jsonResCors({ ok: false, reason: 'Busy — scan cycle running, retry in a moment' }, 409, cors);
+        try {
+          const body = await request.json().catch(() => ({}));
+          const rawBal = Number(body.balance);
+          const bal = Number.isFinite(rawBal) && rawBal >= 50 && rawBal <= 100_000_000 ? rawBal : 100000;
+          const now = new Date().toISOString();
+          await ensureLearnedSchema(env);
+          await Promise.all([
+            env.DB.prepare('DELETE FROM recommendations').run(),
+            env.DB.prepare('DELETE FROM trades').run(),
+            env.DB.prepare('DELETE FROM events_log').run(),
+            env.DB.prepare('DELETE FROM screenshots').run(),
+            env.DB.prepare('DELETE FROM learned_edge').run(),
+          ]);
+          const acc = await getAccount(env);
+          acc.startingBalance = bal; acc.cashUsd = bal; acc.lockedMarginUsd = 0;
+          acc.grossRealizedPnlUsd = 0; acc.realizedPnlUsd = 0;
+          acc.totalFeesUsd = 0; acc.totalSpreadUsd = 0; acc.totalSlippageUsd = 0;
+          acc.peakEquityUsd = bal; acc.maxDrawdownPct = 0;
+          acc.dailyLossDate = now.slice(0, 10); acc.dailyLossUsd = 0; acc.cursorIdx = 0;
+          if (body.freshStart) acc.cronRuns = 0;
+          if (body.resetSettings !== false) acc.settings = { ...DEFAULT_SETTINGS };
+          await saveAccount(env, acc);
+          await addEvent(env, 'reset', '', `Fresh reset 24x7 server demo account to ${bal.toFixed(2)} (all old trades & learned data cleared)`);
+          return jsonResCors({ ok: true, account: acc }, 200, cors);
+        } finally {
+          await releaseCycleLock(env, lockOwner);
+        }
+      }
+
+      return jsonResCors({ error: 'Not found' }, 404, cors);
+    } catch (err) {
+      console.error(JSON.stringify({ event: 'fetch_error', msg: err?.message || String(err) }));
+      return jsonResCors({ ok: false, error: 'Internal server error' }, 500, cors);
+    }
   },
 };

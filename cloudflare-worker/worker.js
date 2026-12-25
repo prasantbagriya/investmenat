@@ -27,6 +27,7 @@ async function fetchYahooChart(symbol, interval = '1m', range = '1d') {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
           Accept: 'application/json',
         },
+        signal: AbortSignal.timeout(8000),
       });
       if (res.ok) {
         return await res.json();
@@ -43,9 +44,9 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
-
-    const url = new URL(request.url);
-    const path = url.pathname;
+    try {
+      const url = new URL(request.url);
+      const path = url.pathname;
 
     if (path === '/' || path === '/health') {
       return jsonResponse({ status: 'ok', service: 'investmant-market-proxy' });
@@ -103,7 +104,7 @@ export default {
       const q = res0?.indicators?.quote?.[0] || {};
       const bars = [];
       for (let i = 0; i < ts.length; i++) {
-        if (q.open?.[i] != null && q.close?.[i] != null) {
+        if (q.open?.[i] != null && q.high?.[i] != null && q.low?.[i] != null && q.close?.[i] != null) {
           bars.push({
             timestamp: ts[i],
             open: q.open[i],
@@ -127,7 +128,7 @@ export default {
       try {
         const res = await fetch(
           `https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&newsCount=0`,
-          { headers: { 'User-Agent': 'Mozilla/5.0' } }
+          { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000) }
         );
         if (!res.ok) return jsonResponse([], res.status);
         const data = await res.json();
@@ -142,27 +143,30 @@ export default {
             exch: x.exchange || (x.symbol.endsWith('.NS') ? 'NSE' : x.symbol.endsWith('.BO') ? 'BSE' : 'MKT'),
           }));
         return jsonResponse(suggestions, 200, 60);
-      } catch (err) {
-        return jsonResponse({ error: err.message }, 500);
+      } catch {
+        return jsonResponse({ error: 'Symbol search failed' }, 502);
       }
     }
 
-    // 4. TradingView India Batch Scanner Proxy
+    // 4. TradingView India Batch Scanner Proxy (streamed with size cap)
     if (path === '/api/tv-india' && request.method === 'POST') {
       try {
+        const contentLen = Number(request.headers.get('content-length') || '0');
+        if (contentLen > 65536) return jsonResponse({ error: 'Payload too large' }, 413);
         const body = await request.text();
+        if (body.length > 65536) return jsonResponse({ error: 'Payload too large' }, 413);
         const res = await fetch('https://scanner.tradingview.com/india/scan', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0' },
+          signal: AbortSignal.timeout(8000),
           body,
         });
-        const text = await res.text();
-        return new Response(text, {
+        return new Response(res.body, {
           status: res.status,
           headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8' },
         });
-      } catch (err) {
-        return jsonResponse({ error: err.message }, 500);
+      } catch {
+        return jsonResponse({ error: 'Market scanner proxy failed' }, 502);
       }
     }
 
@@ -171,15 +175,19 @@ export default {
       try {
         const res = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', {
           headers: { 'User-Agent': 'InvestMantCalendarProxy/1.0', Accept: 'application/json' },
+          signal: AbortSignal.timeout(8000),
         });
         if (!res.ok) return jsonResponse({ error: `FF HTTP ${res.status}`, events: [] }, res.status);
         const data = await res.json();
         return jsonResponse(Array.isArray(data) ? data : [], 200, 300);
-      } catch (err) {
-        return jsonResponse({ error: err.message, events: [] }, 502);
+      } catch {
+        return jsonResponse({ error: 'Forex Factory proxy failed', events: [] }, 502);
       }
     }
 
     return jsonResponse({ error: 'Not found' }, 404);
+    } catch {
+      return jsonResponse({ error: 'Internal worker error' }, 500);
+    }
   },
 };

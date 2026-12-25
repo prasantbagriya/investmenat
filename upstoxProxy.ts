@@ -1,5 +1,10 @@
 import express from "express";
 
+const safeJson = async (response: Response) => {
+  const txt = await response.text();
+  try { return JSON.parse(txt); } catch { return { error: `Upstream returned non-JSON (${response.status})` }; }
+};
+
 export function setupUpstoxRoutes(app: express.Application) {
   // --- UPSTOX BROKER API PROXIES (PHASE 1) ---
 
@@ -28,18 +33,15 @@ export function setupUpstoxRoutes(app: express.Application) {
         body: params
       });
 
-      const data = await response.json();
+      const data = await safeJson(response);
       if (!response.ok) {
         const errorMsg = data.errors?.[0]?.message || 'Failed to exchange token';
-        if (data.errors?.[0]?.errorCode === 'UDAPI100068') {
-            throw new Error(`${errorMsg} -> Sent Redirect URI: '${redirect_uri}', Sent Client ID: '${client_id}'`);
-        }
-        throw new Error(errorMsg);
+        return res.status(response.status).json({ error: errorMsg });
       }
       res.json(data);
     } catch (err: any) {
-      console.error("[Upstox API] Token Error:", err);
-      res.status(500).json({ error: err.message });
+      console.error("[Upstox API] Token Error:", err?.message || err);
+      res.status(500).json({ error: "Failed to exchange Upstox token" });
     }
   });
 
@@ -149,53 +151,67 @@ export function setupUpstoxRoutes(app: express.Application) {
       const token = req.headers.authorization;
       if (!token) return res.status(401).json({ error: "Missing authorization token" });
 
-      const category = req.query.category || 'positions';
+      const category = String(req.query.category || 'positions');
       const instrument_keys = req.query.instrument_keys;
-      
-      let url = `https://api.upstox.com/v2/news?category=${category}`;
-      if (instrument_keys) url += `&instrument_keys=${encodeURIComponent(instrument_keys as string)}`;
+      const symbol = req.query.symbol as string | undefined;
+
+      let url = `https://api.upstox.com/v2/news?category=${encodeURIComponent(category)}`;
+      if (symbol) {
+        url = `https://api.upstox.com/v2/market-news/instrument?instrument_key=${encodeURIComponent(symbol)}`;
+      } else if (instrument_keys) {
+        url += `&instrument_keys=${encodeURIComponent(instrument_keys as string)}`;
+      }
 
       const response = await fetch(url, {
         headers: {
           'Api-Version': '2.0',
           'Authorization': token,
           'Accept': 'application/json'
-        }
+        },
+        signal: AbortSignal.timeout(10000)
       });
-      const data = await response.json();
+      const data = await safeJson(response);
       res.status(response.status).json(data);
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: "Failed to fetch Upstox news" });
     }
   });
-  // 4e. Fetch Fundamentals
+  // 4e. Fetch Fundamentals (allowlisted endpoints to prevent path traversal)
+  const ALLOWED_FUNDAMENTAL_ENDPOINTS = new Set([
+    'company-essential', 'financials', 'balance-sheet', 'income-statement',
+    'cash-flow', 'ratios', 'shareholding', 'peers', 'corporate-actions', 'summary'
+  ]);
   app.get("/api/upstox/fundamentals/:endpoint(*)", async (req, res) => {
     try {
       const token = req.headers.authorization;
       if (!token) return res.status(401).json({ error: "Missing authorization token" });
 
-      const endpoint = req.params.endpoint;
+      const endpoint = String(req.params.endpoint || '').replace(/^\/+|\/+$/g, '');
+      if (!ALLOWED_FUNDAMENTAL_ENDPOINTS.has(endpoint)) {
+        return res.status(400).json({ error: "Unsupported fundamentals endpoint" });
+      }
       const instrument_key = req.query.instrument_key as string;
-      let url = `https://api.upstox.com/v2/fundamentals/${endpoint}`;
+      let url = `https://api.upstox.com/v2/fundamentals/${encodeURIComponent(endpoint)}`;
       if (instrument_key) {
-        // extract ISIN if format is NSE_EQ|INE...
         const isin = instrument_key.includes('|') ? instrument_key.split('|')[1] : instrument_key;
-        url = `https://api.upstox.com/v2/fundamentals/${isin}/${endpoint}`;
+        if (!/^[A-Z0-9]{8,20}$/i.test(isin)) {
+          return res.status(400).json({ error: "Invalid instrument ISIN" });
+        }
+        url = `https://api.upstox.com/v2/fundamentals/${encodeURIComponent(isin)}/${encodeURIComponent(endpoint)}`;
       }
 
-      console.log(`[Fundamentals Proxy] Fetching: ${url}`);
       const response = await fetch(url, {
         headers: {
           'Api-Version': '2.0',
           'Authorization': token,
           'Accept': 'application/json'
-        }
+        },
+        signal: AbortSignal.timeout(10000)
       });
-      const data = await response.json();
-      console.log(`[Fundamentals Proxy] Status: ${response.status}, Data:`, JSON.stringify(data));
+      const data = await safeJson(response);
       res.status(response.status).json(data);
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: "Failed to fetch fundamentals" });
     }
   });
 
@@ -241,11 +257,10 @@ export function setupUpstoxRoutes(app: express.Application) {
           'Accept': 'application/json'
         }
       });
-      const data = await response.json();
-      console.log(`[Option Chain] Req: ${instrument_key} | ${expiry_date} | Res Status: ${response.status} | Data length: ${data?.data?.length || 0}`, data.errors ? JSON.stringify(data.errors) : '');
+      const data = await safeJson(response);
       res.status(response.status).json(data);
     } catch (err: any) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: "Failed to fetch option chain" });
     }
   });
 
@@ -391,31 +406,6 @@ export function setupUpstoxRoutes(app: express.Application) {
         body: JSON.stringify(req.body)
       });
       
-      const data = await response.json();
-      res.status(response.status).json(data);
-    } catch (err: any) {
-      res.status(500).json({ error: err.message });
-    }
-  });
-
-  // 12. Market News
-  app.get("/api/upstox/news", async (req, res) => {
-    try {
-      const token = req.headers.authorization;
-      const symbol = req.query.symbol as string;
-      if (!token) return res.status(401).json({ error: "Missing authorization token" });
-
-      const url = symbol 
-        ? `https://api.upstox.com/v2/market-news/instrument?instrument_key=${encodeURIComponent(symbol)}`
-        : `https://api.upstox.com/v2/market-news/top`;
-
-      const response = await fetch(url, {
-        headers: {
-          'Api-Version': '2.0',
-          'Authorization': token,
-          'Accept': 'application/json'
-        }
-      });
       const data = await response.json();
       res.status(response.status).json(data);
     } catch (err: any) {

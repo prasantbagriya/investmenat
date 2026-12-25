@@ -24,13 +24,13 @@ export function useUserSettings(user: User | null) {
         smartApiPostbackUrl: '-',
         smartApiPrimaryIp: '127.0.0.1',
         smartApiSecondaryIp: '-',
-        smartApiKey: 'fy2JiRJ2',
+        smartApiKey: '',
         smartApiClientId: '',
         smartApiTotpSecret: '',
         smartApiIsActive: false
       };
       setUserSettings(savedSettings);
-      setIsLocked(!!savedSettings.pin);
+      setIsLocked(!!savedSettings.pin && sessionStorage.getItem('investmant_unlocked') !== 'true');
       return () => {};
     }
 
@@ -40,7 +40,11 @@ export function useUserSettings(user: User | null) {
         if (snapshot.exists()) {
           const sets = snapshot.data() as UserSettings;
           setUserSettings(sets);
-          setIsLocked(!!sets.pin);
+          if (sets.pin && sessionStorage.getItem('investmant_unlocked') !== 'true') {
+            setIsLocked(true);
+          } else if (!sets.pin) {
+            setIsLocked(false);
+          }
         } else {
           // Preset default credentials for the user in firestore on initial signup
           const defaultSets: UserSettings = {
@@ -50,7 +54,7 @@ export function useUserSettings(user: User | null) {
             smartApiPostbackUrl: '-',
             smartApiPrimaryIp: '127.0.0.1',
             smartApiSecondaryIp: '-',
-            smartApiKey: 'fy2JiRJ2',
+            smartApiKey: '',
             smartApiClientId: '',
             smartApiTotpSecret: '',
             smartApiIsActive: false

@@ -40,3 +40,11 @@ mt5_multi_bridge/data/
 mt5_multi_bridge/quantBundle.mjs
 scratch/
 
+# Secrets, local runtime state & build outputs
+*.pem
+*.key
+totp_store.json
+passenger_debug.log
+functions/lib/
+server.js.map
+

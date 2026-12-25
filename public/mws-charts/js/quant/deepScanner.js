@@ -8,10 +8,11 @@
 //   Layer 6: Memory & Delta vs Previous Analysis (via analysisHistory.js)
 
 import { trend, supportResistance, divergences, breakouts, marketStructure, chartPatterns, trendlines } from './analysis.js';
-import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, smtDivergence, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from './smc.js?v=32';
-import { analyzeSingleTf } from './mtfBrain.js?v=32';
+import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, smtDivergence, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from './smc.js?v=33';
+import { analyzeSingleTf } from './mtfBrain.js?v=33';
 import { quickSizeSummary } from './positionCalc.js';
 import { getLastAnalysis, saveAnalysisSnapshot, compareWithPrevious } from './analysisHistory.js';
+import { sliceClosedBars, getAlignedThresholds } from './alignedRules.js';
 
 /**
  * Compute technical fundamentals from daily OHLCV bars (works 100% locally with zero extra API calls!).
@@ -157,24 +158,30 @@ export function enrichTradePlan(snap) {
  */
 export async function runDeepRuleScan({ ins, tf, bars, smtBars = null, smtLabel = '', events = [], news = [], htfBars = null, persist = true, thresholds = null }) {
   const price = bars.close[bars.close.length - 1];
-  const tr = trend(bars);
-  const sr = supportResistance(bars);
-  const div = divergences(bars).slice(0, 4);
-  const bo = breakouts(bars, { length: 20, volLength: 20, scan: 10 });
-  const ms = marketStructure(bars);
-  const pat = chartPatterns(bars);
-  const tls = trendlines(bars);
-  const fvg = fairValueGaps(bars);
-  const ob = orderBlocks(bars);
-  const liq = liquiditySweeps(bars);
-  const rng = dealingRange(bars);
-  const ifvgData = inverseFvgAndBpr(bars);
-  const brkData = breakerBlocks(bars);
-  const idms = inducementPoints(bars, ob.active || []);
-  const candle = candlestickTrigger(bars);
-  const indSig = indicatorSignals(bars);
+  const evalBars = sliceClosedBars(bars);
+  const evalHtfBars = htfBars ? sliceClosedBars(htfBars) : null;
+  const evalSmtBars = smtBars ? sliceClosedBars(smtBars) : null;
+  const formingBarDropped = (evalBars?.close?.length || 0) < (bars?.close?.length || 0);
+  const th = getAlignedThresholds(thresholds || {}, tf);
+
+  const tr = trend(evalBars);
+  const sr = supportResistance(evalBars);
+  const div = divergences(evalBars).slice(0, 4);
+  const bo = breakouts(evalBars, { length: 20, volLength: 20, scan: 10 });
+  const ms = marketStructure(evalBars);
+  const pat = chartPatterns(evalBars);
+  const tls = trendlines(evalBars);
+  const fvg = fairValueGaps(evalBars);
+  const ob = orderBlocks(evalBars);
+  const liq = liquiditySweeps(evalBars);
+  const rng = dealingRange(evalBars);
+  const ifvgData = inverseFvgAndBpr(evalBars);
+  const brkData = breakerBlocks(evalBars);
+  const idms = inducementPoints(evalBars, ob.active || []);
+  const candle = candlestickTrigger(evalBars);
+  const indSig = indicatorSignals(evalBars);
   const kz = sessionKillzone(ins);
-  const smt = smtBars ? smtDivergence(bars, smtBars, smtLabel) : { available: false, signals: [] };
+  const smt = evalSmtBars ? smtDivergence(evalBars, evalSmtBars, smtLabel) : { available: false, signals: [] };
 
   const conf = computeConfluence({
     price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, smt, events,
@@ -186,15 +193,16 @@ export async function runDeepRuleScan({ ins, tf, bars, smtBars = null, smtLabel 
   });
   const verdict = solidVerdict({
     price, tr, sr, bo, ms, pat, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt, kz, checklist, conf,
-    minScoreBuy: thresholds?.minScoreBuy ?? 64,
-    maxScoreSell: thresholds?.maxScoreSell ?? 36,
-    minChecklist: thresholds?.minChecklist ?? 5,
+    minScoreBuy: thresholds?.minScoreBuy ?? th.minScoreBuy,
+    maxScoreSell: thresholds?.maxScoreSell ?? th.maxScoreSell,
+    minChecklist: thresholds?.minChecklist ?? th.minChecklist,
   });
 
-  // Layer 1 Fundamentals (daily bars preferred if available, else current bars)
-  const fundamentals = computeFundamentalsFromBars(htfBars || bars);
-  const htfReport = htfBars ? analyzeSingleTf('HTF', htfBars) : null;
-  const curReport = analyzeSingleTf(tf, bars);
+  // Layer 1 Fundamentals (daily bars preferred; flag intraday approximation when HTF daily missing)
+  const fundamentals = computeFundamentalsFromBars(evalHtfBars || evalBars);
+  if (fundamentals?.available && !evalHtfBars && tf !== '1D') fundamentals.isIntradayApprox = true;
+  const htfReport = evalHtfBars ? analyzeSingleTf('HTF', evalHtfBars) : null;
+  const curReport = analyzeSingleTf(tf, evalBars);
 
   const partialSnap = { ins, tf, price, tr, bo, ms, pat, liq, ob, fvg, ifvgData, brkData, indSig, verdict };
   const tradeType = classifyTradeType(partialSnap);
@@ -230,6 +238,7 @@ export async function runDeepRuleScan({ ins, tf, bars, smtBars = null, smtLabel 
     bbState: indSig?.bb ? (indSig.bb.squeeze ? `SQUEEZE (${indSig.bb.bwPercentile}p)` : indSig.bb.bandWalk) : 'n/a',
     regime: fundamentals?.available ? fundamentals.regime : '—',
     plan: enrichedPlan,
+    formingBarDropped,
   };
 
   const delta = compareWithPrevious(prev, record);
@@ -242,7 +251,7 @@ export async function runDeepRuleScan({ ins, tf, bars, smtBars = null, smtLabel 
     htfReport,
     curReport,
     snap: {
-      ins, tf, barsCount: bars.close.length, price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, kz, checklist, smt, events, news, conf, verdict, fundamentals, tradeType, enrichedPlan, delta,
+      ins, tf, barsCount: evalBars.close.length, formingBarDropped, price, tr, sr, div, bo, ms, pat, tls, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, kz, checklist, smt, events, news, conf, verdict, fundamentals, tradeType, enrichedPlan, delta,
     },
   };
 }

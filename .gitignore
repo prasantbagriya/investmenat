@@ -43,8 +43,11 @@ scratch/
 # Secrets, local runtime state & build outputs
 *.pem
 *.key
+*.sqlite
 totp_store.json
+firestore_sync.json
 passenger_debug.log
 functions/lib/
 server.js.map
+.antigravity/
 

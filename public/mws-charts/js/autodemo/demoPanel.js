@@ -60,7 +60,7 @@ import {
   getServerDemoToken,
   setServerDemoToken,
   getNewAlertEvents,
-} from './serverClient.js?v=33';
+} from './serverClient.js?v=34';
 
 function askParentGemini(question, context) {
   return new Promise((resolve, reject) => {

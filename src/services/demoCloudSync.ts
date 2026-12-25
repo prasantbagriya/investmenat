@@ -144,6 +144,25 @@ export function initDemoCloudSyncBridge() {
       } else if (d.type === 'INVESTMANT_DEMO_GET_SHOT') {
         const res = await handleGetShot(String(d.shotId || ''));
         src.postMessage({ type: 'INVESTMANT_DEMO_GET_SHOT_RES', requestId: d.requestId, ...res }, ev.origin);
+      } else if (d.type === 'INVESTMANT_DEMO_GET_ID_TOKEN') {
+        const user = auth.currentUser;
+        if (user && !user.isAnonymous) {
+          const idToken = await user.getIdToken();
+          src.postMessage({
+            type: 'INVESTMANT_DEMO_GET_ID_TOKEN_RES',
+            requestId: d.requestId,
+            ok: true,
+            idToken,
+            email: user.email || '',
+          }, ev.origin);
+        } else {
+          src.postMessage({
+            type: 'INVESTMANT_DEMO_GET_ID_TOKEN_RES',
+            requestId: d.requestId,
+            ok: false,
+            reason: 'Sign in with Google to auto-unlock 24x7 Demo',
+          }, ev.origin);
+        }
       }
     } catch (err: any) {
       src.postMessage({

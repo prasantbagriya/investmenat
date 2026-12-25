@@ -16,11 +16,39 @@ export function clearShotBlobCache() {
   }
   _shotBlobCache.clear();
 }
+let _fbTokCache = { tok: '', expMs: 0 };
+function requestParentIdToken(timeoutMs = 2500) {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined' || !window.parent || window.parent === window) return resolve('');
+    const requestId = 'fbtok_' + Math.random().toString(36).slice(2, 9);
+    const tm = setTimeout(() => { window.removeEventListener('message', onMsg); resolve(''); }, timeoutMs);
+    function onMsg(ev) {
+      if (ev.origin !== window.location.origin || ev.source !== window.parent) return;
+      const d = ev.data;
+      if (!d || d.type !== 'INVESTMANT_DEMO_GET_ID_TOKEN_RES' || d.requestId !== requestId) return;
+      clearTimeout(tm);
+      window.removeEventListener('message', onMsg);
+      resolve(d.ok && typeof d.idToken === 'string' ? d.idToken.trim() : '');
+    }
+    window.addEventListener('message', onMsg);
+    window.parent.postMessage({ type: 'INVESTMANT_DEMO_GET_ID_TOKEN', requestId }, window.location.origin);
+  });
+}
+async function getAutoAuthToken(forceRefresh = false) {
+  if (!forceRefresh && _fbTokCache.tok && Date.now() < _fbTokCache.expMs) return _fbTokCache.tok;
+  const fbTok = await requestParentIdToken();
+  if (fbTok) {
+    _fbTokCache = { tok: fbTok, expMs: Date.now() + 25 * 60_000 };
+    return fbTok;
+  }
+  return getServerDemoToken();
+}
+
 export async function srvFetchShotBlobUrl(shotId) {
   const id = String(shotId || '');
   if (!id) return null;
   if (_shotBlobCache.has(id)) return _shotBlobCache.get(id);
-  const tok = getServerDemoToken();
+  const tok = await getAutoAuthToken();
   const headers = tok ? { Authorization: `Bearer ${tok}` } : {};
   try {
     const res = await fetch(srvShotUrl(id), { headers, cache: 'no-store', signal: AbortSignal.timeout(12000) });
@@ -46,15 +74,16 @@ export function setServerDemoToken(token) {
     const clean = String(token || '').trim();
     if (clean) sessionStorage.setItem(TOKEN_KEY, clean);
     else { sessionStorage.removeItem(TOKEN_KEY); localStorage.removeItem(TOKEN_KEY); }
+    _fbTokCache = { tok: '', expMs: 0 };
     clearShotBlobCache();
   } catch {}
 }
 
-async function reqJson(path, opts = {}) {
+async function reqJson(path, opts = {}, retried = false) {
   const isGet = !opts.method || String(opts.method).toUpperCase() === 'GET';
   const sep = path.includes('?') ? '&' : '?';
   const url = `${SERVER_DEMO_URL}${path}${isGet ? `${sep}_t=${Date.now()}` : ''}`;
-  const tok = getServerDemoToken();
+  const tok = await getAutoAuthToken(retried);
   const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
   if (tok && !headers.Authorization) headers.Authorization = `Bearer ${tok}`;
   const res = await fetch(url, {
@@ -63,6 +92,10 @@ async function reqJson(path, opts = {}) {
     headers,
     signal: AbortSignal.timeout(opts.timeoutMs || 15000),
   });
+  if (res.status === 401 && !retried && _fbTokCache.tok) {
+    _fbTokCache = { tok: '', expMs: 0 };
+    return reqJson(path, opts, true);
+  }
   const data = await res.json().catch(() => ({ ok: false, reason: `HTTP ${res.status}` }));
   if (!res.ok && data.ok !== false) data.ok = false;
   return data;

@@ -47,16 +47,94 @@ async function timingSafeEqualStr(a, b) {
   ]);
   return crypto.subtle.timingSafeEqual(ha, hb);
 }
+const FIREBASE_JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+let _fbJwksCache = { ts: 0, keys: [] };
+
+function b64UrlToBytes(str) {
+  const pad = '='.repeat((4 - (str.length % 4)) % 4);
+  const b64 = (str + pad).replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function decodeJwtPart(str) {
+  return JSON.parse(new TextDecoder().decode(b64UrlToBytes(str)));
+}
+async function getFirebaseJwks(force = false) {
+  if (!force && _fbJwksCache.keys.length && Date.now() - _fbJwksCache.ts < 3600_000) {
+    return _fbJwksCache.keys;
+  }
+  const res = await fetch(FIREBASE_JWKS_URL, { signal: AbortSignal.timeout(6000) });
+  if (!res.ok) return _fbJwksCache.keys;
+  const data = await res.json();
+  const keys = Array.isArray(data?.keys) ? data.keys : [];
+  if (keys.length) _fbJwksCache = { ts: Date.now(), keys };
+  return keys;
+}
+async function verifyOwnerFirebaseJwt(token, env) {
+  const ownerList = String(env?.OWNER_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (!ownerList.length) return false;
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) return false;
+  let header, payload;
+  try {
+    header = decodeJwtPart(parts[0]);
+    payload = decodeJwtPart(parts[1]);
+  } catch {
+    return false;
+  }
+  if (header?.alg !== 'RS256' || typeof header?.kid !== 'string') return false;
+  const projectId = String(env?.FIREBASE_PROJECT_ID || 'investstment').trim();
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload?.iss !== `https://securetoken.google.com/${projectId}`) return false;
+  if (payload?.aud !== projectId) return false;
+  if (typeof payload?.sub !== 'string' || !payload.sub) return false;
+  if (!Number.isFinite(payload?.exp) || payload.exp <= nowSec) return false;
+  if (!Number.isFinite(payload?.iat) || payload.iat > nowSec + 300) return false;
+  if (payload?.email_verified !== true) return false;
+  const email = String(payload?.email || '').trim().toLowerCase();
+  if (!email || !ownerList.includes(email)) return false;
+
+  let keys = await getFirebaseJwks(false);
+  let jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) {
+    keys = await getFirebaseJwks(true);
+    jwk = keys.find((k) => k.kid === header.kid);
+  }
+  if (!jwk) return false;
+  try {
+    const key = await crypto.subtle.importKey(
+      'jwk',
+      jwk,
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify'],
+    );
+    const dataBytes = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+    const sigBytes = b64UrlToBytes(parts[2]);
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, sigBytes, dataBytes);
+  } catch {
+    return false;
+  }
+}
 async function checkAdminAuth(request, env) {
   const expected = String(env?.ADMIN_TOKEN || '').trim();
-  if (!expected) return { ok: false, status: 503, error: 'ADMIN_TOKEN secret is not configured on worker' };
+  const hasOwners = !!String(env?.OWNER_EMAILS || '').trim();
+  if (!expected && !hasOwners) {
+    return { ok: false, status: 503, error: 'Auth secrets (ADMIN_TOKEN / OWNER_EMAILS) not configured on worker' };
+  }
   const auth = request.headers.get('Authorization') || '';
   const bearer = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
   const provided = bearer || (request.headers.get('X-Admin-Token') || '').trim();
-  if (!provided || !(await timingSafeEqualStr(provided, expected))) {
-    return { ok: false, status: 401, error: 'Unauthorized' };
+  if (!provided) return { ok: false, status: 401, error: 'Unauthorized' };
+  if (expected && (await timingSafeEqualStr(provided, expected))) {
+    return { ok: true, mode: 'admin_token' };
   }
-  return { ok: true };
+  if (hasOwners && provided.split('.').length === 3 && (await verifyOwnerFirebaseJwt(provided, env))) {
+    return { ok: true, mode: 'firebase_jwt' };
+  }
+  return { ok: false, status: 401, error: 'Unauthorized' };
 }
 function isValidSettingValue(k, v) {
   if (['autoTrade', 'allowConditionalArm', 'strictChartAi', 'multiTf', 'dynamicRisk'].includes(k)) return typeof v === 'boolean';

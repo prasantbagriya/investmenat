@@ -6,7 +6,7 @@ import { INDICATORS, computeIndicator } from '../indicators/registry.js';
 import { Emitter, esc } from '../core/util.js';
 import { get } from './api.js';
 import { TradingOverlay } from './trading-overlay.js';
-import { DemoChartOverlay } from '../autodemo/demoChartOverlay.js?v=37';
+import { DemoChartOverlay } from '../autodemo/demoChartOverlay.js?v=39';
 import { EventsOverlay } from './events-overlay.js';
 
 export class Cell extends Emitter {

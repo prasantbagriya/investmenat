@@ -14,7 +14,7 @@ import { CHART_TYPES } from '../core/series.js';
 import { tfSeconds, toArrays, tfLabel } from './feed.js';
 const toHexColor = c => { if (!c) return '#2962ff'; if (c.startsWith('#')) return c.slice(0, 7); const m = c.match(/[\d.]+/g); return m ? '#' + m.slice(0, 3).map(x => (+x).toString(16).padStart(2, '0')).join('') : '#2962ff'; };
 const tfShort = tf => { const n = parseInt(tf), u = tf.slice(-1); return u === 'm' ? n + 'm' : u === 'H' ? n + 'h' : u === 's' ? n + 's' : n === 1 ? u : n + u; };
-import { PANELS } from './panels/index.js?v=38';
+import { PANELS } from './panels/index.js?v=39';
 import { leg as chargeLeg } from './charges.js';
 import { orderTypeAt, roundTick, qtyStep, fmtQty, isGlobal } from './paper-math.js';
 import { scriptToIndicatorDef } from '../quant/script/interp.js';
@@ -44,6 +44,7 @@ class App extends Emitter {
     this.demoOverlayOn = localStorage.getItem('mws.demoOverlay') !== '0';
     this.demoData = null;
     this.demoPinned = null;
+    this.aiChartPlan = null;
     this.dialogs = makeDialogs(this);
     this.toast = toast; this.modal = modal;
     document.documentElement.dataset.theme = this.theme;
@@ -60,6 +61,7 @@ class App extends Emitter {
   openSymbol(k, tf) { const c = this.activeCell; if (!c) return; this._applySymbol(c, k, tf || c.tf); }
   setDemoPlan(data) { this.demoData = data; for (const c of this.cells) c.chart.invalidate(); }
   pinDemoChart(item) { this.demoPinned = item || null; for (const c of this.cells) c.chart.invalidate(); }
+  setAiChartPlan(plan) { this.aiChartPlan = plan || null; for (const c of this.cells) c.chart.invalidate(); }
   toggleDemoOverlay(force) {
     this.demoOverlayOn = typeof force === 'boolean' ? force : !this.demoOverlayOn;
     try { localStorage.setItem('mws.demoOverlay', this.demoOverlayOn ? '1' : '0'); } catch (_) {}

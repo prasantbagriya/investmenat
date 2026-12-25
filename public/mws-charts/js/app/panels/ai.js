@@ -305,11 +305,12 @@ export default {
 
       for (const item of list) {
         try {
+          const htfTf = getHtfForTf(item.tf);
           const [rCur, rD] = await Promise.all([
             app.api.get(`/api/history?key=${encodeURIComponent(item.key)}&tf=${encodeURIComponent(item.tf)}`),
-            item.tf === '1D'
+            !htfTf
               ? Promise.resolve(null)
-              : app.api.get(`/api/history?key=${encodeURIComponent(item.key)}&tf=1D`).catch(() => null),
+              : app.api.get(`/api/history?key=${encodeURIComponent(item.key)}&tf=${encodeURIComponent(htfTf)}`).catch(() => null),
           ]);
           if (!rCur?.bars?.length || rCur.bars.length < 30) continue;
           const bars = rowsToBars(rCur.bars);
@@ -422,7 +423,9 @@ export default {
       );
     }
     renderAiWatchlist();
-    const wlTimer = setInterval(() => { scanAiWatchlist(false).catch(() => {}); }, 3 * 60 * 1000);
+    const wlTimer = setInterval(() => {
+      if (!document.hidden) scanAiWatchlist(false).catch(() => {});
+    }, 3 * 60 * 1000);
 
     el.append(
       head,
@@ -1308,6 +1311,23 @@ export default {
       put(out, load);
       const snap = await collectFullSnapshot(c, b);
       put(out, renderConfluenceCard(snap));
+      if (snap?.enrichedPlan && c?.ins?.key) {
+        app.setAiChartPlan?.({
+          kind: 'ai',
+          symbol: c.ins.key,
+          display: c.ins.display || c.ins.symbol || c.ins.key,
+          tf: c.tf,
+          side: snap.enrichedPlan.side,
+          entry: snap.enrichedPlan.entry,
+          sl: snap.enrichedPlan.sl,
+          tp1: snap.enrichedPlan.tp1,
+          tp2: snap.enrichedPlan.tp2,
+          score: snap.conf?.score,
+          checklistPassed: snap.checklist?.passed,
+          checklistTotal: snap.checklist?.total ?? 9,
+          statusLabel: snap.verdict?.action === 'BUY' || snap.verdict?.action === 'SELL' ? `AI ${snap.verdict.action}` : 'AI WAIT',
+        });
+      }
       if (autoDraw) await drawSolidLevels(snap);
     }
 
@@ -1589,20 +1609,45 @@ export default {
       },
     };
 
-    const offs = [
-      app.on?.('symbol', () => {
-        renderHead();
-        if (lastSnapshot && lastSnapshot.ins?.key !== cell()?.ins?.key && out.childElementCount) {
-          out.replaceChildren(h('div', { class: 'card ai-card muted', text: `Switched to ${cell()?.ins?.display || cell()?.ins?.symbol} (${cell()?.tf}) — click "Scan + Draw Solid" or "Brain" for deep fresh analysis.` }));
+    let autoTimer = null;
+    let autoBusy = false;
+    let lastAutoKey = '';
+    const isAiVisible = () => !document.hidden && el.isConnected && !el.classList.contains('hidden');
+    const scheduleAutoAnalyze = (force = false) => {
+      if (!isAiVisible()) return;
+      clearTimeout(autoTimer);
+      autoTimer = setTimeout(async () => {
+        if (autoBusy || !isAiVisible()) return;
+        const c = cell();
+        const b = barsOf(c);
+        if (!c?.ins?.key || !b?.time?.length || b.time.length < 25) return;
+        const closedTs = b.time.length >= 2 ? b.time[b.time.length - 2] : b.time[b.time.length - 1];
+        const key = `${c.ins.key}|${c.tf}|${closedTs}|${activeMode}`;
+        if (!force && key === lastAutoKey) return;
+        lastAutoKey = key;
+        autoBusy = true;
+        try {
+          if (activeMode === 'brain') await runBrainScan();
+          else await runFullScan(false);
+        } catch (_) {
+          // ignore transient auto-scan errors
+        } finally {
+          autoBusy = false;
         }
-      }),
-      app.on?.('active', () => renderHead()),
+      }, 450);
+    };
+
+    const offs = [
+      app.on?.('symbol', () => { renderHead(); scheduleAutoAnalyze(false); }),
+      app.on?.('active', () => { renderHead(); scheduleAutoAnalyze(false); }),
+      app.on?.('bars', (c) => { if (c === cell()) scheduleAutoAnalyze(false); }),
+      app.on?.('bar', (c) => { if (c === cell()) scheduleAutoAnalyze(false); }),
     ].filter(Boolean);
     renderHead();
     return {
-      show() { renderHead(); if (!out.childElementCount && barsOf(cell())) runFullScan(true); },
-      hide() {},
-      destroy() { clearInterval(wlTimer); offs.forEach((f) => f()); },
+      show() { renderHead(); scheduleAutoAnalyze(!out.childElementCount); },
+      hide() { clearTimeout(autoTimer); },
+      destroy() { clearTimeout(autoTimer); clearInterval(wlTimer); offs.forEach((f) => f()); },
     };
   },
 };

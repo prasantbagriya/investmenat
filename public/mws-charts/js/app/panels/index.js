@@ -5,7 +5,7 @@ export const PANELS = [
   P('watchlist', 'Watchlist, details and news', 'right', ICON.watchlist, () => import('./watchlist.js')),
   P('alerts', 'Alerts', 'right', ICON.alert, () => import('./alerts.js')),
   P('objects', 'Object tree and data window', 'right', ICON.objects, () => import('./objects.js')),
-  P('ai', 'Chart assistant', 'right', ICON.ai, () => import('./ai.js?v=38')),
+  P('ai', 'Chart assistant', 'right', ICON.ai, () => import('./ai.js?v=39')),
   P('details', 'Symbol details', 'right', ICON.details, () => import('./details.js')),
   P('depth', 'Market depth', 'right', ICON.depth, () => import('./depth.js')),
   P('trade', 'Order panel (paper)', 'right', ICON.trade, () => import('./trade.js')),

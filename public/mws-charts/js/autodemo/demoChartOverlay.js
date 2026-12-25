@@ -82,12 +82,18 @@ export class DemoChartOverlay {
     const armed = trades.find((t) => t.status === 'ARMED' && matchesSymbol(t.symbol, ins));
     if (armed) return { kind: 'trade', ...armed };
 
-    // 4. Latest recommendation (prefer matching timeframe)
+    // 4. Latest AI Demo recommendation (prefer matching timeframe)
     const symRecs = recs.filter((r) => matchesSymbol(r.symbol, ins));
     if (symRecs.length) {
       const exactTf = symRecs.find((r) => r.tf === this.cell.tf);
       const best = exactTf || [...symRecs].sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0))[0];
       return { kind: 'rec', ...best };
+    }
+
+    // 5. Fallback: live Chart AI analysis plan for ANY symbol (BTC, NIFTY, RELIANCE, FX, etc.)
+    const aiPlan = app.aiChartPlan;
+    if (aiPlan && matchesSymbol(aiPlan.symbol, ins) && aiPlan.tf === this.cell.tf) {
+      return aiPlan;
     }
     return null;
   }

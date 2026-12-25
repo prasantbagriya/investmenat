@@ -4,13 +4,13 @@
 // and Gemini AI synthesis.
 import { h, put, sel, numIn, fmt, QI } from '../../quant/ui.js';
 import { trend, supportResistance, divergences, breakouts, marketStructure, patternMatch, riskReward, chartPatterns, trendlines, routeQuestion, parseIndicatorReadme, findIndicators, ANALYZERS } from '../../quant/analysis.js';
-import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from '../../quant/smc.js?v=32';
-import { retrievePlaybook, formatPlaybookContext } from '../../quant/knowledge.js?v=32';
+import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, correlatedPairFor, smtDivergence, relevantCurrencies, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from '../../quant/smc.js?v=33';
+import { retrievePlaybook, formatPlaybookContext } from '../../quant/knowledge.js?v=33';
 import { saveBars, saveVerdict, evaluateOutcomes, saveAiQa, getTrainingStats, exportTrainingJsonl } from '../../quant/trainerStore.js';
-import { trainOnBars, getCombinedLearningSummary, formatLearnedContext } from '../../quant/selfLearner.js?v=32';
-import { runMtfBrain, analyzeSingleTf, computeMarketSentiment } from '../../quant/mtfBrain.js?v=32';
+import { trainOnBars, getCombinedLearningSummary, formatLearnedContext } from '../../quant/selfLearner.js?v=33';
+import { runMtfBrain, analyzeSingleTf, computeMarketSentiment } from '../../quant/mtfBrain.js?v=33';
 import { quickSizeSummary } from '../../quant/positionCalc.js';
-import { runDeepRuleScan, computeFundamentalsFromBars, classifyTradeType, enrichTradePlan } from '../../quant/deepScanner.js?v=32';
+import { runDeepRuleScan, computeFundamentalsFromBars, classifyTradeType, enrichTradePlan } from '../../quant/deepScanner.js?v=33';
 import { getLastAnalysis, saveAnalysisSnapshot, saveLastAiReply, compareWithPrevious } from '../../quant/analysisHistory.js';
 import { fetchLiveForexFactoryEvents, getAiWatchlist, isAiWatched, toggleAiWatch, saveAiWatchlist, notifyConfluenceSetup } from '../notifyEngine.js';
 import { toF64Bars } from '../../quant/rules.js';

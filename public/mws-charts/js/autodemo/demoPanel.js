@@ -18,7 +18,7 @@ import {
   addAiLog,
   resetDemoAccount,
   exportDemoJson,
-} from './demoStore.js?v=32';
+} from './demoStore.js?v=33';
 import {
   setDemoApiGet,
   scanAllMarketsAndAct,
@@ -32,7 +32,7 @@ import {
   manualCloseTrade,
   priceFmt,
   usdFmt,
-} from './demoEngine.js?v=32';
+} from './demoEngine.js?v=33';
 import {
   fmtIstFull,
   syncShotToCloud,
@@ -60,7 +60,7 @@ import {
   getServerDemoToken,
   setServerDemoToken,
   getNewAlertEvents,
-} from './serverClient.js';
+} from './serverClient.js?v=33';
 
 function askParentGemini(question, context) {
   return new Promise((resolve, reject) => {
@@ -470,7 +470,33 @@ export default {
     function renderCfg() {
       const acc = state.account;
       cfgEl.hidden = !showCfg;
-      if (!acc || !showCfg) return;
+      if (!showCfg) return;
+      if (!acc) {
+        if (mode === 'server') {
+          const tokInput = h('input', {
+            class: 'input',
+            type: 'password',
+            style: 'width:260px',
+            placeholder: 'Paste ADMIN_TOKEN here…',
+            value: getServerDemoToken(),
+          });
+          const saveBtn = h('button', {
+            class: 'btn sm primary',
+            text: 'Unlock 24×7 Server',
+            onclick: async () => { setServerDemoToken(tokInput.value); await refresh(); },
+          });
+          tokInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveBtn.click(); });
+          put(cfgEl,
+            h('label', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' },
+              h('b', { text: 'Admin Token:' }),
+              tokInput,
+              saveBtn,
+              h('span', { class: 'muted', style: 'font-size:11px', text: serverErr ? `(${serverErr})` : 'Saved in browser sessionStorage' }),
+            ),
+          );
+        }
+        return;
+      }
       const s = acc.settings;
       const update = async (k, v) => {
         s[k] = v;
@@ -911,6 +937,29 @@ export default {
     }
 
     function renderBody() {
+      if (mode === 'server' && !state.account && serverErr) {
+        const tokInput = h('input', {
+          class: 'input',
+          type: 'password',
+          style: 'width:min(360px,100%)',
+          placeholder: 'Paste ADMIN_TOKEN from C:\\Users\\1\\.investmant_autodemo_admin.token',
+          value: getServerDemoToken(),
+        });
+        const btn = h('button', {
+          class: 'btn sm primary',
+          text: 'Unlock 24×7 Server Demo',
+          onclick: async () => { setServerDemoToken(tokInput.value); await refresh(); },
+        });
+        tokInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') btn.click(); });
+        put(bodyEl, h('div', { class: 'ad-card', style: 'display:flex;flex-direction:column;gap:8px' },
+          h('b', { text: '🔒 24×7 Server Demo Locked (ADMIN_TOKEN Required)' }),
+          h('div', { class: 'muted', style: 'font-size:11.5px', text: `Server response: ${serverErr}. Paste your ADMIN_TOKEN below (stored only in this browser's sessionStorage, never in public code).` }),
+          h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, tokInput, btn,
+            h('button', { class: 'btn sm', text: 'Switch to Local Browser', onclick: () => { mode = 'local'; refresh(); } }),
+          ),
+        ));
+        return;
+      }
       if (tab === 'recs') renderRecs();
       else if (tab === 'active') renderActive();
       else if (tab === 'history') renderHistory();

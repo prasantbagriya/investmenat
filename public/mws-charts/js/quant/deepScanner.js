@@ -8,8 +8,8 @@
 //   Layer 6: Memory & Delta vs Previous Analysis (via analysisHistory.js)
 
 import { trend, supportResistance, divergences, breakouts, marketStructure, chartPatterns, trendlines } from './analysis.js';
-import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, smtDivergence, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from './smc.js?v=32';
-import { analyzeSingleTf } from './mtfBrain.js?v=32';
+import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, smtDivergence, computeConfluence, inverseFvgAndBpr, breakerBlocks, inducementPoints, candlestickTrigger, sessionKillzone, dipprofitChecklist, indicatorSignals, solidVerdict } from './smc.js?v=33';
+import { analyzeSingleTf } from './mtfBrain.js?v=33';
 import { quickSizeSummary } from './positionCalc.js';
 import { getLastAnalysis, saveAnalysisSnapshot, compareWithPrevious } from './analysisHistory.js';
 import { sliceClosedBars, getAlignedThresholds } from './alignedRules.js';

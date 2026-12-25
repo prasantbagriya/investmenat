@@ -9,7 +9,7 @@
 import { ema, sma, atr as atrLib, volumeProfile, nanArray } from '../indicators/lib.js';
 import { rsi, adx as adxFn, toF64Bars } from './rules.js';
 import { roundTrip } from './charges.js';
-import { PATTERN_SPECS } from './knowledge.js?v=32';
+import { PATTERN_SPECS } from './knowledge.js?v=33';
 
 const last = (a) => a[a.length - 1];
 const fin = (x) => x === x && x !== Infinity && x !== -Infinity;

@@ -6,15 +6,15 @@
 
 import { runDeepRuleScan } from '../quant/deepScanner.js';
 import { getAlignedThresholds, checkMtfAlignment, checkLiveExecutionGate } from '../quant/alignedRules.js';
-import { correlatedPairFor, relevantCurrencies } from '../quant/smc.js?v=32';
-import { computeMarketSentiment } from '../quant/mtfBrain.js?v=32';
+import { correlatedPairFor, relevantCurrencies } from '../quant/smc.js?v=33';
+import { computeMarketSentiment } from '../quant/mtfBrain.js?v=33';
 import { rowsToBars } from '../quant/mtf.js';
 import { recordDemoTradeOutcome, getCombinedLearningSummary } from '../quant/selfLearner.js';
 import { ACTIVE_PAIRS, PAIR_BY_KEY } from './symbols.js';
 import { getMarketStatus } from './marketHours.js';
-import { sizePositionForAsset, getLotSpec, formatMinSpec } from './lotSpecs.js?v=32';
-import { evaluateConviction } from './convictionEngine.js?v=32';
-import { checkPortfolioGuard } from './portfolioGuard.js?v=32';
+import { sizePositionForAsset, getLotSpec, formatMinSpec } from './lotSpecs.js?v=33';
+import { evaluateConviction } from './convictionEngine.js?v=33';
+import { checkPortfolioGuard } from './portfolioGuard.js?v=33';
 import { estimateMarketCosts, computeWinProbability } from './demoCosts.js';
 import { renderTradeScreenshot, fmtIstFull, syncShotToCloud, syncLedgerToCloud } from './chartShot.js';
 import {
@@ -28,7 +28,7 @@ import {
   addAiLog,
   saveScreenshot,
   markScreenshotSynced,
-} from './demoStore.js?v=32';
+} from './demoStore.js?v=33';
 
 const _lastPrices = new Map();
 const _lastBars = new Map();

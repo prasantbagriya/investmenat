@@ -12,7 +12,7 @@ import { fairValueGaps, orderBlocks, liquiditySweeps, dealingRange, smtDivergenc
 import { analyzeSingleTf } from './mtfBrain.js?v=33';
 import { quickSizeSummary } from './positionCalc.js';
 import { getLastAnalysis, saveAnalysisSnapshot, compareWithPrevious } from './analysisHistory.js';
-import { sliceClosedBars, getAlignedThresholds } from './alignedRules.js';
+import { sliceClosedBars, getAlignedThresholds, enforceMinSlPlan } from './alignedRules.js';
 
 /**
  * Compute technical fundamentals from daily OHLCV bars (works 100% locally with zero extra API calls!).
@@ -123,27 +123,37 @@ export function classifyTradeType(snap) {
 export function enrichTradePlan(snap) {
   const p = snap.verdict?.plan;
   if (!p) return null;
-  const riskDist = Math.abs(p.entry - p.sl);
-  const isLong = p.side === 'LONG';
-  const rawTp2 = Number(p.tp2);
-  const fallbackTp2 = isLong ? p.entry + riskDist * 3.0 : p.entry - riskDist * 3.0;
-  const tp2 = isLong
-    ? Math.max(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : fallbackTp2, p.tp1 + riskDist * 1.0)
-    : Math.min(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : fallbackTp2, p.tp1 - riskDist * 1.0);
-  const tp3 = isLong
-    ? Math.max(p.entry + riskDist * 4.0, tp2 + riskDist * 1.0)
-    : Math.min(p.entry - riskDist * 4.0, tp2 - riskDist * 1.0);
   const atr = snap.indSig?.atrPlan?.atr || 0;
+  const norm = enforceMinSlPlan({
+    pair: snap.ins,
+    tf: snap.tf || '1H',
+    side: p.side,
+    entry: p.entry,
+    sl: p.sl,
+    tp1: p.tp1,
+    tp2: p.tp2,
+    atr,
+  });
+  const entry = norm.entry;
+  const sl = norm.sl;
+  const tp1 = norm.tp1;
+  const tp2 = norm.tp2;
+  const riskDist = Math.abs(entry - sl);
+  const isLong = p.side === 'LONG';
+  const tp3 = isLong
+    ? Math.max(entry + riskDist * 4.0, tp2 + riskDist * 1.0)
+    : Math.min(entry - riskDist * 4.0, tp2 - riskDist * 1.0);
   const slAtrMult = atr > 0 ? riskDist / atr : 0;
-  const sizing = quickSizeSummary(snap.ins?.key || snap.ins?.symbol, p);
+  const adjPlan = { ...p, entry, sl, tp1, tp2, rr: riskDist > 0 ? Number((Math.abs(tp1 - entry) / riskDist).toFixed(2)) : p.rr };
+  const sizing = quickSizeSummary(snap.ins?.key || snap.ins?.symbol, adjPlan);
   return {
-    ...p,
-    tp2,
+    ...adjPlan,
     tp3,
     slAtrMult,
+    slWidenedToFloor: norm.widened,
     invalidation: isLong
-      ? `Candle close below ${p.sl.toFixed(p.sl < 10 ? 5 : 2)} invalidates LONG.`
-      : `Candle close above ${p.sl.toFixed(p.sl < 10 ? 5 : 2)} invalidates SHORT.`,
+      ? `Candle close below ${sl.toFixed(sl < 10 ? 5 : 2)} invalidates LONG.`
+      : `Candle close above ${sl.toFixed(sl < 10 ? 5 : 2)} invalidates SHORT.`,
     sizeText: sizing?.text || '',
     sizeSafety: sizing?.res?.levAnalysis?.safety || 'SAFE',
     safeMaxLev: sizing?.res?.levAnalysis?.safeMaxLev || null,
@@ -206,7 +216,7 @@ export async function runDeepRuleScan({ ins, tf, bars, smtBars = null, smtLabel 
 
   const partialSnap = { ins, tf, price, tr, bo, ms, pat, liq, ob, fvg, ifvgData, brkData, indSig, verdict };
   const tradeType = classifyTradeType(partialSnap);
-  const enrichedPlan = enrichTradePlan({ ins, indSig, verdict });
+  const enrichedPlan = enrichTradePlan({ ins, tf, indSig, verdict });
   const p0 = pat?.patterns?.[0] || null;
   if (enrichedPlan && p0 && Number.isFinite(p0.targetPrice)) {
     enrichedPlan.patternRef = {

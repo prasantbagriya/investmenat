@@ -15,7 +15,7 @@ import { getLastAnalysis, saveAnalysisSnapshot, saveLastAiReply, compareWithPrev
 import { fetchLiveForexFactoryEvents, getAiWatchlist, isAiWatched, toggleAiWatch, saveAiWatchlist, notifyConfluenceSetup } from '../notifyEngine.js';
 import { toF64Bars } from '../../quant/rules.js';
 import { rowsToBars } from '../../quant/mtf.js';
-import { sliceClosedBars, checkMtfAlignment, getAlignedThresholds } from '../../quant/alignedRules.js';
+import { sliceClosedBars, checkMtfAlignment, getAlignedThresholds, getHtfForTf } from '../../quant/alignedRules.js?v=38';
 
 let README_ROWS = null;
 async function readmeRows() {
@@ -765,8 +765,9 @@ export default {
       const indSig = indicatorSignals(evalB);
       const kz = sessionKillzone(c.ins);
 
-      // Correlated pair SMT divergence + HTF daily fundamentals + live macro news in parallel
+      // Correlated pair SMT divergence + aligned HTF (1H for 5m/15m, 1D for 1H/4H, 1W for 1D) + live macro news in parallel
       const corr = correlatedPairFor(c.ins);
+      const htfTf = getHtfForTf(c.tf);
       const [corrRes, macro, dRes] = await Promise.all([
         corr
           ? app.api.get(`/api/history?key=${encodeURIComponent(corr.key)}&tf=${encodeURIComponent(c.tf)}`)
@@ -774,9 +775,9 @@ export default {
             .catch(() => ({ available: false, reason: `${corr.label} feed offline`, signals: [] }))
           : Promise.resolve({ available: false, reason: 'No correlated SMT pair mapped', signals: [] }),
         fetchMacroIntel(),
-        c.tf === '1D'
+        !htfTf
           ? Promise.resolve(null)
-          : app.api.get(`/api/history?key=${encodeURIComponent(c.ins.key)}&tf=1D`).catch(() => null),
+          : app.api.get(`/api/history?key=${encodeURIComponent(c.ins.key)}&tf=${encodeURIComponent(htfTf)}`).catch(() => null),
       ]);
 
       const curSet = new Set(relevantCurrencies(c.ins));
@@ -807,10 +808,10 @@ export default {
 
       const symKey = c.ins?.key || c.ins?.symbol || c.ins?.display;
       const tradeType = classifyTradeType({ ins: c.ins, tf: c.tf, price, tr, bo, ms, pat, liq, ob, fvg, ifvgData, brkData, indSig, verdict });
-      const enrichedPlan = enrichTradePlan({ ins: c.ins, indSig, verdict });
+      const enrichedPlan = enrichTradePlan({ ins: c.ins, tf: c.tf, indSig, verdict });
       // Cross-check MTF Brain + Sentiment (SINGLE SOURCE OF TRUTH across Chart AI, Demo, Worker, and MT5 Hub!)
       const curReport = analyzeSingleTf(c.tf, evalB);
-      const htfReport = evalHtfBars ? analyzeSingleTf('1D', evalHtfBars) : null;
+      const htfReport = evalHtfBars && htfTf ? analyzeSingleTf(htfTf, evalHtfBars) : null;
       const sentiment = computeMarketSentiment({ tfReports: [curReport, htfReport].filter((r) => r?.available), news, smt: corrRes });
       const pSide = enrichedPlan?.side || (conf.score >= 50 ? 'LONG' : 'SHORT');
       const mtfAlign = checkMtfAlignment({ side: pSide, curReport, htfReport, sentiment, smt: corrRes });

@@ -13,7 +13,10 @@ import {
   checkMtfAlignment,
   checkLiveExecutionGate,
   getAlignedThresholds,
+  getHtfForTf,
+  enforceMinSlPlan,
 } from '../public/mws-charts/js/quant/alignedRules.js';
+import { estimateMarketCosts } from '../public/mws-charts/js/autodemo/demoCosts.js';
 import fs from 'node:fs';
 import {
   checkPortfolioGuard,
@@ -223,7 +226,7 @@ test('aligned MTF and LIVE gates block B-grade, MEDIUM news, HTF conflict, and e
   assert.equal(getAlignedThresholds({}, '5m').minChecklist, 5);
   assert.equal(getAlignedThresholds({}, '5m').maxCostPctForTf, 15);
   assert.equal(getAlignedThresholds({}, '1H').maxCostPctForTf, 18);
-  assert.equal(ALIGNED_ENGINE_VERSION, 'QUANT_FULL_V33_ALIGNED');
+  assert.equal(ALIGNED_ENGINE_VERSION, 'QUANT_FULL_V34_ALIGNED');
 });
 
 test('mt5_multi_bridge/autoExec.mjs uses aligned rules, FF calendar, and deal-based guards', () => {
@@ -278,7 +281,42 @@ test('marketHours blocks Christmas, New Year, Good Friday, Boxing Day thin liqui
 
 test('quantEngine enforces minimum 1.2R TP1 distance and stale-feed guard', () => {
   const src = fs.readFileSync('cloudflare-autodemo/quantEngine.js', 'utf8');
-  assert.ok(src.includes('minTp1Dist = riskDist * 1.2'));
+  assert.ok(src.includes('enforceMinSlPlan('));
   assert.ok(src.includes('isBarFeedFresh(barsArr, tf, nowMs)'));
   assert.ok(src.includes("label: 'STALE FEED'"));
+});
+
+test('short-TF alignment: getHtfForTf, enforceMinSlPlan, and realistic FX slippage keep 5m/15m tradable', () => {
+  assert.equal(getHtfForTf('5m'), '1H');
+  assert.equal(getHtfForTf('15m'), '1H');
+  assert.equal(getHtfForTf('1H'), '1D');
+  assert.equal(getHtfForTf('1D'), '1W');
+
+  // Mimic EURUSD 5m 2.7-pip noise stop & EURUSD 15m tight 0.09R TP1
+  const fixed5m = enforceMinSlPlan({
+    pair: { key: 'MT5:EURUSD', label: 'EURUSD', group: 'forex' },
+    tf: '5m',
+    side: 'LONG',
+    entry: 1.07112,
+    sl: 1.07085, // 2.7 pips (too tight)
+    tp1: 1.07141, // 0.09R (too tight)
+    tp2: 1.07200,
+    atr: 0.0003,
+  });
+  assert.equal(fixed5m.widened, true);
+  assert.ok(Math.abs(fixed5m.entry - fixed5m.sl) >= 0.00079); // >= 8 pips
+  assert.ok((fixed5m.tp1 - fixed5m.entry) >= (fixed5m.entry - fixed5m.sl) * 1.49); // >= 1.5R
+  assert.ok((fixed5m.tp2 - fixed5m.tp1) >= (fixed5m.entry - fixed5m.sl) * 0.99);
+
+  // Realistic Exness/MT5 FX cost on 8-pip EURUSD 5m stop stays under 15% cap (was 69.3%!)
+  const cost = estimateMarketCosts(
+    { key: 'MT5:EURUSD', label: 'EURUSD', group: 'forex' },
+    { entry: fixed5m.entry, sl: fixed5m.sl, units: 100000, quoteToUsd: 1, settings: { fxCommissionMode: 'standard' } }
+  );
+  assert.ok(cost.costPctOfRisk <= 15, `expected <=15%, got ${cost.costPctOfRisk}%`);
+
+  // Verify all 3 engines use shared getHtfForTf
+  assert.ok(fs.readFileSync('public/mws-charts/js/app/panels/ai.js', 'utf8').includes('getHtfForTf(c.tf)'));
+  assert.ok(fs.readFileSync('public/mws-charts/js/autodemo/demoEngine.js', 'utf8').includes('getHtfForTf(tf)'));
+  assert.ok(fs.readFileSync('cloudflare-autodemo/worker.js', 'utf8').includes('getHtfForTf(sc.tf)'));
 });

@@ -16,6 +16,8 @@ import {
   ALIGNED_DEFAULTS,
   sliceClosedBars,
   getAlignedThresholds,
+  getHtfForTf,
+  enforceMinSlPlan,
   checkMtfAlignment,
   checkLiveExecutionGate,
 } from '../public/mws-charts/js/quant/alignedRules.js';
@@ -25,6 +27,8 @@ export {
   ALIGNED_DEFAULTS,
   sliceClosedBars,
   getAlignedThresholds,
+  getHtfForTf,
+  enforceMinSlPlan,
   checkMtfAlignment,
   checkLiveExecutionGate,
   correlatedPairFor,
@@ -177,21 +181,21 @@ export async function analyzePairFullQuant({
     const tp2 = fmtPx(side === 'LONG' ? entry + riskDist * 3.0 : entry - riskDist * 3.0);
     plan = { side, entry, sl, tp1, tp2, tp3: fmtPx(side === 'LONG' ? entry + riskDist * 4.0 : entry - riskDist * 4.0), rr: 2.0, slAtrMult: riskDist / Math.max(1e-9, atr) };
   }
-  const entry = fmtPx(Number(plan.entry));
-  const sl = fmtPx(Number(plan.sl));
+  const normPlan = enforceMinSlPlan({
+    pair,
+    tf,
+    side,
+    entry: plan.entry,
+    sl: plan.sl,
+    tp1: plan.tp1,
+    tp2: plan.tp2,
+    atr,
+  });
+  const entry = normPlan.entry;
+  const sl = normPlan.sl;
+  const tp1 = normPlan.tp1;
+  const tp2 = normPlan.tp2;
   const riskDist = Math.max(1e-9, Math.abs(entry - sl));
-  const rawTp1 = Number(plan.tp1);
-  const minTp1Dist = riskDist * 1.2;
-  const tp1Raw = side === 'LONG'
-    ? (Number.isFinite(rawTp1) && (rawTp1 - entry) >= minTp1Dist ? rawTp1 : entry + minTp1Dist)
-    : (Number.isFinite(rawTp1) && (entry - rawTp1) >= minTp1Dist ? rawTp1 : entry - minTp1Dist);
-  const tp1 = fmtPx(Math.max(price * 0.0001, tp1Raw));
-  const rawTp2 = Number(plan.tp2);
-  const fallbackTp2 = side === 'LONG' ? entry + riskDist * 3.0 : entry - riskDist * 3.0;
-  const tp2Raw = side === 'LONG'
-    ? Math.max(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : fallbackTp2, tp1 + riskDist * 1.0)
-    : Math.min(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : fallbackTp2, tp1 - riskDist * 1.0);
-  const tp2 = fmtPx(Math.max(price * 0.0001, tp2Raw));
 
   const qUsd = quoteToUsdFn(pair, entry, effSettings);
   const spec = getLotSpec(pair);

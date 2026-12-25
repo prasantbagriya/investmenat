@@ -4,18 +4,18 @@
 // manages SL / TP1 (50% + move SL->BE) / TP2, writes Hinglish Post-Mortem diagnostics,
 // sends real-time notifications, and feeds every outcome back into selfLearner.js.
 
-import { runDeepRuleScan } from '../quant/deepScanner.js';
-import { getAlignedThresholds, checkMtfAlignment, checkLiveExecutionGate } from '../quant/alignedRules.js';
+import { runDeepRuleScan } from '../quant/deepScanner.js?v=38';
+import { getAlignedThresholds, getHtfForTf, checkMtfAlignment, checkLiveExecutionGate } from '../quant/alignedRules.js?v=38';
 import { correlatedPairFor, relevantCurrencies } from '../quant/smc.js?v=33';
 import { computeMarketSentiment } from '../quant/mtfBrain.js?v=33';
 import { rowsToBars } from '../quant/mtf.js';
 import { recordDemoTradeOutcome, getCombinedLearningSummary } from '../quant/selfLearner.js';
 import { ACTIVE_PAIRS, PAIR_BY_KEY } from './symbols.js';
-import { getMarketStatus } from './marketHours.js';
+import { getMarketStatus } from './marketHours.js?v=38';
 import { sizePositionForAsset, getLotSpec, formatMinSpec } from './lotSpecs.js?v=33';
 import { evaluateConviction } from './convictionEngine.js?v=33';
 import { checkPortfolioGuard } from './portfolioGuard.js?v=33';
-import { estimateMarketCosts, computeWinProbability } from './demoCosts.js';
+import { estimateMarketCosts, computeWinProbability } from './demoCosts.js?v=38';
 import { renderTradeScreenshot, fmtIstFull, syncShotToCloud, syncLedgerToCloud } from './chartShot.js';
 import {
   getAccount,
@@ -924,9 +924,10 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
     const batch = activePairs.slice(i, i + batchSize);
     await Promise.allSettled(batch.map(async (pair) => {
       try {
+        const htfTf = getHtfForTf(tf);
         const [rCur, rD] = await Promise.all([
           apiGet(`/api/history?key=${encodeURIComponent(pair.key)}&tf=${encodeURIComponent(tf)}`),
-          tf === '1D' ? Promise.resolve(null) : apiGet(`/api/history?key=${encodeURIComponent(pair.key)}&tf=1D`).catch(() => null),
+          !htfTf ? Promise.resolve(null) : apiGet(`/api/history?key=${encodeURIComponent(pair.key)}&tf=${encodeURIComponent(htfTf)}`).catch(() => null),
         ]);
         if (!rCur?.bars?.length || rCur.bars.length < 30) return;
         const bars = rowsToBars(rCur.bars);

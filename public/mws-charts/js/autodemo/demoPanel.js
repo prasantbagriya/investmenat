@@ -30,7 +30,7 @@ import {
   manualCloseTrade,
   priceFmt,
   usdFmt,
-} from './demoEngine.js?v=33';
+} from './demoEngine.js?v=38';
 import {
   fmtIstFull,
   syncShotToCloud,
@@ -143,6 +143,7 @@ function statusMeta(r) {
 function engineShortLabel(engine) {
   const e = String(engine || '');
   if (!e) return 'Quant breakdown';
+  if (e.includes('V34')) return 'V34 aligned breakdown';
   if (e.includes('V33')) return 'V33 aligned breakdown';
   if (e.includes('V31')) return 'V31 breakdown';
   if (e.includes('V30')) return 'V30 breakdown';
@@ -165,7 +166,7 @@ function buildRulesSummary(acc) {
   const maxCost = Number(s.maxCostPctOfRisk ?? 18);
   const cooldown = Number(s.reentryCooldownMin ?? 60);
   const maxSym = Number(s.maxOpenPerSymbol ?? 1);
-  return `V33 Aligned · $${bal.toLocaleString('en-US', { maximumFractionDigits: 0 })} ${mkts} · Score ≥${minScore}/≤${maxSell} · Checklist ≥${minChk}/9 · Risk $${minRisk}–$${maxRisk} · Daily cap ${capPct}% · Cost ≤${maxCost}% (5m ≤15%) · ${maxSym}/sym · ${cooldown}m cooldown · Closed bars`;
+  return `V34 Aligned · $${bal.toLocaleString('en-US', { maximumFractionDigits: 0 })} ${mkts} · Score ≥${minScore}/≤${maxSell} · Checklist ≥${minChk}/9 · Risk $${minRisk}–$${maxRisk} · Daily cap ${capPct}% · Cost ≤${maxCost}% (5m ≤15%) · ${maxSym}/sym · ${cooldown}m cooldown · Closed bars`;
 }
 
 function makeKv(lbl, val, cls = '') {

@@ -4,7 +4,7 @@
 // Local Demo (demoEngine.js), 24x7 Cloudflare Worker (quantEngine.js / worker.js),
 // and Multi-Account MT5 Hub (autoExec.mjs via quantBundle.mjs).
 
-export const ALIGNED_ENGINE_VERSION = 'QUANT_FULL_V33_ALIGNED';
+export const ALIGNED_ENGINE_VERSION = 'QUANT_FULL_V34_ALIGNED';
 
 export const ALIGNED_DEFAULTS = Object.freeze({
   strictChartAi: true,
@@ -39,6 +39,69 @@ export function sliceClosedBars(bars, minKeep = 30) {
     close: cut(bars.close),
     volume: cut(bars.volume),
   };
+}
+
+export function getHtfForTf(tf = '1H') {
+  const t = String(tf || '1H');
+  if (t === '1m' || t === '3m' || t === '5m' || t === '15m' || t === '30m') return '1H';
+  if (t === '1H' || t === '1h' || t === '2H' || t === '4H' || t === '4h') return '1D';
+  if (t === '1D' || t === 'D') return '1W';
+  return null;
+}
+
+/**
+ * Enforce realistic intraday minimum SL distance (avoids 2–3 pip noise stops & fake 60% cost drag)
+ * and minimum TP1/TP2 reward-to-risk ratios across Chart AI, Demo, Worker, and MT5 Hub.
+ */
+export function enforceMinSlPlan({ pair = null, tf = '1H', side = 'LONG', entry, sl, tp1, tp2, atr = 0 }) {
+  const e = Number(entry);
+  let s = Number(sl);
+  if (!(e > 0) || !(s > 0)) return { entry: e, sl: s, tp1: Number(tp1), tp2: Number(tp2), widened: false };
+  const sym = String(pair?.label || pair?.symbol || pair?.key || pair || '').toUpperCase();
+  const group = String(pair?.group || '').toLowerCase();
+  const isLong = String(side || 'LONG').toUpperCase() === 'LONG';
+  const isJpy = /JPY/.test(sym);
+  const isGold = /XAU|GOLD/.test(sym);
+  const isSilver = /XAG|SILVER/.test(sym);
+  const isFx = group === 'forex' || sym.startsWith('MT5:') || isJpy || /^(EUR|GBP|AUD|NZD|USD|CAD|CHF){2}/.test(sym.replace(/^[A-Z]+:/, ''));
+
+  const is5m = tf === '1m' || tf === '3m' || tf === '5m';
+  const is15m = tf === '10m' || tf === '15m' || tf === '30m';
+  let minFloor = 0;
+  let atrMult = is5m ? 1.6 : is15m ? 1.5 : 1.4;
+  if (isGold) minFloor = is5m ? 4.5 : is15m ? 6.0 : 10.0;
+  else if (isSilver) minFloor = is5m ? 0.12 : is15m ? 0.16 : 0.25;
+  else if (isJpy) minFloor = is5m ? 0.08 : is15m ? 0.10 : 0.15;
+  else if (isFx) minFloor = is5m ? 0.0008 : is15m ? 0.0010 : 0.0014;
+  else minFloor = e * (is5m ? 0.0025 : is15m ? 0.0035 : 0.005);
+
+  const rawRisk = Math.abs(e - s);
+  const atrFloor = Number(atr) > 0 ? Number(atr) * atrMult : 0;
+  const targetRisk = Math.max(rawRisk, minFloor, atrFloor);
+  const widened = targetRisk > rawRisk + 1e-9;
+
+  const fmtPx = (v) => {
+    const dec = e < 10 ? 5 : isJpy ? 3 : 2;
+    return Number(Math.max(e * 0.0001, v).toFixed(dec));
+  };
+
+  s = fmtPx(isLong ? e - targetRisk : e + targetRisk);
+  const riskDist = Math.max(1e-9, Math.abs(e - s));
+
+  const rawTp1 = Number(tp1);
+  const minTp1Dist = riskDist * 1.5;
+  const tp1DistOk = Number.isFinite(rawTp1) && (isLong ? (rawTp1 - e) >= minTp1Dist : (e - rawTp1) >= minTp1Dist);
+  const nextTp1 = fmtPx(tp1DistOk ? rawTp1 : (isLong ? e + minTp1Dist : e - minTp1Dist));
+
+  const rawTp2 = Number(tp2);
+  const minTp2 = isLong ? nextTp1 + riskDist * 1.0 : nextTp1 - riskDist * 1.0;
+  const nextTp2 = fmtPx(
+    isLong
+      ? Math.max(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : e + riskDist * 2.5, minTp2)
+      : Math.min(Number.isFinite(rawTp2) && rawTp2 > 0 ? rawTp2 : e - riskDist * 2.5, minTp2)
+  );
+
+  return { entry: fmtPx(e), sl: s, tp1: nextTp1, tp2: nextTp2, riskDist, widened };
 }
 
 export function getAlignedThresholds(settings = {}, tf = '1H') {

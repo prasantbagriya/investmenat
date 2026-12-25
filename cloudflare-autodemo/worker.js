@@ -16,6 +16,7 @@ import {
   ALIGNED_ENGINE_VERSION,
   ALIGNED_DEFAULTS,
   getAlignedThresholds,
+  getHtfForTf,
   checkLiveExecutionGate,
 } from './quantEngine.js';
 
@@ -1234,8 +1235,8 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
     for (const sc of batchScans) {
       const bars = memMap.get(sc.scanId);
       if (!bars) continue;
-      // Fetch HTF (1D for 1H, 1H for 5m/15m) + SMT correlated pair from edge cache (strictly budgeted!)
-      const htfTf = sc.tf === '1D' ? null : (sc.tf === '1H' ? '1D' : '1H');
+      // Fetch aligned HTF (1H for 5m/15m, 1D for 1H/4H, 1W for 1D) + SMT correlated pair from edge cache (strictly budgeted!)
+      const htfTf = getHtfForTf(sc.tf);
       const corr = correlatedPairFor({ key: sc.pair.key, symbol: sc.pair.label });
       const corrPair = corr && PAIR_MAP[corr.key] ? PAIR_MAP[corr.key] : null;
       const [htfBars, smtBars] = await Promise.all([

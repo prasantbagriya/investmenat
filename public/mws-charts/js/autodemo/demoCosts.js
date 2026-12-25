@@ -52,6 +52,7 @@ export function getFeeSchedule(pair, settings = {}) {
   }
   if (group === 'forex' || key.startsWith('MT5:')) {
     const ecn = settings.fxCommissionMode === 'ecn';
+    const isMetal = /XAU|XAG/.test(sym);
     const spreadQuote = FX_SPREAD_QUOTE[sym] ?? (sym.includes('JPY') ? 0.015 : 0.00012);
     return {
       market: ecn ? 'Exness/MT5 ECN' : 'Exness/MT5 Std',
@@ -59,7 +60,8 @@ export function getFeeSchedule(pair, settings = {}) {
       commPctPerSide: ecn ? 0.000035 : 0,
       spreadMode: 'quote',
       spreadVal: spreadQuote,
-      slippagePctPerSide: 0.00005,
+      // Major liquid FX slippage ~0.1-0.2 pip/side (0.00001); keep metals conservative (0.00005)
+      slippagePctPerSide: isMetal ? 0.00005 : 0.00001,
       label: ecn
         ? `ECN $7/lot RT · Spread ${spreadQuote}`
         : `Zero Comm · Spread ${spreadQuote}`,

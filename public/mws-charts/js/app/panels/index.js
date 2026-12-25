@@ -15,7 +15,7 @@ export const PANELS = [
   P('builder', 'Strategy builder', 'bottom', ICON.indicators, () => import('./builder.js')),
   P('tester', 'Strategy tester', 'bottom', ICON.indicators, () => import('./tester.js')),
   P('paper', 'Paper trading', 'bottom', ICON.paper, () => import('./paper.js')),
-  P('autodemo', 'AI Demo ($100K FX)', 'bottom', ICON.ai, () => import('../../autodemo/demoPanel.js?v=36')),
+  P('autodemo', 'AI Demo ($100K FX)', 'bottom', ICON.ai, () => import('../../autodemo/demoPanel.js?v=37')),
   P('mt5live', 'MT5 Live Accounts', 'bottom', ICON.trade, () => import('./mt5Live.js?v=33')),
   P('broker', 'Broker account', 'bottom', ICON.trade, () => import('./broker.js')),
   P('options', 'Options', 'bottom', ICON.candles, () => import('./options.js')),

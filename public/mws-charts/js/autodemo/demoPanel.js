@@ -115,8 +115,12 @@ function fmtMoney(v) {
 }
 
 function statusMeta(r) {
+  if (r.statusLabel === 'STALE FEED') {
+    return { text: 'Stale feed', cls: 'bad', rank: 4, dim: true, rowSig: '' };
+  }
   if (r.statusLabel === 'MKT CLOSED' || r.canEnter === false) {
-    return { text: r.marketLabel || 'Closed', cls: 'bad', rank: 4, dim: true, rowSig: '' };
+    const lbl = r.marketLabel || 'Closed';
+    return { text: lbl.replace(/\bFX\b/g, 'FX').replace(/HOLIDAY/i, 'holiday').replace(/CLOSED/i, 'closed').replace(/THIN/i, 'thin'), cls: 'bad', rank: 4, dim: true, rowSig: '' };
   }
   if (r.statusLabel === 'SIZE BLOCK' || r.sizeOk === false) {
     return { text: 'Size limit', cls: 'bad', rank: 3, dim: true, rowSig: '' };
@@ -363,6 +367,7 @@ export default {
                 learned,
                 liveMap,
               };
+              app.setDemoPlan?.({ recs: state.recs, trades: state.trades });
             } else {
               serverErr = res?.error || res?.reason || 'Could not reach 24x7 server';
               if (/unauthorized|401/i.test(serverErr)) showCfg = false;
@@ -392,6 +397,7 @@ export default {
         if (destroyed) return;
         collectLiveTicks();
         state = { ...state, account, serverLive: null, recs, trades, aiLogs, evLogs, shots, learned };
+        app.setDemoPlan?.({ recs: state.recs, trades: state.trades });
         const fp = makeStateFingerprint(mode, state, '');
         if (forceRender || fp !== lastRenderFp) {
           lastRenderFp = fp;
@@ -545,6 +551,17 @@ export default {
           ),
         ),
         h('div', { class: 'ad-ctrls' }, [
+          h('button', {
+            class: `btn sm ${app.demoOverlayOn !== false ? 'on' : 'ad-btn-ghost'}`,
+            style: app.demoOverlayOn !== false ? 'border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)' : '',
+            title: 'Show or hide AI Demo Entry / SL / TP lines on the chart',
+            text: app.demoOverlayOn !== false ? 'Lines: On' : 'Lines: Off',
+            onclick: () => {
+              const on = app.toggleDemoOverlay?.();
+              app.toast?.(on ? 'Chart trade lines enabled.' : 'Chart trade lines hidden.', 'ok');
+              renderHead();
+            },
+          }),
           h('button', {
             class: 'btn sm ad-btn-ghost',
             title: 'Refresh state now',
@@ -881,7 +898,7 @@ export default {
               h('button', {
                 class: 'btn sm ad-btn-ghost',
                 text: 'Chart',
-                onclick: () => app.openSymbol?.(r.symbol, r.tf),
+                onclick: () => { app.pinDemoChart?.({ kind: 'rec', ...r }); app.openSymbol?.(r.symbol, r.tf); },
               }),
               h('button', {
                 class: `btn sm ${st.rank === 0 ? 'primary' : 'ad-btn-ghost'}`,
@@ -963,7 +980,7 @@ export default {
                     await refresh(true);
                   },
                 }),
-                h('button', { class: 'btn sm', text: 'Open chart', onclick: () => app.openSymbol?.(r.symbol, r.tf) }),
+                h('button', { class: 'btn sm', text: 'Open chart', onclick: () => { app.pinDemoChart?.({ kind: 'rec', ...r }); app.openSymbol?.(r.symbol, r.tf); } }),
               ]),
             );
             wrap.append(drawer);
@@ -1049,7 +1066,7 @@ export default {
             h('button', {
               class: 'btn sm ad-btn-ghost',
               text: 'Chart',
-              onclick: () => app.openSymbol?.(t.symbol, t.tf),
+              onclick: () => { app.pinDemoChart?.({ kind: 'trade', ...t }); app.openSymbol?.(t.symbol, t.tf); },
             }),
             h('button', {
               class: 'btn sm ad-btn-ghost ad-btn-danger',
@@ -1092,7 +1109,7 @@ export default {
               }),
               shot ? h('button', { class: 'btn sm', text: shot.synced ? 'View open shot' : 'View local shot', onclick: () => openShotModal(shot) }) : null,
               !isArmed ? h('button', { class: 'btn sm primary', text: 'Ask AI why', onclick: () => requestAiNote(t, 'entry') }) : null,
-              h('button', { class: 'btn sm', text: 'Open chart', onclick: () => app.openSymbol?.(t.symbol, t.tf) }),
+              h('button', { class: 'btn sm', text: 'Open chart', onclick: () => { app.pinDemoChart?.({ kind: 'trade', ...t }); app.openSymbol?.(t.symbol, t.tf); } }),
             ]),
           ));
         }
@@ -1158,7 +1175,7 @@ export default {
           h('span', { class: `ad-cell ad-num ${won ? 'up' : lost ? 'down' : 'muted'}`, text: `${usdFmt(t.totalPnlUsd)} (${pm.rMultiple >= 0 ? '+' : ''}${pm.rMultiple || 0}R)` }),
           h('span', { class: 'ad-cell ad-hide-sm muted', text: t.exitReason || '—' }),
           h('div', { class: 'ad-row-acts', onclick: (e) => e.stopPropagation() }, [
-            h('button', { class: 'btn sm ad-btn-ghost', text: 'Chart', onclick: () => app.openSymbol?.(t.symbol, t.tf) }),
+            h('button', { class: 'btn sm ad-btn-ghost', text: 'Chart', onclick: () => { app.pinDemoChart?.({ kind: 'trade', ...t }); app.openSymbol?.(t.symbol, t.tf); } }),
           ]),
         ));
 
@@ -1183,7 +1200,7 @@ export default {
               openShot ? h('button', { class: 'btn sm', text: 'Open shot', onclick: () => openShotModal(openShot) }) : null,
               closeShot ? h('button', { class: 'btn sm', text: 'Close shot', onclick: () => openShotModal(closeShot) }) : null,
               h('button', { class: 'btn sm primary', text: t.aiPostMortem ? 'Re-run AI audit' : 'AI post-mortem', onclick: () => requestAiNote(t, 'postmortem') }),
-              h('button', { class: 'btn sm', text: 'Open chart', onclick: () => app.openSymbol?.(t.symbol, t.tf) }),
+              h('button', { class: 'btn sm', text: 'Open chart', onclick: () => { app.pinDemoChart?.({ kind: 'trade', ...t }); app.openSymbol?.(t.symbol, t.tf); } }),
             ]),
           ));
         }

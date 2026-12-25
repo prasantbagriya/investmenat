@@ -8,6 +8,7 @@
 import {
   correlatedPairFor,
   getMarketStatus,
+  isBarFeedFresh,
   sizePositionForAsset,
   estimateMarketCosts,
   analyzePairFullQuant,
@@ -806,6 +807,10 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
   const mkt = getMarketStatus(pair);
   if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Market closed / near close` };
   const recTf = rec.tf || '1H';
+  if (Array.isArray(bars) && bars.length > 0) {
+    const fresh = isBarFeedFresh(bars, recTf);
+    if (!fresh.fresh) return { ok: false, reason: fresh.reason };
+  }
   const rules = getEnforcedRules(account.settings);
   const multiTf = account.settings.multiTf !== false;
   const openOnSym = trades.filter((t) => t.symbol === rec.symbol && (t.status === 'OPEN' || t.status === 'PARTIAL'));

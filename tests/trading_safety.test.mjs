@@ -21,6 +21,7 @@ import {
   getUsdExposure,
 } from '../public/mws-charts/js/autodemo/portfolioGuard.js';
 import { FUNCS, PArray } from '../public/mws-charts/js/quant/pine/builtins.js';
+import { getMarketStatus, isBarFeedFresh } from '../public/mws-charts/js/autodemo/marketHours.js';
 
 function makeFlatBars(n = 60, px = 100) {
   return {
@@ -234,4 +235,50 @@ test('mt5_multi_bridge/autoExec.mjs uses aligned rules, FF calendar, and deal-ba
   assert.ok(src.includes('https://nfs.faireconomy.media/ff_calendar_thisweek.json'));
   assert.ok(src.includes('checkLiveExecutionGate'));
   assert.ok(src.includes('runtime_state.json'));
+});
+
+test('marketHours blocks Christmas, New Year, Good Friday, Boxing Day thin liquidity, and stale feeds', () => {
+  // Christmas Day 2026 (Friday 25 Dec)
+  const xmasFx = getMarketStatus({ key: 'MT5:GBPUSD', group: 'forex' }, Date.parse('2026-12-25T07:00:00Z'));
+  assert.equal(xmasFx.open, false);
+  assert.equal(xmasFx.canEnter, false);
+  assert.equal(xmasFx.shouldSquareOff, true);
+  assert.equal(xmasFx.label, 'FX HOLIDAY');
+
+  const xmasNse = getMarketStatus({ key: 'NSE:RELIANCE', group: 'india' }, Date.parse('2026-12-25T05:00:00Z'));
+  assert.equal(xmasNse.open, false);
+  assert.equal(xmasNse.label, 'NSE HOLIDAY');
+
+  // New Year's Day 2027
+  const nyFx = getMarketStatus({ key: 'MT5:EURUSD', group: 'forex' }, Date.parse('2027-01-01T12:00:00Z'));
+  assert.equal(nyFx.open, false);
+  assert.equal(nyFx.canEnter, false);
+  assert.equal(nyFx.shouldSquareOff, true);
+
+  // Boxing Day 2026 (thin liquidity pause)
+  const boxFx = getMarketStatus({ key: 'MT5:EURUSD', group: 'forex' }, Date.parse('2026-12-26T10:00:00Z'));
+  assert.equal(boxFx.canEnter, false);
+
+  // Good Friday 2026 (3 Apr 2026)
+  const gfFx = getMarketStatus({ key: 'MT5:XAUUSD', group: 'forex' }, Date.parse('2026-04-03T10:00:00Z'));
+  assert.equal(gfFx.open, false);
+  assert.equal(gfFx.label, 'FX HOLIDAY');
+
+  // Normal weekday FX open (Wed 23 Dec 2026)
+  const wedFx = getMarketStatus({ key: 'MT5:GBPUSD', group: 'forex' }, Date.parse('2026-12-23T10:00:00Z'));
+  assert.equal(wedFx.open, true);
+  assert.equal(wedFx.canEnter, true);
+
+  // Stale feed check
+  const now = Date.parse('2026-12-23T10:00:00Z');
+  assert.equal(isBarFeedFresh([{ t: now - 5 * 60_000 }], '5m', now).fresh, true);
+  assert.equal(isBarFeedFresh([{ t: now - 40 * 60_000 }], '5m', now).fresh, false);
+  assert.equal(isBarFeedFresh([{ t: now - 150 * 60_000 }], '1H', now).fresh, false);
+});
+
+test('quantEngine enforces minimum 1.2R TP1 distance and stale-feed guard', () => {
+  const src = fs.readFileSync('cloudflare-autodemo/quantEngine.js', 'utf8');
+  assert.ok(src.includes('minTp1Dist = riskDist * 1.2'));
+  assert.ok(src.includes('isBarFeedFresh(barsArr, tf, nowMs)'));
+  assert.ok(src.includes("label: 'STALE FEED'"));
 });

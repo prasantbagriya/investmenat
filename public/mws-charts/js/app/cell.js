@@ -6,6 +6,7 @@ import { INDICATORS, computeIndicator } from '../indicators/registry.js';
 import { Emitter, esc } from '../core/util.js';
 import { get } from './api.js';
 import { TradingOverlay } from './trading-overlay.js';
+import { DemoChartOverlay } from '../autodemo/demoChartOverlay.js?v=37';
 import { EventsOverlay } from './events-overlay.js';
 
 export class Cell extends Emitter {
@@ -20,6 +21,7 @@ export class Cell extends Emitter {
     this.drawings = new DrawingManager(this.chart, app.drawingStore);
     this.drawings.cellId = this.id;
     this.trading = new TradingOverlay(this.chart, this, app.tradingActions?.() || {});   // paper positions / orders / executions
+    this.demoOverlay = new DemoChartOverlay(this.chart, this, app);                       // AI Demo analysis & levels
     this.events = new EventsOverlay(this.chart, this);   // news & corporate events row + headlines badge
     this.ins = null; this.tf = state.tf || '1D';
     this._pendingIndicators = state.indicators || [];

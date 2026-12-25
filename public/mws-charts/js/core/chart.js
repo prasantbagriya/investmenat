@@ -54,6 +54,7 @@ export class Chart extends Emitter {
     this.hiddenDrawings = false; this.hiddenIndicators = false;
     this.drawings = null;        // set by DrawingManager
     this.trading = null;         // paper-trading layer, set by app/trading-overlay.js
+    this.demoOverlay = null;     // AI Demo trade analysis layer, set by autodemo/demoChartOverlay.js
     this.events = null;          // news & corporate events row, set by app/events-overlay.js
     this._dirty = true; this._raf = 0; this.dpr = window.devicePixelRatio || 1;
     this._build();
@@ -439,6 +440,7 @@ export class Chart extends Emitter {
     if (p.id === 'main' && this.drawings && !this.hiddenDrawings) this.drawings.render(c, p);
     if (p.id === 'main' && this.n) this._renderPriceLines(c, p);
     if (p.id === 'main' && this.trading && !this.hiddenTrading) this.trading.render(c, p);
+    if (p.id === 'main' && this.demoOverlay) this.demoOverlay.render(c, p);
     c.restore();
     // price axis
     this._renderPriceAxis(c, p);
@@ -507,6 +509,7 @@ export class Chart extends Emitter {
     }
     if (p.id === 'main' && this.drawings && !this.hiddenDrawings) this.drawings.renderAxisLabels(c, p, x);
     if (p.id === 'main' && this.trading && !this.hiddenTrading) this.trading.renderAxisLabels(c, p, x);
+    if (p.id === 'main' && this.demoOverlay) this.demoOverlay.renderAxisLabels(c, p, x);
   }
 
   _countdown() {

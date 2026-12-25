@@ -6,7 +6,7 @@ import { runDeepRuleScan } from '../public/mws-charts/js/quant/deepScanner.js';
 import { correlatedPairFor, relevantCurrencies } from '../public/mws-charts/js/quant/smc.js';
 import { computeMarketSentiment } from '../public/mws-charts/js/quant/mtfBrain.js';
 import { retrievePlaybook } from '../public/mws-charts/js/quant/knowledge.js';
-import { getMarketStatus } from '../public/mws-charts/js/autodemo/marketHours.js';
+import { getMarketStatus, isBarFeedFresh } from '../public/mws-charts/js/autodemo/marketHours.js';
 import { sizePositionForAsset, getLotSpec, formatMinSpec } from '../public/mws-charts/js/autodemo/lotSpecs.js';
 import { evaluateConviction } from '../public/mws-charts/js/autodemo/convictionEngine.js';
 import { estimateMarketCosts, computeWinProbability } from '../public/mws-charts/js/autodemo/demoCosts.js';
@@ -31,6 +31,7 @@ export {
   relevantCurrencies,
   retrievePlaybook,
   getMarketStatus,
+  isBarFeedFresh,
   sizePositionForAsset,
   getLotSpec,
   formatMinSpec,
@@ -178,8 +179,13 @@ export async function analyzePairFullQuant({
   }
   const entry = fmtPx(Number(plan.entry));
   const sl = fmtPx(Number(plan.sl));
-  const tp1 = fmtPx(Number(plan.tp1));
   const riskDist = Math.max(1e-9, Math.abs(entry - sl));
+  const rawTp1 = Number(plan.tp1);
+  const minTp1Dist = riskDist * 1.2;
+  const tp1Raw = side === 'LONG'
+    ? (Number.isFinite(rawTp1) && (rawTp1 - entry) >= minTp1Dist ? rawTp1 : entry + minTp1Dist)
+    : (Number.isFinite(rawTp1) && (entry - rawTp1) >= minTp1Dist ? rawTp1 : entry - minTp1Dist);
+  const tp1 = fmtPx(Math.max(price * 0.0001, tp1Raw));
   const rawTp2 = Number(plan.tp2);
   const fallbackTp2 = side === 'LONG' ? entry + riskDist * 3.0 : entry - riskDist * 3.0;
   const tp2Raw = side === 'LONG'
@@ -267,7 +273,11 @@ export async function analyzePairFullQuant({
     rules: (m.rules || []).slice(0, 2),
   }));
 
-  const mkt = getMarketStatus(pair);
+  const mktRaw = getMarketStatus(pair);
+  const freshChk = isBarFeedFresh(barsArr, tf, nowMs);
+  const mkt = (!mktRaw.canEnter || freshChk.fresh)
+    ? mktRaw
+    : { open: false, canEnter: false, shouldSquareOff: false, label: 'STALE FEED', reason: freshChk.reason };
   const isChartAiSolid = record.action === 'BUY' || record.action === 'SELL';
   const costPctActual = Number(costEst.costPctOfRisk) || 0;
   const costOk = costPctActual <= tfMaxCostPct;

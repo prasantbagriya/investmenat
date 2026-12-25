@@ -14,7 +14,7 @@ import { CHART_TYPES } from '../core/series.js';
 import { tfSeconds, toArrays, tfLabel } from './feed.js';
 const toHexColor = c => { if (!c) return '#2962ff'; if (c.startsWith('#')) return c.slice(0, 7); const m = c.match(/[\d.]+/g); return m ? '#' + m.slice(0, 3).map(x => (+x).toString(16).padStart(2, '0')).join('') : '#2962ff'; };
 const tfShort = tf => { const n = parseInt(tf), u = tf.slice(-1); return u === 'm' ? n + 'm' : u === 'H' ? n + 'h' : u === 's' ? n + 's' : n === 1 ? u : n + u; };
-import { PANELS } from './panels/index.js?v=36';
+import { PANELS } from './panels/index.js?v=37';
 import { leg as chargeLeg } from './charges.js';
 import { orderTypeAt, roundTick, qtyStep, fmtQty, isGlobal } from './paper-math.js';
 import { scriptToIndicatorDef } from '../quant/script/interp.js';
@@ -41,6 +41,9 @@ class App extends Emitter {
     this.cells = []; this.activeCell = null; this.theme = (qTheme === 'light' || qTheme === 'dark') ? qTheme : (localStorage.getItem('mws.theme') || 'dark');
     this.prefs = {}; this.ws = null; this.wsId = null; this.undo = []; this.redo = []; this.panels = {}; this.defResolvers = [];
     this.drawingStore = new DrawingStore([]);
+    this.demoOverlayOn = localStorage.getItem('mws.demoOverlay') !== '0';
+    this.demoData = null;
+    this.demoPinned = null;
     this.dialogs = makeDialogs(this);
     this.toast = toast; this.modal = modal;
     document.documentElement.dataset.theme = this.theme;
@@ -55,6 +58,14 @@ class App extends Emitter {
   charges(side, qty, price, seg) { return chargeLeg(side, qty, price, seg); }
   symbolPicker() { return this.dialogs.symbolSearch(); }
   openSymbol(k, tf) { const c = this.activeCell; if (!c) return; this._applySymbol(c, k, tf || c.tf); }
+  setDemoPlan(data) { this.demoData = data; for (const c of this.cells) c.chart.invalidate(); }
+  pinDemoChart(item) { this.demoPinned = item || null; for (const c of this.cells) c.chart.invalidate(); }
+  toggleDemoOverlay(force) {
+    this.demoOverlayOn = typeof force === 'boolean' ? force : !this.demoOverlayOn;
+    try { localStorage.setItem('mws.demoOverlay', this.demoOverlayOn ? '1' : '0'); } catch (_) {}
+    for (const c of this.cells) c.chart.invalidate();
+    return this.demoOverlayOn;
+  }
   addChartIndicator(def, inputs) { return this.addIndicator(this.activeCell, def, inputs); }
   removeChartIndicator(id) { this.activeCell?.chart.removeIndicator(id); }
 

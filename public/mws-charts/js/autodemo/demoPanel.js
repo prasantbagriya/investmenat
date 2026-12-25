@@ -55,6 +55,8 @@ import {
   srvUpdateSettings,
   srvReset,
   srvShotUrl,
+  getServerDemoToken,
+  setServerDemoToken,
   getNewAlertEvents,
 } from './serverClient.js';
 
@@ -242,7 +244,8 @@ export default {
               liveMap,
             };
           } else {
-            serverErr = res?.reason || 'Could not reach 24x7 server';
+            serverErr = res?.error || res?.reason || 'Could not reach 24x7 server';
+            if (/unauthorized|401/i.test(serverErr)) showCfg = true;
           }
         } catch (e) {
           serverErr = e?.message || 'Server unreachable';
@@ -501,6 +504,16 @@ export default {
           h('option', { value: 'ecn', selected: s.fxCommissionMode === 'ecn', text: 'ECN ($7)' }),
         ])),
         h('label', { style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: !!s.allowConditionalArm, onchange: (e) => update('allowConditionalArm', e.target.checked) }), 'Auto-Arm'),
+        mode === 'server' ? h('label', { style: 'display:flex;align-items:center;gap:4px' }, 'Admin Token',
+          h('input', {
+            class: 'input',
+            type: 'password',
+            style: 'width:150px',
+            placeholder: 'ADMIN_TOKEN',
+            value: getServerDemoToken(),
+            onchange: async (e) => { setServerDemoToken(e.target.value); await refresh(); },
+          }),
+        ) : null,
       );
     }
 

@@ -68,18 +68,20 @@ CREATE TABLE IF NOT EXISTS screenshots (
 );
 CREATE TABLE IF NOT EXISTS learned_edge (
   id TEXT PRIMARY KEY,
-  symbol TEXT NOT NULL,
-  tf TEXT NOT NULL,
-  side TEXT NOT NULL,
-  outcome TEXT NOT NULL,
-  features_json TEXT NOT NULL,
-  pnl_r REAL,
-  recorded_at TEXT NOT NULL
+  trade_id TEXT,
+  symbol TEXT,
+  tf TEXT,
+  grp TEXT,
+  outcome TEXT,
+  won INTEGER,
+  pnl_usd REAL,
+  features_json TEXT,
+  recorded_at TEXT
 );
 CREATE TABLE IF NOT EXISTS cycle_lock (
-  id TEXT PRIMARY KEY,
-  owner TEXT NOT NULL,
-  expires_at INTEGER NOT NULL
+  name TEXT PRIMARY KEY,
+  owner TEXT,
+  expires_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_trades_status_updated ON trades(status, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_trades_symbol_status ON trades(symbol, status);

@@ -796,8 +796,8 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
         </div>
       ) : (
         <>
-        {/* ✨ LIVE MARKET QUOTE STRIP ✨ */}
-        {marketQuote && (
+        {/* ✨ LIVE MARKET QUOTE STRIP (only on single-symbol trading/options views) ✨ */}
+        {marketQuote && (activeTab === 'options' || activeTab === 'order') && (
           <div className="mx-2 sm:mx-4 mt-3 bg-white px-4 py-3 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap gap-6 items-center">
             <div>
               <p className="text-xs font-medium text-slate-900">LTP</p>
@@ -909,7 +909,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                     )}
                   </>
                 )}
-                {isConnected && (
+                {isConnected && (activeTab === 'options' || activeTab === 'order') && (
                   <button
                     onClick={() => { localStorage.removeItem('upstox_access_token'); window.location.reload(); }}
                     className="text-xs font-medium bg-white text-rose-700 px-2.5 py-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 transition-colors cursor-pointer"
@@ -1019,7 +1019,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 {/* Exact MWS Charts App */}
                 <div className="flex-1 flex flex-col h-full bg-[#0f0f0f] overflow-hidden relative">
                   <iframe
-                    src="/mws-charts/index.html?v=51"
+                    src="/mws-charts/index.html?v=52"
                     title="MWS Charts"
                     className="w-full h-full border-0 block"
                     allow="fullscreen"
@@ -1068,7 +1068,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             heatmapView === 'matrix' ? (
               <div className="w-full h-[calc(100dvh-140px)] min-h-[540px] bg-[#0f0f0f] overflow-hidden">
                 <iframe
-                  src="/mws-charts/index.html?v=51&panel=heatmap"
+                  src="/mws-charts/index.html?v=52&panel=heatmap"
                   title="Multi-Param Heatmap"
                   className="w-full h-full border-0 block"
                 />

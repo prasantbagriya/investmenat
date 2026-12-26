@@ -1,5 +1,29 @@
-import React, { memo, useEffect, useState } from 'react';
-import { RefreshCw, TrendingUp, TrendingDown, Sparkles, ShieldCheck, AlertTriangle } from 'lucide-react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
+import {
+  ResponsiveContainer,
+  ComposedChart,
+  BarChart,
+  Bar,
+  LineChart,
+  Line,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ReferenceLine,
+  Cell,
+} from 'recharts';
+import {
+  RefreshCw,
+  TrendingUp,
+  TrendingDown,
+  Sparkles,
+  CheckCircle2,
+  AlertTriangle,
+  XCircle,
+} from 'lucide-react';
 import { getBinanceTicker24hr, getBinanceOpenInterest, getBinanceFundingRate } from '../../services/binanceApi';
 import { clientChat } from '../../services/clientGemini';
 
@@ -9,40 +33,65 @@ interface FundamentalsWidgetProps {
   instrumentKey: string;
 }
 
+type SubTab = 'overview' | 'pnl' | 'balance' | 'cashflow' | 'ai';
+
+interface FinancialRow {
+  date: string;
+  revenue?: number;
+  grossProfit?: number;
+  operatingIncome?: number;
+  ebitda?: number;
+  pretaxIncome?: number;
+  taxProvision?: number;
+  netIncome?: number;
+  interestExpense?: number;
+  operatingCashFlow?: number;
+  capex?: number;
+  freeCashFlow?: number;
+  totalAssets?: number;
+  currentAssets?: number;
+  totalLiabilities?: number;
+  currentLiabilities?: number;
+  totalDebt?: number;
+  cash?: number;
+  netDebt?: number;
+  equity?: number;
+  shares?: number;
+}
+
 const ISIN_TO_YAHOO: Record<string, { yahoo: string; name: string; exch: string; currency: string }> = {
-  'INE002A01018': { yahoo: 'RELIANCE.NS', name: 'Reliance Industries Ltd', exch: 'NSE', currency: '₹' },
-  'INE467B01029': { yahoo: 'TCS.NS', name: 'Tata Consultancy Services Ltd', exch: 'NSE', currency: '₹' },
-  'INE009A01021': { yahoo: 'INFY.NS', name: 'Infosys Ltd', exch: 'NSE', currency: '₹' },
-  'INE040A01034': { yahoo: 'HDFCBANK.NS', name: 'HDFC Bank Ltd', exch: 'NSE', currency: '₹' },
-  'INE090A01021': { yahoo: 'ICICIBANK.NS', name: 'ICICI Bank Ltd', exch: 'NSE', currency: '₹' },
-  'INE075A01022': { yahoo: 'WIPRO.NS', name: 'Wipro Ltd', exch: 'NSE', currency: '₹' },
-  'INE062A01020': { yahoo: 'SBIN.NS', name: 'State Bank of India', exch: 'NSE', currency: '₹' },
-  'INE296A01024': { yahoo: 'BAJFINANCE.NS', name: 'Bajaj Finance Ltd', exch: 'NSE', currency: '₹' },
-  'INE397D01024': { yahoo: 'BHARTIARTL.NS', name: 'Bharti Airtel Ltd', exch: 'NSE', currency: '₹' },
-  'INE018A01030': { yahoo: 'LT.NS', name: 'Larsen & Toubro Ltd', exch: 'NSE', currency: '₹' },
+  INE002A01018: { yahoo: 'RELIANCE.NS', name: 'Reliance Industries Ltd', exch: 'NSE', currency: '₹' },
+  INE467B01029: { yahoo: 'TCS.NS', name: 'Tata Consultancy Services Ltd', exch: 'NSE', currency: '₹' },
+  INE009A01021: { yahoo: 'INFY.NS', name: 'Infosys Ltd', exch: 'NSE', currency: '₹' },
+  INE040A01034: { yahoo: 'HDFCBANK.NS', name: 'HDFC Bank Ltd', exch: 'NSE', currency: '₹' },
+  INE090A01021: { yahoo: 'ICICIBANK.NS', name: 'ICICI Bank Ltd', exch: 'NSE', currency: '₹' },
+  INE075A01022: { yahoo: 'WIPRO.NS', name: 'Wipro Ltd', exch: 'NSE', currency: '₹' },
+  INE062A01020: { yahoo: 'SBIN.NS', name: 'State Bank of India', exch: 'NSE', currency: '₹' },
+  INE296A01024: { yahoo: 'BAJFINANCE.NS', name: 'Bajaj Finance Ltd', exch: 'NSE', currency: '₹' },
+  INE397D01024: { yahoo: 'BHARTIARTL.NS', name: 'Bharti Airtel Ltd', exch: 'NSE', currency: '₹' },
+  INE018A01030: { yahoo: 'LT.NS', name: 'Larsen & Toubro Ltd', exch: 'NSE', currency: '₹' },
 };
 
-function resolveYahoo(rawKey: string): { yahoo: string; label: string; exch: string; currency: string; isCrypto: boolean } {
-  const s = (rawKey || '').trim();
-  const up = s.toUpperCase();
+function resolveYahoo(rawKey: string) {
+  const up = (rawKey || '').trim().toUpperCase();
   if (up.startsWith('BINANCE:') || up.endsWith('USDT')) {
     const clean = up.replace('BINANCE:', '');
-    return { yahoo: clean, label: clean, exch: 'BINANCE', currency: '$', isCrypto: true };
+    return { yahoo: clean, label: clean, exch: 'BINANCE', currency: '$', isCrypto: true, isIndex: false };
   }
   for (const [isin, meta] of Object.entries(ISIN_TO_YAHOO)) {
-    if (up.includes(isin)) return { yahoo: meta.yahoo, label: meta.name, exch: meta.exch, currency: meta.currency, isCrypto: false };
+    if (up.includes(isin)) return { yahoo: meta.yahoo, label: meta.name, exch: meta.exch, currency: meta.currency, isCrypto: false, isIndex: false };
   }
-  if (up.includes('NIFTY BANK') || up.includes('BANKNIFTY')) return { yahoo: '^NSEBANK', label: 'Nifty Bank Index', exch: 'NSE', currency: '₹', isCrypto: false };
-  if (up.includes('NIFTY')) return { yahoo: '^NSEI', label: 'Nifty 50 Index', exch: 'NSE', currency: '₹', isCrypto: false };
-  if (up.includes('SENSEX')) return { yahoo: '^BSESN', label: 'BSE Sensex 30 Index', exch: 'BSE', currency: '₹', isCrypto: false };
-  if (up.includes('XAU') || up.includes('GOLD')) return { yahoo: 'GC=F', label: 'Gold Futures (XAU/USD)', exch: 'COMEX', currency: '$', isCrypto: false };
-  if (up.includes('XAG') || up.includes('SILVER')) return { yahoo: 'SI=F', label: 'Silver Futures (XAG/USD)', exch: 'COMEX', currency: '$', isCrypto: false };
-  if (up.includes('EURUSD')) return { yahoo: 'EURUSD=X', label: 'EUR / USD', exch: 'FX', currency: '', isCrypto: false };
+  if (up.includes('NIFTY BANK') || up.includes('BANKNIFTY')) return { yahoo: '^NSEBANK', label: 'Nifty Bank Index', exch: 'NSE', currency: '₹', isCrypto: false, isIndex: true };
+  if (up.includes('NIFTY')) return { yahoo: '^NSEI', label: 'Nifty 50 Index', exch: 'NSE', currency: '₹', isCrypto: false, isIndex: true };
+  if (up.includes('SENSEX')) return { yahoo: '^BSESN', label: 'BSE Sensex 30 Index', exch: 'BSE', currency: '₹', isCrypto: false, isIndex: true };
+  if (up.includes('XAU') || up.includes('GOLD')) return { yahoo: 'GC=F', label: 'Gold Futures (XAU/USD)', exch: 'COMEX', currency: '$', isCrypto: false, isIndex: true };
+  if (up.includes('XAG') || up.includes('SILVER')) return { yahoo: 'SI=F', label: 'Silver Futures (XAG/USD)', exch: 'COMEX', currency: '$', isCrypto: false, isIndex: true };
+  if (up.includes('EURUSD')) return { yahoo: 'EURUSD=X', label: 'EUR / USD', exch: 'FX', currency: '', isCrypto: false, isIndex: true };
   const clean = up.replace(/^NSE:/, '').replace(/^BSE:/, '').replace(/^MT5:/, '').replace(/\|.*$/, '').trim();
   if (clean.includes('.') || clean.includes('=') || clean.startsWith('^')) {
-    return { yahoo: clean, label: clean, exch: 'MKT', currency: clean.endsWith('.NS') || clean.endsWith('.BO') ? '₹' : '$', isCrypto: false };
+    return { yahoo: clean, label: clean, exch: 'MKT', currency: clean.endsWith('.NS') || clean.endsWith('.BO') ? '₹' : '$', isCrypto: false, isIndex: clean.startsWith('^') || clean.includes('=') };
   }
-  return { yahoo: `${clean}.NS`, label: clean, exch: 'NSE', currency: '₹', isCrypto: false };
+  return { yahoo: `${clean}.NS`, label: clean, exch: 'NSE', currency: '₹', isCrypto: false, isIndex: false };
 }
 
 function calcSma(arr: number[], period: number): number | null {
@@ -61,13 +110,59 @@ function calcRsi(closes: number[], period = 14): number | null {
     else losses -= diff;
   }
   if (losses === 0) return 100;
-  const rs = gains / losses;
-  return 100 - 100 / (1 + rs);
+  return 100 - 100 / (1 + gains / losses);
+}
+
+function fyLabel(dateStr: string): string {
+  const y = Number(dateStr.slice(0, 4));
+  const m = Number(dateStr.slice(5, 7));
+  if (!y) return dateStr;
+  return m <= 3 ? `FY${String(y).slice(-2)}` : `FY${String(y + 1).slice(-2)}`;
+}
+
+function qLabel(dateStr: string): string {
+  const y = dateStr.slice(2, 4);
+  const m = Number(dateStr.slice(5, 7));
+  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] || '';
+  return `${mon}'${y}`;
+}
+
+function fmtMoneyCompact(val: number | null | undefined, currency: string): string {
+  if (val == null || !Number.isFinite(val)) return '—';
+  const sign = val < 0 ? '-' : '';
+  const abs = Math.abs(val);
+  if (currency === '₹') {
+    const cr = abs / 1e7;
+    if (cr >= 100000) return `${sign}₹${(cr / 100000).toFixed(2)}L Cr`;
+    return `${sign}₹${cr.toLocaleString('en-IN', { maximumFractionDigits: cr >= 100 ? 0 : 1 })} Cr`;
+  }
+  if (abs >= 1e12) return `${sign}${currency}${(abs / 1e12).toFixed(2)}T`;
+  if (abs >= 1e9) return `${sign}${currency}${(abs / 1e9).toFixed(2)}B`;
+  return `${sign}${currency}${(abs / 1e6).toFixed(1)}M`;
+}
+
+function toChartUnit(val: number | undefined, currency: string): number {
+  if (val == null || !Number.isFinite(val)) return 0;
+  return currency === '₹' ? Math.round(val / 1e7) : Number((val / 1e6).toFixed(1));
+}
+
+function fmtPct(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v)) return '—';
+  return `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+}
+
+function fmtRatio(v: number | null | undefined, suffix = ''): string {
+  if (v == null || !Number.isFinite(v)) return '—';
+  return `${v.toFixed(2)}${suffix}`;
 }
 
 const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
+  const [subTab, setSubTab] = useState<SubTab>('overview');
+  const [pnlMode, setPnlMode] = useState<'annual' | 'quarterly'>('annual');
   const [cryptoData, setCryptoData] = useState<any>(null);
   const [metrics, setMetrics] = useState<any>(null);
+  const [priceSeries, setPriceSeries] = useState<any[]>([]);
+  const [financials, setFinancials] = useState<{ annual: FinancialRow[]; quarterly: FinancialRow[]; currency: string; source: string } | null>(null);
   const [aiFaLoading, setAiFaLoading] = useState(false);
   const [aiFaReport, setAiFaReport] = useState('');
   const [aiFaErr, setAiFaErr] = useState('');
@@ -82,7 +177,11 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
       setIsLoading(true);
       setError(null);
       setMetrics(null);
+      setPriceSeries([]);
+      setFinancials(null);
       setCryptoData(null);
+      setAiFaReport('');
+      setAiFaErr('');
       try {
         if (info.isCrypto) {
           const [ticker, oi, funding] = await Promise.all([
@@ -94,13 +193,17 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
           return;
         }
 
-        // Fetch real 1D historical bars & live price from Cloudflare Worker (open CORS, zero API key needed)
-        const [histRes, qRes] = await Promise.all([
-          fetch(`${CF_PROXY}/api/yahoo/history?symbol=${encodeURIComponent(info.yahoo)}&tf=1D`, { signal: AbortSignal.timeout(9000) }),
+        const [histRes, qRes, faRes] = await Promise.all([
+          fetch(`${CF_PROXY}/api/yahoo/history?symbol=${encodeURIComponent(info.yahoo)}&tf=1D`, { signal: AbortSignal.timeout(10000) }),
           fetch(`${CF_PROXY}/api/stock-price?symbol=${encodeURIComponent(info.yahoo)}`, { signal: AbortSignal.timeout(7000) }).catch(() => null),
+          info.isIndex
+            ? Promise.resolve(null)
+            : fetch(`${CF_PROXY}/api/fundamentals?symbol=${encodeURIComponent(info.yahoo)}`, { signal: AbortSignal.timeout(12000) }).catch(() => null),
         ]);
+
         const histJson = histRes.ok ? await histRes.json() : null;
         const qJson = qRes && qRes.ok ? await qRes.json() : null;
+        const faJson = faRes && faRes.ok ? await faRes.json() : null;
         const bars: any[] = histJson?.bars || [];
         if (!bars.length) throw new Error('Live market metrics unavailable for this symbol.');
 
@@ -127,7 +230,6 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
           return base > 0 ? ((price - base) / base) * 100 : null;
         };
 
-        // Annualized Volatility (20D daily log-returns * sqrt(252))
         const rets: number[] = [];
         for (let i = Math.max(1, closes.length - 30); i < closes.length; i++) {
           if (closes[i - 1] > 0) rets.push(Math.log(closes[i] / closes[i - 1]));
@@ -135,6 +237,26 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
         const mean = rets.reduce((s, x) => s + x, 0) / Math.max(1, rets.length);
         const variance = rets.reduce((s, x) => s + (x - mean) ** 2, 0) / Math.max(1, rets.length);
         const annVol = Math.sqrt(variance) * Math.sqrt(252) * 100;
+
+        // Build 1Y chart series with rolling SMA20/50/200 (sampled every 2nd bar for crisp speed)
+        const startIdx = Math.max(0, bars.length - 252);
+        const series: any[] = [];
+        for (let i = startIdx; i < bars.length; i++) {
+          if (i !== bars.length - 1 && (i - startIdx) % 2 !== 0) continue;
+          const b = bars[i];
+          const dt = new Date(Number(b.timestamp) * 1000);
+          const lbl = dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+          const sl20 = i >= 19 ? calcSma(closes.slice(0, i + 1), 20) : null;
+          const sl50 = i >= 49 ? calcSma(closes.slice(0, i + 1), 50) : null;
+          const sl200 = i >= 199 ? calcSma(closes.slice(0, i + 1), 200) : null;
+          series.push({
+            date: lbl,
+            close: Number(Number(b.close).toFixed(2)),
+            sma20: sl20 != null ? Number(sl20.toFixed(2)) : null,
+            sma50: sl50 != null ? Number(sl50.toFixed(2)) : null,
+            sma200: sl200 != null ? Number(sl200.toFixed(2)) : null,
+          });
+        }
 
         if (active) {
           setMetrics({
@@ -163,22 +285,75 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
             annVol,
             barsLoaded: bars.length,
           });
+          setPriceSeries(series);
+          if (faJson && (Array.isArray(faJson.annual) || Array.isArray(faJson.quarterly))) {
+            setFinancials({
+              annual: faJson.annual || [],
+              quarterly: faJson.quarterly || [],
+              currency: faJson.currency || (info.currency === '₹' ? 'INR' : 'USD'),
+              source: faJson.source || 'Yahoo Finance Audited Filings',
+            });
+          }
         }
       } catch (err: any) {
-        if (active) setError(err.message || 'Failed to load metrics.');
+        if (active) setError(err?.message || 'Failed to load fundamentals.');
       } finally {
         if (active) setIsLoading(false);
       }
     };
     load();
     return () => { active = false; };
-  }, [info.yahoo, info.isCrypto]);
+  }, [info.yahoo, info.isCrypto, info.isIndex]);
+
+  const latestAnnual = useMemo(() => {
+    const arr = financials?.annual || [];
+    return arr.length ? arr[arr.length - 1] : null;
+  }, [financials]);
+
+  const computed = useMemo(() => {
+    if (!metrics || !latestAnnual) return null;
+    const shares = latestAnnual.shares || null;
+    const equity = latestAnnual.equity || null;
+    const netIncome = latestAnnual.netIncome ?? null;
+    const ebit = latestAnnual.operatingIncome ?? null;
+    const ebitda = latestAnnual.ebitda ?? null;
+    const rev = latestAnnual.revenue ?? null;
+    const debt = latestAnnual.totalDebt ?? null;
+    const cash = latestAnnual.cash ?? null;
+    const netDebt = latestAnnual.netDebt ?? (debt != null && cash != null ? debt - cash : null);
+    const assets = latestAnnual.totalAssets ?? null;
+    const curAssets = latestAnnual.currentAssets ?? null;
+    const curLiab = latestAnnual.currentLiabilities ?? null;
+    const ocf = latestAnnual.operatingCashFlow ?? null;
+    const fcf = latestAnnual.freeCashFlow ?? null;
+    const intExp = latestAnnual.interestExpense ?? null;
+
+    const mcap = shares ? metrics.price * shares : null;
+    const eps = shares && netIncome != null ? netIncome / shares : null;
+    const bvps = shares && equity ? equity / shares : null;
+    const pe = eps && eps > 0 ? metrics.price / eps : null;
+    const pb = bvps && bvps > 0 ? metrics.price / bvps : null;
+    const roe = equity && netIncome != null ? (netIncome / equity) * 100 : null;
+    const capEmp = assets && curLiab ? assets - curLiab : null;
+    const roce = capEmp && capEmp > 0 && ebit != null ? (ebit / capEmp) * 100 : null;
+    const de = equity && debt != null ? debt / equity : null;
+    const currentRatio = curAssets != null && curLiab && curLiab > 0 ? curAssets / curLiab : null;
+    const netMargin = rev && netIncome != null ? (netIncome / rev) * 100 : null;
+    const opMargin = rev && ebit != null ? (ebit / rev) * 100 : null;
+    const ocfToPat = netIncome && netIncome > 0 && ocf != null ? ocf / netIncome : null;
+    const fcfYield = mcap && fcf != null ? (fcf / mcap) * 100 : null;
+    const ev = mcap != null && netDebt != null ? mcap + netDebt : null;
+    const evEbitda = ev != null && ebitda && ebitda > 0 ? ev / ebitda : null;
+    const intCov = intExp && intExp > 0 && ebit != null ? ebit / intExp : null;
+
+    return { mcap, eps, bvps, pe, pb, roe, roce, de, currentRatio, netMargin, opMargin, ocfToPat, fcfYield, ev, evEbitda, intCov, fy: fyLabel(latestAnnual.date) };
+  }, [metrics, latestAnnual]);
 
   if (isLoading) {
     return (
-      <div className="w-full h-full min-h-[280px] bg-white flex flex-col items-center justify-center p-6">
-        <RefreshCw className="animate-spin text-slate-900 w-7 h-7 mb-2" />
-        <p className="text-xs text-slate-700 font-medium">Loading live profile & key metrics...</p>
+      <div className="w-full min-h-[340px] bg-white flex flex-col items-center justify-center p-6">
+        <RefreshCw className="animate-spin text-slate-900 w-6 h-6 mb-2" />
+        <p className="text-xs text-slate-700 font-medium">Loading live prices, audited statements & charts...</p>
       </div>
     );
   }
@@ -187,25 +362,27 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
     const { ticker, oi, funding } = cryptoData;
     const isUp = parseFloat(ticker.priceChangePercent) >= 0;
     return (
-      <div className="w-full bg-white p-4 space-y-4">
-        <div className="border-b border-slate-200 pb-3">
-          <p className="text-xs font-semibold text-slate-500">BINANCE · CRYPTO DERIVATIVES</p>
-          <h2 className="text-xl font-bold text-slate-900 mt-0.5">{info.yahoo}</h2>
-          <div className="flex items-baseline gap-3 mt-1">
-            <span className="text-2xl font-bold font-mono tabular-nums text-slate-900">
+      <div className="w-full bg-white p-4 sm:p-5 space-y-4">
+        <div className="border-b border-slate-200 pb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-medium text-slate-500">Binance · Crypto Derivatives</p>
+            <h2 className="text-xl font-semibold text-slate-900 mt-0.5">{info.yahoo}</h2>
+          </div>
+          <div className="text-right">
+            <div className="text-2xl font-semibold font-mono tabular-nums text-slate-950">
               ${parseFloat(ticker.lastPrice).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-            </span>
-            <span className={`text-sm font-semibold ${isUp ? 'text-emerald-600' : 'text-rose-600'}`}>
+            </div>
+            <div className={`text-sm font-medium ${isUp ? 'text-emerald-600' : 'text-rose-600'}`}>
               {isUp ? '+' : ''}{parseFloat(ticker.priceChangePercent).toFixed(2)}%
-            </span>
+            </div>
           </div>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">24h High</div><div className="font-bold text-slate-950 mt-0.5 font-mono">${parseFloat(ticker.highPrice).toLocaleString()}</div></div>
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">24h Low</div><div className="font-bold text-slate-950 mt-0.5 font-mono">${parseFloat(ticker.lowPrice).toLocaleString()}</div></div>
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">24h Volume (USDT)</div><div className="font-bold text-slate-950 mt-0.5 font-mono">${(parseFloat(ticker.quoteVolume) / 1e6).toFixed(2)}M</div></div>
-          {oi && <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">Open Interest</div><div className="font-bold text-slate-950 mt-0.5 font-mono">{parseFloat(oi.openInterest).toLocaleString()}</div></div>}
-          {funding && <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">Funding Rate</div><div className="font-bold text-slate-950 mt-0.5 font-mono">{(parseFloat(funding.lastFundingRate) * 100).toFixed(4)}%</div></div>}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">24h High</div><div className="font-semibold text-slate-950 mt-0.5 font-mono tabular-nums">${parseFloat(ticker.highPrice).toLocaleString()}</div></div>
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">24h Low</div><div className="font-semibold text-slate-950 mt-0.5 font-mono tabular-nums">${parseFloat(ticker.lowPrice).toLocaleString()}</div></div>
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">24h Vol (USDT)</div><div className="font-semibold text-slate-950 mt-0.5 font-mono tabular-nums">${(parseFloat(ticker.quoteVolume) / 1e6).toFixed(2)}M</div></div>
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">Open Interest</div><div className="font-semibold text-slate-950 mt-0.5 font-mono tabular-nums">{oi ? parseFloat(oi.openInterest).toLocaleString() : '—'}</div></div>
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">Funding Rate</div><div className="font-semibold text-slate-950 mt-0.5 font-mono tabular-nums">{funding ? `${(parseFloat(funding.lastFundingRate) * 100).toFixed(4)}%` : '—'}</div></div>
         </div>
       </div>
     );
@@ -215,200 +392,555 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
     return (
       <div className="w-full min-h-[260px] bg-white p-6 flex flex-col items-center justify-center text-center">
         <h3 className="text-sm font-semibold text-slate-900">{info.label}</h3>
-        <p className="text-xs text-slate-600 mt-1">{error || 'Metrics unavailable right now.'}</p>
+        <p className="text-xs text-slate-600 mt-1">{error || 'Fundamentals unavailable right now.'}</p>
       </div>
     );
   }
 
+  const cur = metrics.currency || '₹';
+  const unitLabel = cur === '₹' ? '₹ Cr' : `${cur}M`;
   const fmtP = (v: number | null | undefined) =>
-    v == null || !Number.isFinite(v) ? 'N/A' : `${metrics.currency}${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-  const fmtRet = (v: number | null | undefined) =>
-    v == null || !Number.isFinite(v) ? 'N/A' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+    v == null || !Number.isFinite(v) ? '—' : `${cur}${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
   const isUp = metrics.chgp >= 0;
   const trendLabel = metrics.sma50 && metrics.sma200
     ? metrics.price > metrics.sma50 && metrics.sma50 > metrics.sma200
-      ? 'Strong Uptrend (Above SMA 50/200)'
+      ? 'Uptrend'
       : metrics.price < metrics.sma50 && metrics.sma50 < metrics.sma200
-        ? 'Downtrend (Below SMA 50/200)'
-        : 'Mixed / Consolidation'
-    : 'N/A';
+        ? 'Downtrend'
+        : 'Sideways'
+    : 'Neutral';
+
+  const annualRows = financials?.annual || [];
+  const quarterlyRows = financials?.quarterly || [];
+  const hasFilings = annualRows.length > 0;
+
+  const pnlChartData = (pnlMode === 'annual' ? annualRows : quarterlyRows).map((r) => ({
+    period: pnlMode === 'annual' ? fyLabel(r.date) : qLabel(r.date),
+    Revenue: toChartUnit(r.revenue, cur),
+    EBIT: toChartUnit(r.operatingIncome, cur),
+    NetProfit: toChartUnit(r.netIncome, cur),
+    GrossMargin: r.revenue && r.grossProfit != null ? Number(((r.grossProfit / r.revenue) * 100).toFixed(1)) : null,
+    OpMargin: r.revenue && r.operatingIncome != null ? Number(((r.operatingIncome / r.revenue) * 100).toFixed(1)) : null,
+    NetMargin: r.revenue && r.netIncome != null ? Number(((r.netIncome / r.revenue) * 100).toFixed(1)) : null,
+    raw: r,
+  }));
+
+  const balanceChartData = annualRows.map((r) => ({
+    period: fyLabel(r.date),
+    Assets: toChartUnit(r.totalAssets, cur),
+    Liabilities: toChartUnit(r.totalLiabilities, cur),
+    Equity: toChartUnit(r.equity, cur),
+    Debt: toChartUnit(r.totalDebt, cur),
+    Cash: toChartUnit(r.cash, cur),
+    NetDebt: toChartUnit(r.netDebt, cur),
+    raw: r,
+  }));
+
+  const cashFlowChartData = annualRows.map((r) => ({
+    period: fyLabel(r.date),
+    OCF: toChartUnit(r.operatingCashFlow, cur),
+    CapEx: toChartUnit(r.capex != null ? Math.abs(r.capex) : undefined, cur),
+    FCF: toChartUnit(r.freeCashFlow, cur),
+    NetProfit: toChartUnit(r.netIncome, cur),
+    raw: r,
+  }));
+
+  const returnsChartData = [
+    { label: '1M', value: metrics.ret1m != null ? Number(metrics.ret1m.toFixed(2)) : 0 },
+    { label: '3M', value: metrics.ret3m != null ? Number(metrics.ret3m.toFixed(2)) : 0 },
+    { label: '6M', value: metrics.ret6m != null ? Number(metrics.ret6m.toFixed(2)) : 0 },
+    { label: '1Y', value: metrics.ret1y != null ? Number(metrics.ret1y.toFixed(2)) : 0 },
+  ];
+
+  const healthChecks = [
+    {
+      label: 'Cash Quality (OCF / PAT)',
+      val: computed?.ocfToPat != null ? `${computed.ocfToPat.toFixed(2)}x` : '—',
+      state: computed?.ocfToPat == null ? 'na' : computed.ocfToPat >= 1 ? 'pass' : computed.ocfToPat >= 0.7 ? 'warn' : 'fail',
+      hint: 'Healthy businesses convert profit into real operating cash (≥ 1.0x).',
+    },
+    {
+      label: 'Return on Equity (ROE)',
+      val: computed?.roe != null ? `${computed.roe.toFixed(1)}%` : '—',
+      state: computed?.roe == null ? 'na' : computed.roe >= 12 ? 'pass' : computed.roe >= 8 ? 'warn' : 'fail',
+      hint: 'Net Income / Stockholders Equity (latest FY).',
+    },
+    {
+      label: 'Debt / Equity',
+      val: computed?.de != null ? `${computed.de.toFixed(2)}x` : '—',
+      state: computed?.de == null ? 'na' : computed.de <= 0.7 ? 'pass' : computed.de <= 1.5 ? 'warn' : 'fail',
+      hint: 'Lower leverage reduces interest-rate risk (banks naturally run higher D/E).',
+    },
+    {
+      label: 'Liquidity (Current Ratio)',
+      val: computed?.currentRatio != null ? `${computed.currentRatio.toFixed(2)}x` : '—',
+      state: computed?.currentRatio == null ? 'na' : computed.currentRatio >= 1.2 ? 'pass' : computed.currentRatio >= 0.9 ? 'warn' : 'fail',
+      hint: 'Current Assets / Current Liabilities.',
+    },
+    {
+      label: 'Price vs SMA 200',
+      val: metrics.sma200 ? fmtP(metrics.sma200) : '—',
+      state: !metrics.sma200 ? 'na' : metrics.price >= metrics.sma200 ? 'pass' : 'fail',
+      hint: 'Long-term technical regime alignment.',
+    },
+  ];
+
+  const runAiFa = async () => {
+    setAiFaLoading(true);
+    setAiFaErr('');
+    try {
+      const fySummary = annualRows.map((r) =>
+        `${fyLabel(r.date)}: Rev=${fmtMoneyCompact(r.revenue, cur)}, EBIT=${fmtMoneyCompact(r.operatingIncome, cur)}, PAT=${fmtMoneyCompact(r.netIncome, cur)}, OCF=${fmtMoneyCompact(r.operatingCashFlow, cur)}, FCF=${fmtMoneyCompact(r.freeCashFlow, cur)}, Assets=${fmtMoneyCompact(r.totalAssets, cur)}, Debt=${fmtMoneyCompact(r.totalDebt, cur)}, Cash=${fmtMoneyCompact(r.cash, cur)}, Equity=${fmtMoneyCompact(r.equity, cur)}`
+      ).join('\n');
+      const ctx = [
+        `ASSET: ${metrics.name} (${metrics.symbol}, ${metrics.exch})`,
+        `LIVE PRICE: ${fmtP(metrics.price)} (${fmtPct(metrics.chgp)}) | 52W: ${fmtP(metrics.lo52)} - ${fmtP(metrics.hi52)} (${metrics.pos52.toFixed(0)}%)`,
+        `TECH: Trend=${trendLabel}, SMA20=${fmtP(metrics.sma20)}, SMA50=${fmtP(metrics.sma50)}, SMA200=${fmtP(metrics.sma200)}, RSI14=${metrics.rsi14?.toFixed(1) ?? 'N/A'}, Vol=${metrics.annVol.toFixed(1)}%`,
+        `VALUATION (${computed?.fy || 'latest'}): MCap=${fmtMoneyCompact(computed?.mcap, cur)}, P/E=${fmtRatio(computed?.pe)}, P/B=${fmtRatio(computed?.pb)}, EV/EBITDA=${fmtRatio(computed?.evEbitda)}, EPS=${fmtP(computed?.eps)}, BVPS=${fmtP(computed?.bvps)}, ROE=${fmtPct(computed?.roe)}, ROCE=${fmtPct(computed?.roce)}, D/E=${fmtRatio(computed?.de)}, CurrentRatio=${fmtRatio(computed?.currentRatio)}, OCF/PAT=${fmtRatio(computed?.ocfToPat, 'x')}, FCFYield=${fmtPct(computed?.fcfYield)}`,
+        fySummary ? `AUDITED ANNUAL STATEMENTS:\n${fySummary}` : 'No corporate statements available (index/commodity/FX).',
+      ].join('\n');
+      const res = await clientChat(
+        `Write a crisp, institutional Hinglish fundamental research report strictly grounded in the audited FY numbers and live price above. Cover: (1) Valuation Verdict (cheap/fair/expensive vs growth), (2) Earnings & Cash Flow Quality (OCF vs PAT trend), (3) Balance Sheet Strength & Debt, (4) What still needs Screener/NSE check (Promoter pledging, FII/DII, auditor notes), and (5) Price timing vs SMA200 & RSI. NEVER invent missing numbers.`,
+        ctx
+      );
+      setAiFaReport(res.reply || '');
+    } catch (e: any) {
+      setAiFaErr(e?.message || 'AI report failed');
+    } finally {
+      setAiFaLoading(false);
+    }
+  };
 
   return (
-    <div className="w-full bg-white p-4 space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
-        <div>
-          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">{metrics.exch} · {metrics.symbol} · Live Market Metrics</p>
-          <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5">{metrics.name}</h2>
-          <div className="flex items-baseline gap-2.5 mt-1">
-            <span className="text-2xl font-bold font-mono tabular-nums text-slate-950">{fmtP(metrics.price)}</span>
-            <span className={`inline-flex items-center gap-1 text-sm font-semibold ${isUp ? 'text-emerald-600' : 'text-rose-600'}`}>
-              {isUp ? <TrendingUp size={15} /> : <TrendingDown size={15} />}
-              {fmtRet(metrics.chgp)}
-            </span>
+    <div className="w-full bg-white p-3 sm:p-5 space-y-4">
+      {/* Hero Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+            <span>{metrics.exch}</span>
+            <span>·</span>
+            <span className="font-mono">{metrics.symbol}</span>
+            {computed?.fy && (
+              <>
+                <span>·</span>
+                <span className="text-slate-700">Audited through {computed.fy}</span>
+              </>
+            )}
           </div>
+          <h2 className="text-lg sm:text-xl font-semibold text-slate-900 mt-0.5 truncate">{metrics.name}</h2>
         </div>
-        <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-900 border border-slate-200">
-          {trendLabel}
-        </span>
+
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="text-left sm:text-right">
+            <div className="text-2xl font-semibold font-mono tabular-nums text-slate-950">{fmtP(metrics.price)}</div>
+            <div className={`inline-flex items-center gap-1 text-xs font-medium tabular-nums ${isUp ? 'text-emerald-600' : 'text-rose-600'}`}>
+              {isUp ? <TrendingUp size={13} /> : <TrendingDown size={13} />}
+              {fmtPct(metrics.chgp)}
+            </div>
+          </div>
+          <span className={`px-2.5 py-1 rounded-lg text-xs font-medium border ${
+            trendLabel === 'Uptrend'
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : trendLabel === 'Downtrend'
+                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                : 'bg-slate-100 text-slate-700 border-slate-200'
+          }`}>
+            {trendLabel}
+          </span>
+        </div>
       </div>
 
-      {/* 52-Week Range Bar */}
-      <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-        <div className="flex justify-between text-xs font-medium text-slate-600 mb-1.5">
-          <span>52W Low: <b className="text-slate-900 font-mono">{fmtP(metrics.lo52)}</b></span>
-          <span className="font-semibold text-slate-900">{metrics.pos52.toFixed(0)}% of 52W Range</span>
-          <span>52W High: <b className="text-slate-900 font-mono">{fmtP(metrics.hi52)}</b></span>
-        </div>
-        <div className="relative h-2 bg-slate-200 rounded-full overflow-hidden">
-          <div className="absolute top-0 bottom-0 left-0 bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-500 w-full opacity-70" />
-          <div
-            className="absolute top-0 bottom-0 w-1.5 bg-slate-950 rounded-full"
-            style={{ left: `calc(${Math.max(2, Math.min(98, metrics.pos52))}% - 3px)` }}
-          />
-        </div>
-      </div>
-
-      {/* Key Metrics Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+      {/* Primary KPI Grid (Audited Valuation + Quality) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs">
         {[
-          { k: 'Day Range', v: `${fmtP(metrics.dayLow)} - ${fmtP(metrics.dayHigh)}` },
-          { k: 'Volume (Last Bar)', v: metrics.volume > 0 ? metrics.volume.toLocaleString('en-IN') : 'Index (N/A)' },
-          { k: '20D Avg Volume', v: metrics.avgVol20 > 0 ? Math.round(metrics.avgVol20).toLocaleString('en-IN') : 'Index (N/A)' },
-          { k: 'Annualized Volatility', v: `${metrics.annVol.toFixed(1)}%` },
-          { k: 'SMA 20', v: fmtP(metrics.sma20) },
-          { k: 'SMA 50', v: fmtP(metrics.sma50) },
-          { k: 'SMA 200', v: fmtP(metrics.sma200) },
-          { k: 'RSI (14)', v: metrics.rsi14 != null ? metrics.rsi14.toFixed(1) : 'N/A' },
-        ].map((m) => (
-          <div key={m.k} className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <div className="text-slate-500 text-[11px]">{m.k}</div>
-            <div className="font-bold font-mono tabular-nums text-slate-900 mt-0.5 truncate">{m.v}</div>
+          { k: 'Market Cap', v: fmtMoneyCompact(computed?.mcap, cur) },
+          { k: 'P/E Ratio', v: fmtRatio(computed?.pe, 'x') },
+          { k: 'P/B Ratio', v: fmtRatio(computed?.pb, 'x') },
+          { k: 'EV / EBITDA', v: fmtRatio(computed?.evEbitda, 'x') },
+          { k: `EPS (${computed?.fy || 'FY'})`, v: fmtP(computed?.eps) },
+          { k: 'ROE', v: computed?.roe != null ? `${computed.roe.toFixed(1)}%` : '—' },
+          { k: 'ROCE', v: computed?.roce != null ? `${computed.roce.toFixed(1)}%` : '—' },
+          { k: 'Debt / Equity', v: fmtRatio(computed?.de, 'x') },
+          { k: 'Net Margin', v: computed?.netMargin != null ? `${computed.netMargin.toFixed(1)}%` : '—' },
+          { k: 'OCF / Profit', v: fmtRatio(computed?.ocfToPat, 'x') },
+        ].map((item) => (
+          <div key={item.k} className="bg-slate-50/70 rounded-xl border border-slate-200 px-3 py-2.5">
+            <div className="text-[11px] text-slate-500">{item.k}</div>
+            <div className="text-sm font-semibold font-mono tabular-nums text-slate-900 mt-0.5 truncate">{item.v}</div>
           </div>
         ))}
       </div>
 
-      {/* Returns Strip */}
-      <div>
-        <h4 className="text-xs font-semibold text-slate-900 mb-2">Historical Performance Returns ({metrics.barsLoaded} daily bars)</h4>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-          {[
-            { k: '1M Return', v: metrics.ret1m },
-            { k: '3M Return', v: metrics.ret3m },
-            { k: '6M Return', v: metrics.ret6m },
-            { k: '1Y Return', v: metrics.ret1y },
-          ].map((r) => (
-            <div key={r.k} className="bg-white p-3 rounded-xl border border-slate-200 flex items-center justify-between">
-              <span className="text-slate-600">{r.k}</span>
-              <span className={`font-bold font-mono tabular-nums ${(r.v ?? 0) >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                {fmtRet(r.v)}
-              </span>
-            </div>
-          ))}
+      {/* Clean 52W Range Bar */}
+      <div className="bg-slate-50/60 px-3.5 py-2.5 rounded-xl border border-slate-200">
+        <div className="flex justify-between text-[11px] text-slate-600 mb-1.5 tabular-nums">
+          <span>52W Low <b className="text-slate-900 font-mono">{fmtP(metrics.lo52)}</b></span>
+          <span className="font-medium text-slate-800">{metrics.pos52.toFixed(0)}% of 52W range · RSI(14): <b className="font-mono">{metrics.rsi14?.toFixed(1) ?? '—'}</b></span>
+          <span>52W High <b className="text-slate-900 font-mono">{fmtP(metrics.hi52)}</b></span>
+        </div>
+        <div className="relative h-1.5 bg-slate-200 rounded-full overflow-hidden">
+          <div className="absolute inset-0 bg-slate-300" />
+          <div
+            className="absolute top-0 bottom-0 left-0 bg-slate-800 rounded-full"
+            style={{ width: `${Math.max(2, Math.min(100, metrics.pos52))}%` }}
+          />
         </div>
       </div>
 
-      {/* Step-by-Step Fundamental Framework (Tickertape + Asset-Specific) */}
-      {(() => {
-        const symUp = `${metrics.exch} ${metrics.symbol}`.toUpperCase();
-        const isCryptoAsset = /BINANCE|BTC|ETH|SOL|USDT|XRP|DOGE|BNB/.test(symUp);
-        const isFxAsset = /XAU|XAG|GC=F|SI=F|EURUSD|GBPUSD|USDJPY|AUDUSD|GBPJPY|=X/.test(symUp);
-        const steps = isCryptoAsset
-          ? [
-            { t: '1. Tokenomics & Dilution', d: 'Check Market Cap vs FDV, circulating supply %, and upcoming token unlock schedule.' },
-            { t: '2. Network & Revenue', d: 'Verify active addresses, TVL growth, real protocol fees vs token emissions.' },
-            { t: '3. Derivatives Structure', d: 'Cross-check Open Interest + Price matrix, Funding crowding & liquidation heat.' },
-            { t: '4. Macro & Flows', d: 'Track DXY, US rate policy, stablecoin net mints & spot ETF inflows/outflows.' },
-          ]
-          : isFxAsset
-            ? [
-              { t: '1. Central Bank Divergence', d: 'Compare policy rate paths (Fed / RBI / ECB / BoE / BoJ) driving primary trend.' },
-              { t: '2. Macro Print Surprise', d: 'Watch CPI, PCE, NFP & GDP vs consensus on the Economic Calendar (Red Folder).' },
-              { t: '3. Real Yields & DXY', d: 'Track US real yields & DXY direction (especially critical for Gold/XAU & Silver).' },
-              { t: '4. Risk Sentiment & Carry', d: 'Assess geopolitical safe-haven bids, trade balance & swap/rollover cost.' },
-            ]
-            : [
-              { t: '1. Macro / Economy', d: 'Check GDP, inflation, RBI/Fed interest rates, INR/USD & sector policy tailwinds.' },
-              { t: '2. Industry (Porter 5 + PEST)', d: 'Assess rivalry, entry barriers, buyer/supplier power, substitutes & lifecycle.' },
-              { t: '3. Qualitative & Moat', d: 'Business model scalability, brand/cost moat, governance, Annual Report & Investor Deck.' },
-              { t: '4. 3 Financial Statements', d: '3–5Y P&L growth, Balance Sheet solvency & verify Operating Cash Flow (OCF) >= Net Profit.' },
-              { t: '5. Key Ratios', d: 'ROE (check not debt-inflated!), ROCE, D/E ratio, P/E vs peers & P/B (banks/asset-heavy).' },
-              { t: '6. Red Flags & SWOT', d: 'Check Promoter Pledging, falling promoter/FII/DII stake, receivables spike & auditor notes.' },
-              { t: '7. Intrinsic Value + Timing', d: 'Demand margin of safety vs fair value, then time entry using SMA200/SMC structure.' },
-            ];
+      {/* Aligned Sub-Navigation Tabs */}
+      <div className="flex gap-1 overflow-x-auto border-b border-slate-200 pb-0.5 no-scrollbar">
+        {([
+          ['overview', 'Overview'],
+          ['pnl', 'P&L & Growth'],
+          ['balance', 'Balance Sheet'],
+          ['cashflow', 'Cash Flow'],
+          ['ai', 'AI Deep FA'],
+        ] as [SubTab, string][]).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setSubTab(id)}
+            className={`shrink-0 px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer ${
+              subTab === id
+                ? 'border-slate-900 text-slate-900'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-        const runAiFa = async () => {
-          setAiFaLoading(true);
-          setAiFaErr('');
-          try {
-            const ctx = `ASSET: ${metrics.name} (${metrics.symbol}, ${metrics.exch})\nLIVE PRICE: ${fmtP(metrics.price)} (${fmtRet(metrics.chgp)})\n52W RANGE: ${fmtP(metrics.lo52)} - ${fmtP(metrics.hi52)} (${metrics.pos52.toFixed(0)}% position)\nTREND REGIME: ${trendLabel} | SMA20=${fmtP(metrics.sma20)}, SMA50=${fmtP(metrics.sma50)}, SMA200=${fmtP(metrics.sma200)}, RSI14=${metrics.rsi14?.toFixed(1) ?? 'N/A'}\nANN VOL: ${metrics.annVol.toFixed(1)}% | Vol=${metrics.volume} vs 20D Avg=${Math.round(metrics.avgVol20)}\nRETURNS: 1M=${fmtRet(metrics.ret1m)}, 3M=${fmtRet(metrics.ret3m)}, 6M=${fmtRet(metrics.ret6m)}, 1Y=${fmtRet(metrics.ret1y)}\nFRAMEWORK:\n${steps.map((s) => `- ${s.t}: ${s.d}`).join('\n')}`;
-            const res = await clientChat(
-              `Prepare a concise, honest Hinglish deep fundamental analysis brief for ${metrics.name} following the exact framework steps above. NEVER invent fake P/E, ROE, ROCE, or Promoter Pledging numbers — explicitly mark which filing metrics the user should verify on Tickertape/Screener, give clear Strengths/Risks/Red Flags to check, and finish with how the live price regime/52W/RSI supports or warns against entry.`,
-              ctx
-            );
-            setAiFaReport(res.reply || '');
-          } catch (e: any) {
-            setAiFaErr(e?.message || 'AI fundamental report failed.');
-          } finally {
-            setAiFaLoading(false);
-          }
-        };
-
-        return (
-          <div className="border border-slate-200 rounded-xl bg-slate-50/70 p-3.5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                <ShieldCheck size={15} className="text-emerald-600" />
-                {isCryptoAsset ? 'Crypto Fundamental & Tokenomics Checklist' : isFxAsset ? 'Macro & Central-Bank Fundamental Checklist' : 'Tickertape 7-Step Fundamental Checklist'}
-              </div>
-              <button
-                type="button"
-                onClick={runAiFa}
-                disabled={aiFaLoading}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
-              >
-                <Sparkles size={12} /> {aiFaLoading ? 'Generating…' : 'AI Deep FA Report'}
-              </button>
+      {/* TAB 1: OVERVIEW */}
+      {subTab === 'overview' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="lg:col-span-2 rounded-xl border border-slate-200 p-3.5 bg-white">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-xs font-semibold text-slate-900">1-Year Price vs Moving Averages</h3>
+              <span className="text-[11px] text-slate-500 tabular-nums">{metrics.barsLoaded} daily bars</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {steps.map((s) => (
-                <div key={s.t} className="bg-white border border-slate-200 rounded-lg p-2.5">
-                  <div className="text-[11px] font-bold text-slate-900">{s.t}</div>
-                  <div className="text-[11px] text-slate-600 mt-0.5 leading-snug">{s.d}</div>
+            <div className="h-[250px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart data={priceSeries}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#64748b' }} minTickGap={24} />
+                  <YAxis domain={['auto', 'auto']} tick={{ fontSize: 10, fill: '#64748b' }} width={56} />
+                  <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8, borderColor: '#cbd5e1' }} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Area type="monotone" dataKey="close" name="Close" stroke="#0f172a" fill="#e2e8f0" fillOpacity={0.45} strokeWidth={1.8} dot={false} />
+                  <Line type="monotone" dataKey="sma20" name="SMA 20" stroke="#2563eb" strokeWidth={1.2} dot={false} />
+                  <Line type="monotone" dataKey="sma50" name="SMA 50" stroke="#d97706" strokeWidth={1.2} dot={false} />
+                  <Line type="monotone" dataKey="sma200" name="SMA 200" stroke="#e11d48" strokeWidth={1.4} dot={false} />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div className="rounded-xl border border-slate-200 p-3.5 bg-white">
+              <h3 className="text-xs font-semibold text-slate-900 mb-2">Returns (%)</h3>
+              <div className="h-[130px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={returnsChartData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#475569' }} />
+                    <YAxis tick={{ fontSize: 10, fill: '#64748b' }} width={40} />
+                    <ReferenceLine y={0} stroke="#94a3b8" />
+                    <Tooltip formatter={(v: any) => [`${v}%`, 'Return']} contentStyle={{ fontSize: 11, borderRadius: 8 }} />
+                    <Bar dataKey="value" radius={[4, 4, 0, 0]}>
+                      {returnsChartData.map((d, idx) => (
+                        <Cell key={idx} fill={d.value >= 0 ? '#10b981' : '#f43f5e'} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 p-3.5 bg-white space-y-2">
+              <h3 className="text-xs font-semibold text-slate-900">Health Scorecard</h3>
+              {healthChecks.map((hc) => (
+                <div key={hc.label} className="flex items-center justify-between gap-2 text-xs py-1 border-b border-slate-100 last:border-0" title={hc.hint}>
+                  <span className="flex items-center gap-1.5 text-slate-700 min-w-0 truncate">
+                    {hc.state === 'pass' ? <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
+                      : hc.state === 'warn' ? <AlertTriangle size={13} className="text-amber-500 shrink-0" />
+                        : hc.state === 'fail' ? <XCircle size={13} className="text-rose-600 shrink-0" />
+                          : <span className="w-3 h-3 rounded-full bg-slate-200 shrink-0" />}
+                    <span className="truncate">{hc.label}</span>
+                  </span>
+                  <span className="font-mono font-semibold tabular-nums text-slate-900 shrink-0">{hc.val}</span>
                 </div>
               ))}
             </div>
-            {!isCryptoAsset && !isFxAsset && (
-              <div className="flex items-start gap-1.5 text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
-                <AlertTriangle size={14} className="shrink-0 mt-0.5 text-amber-600" />
-                <span><b>Honesty Note:</b> Price/52W/SMA/RSI/Vol/Returns above are LIVE. Audited filing ratios (P/E, P/B, ROE, ROCE, D/E, OCF, Promoter Pledging) require Screener/Tickertape filings or a paid fundamentals API — never rely on guessed numbers.</span>
-              </div>
-            )}
-            {aiFaErr && <div className="text-xs text-rose-600 font-medium">{aiFaErr}</div>}
-            {aiFaReport && (
-              <div className="bg-white border border-slate-200 rounded-lg p-3 text-xs text-slate-800 leading-relaxed max-h-80 overflow-y-auto space-y-1">
-                {aiFaReport.split(/\r?\n/).map((raw, i) => {
-                  const line = raw.trim();
-                  if (!line || /^[-*_]{3,}$/.test(line)) return null;
-                  const hMatch = line.match(/^#{1,6}\s+(.*)$/);
-                  const text = hMatch ? hMatch[1].replace(/\*\*/g, '') : line;
-                  const parts = text.split(/(\*\*[^*]+\*\*)/g).map((p, j) =>
-                    p.startsWith('**') && p.endsWith('**') ? <strong key={j} className="text-slate-950 font-semibold">{p.slice(2, -2)}</strong> : p
-                  );
-                  if (hMatch) return <h4 key={i} className="font-bold text-slate-950 pt-1">{parts}</h4>;
-                  const bMatch = line.match(/^[-*•]\s+(.*)$/) || line.match(/^\d+\.\s+(.*)$/);
-                  if (bMatch) return <div key={i} className="pl-3 relative before:content-['•'] before:absolute before:left-0.5 before:text-slate-400">{parts}</div>;
-                  return <p key={i}>{parts}</p>;
-                })}
-              </div>
-            )}
           </div>
-        );
-      })()}
+        </div>
+      )}
 
-      <p className="text-[11px] text-slate-500">
-        Powered by live Cloudflare Market Proxy (Yahoo Finance daily history) + Binance Futures stats for crypto.
-      </p>
+      {/* TAB 2: P&L & GROWTH */}
+      {subTab === 'pnl' && (
+        !hasFilings ? (
+          <div className="p-8 text-center text-xs text-slate-600 border border-slate-200 rounded-xl bg-slate-50">
+            Corporate P&amp;L statements are not available for indices/commodities/FX. Select a stock (e.g. Reliance, TCS, Infosys, HDFC Bank).
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-900">Income Statement ({unitLabel})</span>
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+                <button type="button" onClick={() => setPnlMode('annual')} className={`px-2.5 py-1 text-xs font-medium rounded-md cursor-pointer ${pnlMode === 'annual' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}>Annual</button>
+                <button type="button" onClick={() => setPnlMode('quarterly')} className={`px-2.5 py-1 text-xs font-medium rounded-md cursor-pointer ${pnlMode === 'quarterly' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}>Quarterly</button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="rounded-xl border border-slate-200 p-3.5">
+                <h4 className="text-xs font-semibold text-slate-900 mb-2">Revenue, Operating Profit &amp; Net Profit ({unitLabel})</h4>
+                <div className="h-[240px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={pnlChartData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                      <XAxis dataKey="period" tick={{ fontSize: 11, fill: '#475569' }} />
+                      <YAxis tick={{ fontSize: 10, fill: '#64748b' }} width={58} />
+                      <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8 }} />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="Revenue" fill="#334155" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="EBIT" fill="#3b82f6" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="NetProfit" name="Net Profit" fill="#10b981" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 p-3.5">
+                <h4 className="text-xs font-semibold text-slate-900 mb-2">Profitability Margins (%)</h4>
+                <div className="h-[240px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={pnlChartData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="period" tick={{ fontSize: 11, fill: '#475569' }} />
+                      <YAxis tick={{ fontSize: 10, fill: '#64748b' }} width={44} />
+                      <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8 }} />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Line type="monotone" dataKey="GrossMargin" name="Gross %" stroke="#64748b" strokeWidth={2} />
+                      <Line type="monotone" dataKey="OpMargin" name="Operating %" stroke="#2563eb" strokeWidth={2} />
+                      <Line type="monotone" dataKey="NetMargin" name="Net %" stroke="#10b981" strokeWidth={2} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
+                  <tr>
+                    <th className="p-2.5 font-semibold">Metric</th>
+                    {pnlChartData.map((d) => <th key={d.period} className="p-2.5 font-semibold text-right tabular-nums">{d.period}</th>)}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                  {[
+                    ['Revenue', (r: FinancialRow) => fmtMoneyCompact(r.revenue, cur)],
+                    ['Gross Profit', (r: FinancialRow) => fmtMoneyCompact(r.grossProfit, cur)],
+                    ['Operating Profit', (r: FinancialRow) => fmtMoneyCompact(r.operatingIncome, cur)],
+                    ['EBITDA', (r: FinancialRow) => fmtMoneyCompact(r.ebitda, cur)],
+                    ['Net Profit', (r: FinancialRow) => fmtMoneyCompact(r.netIncome, cur)],
+                    ['Interest Expense', (r: FinancialRow) => fmtMoneyCompact(r.interestExpense, cur)],
+                  ].map(([lbl, fn]: any) => (
+                    <tr key={lbl} className="hover:bg-slate-50/60">
+                      <td className="p-2.5 font-sans font-medium text-slate-800">{lbl}</td>
+                      {pnlChartData.map((d) => <td key={d.period} className="p-2.5 text-right text-slate-900">{fn(d.raw)}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      )}
+
+      {/* TAB 3: BALANCE SHEET */}
+      {subTab === 'balance' && (
+        !hasFilings ? (
+          <div className="p-8 text-center text-xs text-slate-600 border border-slate-200 rounded-xl bg-slate-50">
+            Balance sheet filings are only available for corporate equities.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="rounded-xl border border-slate-200 p-3.5">
+                <h4 className="text-xs font-semibold text-slate-900 mb-2">Total Assets vs Liabilities vs Equity ({unitLabel})</h4>
+                <div className="h-[240px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={balanceChartData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                      <XAxis dataKey="period" tick={{ fontSize: 11, fill: '#475569' }} />
+                      <YAxis tick={{ fontSize: 10, fill: '#64748b' }} width={58} />
+                      <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8 }} />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="Assets" fill="#0f172a" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="Liabilities" fill="#f43f5e" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="Equity" fill="#10b981" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 p-3.5">
+                <h4 className="text-xs font-semibold text-slate-900 mb-2">Total Debt vs Cash vs Net Debt ({unitLabel})</h4>
+                <div className="h-[240px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={balanceChartData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                      <XAxis dataKey="period" tick={{ fontSize: 11, fill: '#475569' }} />
+                      <YAxis tick={{ fontSize: 10, fill: '#64748b' }} width={58} />
+                      <ReferenceLine y={0} stroke="#94a3b8" />
+                      <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8 }} />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="Debt" fill="#f59e0b" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="Cash" fill="#0ea5e9" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="NetDebt" name="Net Debt" fill="#64748b" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
+                  <tr>
+                    <th className="p-2.5 font-semibold">Balance Sheet Item</th>
+                    {balanceChartData.map((d) => <th key={d.period} className="p-2.5 font-semibold text-right tabular-nums">{d.period}</th>)}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                  {[
+                    ['Total Assets', (r: FinancialRow) => fmtMoneyCompact(r.totalAssets, cur)],
+                    ['Current Assets', (r: FinancialRow) => fmtMoneyCompact(r.currentAssets, cur)],
+                    ['Total Liabilities', (r: FinancialRow) => fmtMoneyCompact(r.totalLiabilities, cur)],
+                    ['Current Liabilities', (r: FinancialRow) => fmtMoneyCompact(r.currentLiabilities, cur)],
+                    ['Shareholders Equity', (r: FinancialRow) => fmtMoneyCompact(r.equity, cur)],
+                    ['Total Debt', (r: FinancialRow) => fmtMoneyCompact(r.totalDebt, cur)],
+                    ['Cash & Equivalents', (r: FinancialRow) => fmtMoneyCompact(r.cash, cur)],
+                    ['Net Debt', (r: FinancialRow) => fmtMoneyCompact(r.netDebt, cur)],
+                    ['Book Value / Share', (r: FinancialRow) => r.equity && r.shares ? fmtP(r.equity / r.shares) : '—'],
+                  ].map(([lbl, fn]: any) => (
+                    <tr key={lbl} className="hover:bg-slate-50/60">
+                      <td className="p-2.5 font-sans font-medium text-slate-800">{lbl}</td>
+                      {balanceChartData.map((d) => <td key={d.period} className="p-2.5 text-right text-slate-900">{fn(d.raw)}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      )}
+
+      {/* TAB 4: CASH FLOW */}
+      {subTab === 'cashflow' && (
+        !hasFilings ? (
+          <div className="p-8 text-center text-xs text-slate-600 border border-slate-200 rounded-xl bg-slate-50">
+            Cash flow statements are only available for corporate equities.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="rounded-xl border border-slate-200 p-3.5">
+                <h4 className="text-xs font-semibold text-slate-900 mb-2">Operating CF vs CapEx vs Free CF ({unitLabel})</h4>
+                <div className="h-[240px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={cashFlowChartData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                      <XAxis dataKey="period" tick={{ fontSize: 11, fill: '#475569' }} />
+                      <YAxis tick={{ fontSize: 10, fill: '#64748b' }} width={58} />
+                      <ReferenceLine y={0} stroke="#94a3b8" />
+                      <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8 }} />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="OCF" name="Operating CF" fill="#0f172a" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="CapEx" fill="#f59e0b" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="FCF" name="Free CF" fill="#10b981" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 p-3.5">
+                <h4 className="text-xs font-semibold text-slate-900 mb-2">Earnings Quality: Operating CF vs Net Profit ({unitLabel})</h4>
+                <div className="h-[240px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={cashFlowChartData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                      <XAxis dataKey="period" tick={{ fontSize: 11, fill: '#475569' }} />
+                      <YAxis tick={{ fontSize: 10, fill: '#64748b' }} width={58} />
+                      <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8 }} />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="OCF" name="Operating Cash Flow" fill="#0ea5e9" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="NetProfit" name="Net Profit" fill="#64748b" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
+                  <tr>
+                    <th className="p-2.5 font-semibold">Cash Flow Item</th>
+                    {cashFlowChartData.map((d) => <th key={d.period} className="p-2.5 font-semibold text-right tabular-nums">{d.period}</th>)}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                  {[
+                    ['Operating Cash Flow', (r: FinancialRow) => fmtMoneyCompact(r.operatingCashFlow, cur)],
+                    ['Capital Expenditure', (r: FinancialRow) => fmtMoneyCompact(r.capex, cur)],
+                    ['Free Cash Flow', (r: FinancialRow) => fmtMoneyCompact(r.freeCashFlow, cur)],
+                    ['OCF / Net Profit', (r: FinancialRow) => r.netIncome && r.netIncome > 0 && r.operatingCashFlow != null ? `${(r.operatingCashFlow / r.netIncome).toFixed(2)}x` : '—'],
+                  ].map(([lbl, fn]: any) => (
+                    <tr key={lbl} className="hover:bg-slate-50/60">
+                      <td className="p-2.5 font-sans font-medium text-slate-800">{lbl}</td>
+                      {cashFlowChartData.map((d) => <td key={d.period} className="p-2.5 text-right text-slate-900">{fn(d.raw)}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      )}
+
+      {/* TAB 5: AI DEEP FA */}
+      {subTab === 'ai' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+            <div>
+              <h4 className="text-xs font-semibold text-slate-900">AI Fundamental Analysis (Grounded in Audited FY Filings)</h4>
+              <p className="text-[11px] text-slate-600 mt-0.5">Feeds real P&amp;L, Balance Sheet, Cash Flow, P/E, P/B, ROE, ROCE, D/E &amp; live trend into Gemini AI.</p>
+            </div>
+            <button
+              type="button"
+              onClick={runAiFa}
+              disabled={aiFaLoading}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white rounded-xl text-xs font-medium cursor-pointer"
+            >
+              <Sparkles size={14} />
+              {aiFaLoading ? 'Analyzing...' : 'Generate Deep FA Report'}
+            </button>
+          </div>
+          {aiFaErr && <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">{aiFaErr}</div>}
+          {aiFaReport && (
+            <div className="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap bg-white border border-slate-200 rounded-xl p-4">
+              {aiFaReport}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Single Calm Source Line */}
+      <div className="text-[11px] text-slate-500 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <span>Data: Cloudflare Market Proxy · Yahoo Finance Daily Bars &amp; Audited Timeseries Filings{computed?.fy ? ` (${computed.fy})` : ''}.</span>
+        <span>Promoter pledging &amp; auditor notes require NSE/Screener filing check.</span>
+      </div>
     </div>
   );
 };

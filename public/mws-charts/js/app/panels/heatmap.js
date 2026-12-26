@@ -181,7 +181,7 @@ export default {
   icon: ICON,
   mount(el, app) {
     el.classList.add('heatmap', 'tvp');
-    const st = { group: 'all', tf: '1D', view: 'matrix', sort: 'conviction', rows: [], loading: false, visible: false, runId: 0 };
+    const st = { group: 'all', tf: '1D', view: 'matrix', sort: 'conviction', rows: [], loading: false, visible: false, runId: 0, baselineTfs: new Set(), prevActions: new Map() };
 
     const grpBtn = textBtn('All Markets', () => menu(grpBtn, GROUPS.map(([id, lbl]) => ({
       label: lbl, checked: st.group === id,
@@ -259,8 +259,15 @@ export default {
             ]).catch(() => {});
           }
           const row = analyzeRow(item, st.tf, bars);
-          if (row.ok && (row.action === 'BUY' || row.action === 'SELL')) {
-            notifyConfluenceSetup({ symbol: item.key, label: item.label, tf: st.tf, action: row.action, score: row.score, why: row.why });
+          if (row.ok) {
+            const pKey = `${item.key}|${st.tf}`;
+            const prev = st.prevActions.get(pKey);
+            const isBaselineScan = !st.baselineTfs.has(st.tf);
+            st.prevActions.set(pKey, row.action);
+            // Never spam notifications on initial page load / TF switch — only notify on a fresh transition
+            if (!isBaselineScan && prev !== undefined && prev !== row.action && (row.action === 'BUY' || row.action === 'SELL')) {
+              notifyConfluenceSetup({ symbol: item.key, label: item.label, tf: st.tf, action: row.action, score: row.score, why: row.why });
+            }
           }
           return row;
         }));
@@ -273,6 +280,7 @@ export default {
         stats.replaceChildren(h('span', { class: 'muted', text: `${done}/${list.length} · ${st.tf}` }));
         render();
       }
+      st.baselineTfs.add(st.tf);
       st.loading = false;
       refresh.disabled = false;
       const ok = st.rows.filter((x) => x.ok);

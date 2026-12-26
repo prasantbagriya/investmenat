@@ -251,6 +251,123 @@ export default {
       }
     }
 
+    // 6. Audited Financial Statements Proxy (Yahoo fundamentals-timeseries, 6h edge cache, no API key needed)
+    if (path === '/api/fundamentals' && request.method === 'GET') {
+      const raw = (url.searchParams.get('symbol') || '').trim().toUpperCase();
+      if (!raw || raw.length > 32 || !/^[A-Z0-9^.=_-]+$/.test(raw)) {
+        return jsonResponse({ error: 'Valid symbol query param required' }, 400);
+      }
+      const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null;
+      const cacheKey = new Request(`https://internal-cache.investmant/fundamentals_v1_${encodeURIComponent(raw)}`);
+      if (cache) {
+        const hit = await cache.match(cacheKey);
+        if (hit) {
+          const body = await hit.text();
+          return new Response(body, {
+            status: 200,
+            headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=3600', 'X-FA-Cache': 'HIT' },
+          });
+        }
+      }
+      const p1 = Math.floor(Date.now() / 1000) - 6 * 365 * 86400;
+      const p2 = Math.floor(Date.now() / 1000) + 86400;
+      const annualTypes1 = [
+        'annualOperatingRevenue', 'annualGrossProfit', 'annualOperatingIncome', 'annualNormalizedEBITDA',
+        'annualPretaxIncome', 'annualTaxProvision', 'annualNetIncome', 'annualInterestExpense',
+        'annualOperatingCashFlow', 'annualCapitalExpenditure', 'annualFreeCashFlow',
+      ].join(',');
+      const annualTypes2 = [
+        'annualTotalAssets', 'annualCurrentAssets', 'annualTotalLiabilitiesNetMinorityInterest',
+        'annualCurrentLiabilities', 'annualTotalDebt', 'annualCashAndCashEquivalents',
+        'annualNetDebt', 'annualStockholdersEquity', 'annualOrdinarySharesNumber',
+      ].join(',');
+      const qTypes = [
+        'quarterlyOperatingRevenue', 'quarterlyGrossProfit', 'quarterlyOperatingIncome', 'quarterlyNetIncome',
+      ].join(',');
+
+      const fetchTs = async (types) => {
+        const u = `https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(raw)}?type=${types}&period1=${p1}&period2=${p2}`;
+        const r = await fetch(u, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', Accept: 'application/json' },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!r.ok) return [];
+        const j = await r.json().catch(() => null);
+        return Array.isArray(j?.timeseries?.result) ? j.timeseries.result : [];
+      };
+
+      try {
+        const [r1, r2, rq] = await Promise.all([fetchTs(annualTypes1), fetchTs(annualTypes2), fetchTs(qTypes)]);
+        let currency = raw.endsWith('.NS') || raw.endsWith('.BO') ? 'INR' : 'USD';
+        const mergeSeries = (results, prefix, mapObj) => {
+          const byDate = new Map();
+          for (const item of results) {
+            const typeKey = item?.meta?.type?.[0];
+            const outKey = mapObj[typeKey];
+            const entries = typeKey ? item?.[typeKey] : null;
+            if (!outKey || !Array.isArray(entries)) continue;
+            for (const e of entries) {
+              const dt = e?.asOfDate;
+              const val = Number(e?.reportedValue?.raw);
+              if (!dt || !Number.isFinite(val)) continue;
+              if (e?.currencyCode) currency = e.currencyCode;
+              if (!byDate.has(dt)) byDate.set(dt, { date: dt });
+              byDate.get(dt)[outKey] = val;
+            }
+          }
+          return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+        };
+
+        const annual = mergeSeries([...r1, ...r2], 'annual', {
+          annualOperatingRevenue: 'revenue',
+          annualGrossProfit: 'grossProfit',
+          annualOperatingIncome: 'operatingIncome',
+          annualNormalizedEBITDA: 'ebitda',
+          annualPretaxIncome: 'pretaxIncome',
+          annualTaxProvision: 'taxProvision',
+          annualNetIncome: 'netIncome',
+          annualInterestExpense: 'interestExpense',
+          annualOperatingCashFlow: 'operatingCashFlow',
+          annualCapitalExpenditure: 'capex',
+          annualFreeCashFlow: 'freeCashFlow',
+          annualTotalAssets: 'totalAssets',
+          annualCurrentAssets: 'currentAssets',
+          annualTotalLiabilitiesNetMinorityInterest: 'totalLiabilities',
+          annualCurrentLiabilities: 'currentLiabilities',
+          annualTotalDebt: 'totalDebt',
+          annualCashAndCashEquivalents: 'cash',
+          annualNetDebt: 'netDebt',
+          annualStockholdersEquity: 'equity',
+          annualOrdinarySharesNumber: 'shares',
+        });
+
+        const quarterly = mergeSeries(rq, 'quarterly', {
+          quarterlyOperatingRevenue: 'revenue',
+          quarterlyGrossProfit: 'grossProfit',
+          quarterlyOperatingIncome: 'operatingIncome',
+          quarterlyNetIncome: 'netIncome',
+        });
+
+        const payload = JSON.stringify({
+          symbol: raw,
+          currency,
+          source: 'Yahoo Finance Audited Fundamentals Timeseries',
+          annual,
+          quarterly,
+          updatedAt: new Date().toISOString(),
+        });
+        if (cache && (annual.length > 0 || quarterly.length > 0)) {
+          await cache.put(cacheKey, new Response(payload, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=21600' } }));
+        }
+        return new Response(payload, {
+          status: 200,
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=3600', 'X-FA-Cache': 'MISS' },
+        });
+      } catch {
+        return jsonResponse({ error: 'Fundamentals proxy failed', annual: [], quarterly: [] }, 502);
+      }
+    }
+
     return jsonResponse({ error: 'Not found' }, 404);
     } catch {
       return jsonResponse({ error: 'Internal worker error' }, 500);

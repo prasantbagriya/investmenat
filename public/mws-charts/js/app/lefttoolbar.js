@@ -97,10 +97,13 @@ export function renderLeftBar(app) {
         { label: 'Always remove locked drawings', on: m.removeLocked, action: () => { m.removeLocked = !m.removeLocked; save(); } }], { right: true });
     }
   };
+  const isTouchOrMobile = () => window.matchMedia?.('(max-width: 760px), (hover: none)').matches;
   el.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.group && e.target.closest('.more')) return groupMenu(b);
     if (b.dataset.flyout && e.target.closest('.more')) return flyout(b);
+    // On mobile/touch, tapping an already-active tool group button opens its submenu right beside it (TradingView style)
+    if (b.dataset.group && isTouchOrMobile() && b.classList.contains('on')) return groupMenu(b);
     if (b.dataset.tool) return app.setTool(b.dataset.tool);
     if (!dm) return;
     const x = b.dataset.x;

@@ -192,7 +192,7 @@ input[type=color].swatch { background: none; } input[type=color]::-webkit-color-
     left: 0;
     top: var(--top);
     bottom: calc(var(--mobnav) + env(safe-area-inset-bottom, 0px));
-    width: 44px;
+    width: 48px;
     z-index: 55;
     display: flex;
     flex-direction: column;
@@ -203,12 +203,16 @@ input[type=color].swatch { background: none; } input[type=color]::-webkit-color-
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
-  #leftbar .lt { width: 42px; height: 36px; flex-shrink: 0; }
+  #leftbar .lt { width: 46px; height: 36px; flex-shrink: 0; }
+  #leftbar .lt[data-group], #leftbar .lt[data-flyout] { padding-right: 12px; }
+  #leftbar .lt[data-group] > svg, #leftbar .lt[data-flyout] > svg { width: 22px; height: 22px; }
+  #leftbar .lt .more { display: flex; width: 14px; right: 0; opacity: .82; color: var(--muted); }
+  #leftbar .lt .more::after { font-size: 13px; }
   #leftbar .lt > svg { width: 22px; height: 22px; }
   #leftbar .lt-sep { width: 24px; margin: 3px 0; flex-shrink: 0; }
   #app.left-hidden #leftbar { display: none !important; }
   .left-toggle { width: 18px; height: 48px; opacity: .9; }
-  #app:not(.left-hidden) .left-toggle { left: 44px; }
+  #app:not(.left-hidden) .left-toggle { left: 48px; }
   #strip { display: none !important; }
   #topbar { height: var(--top); padding: 0 4px; border-bottom: 1px solid var(--border); }
   .tb-btn { height: 36px; padding: 0 7px; font-size: 13px; }

@@ -15,7 +15,7 @@ import { tfSeconds, toArrays, tfLabel } from './feed.js';
 const toHexColor = c => { if (!c) return '#2962ff'; if (c.startsWith('#')) return c.slice(0, 7); const m = c.match(/[\d.]+/g); return m ? '#' + m.slice(0, 3).map(x => (+x).toString(16).padStart(2, '0')).join('') : '#2962ff'; };
 const LINK_BROKER_ICON = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 10.5l3-3"/><path d="M6.2 12.8l-1.1 1.1a2.6 2.6 0 0 1-3.7-3.7l2.2-2.2a2.6 2.6 0 0 1 3.7 0"/><path d="M11.8 5.2l1.1-1.1a2.6 2.6 0 0 1 3.7 3.7l-2.2 2.2a2.6 2.6 0 0 1-3.7 0"/></svg>';
 const tfShort = tf => { const n = parseInt(tf), u = tf.slice(-1); return u === 'm' ? n + 'm' : u === 'H' ? n + 'h' : u === 's' ? n + 's' : n === 1 ? u : n + u; };
-import { PANELS } from './panels/index.js?v=58';
+import { PANELS } from './panels/index.js?v=59';
 import { leg as chargeLeg } from './charges.js';
 import { orderTypeAt, roundTick, qtyStep, fmtQty, isGlobal } from './paper-math.js';
 import { scriptToIndicatorDef } from '../quant/script/interp.js';
@@ -110,7 +110,7 @@ class App extends Emitter {
     if (ds.warning) toast(ds.warning + ' (Broker account tab → Connection)', 'warn', 9000);
     else if (ds.active === 'free' && !localStorage.getItem('mws.freeHint')) {
       localStorage.setItem('mws.freeHint', '1');
-      toast('Using free, delayed prices (no keys needed). For live prices and F&O, add your Angel One API: Broker account tab → Connection.', 'info', 9000);
+      toast('Using live Cloudflare proxy prices (no keys needed). For your own broker live orders & F&O, open Link Broker Account.', 'info', 9000);
     }
     window.addEventListener('beforeunload', () => this.saveNow());
     document.addEventListener('fullscreenchange', () => { document.body.classList.toggle('is-fullscreen', !!document.fullscreenElement); this.renderTop(); });
@@ -1021,7 +1021,7 @@ class App extends Emitter {
     const steps = [['Symbol & interval', 'Top bar: search any NSE/BSE/NFO/MCX instrument, switch interval (favourites are starred), chart type and indicators.'],
       ['Drawing tools', 'Left bar: cursor, lines, channels, Fibonacci, Gann, pitchforks, shapes, patterns, measure/position and annotations. Right-click a group for all tools. Double-click a drawing to edit it.'],
       ['Panels', 'Right strip: watchlist, symbol details, alerts, market depth, order ticket, object tree, assistant. Bottom tabs: screener, strategy builder and tester, paper trading, options, heatmap, script editor, journal, portfolio.'],
-      ['Data', 'Two price sources (Broker account → Connection): Free data = delayed NSE/BSE prices from Yahoo Finance, no keys; Angel One API = your own SmartAPI keys, live candles and WebSocket ticks for every segment. The status bar shows which one is in use; STALE means no live ticks for 60 s during market hours.'],
+      ['Data', 'Multiple live data sources (Link Broker Account): Cloudflare live market proxy works with zero keys for global equities, FX, gold & crypto; connect Upstox, Groww, Angel One, or Binance for broker holdings, live orders & F&O. The status bar shows which source is active.'],
       ['Safety', 'Orders are paper by default. Live orders require the operator to enable them plus a typed confirmation for every order.']];
     for (let i = 0; i < steps.length; i++) { const v = await modal({ title: `${i + 1}/${steps.length} · ${steps[i][0]}`, body: `<p>${esc(steps[i][1])}</p>`, buttons: [{ label: 'Close', value: null }, { label: i < steps.length - 1 ? 'Next' : 'Done', primary: true, value: 1 }] }); if (!v) break; }
   }

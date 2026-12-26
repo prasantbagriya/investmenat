@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { LineChart, BarChart2, Activity, PieChart, TrendingUp, Search, RefreshCw, Zap, Globe, AlertTriangle, ExternalLink, CheckCircle, ArrowLeft, List, Clock, LayoutGrid, Home, CalendarDays, Building2, Newspaper } from 'lucide-react';
 import toast from 'react-hot-toast';
 import OptionChainChart from './charts/OptionChainChart';
@@ -168,15 +168,26 @@ interface ResearchTerminalProps {
 
 export default function ResearchTerminal({ userSettings, onUpdateSettings, livePrices = {}, holdings = [] }: ResearchTerminalProps) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const VALID_TABS: TabId[] = ['dashboard', 'candlestick', 'options', 'portfolio', 'heatmap', 'fundamentals', 'pnl', 'calendar', 'news', 'order'];
   const [activeTab, setActiveTabState] = useState<TabId>(() => {
     try {
+      const qTab = new URLSearchParams(window.location.search).get('tab') as TabId | null;
+      if (qTab && VALID_TABS.includes(qTab)) return qTab;
       const saved = sessionStorage.getItem('mws_research_active_tab') as TabId | null;
-      if (saved && ['dashboard', 'candlestick', 'options', 'portfolio', 'heatmap', 'fundamentals', 'pnl', 'calendar', 'news', 'order'].includes(saved)) {
+      if (saved && VALID_TABS.includes(saved)) {
         return saved;
       }
     } catch {}
     return 'dashboard';
   });
+  useEffect(() => {
+    const qTab = new URLSearchParams(location.search).get('tab') as TabId | null;
+    if (qTab && VALID_TABS.includes(qTab)) {
+      setActiveTabState(qTab);
+      try { sessionStorage.setItem('mws_research_active_tab', qTab); } catch {}
+    }
+  }, [location.search]);
   const setActiveTab = useCallback((tab: TabId) => {
     setActiveTabState(tab);
     try { sessionStorage.setItem('mws_research_active_tab', tab); } catch {}
@@ -971,7 +982,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 {/* Exact MWS Charts App */}
                 <div className="flex-1 flex flex-col h-full bg-[#0f0f0f] overflow-hidden relative">
                   <iframe
-                    src="/mws-charts/index.html?v=58"
+                    src="/mws-charts/index.html?v=59"
                     title="MWS Charts"
                     className="w-full h-full border-0 block"
                     allow="fullscreen"
@@ -1004,8 +1015,13 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                   <OptionChainChart
                     data={optionChainData}
                     theme="light"
-                    onSelectOrder={(side, strike) => {
-                      setOrderPrefill(`${stockLabel} ${strike} ${side}`);
+                    onSelectOrder={(side, strike, _ltp, optKey) => {
+                      if (optKey && optKey.includes('|')) {
+                        setOrderPrefill(optKey);
+                      } else {
+                        setOrderPrefill(`${stockLabel} ${strike} ${side}`);
+                        toast('Reference strike loaded — verify exact F&O contract key before placing live order.', { icon: '⚠️' });
+                      }
                       setActiveTab('order');
                     }}
                   />
@@ -1020,7 +1036,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             heatmapView === 'matrix' ? (
               <div className="w-full h-[calc(100dvh-112px)] min-h-[480px] bg-white overflow-hidden">
                 <iframe
-                  src="/mws-charts/index.html?v=58&panel=heatmap"
+                  src="/mws-charts/index.html?v=59&panel=heatmap"
                   title="Multi-Param Heatmap"
                   className="w-full h-full border-0 block"
                 />

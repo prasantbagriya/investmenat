@@ -1,6 +1,6 @@
 import React from 'react';
 import { 
-  Coins, ArrowLeftRight, TrendingUp, Bell, 
+  Coins, ArrowLeftRight, TrendingUp, Bell, LineChart, Briefcase,
   Settings, Download, ShieldCheck, LogOut, Menu, Wallet
 } from 'lucide-react';
 import { User } from 'firebase/auth';
@@ -113,12 +113,12 @@ export default function Header({
             </div>
 
             {/* Workspace Pills */}
-            <nav className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 ml-2" id="workspace-pill-switcher" aria-label="Workspaces">
+            <nav className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 ml-2 overflow-x-auto scrollbar-hide max-w-[calc(100vw-180px)] sm:max-w-none" id="workspace-pill-switcher" aria-label="Workspaces">
               <Link
                 id="workspace-ledger-btn"
                 onClick={() => setCurrentWorkspace('ledger')}
                 to="/dashboard"
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                className={`flex shrink-0 items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   currentWorkspace === 'ledger'
                     ? 'bg-slate-900 text-white shadow-2xs'
                     : 'text-slate-900 hover:text-slate-900 hover:bg-white/60'
@@ -132,7 +132,7 @@ export default function Header({
                 id="workspace-investmant-btn"
                 onClick={() => setCurrentWorkspace('investmant')}
                 to="/portfolio"
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                className={`flex shrink-0 items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   currentWorkspace === 'investmant'
                     ? 'bg-slate-900 text-white shadow-2xs'
                     : 'text-slate-900 hover:text-slate-900 hover:bg-white/60'
@@ -143,10 +143,24 @@ export default function Header({
               </Link>
 
               <Link
+                id="workspace-research-btn"
+                onClick={() => setCurrentWorkspace('research')}
+                to="/market"
+                className={`hidden md:flex shrink-0 items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                  currentWorkspace === 'research'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'text-slate-900 hover:text-slate-900 hover:bg-white/60'
+                }`}
+              >
+                <LineChart size={12} className={currentWorkspace === 'research' ? 'text-sky-400' : 'text-slate-900'} /> 
+                <span>Research</span>
+              </Link>
+
+              <Link
                 id="workspace-crypto-btn"
                 onClick={() => setCurrentWorkspace('crypto')}
                 to="/crypto-wallet"
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                className={`flex shrink-0 items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   currentWorkspace === 'crypto'
                     ? 'bg-slate-900 text-white shadow-2xs'
                     : 'text-slate-900 hover:text-slate-900 hover:bg-white/60'
@@ -157,10 +171,24 @@ export default function Header({
               </Link>
 
               <Link
+                id="workspace-propfirm-btn"
+                onClick={() => setCurrentWorkspace('propfirm')}
+                to="/propfirm-dashboard"
+                className={`hidden lg:flex shrink-0 items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                  currentWorkspace === 'propfirm'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'text-slate-900 hover:text-slate-900 hover:bg-white/60'
+                }`}
+              >
+                <Briefcase size={12} className={currentWorkspace === 'propfirm' ? 'text-amber-400' : 'text-slate-900'} /> 
+                <span>Prop Firm</span>
+              </Link>
+
+              <Link
                 id="workspace-quicko-btn"
                 onClick={() => setCurrentWorkspace('quicko')}
                 to="/quicko-kyc"
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                className={`flex shrink-0 items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   currentWorkspace === 'quicko'
                     ? 'bg-slate-900 text-white shadow-2xs'
                     : 'text-slate-900 hover:text-slate-900 hover:bg-white/60'

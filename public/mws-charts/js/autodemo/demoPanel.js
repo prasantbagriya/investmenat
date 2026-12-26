@@ -93,9 +93,12 @@ async function fetchMacroForDemo() {
   try {
     const m = await import('../app/notifyEngine.js');
     const events = await m.fetchLiveForexFactoryEvents().catch(() => []);
-    const news = await fetch('https://biquote.io/api/news/market?limit=12', { signal: AbortSignal.timeout(4500) })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((arr) => (Array.isArray(arr) ? arr.map((n) => ({ title: n.title || n.headline || '' })).filter((n) => n.title) : []))
+    const news = await fetch('https://investmant-market-proxy.prashantbagriya7877.workers.dev/api/news?region=forex&limit=12', { signal: AbortSignal.timeout(5500) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const arr = Array.isArray(data) ? data : (Array.isArray(data?.articles) ? data.articles : []);
+        return arr.map((n) => ({ title: n.title || n.headline || '' })).filter((n) => n.title);
+      })
       .catch(() => []);
     return { events, news };
   } catch {

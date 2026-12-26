@@ -10,6 +10,7 @@ echarts.use([PieChart, BarChart, LineChart, TooltipComponent, LegendComponent, G
 import { Transaction, BankAccount, Holding, Fd, Sip, PendingPayment, CreditCardBill, EmiItem } from '../types';
 import { BrokerFunds } from '../hooks/useBrokerSync';
 import { Activity, TrendingUp, PieChart as PieChartIcon, IndianRupee, ShieldAlert } from 'lucide-react';
+import { computeNetWorth } from '../utils/netWorth';
 
 interface AnalyticsDashboardProps {
   transactions: Transaction[];
@@ -21,6 +22,7 @@ interface AnalyticsDashboardProps {
   brokerFunds: BrokerFunds | undefined;
   ccBills?: CreditCardBill[];
   ccEmis?: EmiItem[];
+  livePrices?: Record<string, any>;
 }
 
 const COLORS = ['#4f46e5', '#ec4899', '#f59e0b', '#10b981', '#8b5cf6', '#ef4444', '#06b6d4', '#f97316', '#64748b'];
@@ -34,59 +36,29 @@ export default function AnalyticsDashboard({
   pendingPayments,
   brokerFunds,
   ccBills = [],
-  ccEmis = []
+  ccEmis = [],
+  livePrices = {},
 }: AnalyticsDashboardProps) {
 
-  // Net Worth Calculation
+  // Net Worth Calculation (shared canonical selector matching Dashboard)
   const { totalAssets, totalLiabilities, netWorth } = useMemo(() => {
-    // Assets
-    const bankBalance = bankAccounts.reduce((acc, curr) => {
-      let val = 0;
-      if (curr.accountType === 'Crypto Wallet' && curr.cryptoBalances) {
-        Object.entries(curr.cryptoBalances).forEach(([coin, amount]) => {
-          if (coin === 'USDT' || coin === 'USD') val += amount * 88;
-        });
-      } else {
-        val = Number(curr.currentBalance || 0);
-        if (curr.currency === 'USD' || curr.currency === 'USDT') {
-          val = val * 88;
-        }
-      }
-      return acc + val;
-    }, 0);
-    const holdingsValue = holdings.reduce((acc, curr) => acc + (curr.quantity * curr.buyPrice), 0);
-    const fdValue = fds.reduce((acc, curr) => acc + curr.principal, 0);
-    // Fix: Calculate actual total SIP invested capital based on months elapsed
-    const sipValue = sips.reduce((acc, sip) => {
-      const start = new Date(sip.startDate);
-      const today = new Date();
-      let months = (today.getFullYear() - start.getFullYear()) * 12 + (today.getMonth() - start.getMonth());
-      if (today.getDate() >= sip.sipDate) months += 1;
-      months = Math.max(1, months);
-      return acc + (sip.amount * months);
-    }, 0);
-
-    
-    // Total Broker Funds (Available)
-    const brokerCash = brokerFunds ? brokerFunds.totalAvailable : 0;
-    
-    // Money owed TO you
-    const receivables = pendingPayments.filter(p => p.type === 'owed' && !p.completed).reduce((acc, curr) => acc + curr.amount, 0);
-
-    // Liabilities
-    // Money owed BY you
-    const payables = pendingPayments.filter(p => p.type === 'owe' && !p.completed).reduce((acc, curr) => acc + curr.amount, 0);
-    const ccDebt = ccBills.filter(b => !b.isPaid).reduce((sum, b) => sum + b.amount, 0);
-    const emiDebt = ccEmis.reduce((sum, e) => sum + ((e.totalMonths - e.paidMonths) * e.emiAmount), 0);
-
-    const assets = bankBalance + holdingsValue + fdValue + sipValue + brokerCash + receivables;
-    const liabilities = payables + ccDebt + emiDebt;
+    const res = computeNetWorth({
+      holdings,
+      livePrices,
+      fds,
+      sips,
+      bankAccounts,
+      brokerFunds,
+      pendingPayments,
+      ccBills,
+      ccEmis,
+    });
     return {
-      totalAssets: assets,
-      totalLiabilities: liabilities,
-      netWorth: assets - liabilities
+      totalAssets: res.totalAssets,
+      totalLiabilities: res.totalLiabilities,
+      netWorth: res.netWorth,
     };
-  }, [bankAccounts, holdings, fds, sips, pendingPayments, brokerFunds, ccBills, ccEmis]);
+  }, [bankAccounts, holdings, livePrices, fds, sips, pendingPayments, brokerFunds, ccBills, ccEmis]);
 
   // Expenses by Category (Last 30 Days or All Time? Let's do All Time for now, or group by month)
   const expensesByCategory = useMemo(() => {

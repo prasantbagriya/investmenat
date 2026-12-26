@@ -77,8 +77,21 @@ function fmtIst(ts: string) {
   }
 }
 
-const NewsWidget = ({ compact = false, hideHeader = false, externalSearch, refreshSeq = 0, onMetaChange }: NewsWidgetProps) => {
-  const [region, setRegion] = useState('all');
+function regionFromInstrument(key = ''): string {
+  const k = String(key || '').toUpperCase();
+  if (k.startsWith('BINANCE:')) return 'crypto';
+  if (k.startsWith('MT5:') || k.startsWith('FX:') || k.startsWith('OANDA:')) return 'forex';
+  if (k.startsWith('US:') || k.startsWith('NASDAQ:') || k.startsWith('NYSE:')) return 'us';
+  if (k.startsWith('NSE') || k.startsWith('BSE')) return 'india';
+  return 'all';
+}
+
+const NewsWidget = ({ instrumentKey = '', compact = false, hideHeader = false, externalSearch, refreshSeq = 0, onMetaChange }: NewsWidgetProps) => {
+  const [region, setRegion] = useState(() => regionFromInstrument(instrumentKey));
+  useEffect(() => {
+    const next = regionFromInstrument(instrumentKey);
+    if (next !== 'all') setRegion(next);
+  }, [instrumentKey]);
   const [articles, setArticles] = useState<MarketHeadline[]>([]);
   const [sources, setSources] = useState<NewsSourceStatus[]>([]);
   const [isLoading, setIsLoading] = useState(true);

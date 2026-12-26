@@ -8,6 +8,7 @@ import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell
 } from 'recharts';
 import { Transaction, PendingPayment, SavingsGoal, BudgetLimit, Holding, Sip, Fd, CreditCardBill, EmiItem, PhysicalAsset } from '../types';
+import { computeNetWorth } from '../utils/netWorth';
 
 interface DashboardProps {
   transactions: Transaction[];
@@ -163,25 +164,27 @@ export default function Dashboard({
   }, [transactions]);
 
   const netWorthSummary = useMemo(() => {
-    const physicalAssetsValuation = physicalAssets.reduce((sum, a) => sum + a.currentValue, 0);
-    const totalAssets = holdingsValuation.current + fdsValuation + manualSavings + manualGold + manualProperty + Math.max(0, lifetimeLedgerCash) + physicalAssetsValuation;
-    
-    const outstandingOwes = pendingPayments
-      .filter(p => !p.completed && p.type === 'owe')
-      .reduce((sum, p) => sum + p.amount, 0);
-
-    const ccDebt = ccBills.filter(b => !b.isPaid).reduce((sum, b) => sum + b.amount, 0);
-    const emiDebt = ccEmis.reduce((sum, e) => sum + ((e.totalMonths - e.paidMonths) * e.emiAmount), 0);
-
-    const totalLiabilities = outstandingOwes + manualCarLoan + manualHomeLoan + ccDebt + emiDebt + (lifetimeLedgerCash < 0 ? Math.abs(lifetimeLedgerCash) : 0);
-    const netWorth = totalAssets - totalLiabilities;
-
+    const res = computeNetWorth({
+      holdings,
+      livePrices,
+      fds,
+      physicalAssets,
+      pendingPayments,
+      ccBills,
+      ccEmis,
+      ledgerCash: lifetimeLedgerCash,
+      manualSavings,
+      manualGold,
+      manualProperty,
+      manualCarLoan,
+      manualHomeLoan,
+    });
     return {
-      assets: totalAssets,
-      liabilities: totalLiabilities,
-      netWorth
+      assets: res.totalAssets,
+      liabilities: res.totalLiabilities,
+      netWorth: res.netWorth,
     };
-  }, [holdingsValuation, fdsValuation, pendingPayments, manualSavings, manualGold, manualProperty, manualCarLoan, manualHomeLoan, lifetimeLedgerCash, ccBills, ccEmis, physicalAssets]);
+  }, [holdings, livePrices, fds, pendingPayments, manualSavings, manualGold, manualProperty, manualCarLoan, manualHomeLoan, lifetimeLedgerCash, ccBills, ccEmis, physicalAssets]);
 
   const activeSipsCount = sips.length;
   const pendingCollectionsCount = pendingPayments.filter(p => !p.completed && p.type === 'owed').length;

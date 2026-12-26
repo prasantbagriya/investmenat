@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Search, TrendingUp, TrendingDown, RefreshCw, AlertTriangle, ExternalLink } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import TradeExecutionModal from './TradeExecutionModal';
+import NewsWidget from './charts/NewsWidget';
+import EconomicCalendarWidget from './charts/EconomicCalendarWidget';
 import { toUpstoxInstrumentKey } from '../services/upstoxApi';
 import { getBinanceTicker24hr, getBinanceOpenInterest, getBinanceFundingRate } from '../services/binanceApi';
 import { fetchForexFactoryCalendar, ForexFactoryEvent, getImpactDetails, getCountryFlag, formatEventTime } from '../services/forexFactoryService';
@@ -837,69 +839,13 @@ export default function MarketView() {
         </div>
       </div>
 
-      {/* Bottom Row: Market-Matched Live News + Forex Factory Macro Events */}
+      {/* Bottom Row: Shared Live News & Economic Calendar Widgets */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        <div className="bg-white border border-[#e0e3eb] rounded-[6px] overflow-hidden">
-          <div className="px-3.5 py-2 border-b border-[#e0e3eb] flex items-center justify-between">
-            <h3 className="text-[13px] font-semibold text-[#131722]">{NEWS_REGION_TITLE[selected.newsRegion] || 'Global Market News'}</h3>
-            <span className="text-[11px] text-[#6a6d78]">Multi-source live</span>
-          </div>
-          <div className="divide-y divide-[#e0e3eb] max-h-72 overflow-y-auto">
-            {news.length === 0 ? (
-              <div className="p-6 text-center text-[12px] text-[#6a6d78]">No recent headlines right now.</div>
-            ) : (
-              news.map((n, i) => {
-                const href = safeUrl(n.url || n.link || '');
-                return (
-                  <a key={i} href={href || '#'} target={href ? '_blank' : undefined} rel="noopener noreferrer" className="block px-3.5 py-2.5 hover:bg-[#f0f3fa]/70 group">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-[13px] font-medium text-[#131722] group-hover:text-[#2962ff] leading-snug line-clamp-2">{n.title || n.headline}</p>
-                      {href && <ExternalLink size={12} className="shrink-0 mt-1 text-[#6a6d78]" />}
-                    </div>
-                    <span className="text-[11px] text-[#6a6d78] mt-1 block">{n.source || 'Market News'}</span>
-                  </a>
-                );
-              })
-            )}
-          </div>
+        <div className="bg-white border border-[#e0e3eb] rounded-[6px] overflow-hidden max-h-[420px] overflow-y-auto">
+          <NewsWidget theme="light" instrumentKey={selected.key} compact={true} />
         </div>
-
-        <div className="bg-white border border-[#e0e3eb] rounded-[6px] overflow-hidden">
-          <div className="px-3.5 py-2 border-b border-[#e0e3eb] flex items-center justify-between">
-            <h3 className="text-[13px] font-semibold text-[#131722]">Macro Calendar (Forex Factory)</h3>
-            <span className="text-[11px] text-[#6a6d78]">Weekly live</span>
-          </div>
-          <div className="divide-y divide-[#e0e3eb] max-h-72 overflow-y-auto">
-            {ffEvents.length === 0 ? (
-              <div className="p-6 text-center text-[12px] text-[#6a6d78]">No upcoming events found.</div>
-            ) : (
-              ffEvents.slice(0, 8).map((item, i) => {
-                const impact = getImpactDetails(item.impact);
-                const { timeLabel, dateLabel } = formatEventTime(item.date);
-                const flag = getCountryFlag(item.country);
-                const ffUrl = safeUrl(item.url || `https://www.forexfactory.com/calendar?day=${encodeURIComponent(item.date.split('T')[0] || '')}`);
-                return (
-                  <a key={i} href={ffUrl || '#'} target="_blank" rel="noopener noreferrer" className="block px-3.5 py-2 hover:bg-[#f0f3fa]/70">
-                    <div className="flex items-center justify-between text-[11px] mb-0.5 tabular-nums">
-                      <span className="flex items-center gap-1.5 font-medium text-[#131722]">
-                        <span>{flag}</span>
-                        <span>{item.country}</span>
-                        <span className={`px-1.5 py-0.2 rounded text-[10px] border ${impact.badgeClass}`}>{item.impact}</span>
-                      </span>
-                      <span className="text-[#6a6d78]">{timeLabel || dateLabel}</span>
-                    </div>
-                    <p className="text-[12.5px] font-medium text-[#131722] line-clamp-1">{item.title}</p>
-                    {(item.forecast || item.previous) && (
-                      <div className="flex gap-3 text-[11px] text-[#6a6d78] mt-0.5 tabular-nums">
-                        {item.forecast && <span>Forecast: <b className="text-[#131722] font-medium">{item.forecast}</b></span>}
-                        {item.previous && <span>Prev: {item.previous}</span>}
-                      </div>
-                    )}
-                  </a>
-                );
-              })
-            )}
-          </div>
+        <div className="bg-white border border-[#e0e3eb] rounded-[6px] overflow-hidden max-h-[420px] overflow-y-auto">
+          <EconomicCalendarWidget theme="light" />
         </div>
       </div>
 

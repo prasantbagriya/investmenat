@@ -84,6 +84,9 @@ export default function PortfolioTracker({
 
   // Forms states
   const [subTab, setSubTab] = useState<'analytics' | 'holdings' | 'watchlist'>(initialTab || 'analytics');
+  useEffect(() => {
+    if (initialTab) setSubTab(initialTab);
+  }, [initialTab]);
   const [calcYears, setCalcYears] = useState(5);
   const [ffEvents, setFfEvents] = useState<ForexFactoryEvent[]>([]);
   const [calcMonthlyContrib, setCalcMonthlyContrib] = useState(10000);
@@ -1497,7 +1500,7 @@ export default function PortfolioTracker({
                 <h3 className="font-bold text-xs text-slate-950 font-display">Forex Factory Economic Events</h3>
               </div>
               <Link
-                to="/market"
+                to="/market?tab=calendar"
                 className="text-[11px] text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-0.5 transition-colors"
               >
                 Full Calendar <ArrowUpRight size={12} />

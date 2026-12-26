@@ -149,15 +149,15 @@ export const calculateTaxes = async (
   // Mock API Call delay
   await new Promise(resolve => setTimeout(resolve, 2000));
 
-  // Placeholder calculation for demo purposes
-  const stcg = realizedGains > 0 ? realizedGains * 0.15 : 0; // 15% STCG mock
-  const ltcg = holdingsValue > 100000 ? (holdingsValue - 100000) * 0.1 : 0; // 10% LTCG mock
+  // Post-Budget July 2024 Indian equity tax rates (FY 2025-26: STCG 20%, LTCG 12.5% above Rs.1.25L exemption)
+  const stcg = realizedGains > 0 ? realizedGains * 0.2 : 0;
+  const ltcg = holdingsValue > 125000 ? (holdingsValue - 125000) * 0.125 : 0;
 
   return {
     stcg,
     ltcg,
     totalTax: stcg + ltcg,
-    financialYear: "2024-2025"
+    financialYear: "2025-2026"
   };
 };
 

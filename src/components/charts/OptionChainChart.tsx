@@ -4,7 +4,7 @@ import { BarChart2, Table as TableIcon } from 'lucide-react';
 interface OptionChainChartProps {
   data: any[];
   theme?: 'dark' | 'light';
-  onSelectOrder?: (side: 'CE' | 'PE', strike: number, ltp: number) => void;
+  onSelectOrder?: (side: 'CE' | 'PE', strike: number, ltp: number, instrumentKey?: string) => void;
 }
 
 const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'light', onSelectOrder }) => {
@@ -207,7 +207,7 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
                     <div className="w-24 text-right z-10 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                       <button
                         type="button"
-                        onClick={() => onSelectOrder?.('CE', row.strike_price, callLTP)}
+                        onClick={() => onSelectOrder?.('CE', row.strike_price, callLTP, row.call_options?.instrument_key || row.call_options?.market_data?.instrument_key)}
                         className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-semibold cursor-pointer"
                       >
                         BUY CE
@@ -230,7 +230,7 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
                     <div className="w-24 text-left z-10 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                       <button
                         type="button"
-                        onClick={() => onSelectOrder?.('PE', row.strike_price, putLTP)}
+                        onClick={() => onSelectOrder?.('PE', row.strike_price, putLTP, row.put_options?.instrument_key || row.put_options?.market_data?.instrument_key)}
                         className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold cursor-pointer"
                       >
                         BUY PE

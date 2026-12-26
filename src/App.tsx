@@ -2114,6 +2114,7 @@ export default function App() {
                   brokerFunds={brokerFunds}
                   ccBills={ccBills}
                   ccEmis={ccEmis}
+                  livePrices={livePrices}
                 />} />
 
                 <Route path="/portfolio" element={<PortfolioTracker

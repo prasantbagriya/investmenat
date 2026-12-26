@@ -84,18 +84,17 @@ async function fetchMacroIntel(force = false) {
         }
       })
       .catch(() => {}),
-    // 3. Live market news headlines (open CORS)
-    fetch('https://biquote.io/api/news/market?limit=15', { signal: AbortSignal.timeout(4500) })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((arr) => {
-        if (Array.isArray(arr)) {
-          news = arr.slice(0, 12).map((n) => ({
-            title: n.title || n.headline || '',
-            source: n.source || n.publisher || '',
-            url: n.url || '',
-            time: n.publishedAt || n.pubDate || n.date || '',
-          })).filter((n) => n.title);
-        }
+    // 3. Live multi-source market news headlines via Cloudflare Market Proxy
+    fetch('https://investmant-market-proxy.prashantbagriya7877.workers.dev/api/news?region=forex&limit=15', { signal: AbortSignal.timeout(5500) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const arr = Array.isArray(data) ? data : (Array.isArray(data?.articles) ? data.articles : []);
+        news = arr.slice(0, 12).map((n) => ({
+          title: n.title || n.headline || '',
+          source: n.source || n.publisher || '',
+          url: n.url || '',
+          time: n.publishedAt || n.pubDate || n.date || '',
+        })).filter((n) => n.title);
       })
       .catch(() => {}),
   ]);

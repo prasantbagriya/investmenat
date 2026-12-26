@@ -984,7 +984,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                         title="Search stock or index"
                       >
                         <Search size={13} className="text-[#6a6d78]" />
-                        <span>{stockLabel}</span>
+                        <span>Search</span>
                       </button>
                       {activeTab === 'options' && (
                         <input

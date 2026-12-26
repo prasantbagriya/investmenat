@@ -507,7 +507,7 @@ export default function MarketView() {
             className="inline-flex items-center gap-1.5 h-8 px-2.5 bg-white hover:bg-[#f0f3fa] border border-[#e0e3eb] rounded-[6px] text-[12.5px] font-medium text-[#131722] cursor-pointer"
           >
             <Search size={13} className="text-[#6a6d78]" />
-            <span>{selected.label}</span>
+            <span>Search</span>
           </button>
           <button
             type="button"

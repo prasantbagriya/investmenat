@@ -290,8 +290,9 @@ export function useBrokerSync(userId: string | undefined) {
           if (fundsRes.ok) {
             const fData = await fundsRes.json();
             if (fData.data?.equity) {
-              fundsState.zerodha.available = parseFloat(fData.data.equity.available?.margin || 0);
-              fundsState.zerodha.utilized = parseFloat(fData.data.equity.utilised?.debits || 0);
+              const eq = fData.data.equity;
+              fundsState.zerodha.available = parseFloat(eq.net ?? eq.available?.live_balance ?? eq.available?.cash ?? 0);
+              fundsState.zerodha.utilized = parseFloat(eq.utilised?.debits || 0);
             }
           }
 

@@ -1,6 +1,6 @@
 // Multi-Broker Account Center for MWS Charts.
-// Displays ALL 6 brokers connected in Broker Manager (/brokers) and synced via the
-// owner-only encrypted Cloudflare D1 server vault: Upstox, Groww, Angel One, Binance, Dhan, Zerodha.
+// Displays ALL 8 brokers connected in Broker Manager (/brokers) and synced via the
+// owner-only encrypted Cloudflare D1 server vault: Upstox, FYERS, Groww, Angel One, Kotak Neo, Binance, Dhan, Zerodha.
 // Fetches real live funds/margins/holdings/positions/orders from investmant-market-proxy.
 // No orders are ever placed automatically; live order execution stays gated on /brokers or local server.
 
@@ -12,20 +12,24 @@ import { panelHead, tvTabs, iconBtn, TI } from '../../quant/ui.js';
 const TABS = [
   ['overview', 'All Brokers'],
   ['upstox', 'Upstox'],
+  ['fyers', 'FYERS'],
   ['groww', 'Groww'],
   ['angel', 'Angel One'],
+  ['kotak', 'Kotak Neo'],
   ['binance', 'Binance'],
   ['dhan', 'Dhan'],
   ['zerodha', 'Zerodha'],
 ];
 
 const BROKERS = [
-  { id: 'upstox', name: 'Upstox', tokenKey: 'upstox_access_token', note: '1-Yr Analytics market data live · Trading token expires 3:30 AM IST' },
-  { id: 'groww', name: 'Groww Trade API', tokenKey: 'groww_access_token', note: 'Cloud REST proxy v1.0 · Token expires 6:00 AM IST' },
-  { id: 'angel', name: 'Angel One', tokenKey: 'angel_access_token', note: 'Cloud REST proxy live · JWT expires daily (TOTP required)' },
-  { id: 'binance', name: 'Binance (Spot / Web3)', tokenKey: 'binance_api_key', altTokenKey: 'binance_web3_api_key', note: 'Spot CEX + Web3 On-Chain API (web3.binance.com/build)' },
-  { id: 'dhan', name: 'Dhan HQ', tokenKey: 'dhan_access_token', note: 'Vault synced · Manage funds/holdings on Broker API Center' },
-  { id: 'zerodha', name: 'Zerodha Kite', tokenKey: 'kite_access_token', note: 'Vault synced · Manage funds/holdings on Broker API Center' },
+  { id: 'upstox', name: 'Upstox', tokenKey: 'upstox_access_token', note: '1-Yr Analytics live · Trading token resets 3:30 AM IST' },
+  { id: 'fyers', name: 'FYERS API v3', tokenKey: 'fyers_access_token', note: 'Cloud REST proxy v3 · Orders, GTT, Depth, Option Chain · Resets 6:30 AM IST' },
+  { id: 'groww', name: 'Groww Trade API', tokenKey: 'groww_access_token', note: 'Cloud REST proxy v1.0 · Token resets 6:00 AM IST' },
+  { id: 'angel', name: 'Angel One', tokenKey: 'angel_access_token', note: 'Cloud REST proxy live · Daily TOTP JWT' },
+  { id: 'kotak', name: 'Kotak Neo', tokenKey: 'kotak_trading_token', note: 'Cloud REST proxy v2 · Daily TOTP + MPIN (not saved)' },
+  { id: 'binance', name: 'Binance (Spot / Web3)', tokenKey: 'binance_api_key', altTokenKey: 'binance_web3_api_key', note: 'Spot CEX + Web3 On-Chain API' },
+  { id: 'dhan', name: 'Dhan HQ', tokenKey: 'dhan_access_token', note: 'Cloud REST proxy live · Direct JWT + Client ID' },
+  { id: 'zerodha', name: 'Zerodha Kite', tokenKey: 'kite_access_token', note: 'Cloud REST proxy live · Daily Kite Connect token' },
 ];
 
 function h(tag, props, ...kids) {
@@ -104,7 +108,7 @@ export default {
     el.classList.add('broker', 'tvp');
     const st = {
       tab: 'overview',
-      proxyStatus: { upstox: null, groww: null, angel: null },
+      proxyStatus: { upstox: null, fyers: null, groww: null, angel: null, kotak: null, dhan: null, zerodha: null },
       syncing: false,
     };
 
@@ -149,15 +153,23 @@ export default {
     window.addEventListener('message', onParentMsg);
 
     async function checkProxyStatuses() {
-      const [u, g, a] = await Promise.all([
+      const [u, f, g, a, k, d, z] = await Promise.all([
         safeFetchJson(`${CF_MARKET_PROXY}/api/upstox/status`).catch(() => null),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/fyers/status`).catch(() => null),
         safeFetchJson(`${CF_MARKET_PROXY}/api/groww/status`).catch(() => null),
         safeFetchJson(`${CF_MARKET_PROXY}/api/angel/status`).catch(() => null),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/kotak/status`).catch(() => null),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/dhan/status`).catch(() => null),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/kite/status`).catch(() => null),
       ]);
       st.proxyStatus = {
         upstox: Boolean(u?.ok && u?.data?.analyticsConfigured),
+        fyers: Boolean(f?.ok && f?.data?.proxyLive),
         groww: Boolean(g?.ok && g?.data?.proxyLive),
         angel: Boolean(a?.ok && a?.data?.proxyLive),
+        kotak: Boolean(k?.ok && k?.data?.proxyLive),
+        dhan: Boolean(d?.ok && d?.data?.proxyLive),
+        zerodha: Boolean(z?.ok && z?.data?.proxyLive),
       };
       if (st.tab === 'overview') renderOverview();
     }
@@ -166,7 +178,7 @@ export default {
       const meta = readVaultMeta();
       const connectedCount = BROKERS.filter((b) => Boolean(readLs(b.tokenKey) || (b.altTokenKey && readLs(b.altTokenKey)) || (b.id === 'upstox' && st.proxyStatus.upstox))).length;
       const vaultCount = BROKERS.filter((b) => Boolean(meta[b.id] || (b.id === 'binance' && meta.binance_web3))).length;
-      info.textContent = `${connectedCount}/6 active · ${vaultCount} synced in server vault`;
+      info.textContent = `${connectedCount}/${BROKERS.length} active · ${vaultCount} vaulted`;
     }
 
     function simpleTable(headers, rows) {
@@ -193,7 +205,8 @@ export default {
       for (const b of BROKERS) {
         const hasLocal = Boolean(readLs(b.tokenKey) || (b.altTokenKey && readLs(b.altTokenKey)));
         const hasVault = Boolean(meta[b.id] || (b.id === 'binance' && meta.binance_web3));
-        const proxyOk = b.id === 'upstox' ? st.proxyStatus.upstox : b.id === 'groww' ? st.proxyStatus.groww : b.id === 'angel' ? st.proxyStatus.angel : null;
+        const vTs = meta[b.id] || (b.id === 'binance' ? meta.binance_web3 : null);
+        const proxyOk = st.proxyStatus[b.id] ?? null;
         const isLive = hasLocal || (b.id === 'upstox' && Boolean(proxyOk));
         const statusTxt = hasLocal ? 'Connected' : (b.id === 'upstox' && proxyOk) ? '1-Yr Data Live' : hasVault ? 'Vault Saved' : 'Not Connected';
         grid.append(
@@ -206,7 +219,7 @@ export default {
               h('span', { style: `font-size:11px;font-weight:500;color:${isLive ? 'var(--up)' : 'var(--muted)'};`, text: statusTxt }),
             ),
             h('div', { style: 'font-size:11px;color:var(--muted);line-height:1.35;', text: b.note }),
-            hasVault ? h('div', { style: 'font-size:10.5px;color:var(--up);font-variant-numeric:tabular-nums;', text: `Vault saved: ${fmtIst(meta[b.id])}` }) : null,
+            vTs ? h('div', { style: 'font-size:10.5px;color:var(--up);font-variant-numeric:tabular-nums;', text: `Vault saved: ${fmtIst(vTs)}` }) : null,
             h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;' },
               h('button', { class: 'btn sm primary', type: 'button', text: 'Open account', onclick: () => { st.tab = b.id; tabs.set(b.id); renderTab(); } }),
               h('button', { class: 'btn sm', type: 'button', text: hasLocal ? 'Manage' : 'Link', onclick: () => openBrokerManager(b.id) }),
@@ -464,15 +477,189 @@ export default {
       );
     }
 
+    async function renderFyers() {
+      const appId = readLs('fyers_app_id');
+      const tok = readLs('fyers_access_token');
+      if (!appId || !tok) {
+        body.replaceChildren(missingBox('fyers', 'FYERS Not Connected', 'Broker Manager → FYERS mein OAuth login ya daily token save karein (6:30 AM IST reset).'));
+        return;
+      }
+      body.replaceChildren(h('div', { class: 'muted', text: 'Loading FYERS account...' }));
+      const hdr = { Authorization: `${appId}:${tok}`, Accept: 'application/json' };
+      const [pR, fR, hR, posR, oR, tR] = await Promise.all([
+        safeFetchJson(`${CF_MARKET_PROXY}/api/fyers/profile`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/fyers/funds`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/fyers/holdings`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/fyers/positions`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/fyers/orders`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/fyers/tradebook`, { headers: hdr }),
+      ]);
+      if (!pR.ok && !fR.ok && !hR.ok) {
+        body.replaceChildren(missingBox('fyers', 'FYERS Session Expired / Error', extractErr(fR, `HTTP ${fR.status}`)));
+        return;
+      }
+      const funds = Array.isArray(fR.data?.fund_limit) ? fR.data.fund_limit : [];
+      const avail = funds.find((x) => Number(x.id) === 10)?.equityAmount ?? 0;
+      const used = funds.find((x) => Number(x.id) === 2)?.equityAmount ?? 0;
+      const hArr = Array.isArray(hR.data?.holdings) ? hR.data.holdings : [];
+      const posArr = Array.isArray(posR.data?.netPositions) ? posR.data.netPositions : [];
+      const ordArr = Array.isArray(oR.data?.orderBook) ? oR.data.orderBook : [];
+      const trdArr = Array.isArray(tR.data?.tradeBook) ? tR.data.tradeBook : [];
+      body.replaceChildren(
+        h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;' },
+          statCard('FY ID', pR.data?.data?.fy_id || 'Connected', pR.data?.data?.name || ''),
+          statCard('Available Balance', `₹${Number(avail).toLocaleString('en-IN')}`, `Used: ₹${Number(used).toLocaleString('en-IN')}`),
+          statCard('Holdings / Pos', `${hArr.length} / ${posArr.length}`),
+          statCard('Orders / Trades', `${ordArr.length} / ${trdArr.length}`),
+        ),
+        simpleTable(
+          [{ label: 'Symbol' }, { label: 'Qty', cls: 'num' }, { label: 'Avg', cls: 'num' }, { label: 'LTP', cls: 'num' }],
+          hArr.map((x) => [
+            { text: x.symbol || '-' },
+            { text: String(x.remainingQuantity ?? x.quantity ?? 0), cls: 'num' },
+            { text: `₹${Number(x.costPrice ?? 0).toFixed(2)}`, cls: 'num' },
+            { text: `₹${Number(x.ltp ?? 0).toFixed(2)}`, cls: 'num' },
+          ]),
+        ),
+      );
+    }
+
+    async function renderKotak() {
+      const tok = readLs('kotak_trading_token');
+      const sid = readLs('kotak_trading_sid');
+      const base = readLs('kotak_base_url');
+      if (!tok || !sid || !base) {
+        body.replaceChildren(missingBox('kotak', 'Kotak Neo Not Connected', 'Broker Manager → Kotak Neo mein TOTP + MPIN se login karein (MPIN save nahi hota).'));
+        return;
+      }
+      body.replaceChildren(h('div', { class: 'muted', text: 'Loading Kotak Neo account...' }));
+      const hdr = { Auth: tok, Sid: sid, 'X-Kotak-Base-Url': base, Accept: 'application/json' };
+      const [lR, hR, pR, oR] = await Promise.all([
+        safeFetchJson(`${CF_MARKET_PROXY}/api/kotak/limits`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/kotak/holdings`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/kotak/positions`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/kotak/orders`, { headers: hdr }),
+      ]);
+      if (!lR.ok && !hR.ok && !pR.ok && !oR.ok) {
+        body.replaceChildren(missingBox('kotak', 'Kotak Neo Session Expired / Error', extractErr(lR, `HTTP ${lR.status}`)));
+        return;
+      }
+      const lim = Array.isArray(lR.data?.data) ? lR.data.data[0] : (lR.data?.Net !== undefined ? lR.data : (lR.data?.data || {}));
+      const hArr = Array.isArray(hR.data?.data) ? hR.data.data : (Array.isArray(hR.data) ? hR.data : []);
+      const pArr = Array.isArray(pR.data?.data) ? pR.data.data : [];
+      const oArr = Array.isArray(oR.data?.data) ? oR.data.data : [];
+      body.replaceChildren(
+        h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;' },
+          statCard('UCC', readLs('kotak_ucc') || 'Connected'),
+          statCard('Cash (Net)', `₹${Number(lim?.Net ?? 0).toLocaleString('en-IN')}`, `Used: ₹${Number(lim?.MarginUsed ?? 0).toLocaleString('en-IN')}`),
+          statCard('Holdings', String(hArr.length)),
+          statCard('Positions / Orders', `${pArr.length} / ${oArr.length}`),
+        ),
+        simpleTable(
+          [{ label: 'Symbol' }, { label: 'Qty', cls: 'num' }, { label: 'Avg', cls: 'num' }, { label: 'Close', cls: 'num' }],
+          hArr.map((x) => [
+            { text: x.displaySymbol || x.symbol || '-' },
+            { text: String(x.quantity ?? x.sellableQuantity ?? 0), cls: 'num' },
+            { text: `₹${Number(x.averagePrice ?? 0).toFixed(2)}`, cls: 'num' },
+            { text: `₹${Number(x.closingPrice ?? 0).toFixed(2)}`, cls: 'num' },
+          ]),
+        ),
+      );
+    }
+
+    async function renderDhan() {
+      const tok = readLs('dhan_access_token');
+      const cid = readLs('dhan_client_id');
+      if (!tok || !cid) {
+        body.replaceChildren(missingBox('dhan', 'Dhan Not Connected', 'Broker Manager → Dhan HQ mein Client ID aur Access Token save karein.'));
+        return;
+      }
+      body.replaceChildren(h('div', { class: 'muted', text: 'Loading Dhan account...' }));
+      const hdr = { 'access-token': tok, 'client-id': cid, Accept: 'application/json' };
+      const [fR, hR, pR, oR] = await Promise.all([
+        safeFetchJson(`${CF_MARKET_PROXY}/api/dhan/funds`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/dhan/holdings`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/dhan/positions`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/dhan/orders`, { headers: hdr }),
+      ]);
+      if (!fR.ok && !hR.ok) {
+        body.replaceChildren(missingBox('dhan', 'Dhan Session Expired / Error', extractErr(fR, `HTTP ${fR.status}`)));
+        return;
+      }
+      const fd = fR.data?.data ?? fR.data ?? {};
+      const hArr = Array.isArray(hR.data?.data) ? hR.data.data : (Array.isArray(hR.data) ? hR.data : []);
+      const pArr = Array.isArray(pR.data?.data) ? pR.data.data : (Array.isArray(pR.data) ? pR.data : []);
+      const oArr = Array.isArray(oR.data?.data) ? oR.data.data : (Array.isArray(oR.data) ? oR.data : []);
+      body.replaceChildren(
+        h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;' },
+          statCard('Available Margin', `₹${Number(fd.availabelBalance ?? fd.availableBalance ?? 0).toLocaleString('en-IN')}`, `Used: ₹${Number(fd.utilizedAmount ?? 0).toLocaleString('en-IN')}`),
+          statCard('Holdings', String(hArr.length)),
+          statCard('Positions / Orders', `${pArr.length} / ${oArr.length}`),
+        ),
+        simpleTable(
+          [{ label: 'Symbol' }, { label: 'Qty', cls: 'num' }, { label: 'Avg', cls: 'num' }, { label: 'LTP', cls: 'num' }],
+          hArr.map((x) => [
+            { text: x.tradingSymbol || '-' },
+            { text: String(x.totalQty ?? 0), cls: 'num' },
+            { text: `₹${Number(x.avgCostPrice ?? 0).toFixed(2)}`, cls: 'num' },
+            { text: `₹${Number(x.lastTradedPrice ?? 0).toFixed(2)}`, cls: 'num' },
+          ]),
+        ),
+      );
+    }
+
+    async function renderZerodha() {
+      const apiKey = readLs('kite_api_key');
+      const tok = readLs('kite_access_token');
+      if (!apiKey || !tok) {
+        body.replaceChildren(missingBox('zerodha', 'Zerodha Kite Not Connected', 'Broker Manager → Zerodha Kite mein API Key aur daily Access Token save karein.'));
+        return;
+      }
+      body.replaceChildren(h('div', { class: 'muted', text: 'Loading Zerodha Kite account...' }));
+      const hdr = { Authorization: `token ${apiKey}:${tok}`, Accept: 'application/json' };
+      const [fR, hR, oR] = await Promise.all([
+        safeFetchJson(`${CF_MARKET_PROXY}/api/kite/funds`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/kite/holdings`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/kite/orders`, { headers: hdr }),
+      ]);
+      if (!fR.ok && !hR.ok) {
+        body.replaceChildren(missingBox('zerodha', 'Zerodha Session Expired / Error', extractErr(fR, `HTTP ${fR.status}`)));
+        return;
+      }
+      const eq = fR.data?.data?.equity || {};
+      const avail = eq.net ?? eq.available?.live_balance ?? eq.available?.cash ?? 0;
+      const used = eq.utilised?.debits ?? 0;
+      const hArr = Array.isArray(hR.data?.data) ? hR.data.data : [];
+      const oArr = Array.isArray(oR.data?.data) ? oR.data.data : [];
+      body.replaceChildren(
+        h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;' },
+          statCard('Available Margin', `₹${Number(avail).toLocaleString('en-IN')}`, `Used: ₹${Number(used).toLocaleString('en-IN')}`),
+          statCard('Holdings', String(hArr.length)),
+          statCard('Orders', String(oArr.length)),
+        ),
+        simpleTable(
+          [{ label: 'Symbol' }, { label: 'Qty', cls: 'num' }, { label: 'Avg', cls: 'num' }, { label: 'LTP', cls: 'num' }],
+          hArr.map((x) => [
+            { text: x.tradingsymbol || '-' },
+            { text: String(x.quantity ?? 0), cls: 'num' },
+            { text: `₹${Number(x.average_price ?? 0).toFixed(2)}`, cls: 'num' },
+            { text: `₹${Number(x.last_price ?? 0).toFixed(2)}`, cls: 'num' },
+          ]),
+        ),
+      );
+    }
+
     function renderTab() {
       updateInfoLine();
       if (st.tab === 'overview') return renderOverview();
       if (st.tab === 'upstox') return renderUpstox();
+      if (st.tab === 'fyers') return renderFyers();
       if (st.tab === 'groww') return renderGroww();
       if (st.tab === 'angel') return renderAngel();
+      if (st.tab === 'kotak') return renderKotak();
       if (st.tab === 'binance') return renderBinance();
-      if (st.tab === 'dhan') return renderVaultOnly('dhan', 'Dhan HQ', Boolean(readLs('dhan_access_token')), 'Dhan credentials encrypted server vault mein sync hote hain. Cloud Worker proxy abhi deploy nahi hua hai — Broker Manager mein manage karein.');
-      if (st.tab === 'zerodha') return renderVaultOnly('zerodha', 'Zerodha Kite', Boolean(readLs('kite_access_token')), 'Zerodha Kite credentials encrypted server vault mein sync hote hain. Cloud Worker proxy abhi deploy nahi hua hai — Broker Manager mein manage karein.');
+      if (st.tab === 'dhan') return renderDhan();
+      if (st.tab === 'zerodha') return renderZerodha();
     }
 
     requestVaultSync();

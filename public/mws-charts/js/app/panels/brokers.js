@@ -91,8 +91,10 @@ export default {
 
     function render() {
       const upxTok = readToken('upstox_access_token');
+      const fyTok = readToken('fyers_access_token');
       const gwTok = readToken('groww_access_token');
       const angTok = readToken('angel_access_token');
+      const knTok = readToken('kotak_trading_token');
       const dhanTok = readToken('dhan_access_token');
       const kiteTok = readToken('kite_access_token');
       const binKey = readToken('binance_api_key') || readToken('binance_web3_api_key');
@@ -154,6 +156,26 @@ export default {
             },
           }),
         ) : null,
+        brokerRow({
+          id: 'fyers',
+          name: 'FYERS API v3',
+          sub: fyTok ? `Access token saved (resets 6:30 AM IST)${vTag('fyers')}` : 'OAuth login · Orders, GTT, Depth, Option Chain',
+          ok: Boolean(fyTok),
+          statusTxt: fyTok ? 'Connected' : 'Off',
+          actions: [
+            h('button', { class: 'btn sm', type: 'button', text: fyTok ? 'Manage' : 'Link FYERS', onclick: () => openBrokerManager('fyers') }),
+          ],
+        }),
+        brokerRow({
+          id: 'kotak',
+          name: 'Kotak Neo',
+          sub: knTok ? `Session active (TOTP + MPIN)${vTag('kotak')}` : 'Connect Trade API v2 (MPIN never saved)',
+          ok: Boolean(knTok),
+          statusTxt: knTok ? 'Connected' : 'Off',
+          actions: [
+            h('button', { class: 'btn sm', type: 'button', text: knTok ? 'Manage' : 'Link Kotak', onclick: () => openBrokerManager('kotak') }),
+          ],
+        }),
         brokerRow({
           id: 'groww',
           name: 'Groww Trade API',

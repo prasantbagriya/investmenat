@@ -160,6 +160,17 @@ export default function Dashboard({
       pnl,
       pnlPercent,
       brokerCash: Number(brokerFunds?.totalAvailable) || 0,
+      brokerBreakdown: brokerFunds
+        ? ([
+            ['Upstox', brokerFunds.upstox?.available || 0],
+            ['FYERS', brokerFunds.fyers?.available || 0],
+            ['Groww', brokerFunds.groww?.available || 0],
+            ['Dhan', brokerFunds.dhan?.available || 0],
+            ['Angel', brokerFunds.angel?.available || 0],
+            ['Kite', brokerFunds.zerodha?.available || 0],
+            ['Kotak', brokerFunds.kotak?.available || 0],
+          ] as Array<[string, number]>).filter(([, v]) => v > 0)
+        : [],
     };
   }, [holdings, livePrices, brokerFunds]);
 
@@ -334,6 +345,13 @@ export default function Dashboard({
               <span className="text-slate-300">•</span>
               <span className="text-slate-500">Broker Cash: <strong className="text-slate-900 font-medium tabular-nums">₹{holdingsValuation.brokerCash.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</strong></span>
             </div>
+            {holdingsValuation.brokerBreakdown.length > 0 && (
+              <div className="flex flex-wrap gap-x-2 gap-y-0.5 mt-1 text-[11px] text-slate-500 tabular-nums">
+                {holdingsValuation.brokerBreakdown.map(([name, amt]) => (
+                  <span key={name}>{name}: ₹{amt.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="pt-3 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">

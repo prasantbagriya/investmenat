@@ -8,7 +8,7 @@ export const PANELS = [
   P('objects', 'Object tree and data window', 'right', ICON.objects, () => import('./objects.js')),
   P('ai', 'Chart assistant', 'right', ICON.ai, () => import('./ai.js?v=48')),
   P('brokers', 'Link broker account', 'right', LINK_BROKER_ICON, () => import('./brokers.js?v=51')),
-  P('details', 'Symbol details', 'right', ICON.details, () => import('./details.js')),
+  P('details', 'Symbol details', 'right', ICON.details, () => import('./details.js?v=55')),
   P('depth', 'Market depth', 'right', ICON.depth, () => import('./depth.js')),
   P('trade', 'Order panel (paper)', 'right', ICON.trade, () => import('./trade.js')),
   P('calendar', 'Economic calendar', 'right', ICON.calendar, () => import('./calendar.js')),

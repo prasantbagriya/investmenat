@@ -1157,95 +1157,130 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     }
   };
 
+  const brokerItems: Array<{
+    id: 'upstox' | 'groww' | 'zerodha' | 'dhan' | 'angel' | 'binance';
+    code: string;
+    label: string;
+    sub: string;
+    connected: boolean;
+    vaulted: boolean;
+  }> = [
+    { id: 'upstox', code: 'U', label: 'Upstox', sub: 'OAuth · 1-Yr Data', connected: Boolean(upstoxToken || upstoxAnalyticsLive), vaulted: Boolean(upstoxVaultSavedAt) },
+    { id: 'groww', code: 'G', label: 'Groww', sub: 'Trade API v1.0', connected: Boolean(growwSessionOk === true || growwToken), vaulted: Boolean(vaultMeta.groww) },
+    { id: 'zerodha', code: 'Z', label: 'Zerodha Kite', sub: 'Kite Connect', connected: Boolean(kiteToken), vaulted: Boolean(vaultMeta.zerodha) },
+    { id: 'dhan', code: 'D', label: 'Dhan HQ', sub: 'Direct JWT', connected: Boolean(dhanAccessToken), vaulted: Boolean(vaultMeta.dhan) },
+    { id: 'angel', code: 'A', label: 'Angel One', sub: 'SmartAPI REST', connected: Boolean(angelSessionOk === true || angelToken), vaulted: Boolean(angelVaultSavedAt) },
+    { id: 'binance', code: 'B', label: 'Binance', sub: 'Web3 · Spot CEX', connected: Boolean(web3ApiKey || binanceApiKey), vaulted: Boolean(vaultMeta.binance || vaultMeta.binance_web3) },
+  ];
+  const connectedBrokersCount = brokerItems.filter((b) => b.connected).length;
+  const vaultedBrokersCount = brokerItems.filter((b) => b.vaulted).length;
+  const liveProxiesCount = [upstoxAnalyticsLive, growwProxyLive, angelProxyLive, web3ProxyLive].filter(Boolean).length;
+
   return (
-    <div className="space-y-4 animate-fadeIn">
+    <div className="space-y-4">
       
-      {/* Header */}
-      <div className="bg-white rounded-xl p-4 sm:p-6 border border-slate-200 shadow-sm">
-        <div className="flex items-center gap-3 mb-2">
-          <div className="p-2.5 bg-blue-50 text-blue-600 rounded-lg">
-            <Building2 size={24} />
+      {/* Dashboard-Matched Compact Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="p-2 bg-slate-100 text-slate-900 rounded-lg border border-slate-200/70 shrink-0">
+            <Building2 size={18} />
           </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">Broker API center</h1>
-            <p className="text-xs text-slate-900 font-medium">Link your Upstox, Dhan, or Angel One accounts for live portfolio sync.</p>
+          <div className="min-w-0">
+            <h1 className="text-base font-semibold text-slate-900 tracking-tight leading-tight">Broker API Center</h1>
+            <p className="text-xs text-slate-600 truncate">Indian equities, F&amp;O, Forex &amp; Crypto connections with AES-256-GCM vault sync.</p>
           </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-xs font-medium font-mono tabular-nums text-slate-900 px-2.5 py-1 bg-slate-50 border border-slate-200/80 rounded-lg">
+            {connectedBrokersCount}/6 Connected
+          </span>
+          <Link
+            to="/terminal"
+            className="text-xs font-medium px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded-lg transition-colors whitespace-nowrap"
+          >
+            Open Chart
+          </Link>
+        </div>
+      </div>
+
+      {/* Dashboard-Style KPI Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-slate-900 text-white rounded-xl p-4 border border-slate-800 flex flex-col justify-between">
+          <span className="text-xs font-medium text-slate-400">Connected Brokers</span>
+          <div className="text-2xl font-semibold tracking-tight font-mono tabular-nums mt-1">{connectedBrokersCount} / 6</div>
+          <span className="text-[11px] text-slate-400 mt-2 truncate">
+            {brokerItems.filter((b) => b.connected).map((b) => b.label).join(', ') || 'No active links'}
+          </span>
+        </div>
+
+        <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">
+          <span className="text-xs font-medium text-slate-600">Cloud Proxies Live</span>
+          <div className="text-2xl font-semibold text-slate-900 font-mono tabular-nums mt-1">{liveProxiesCount} / 4</div>
+          <span className="text-[11px] text-slate-500 mt-2">Upstox · Groww · Angel · Binance</span>
+        </div>
+
+        <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">
+          <span className="text-xs font-medium text-slate-600">Server Vault Sync</span>
+          <div className="text-2xl font-semibold text-slate-900 font-mono tabular-nums mt-1">{vaultedBrokersCount} / 6</div>
+          <span className="text-[11px] text-slate-500 mt-2">AES-256-GCM · PC + Phone</span>
+        </div>
+
+        <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">
+          <span className="text-xs font-medium text-slate-600">Daily Reset (IST)</span>
+          <div className="text-sm font-semibold text-slate-900 font-mono tabular-nums mt-2">03:30 / 06:00</div>
+          <span className="text-[11px] text-slate-500 mt-2">Upstox 3:30 AM · Groww 6:00 AM</span>
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-        {/* Sidebar Nav */}
-        <div className="md:col-span-3 bg-white rounded-xl p-2 border border-slate-200 shadow-sm flex flex-row md:flex-col gap-1 overflow-x-auto no-scrollbar">
-          <button
-            onClick={() => setActiveTab('upstox')}
-            className={`flex items-center gap-2 p-3 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${
-              activeTab === 'upstox' ? 'bg-slate-100 text-slate-900' : 'text-slate-900 hover:bg-slate-50'
-            }`}
-          >
-            <div className="w-6 h-6 rounded-xl bg-slate-900 text-white flex items-center justify-center font-semibold text-xs">U</div>
-            Upstox API
-          </button>
-          
-          <button
-            onClick={() => setActiveTab('groww')}
-            className={`flex items-center gap-2 p-3 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${
-              activeTab === 'groww' ? 'bg-teal-50 text-teal-800' : 'text-slate-900 hover:bg-slate-50'
-            }`}
-          >
-            <div className="w-6 h-6 rounded-xl bg-teal-600 text-white flex items-center justify-center font-semibold text-xs">G</div>
-            Groww API
-          </button>
-
-          <button
-            onClick={() => setActiveTab('zerodha')}
-            className={`flex items-center gap-2 p-3 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${
-              activeTab === 'zerodha' ? 'bg-rose-50 text-rose-800' : 'text-slate-900 hover:bg-slate-50'
-            }`}
-          >
-            <div className="w-6 h-6 rounded-xl bg-rose-600 text-white flex items-center justify-center font-semibold text-xs">Z</div>
-            Zerodha Kite
-          </button>
-
-          <button
-            onClick={() => setActiveTab('dhan')}
-            className={`flex items-center gap-2 p-3 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${
-              activeTab === 'dhan' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-900 hover:bg-slate-50'
-            }`}
-          >
-            <div className="w-6 h-6 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-semibold text-xs">D</div>
-            Dhan HQ API
-          </button>
-          
-          <button
-            onClick={() => setActiveTab('angel')}
-            className={`flex items-center gap-2 p-3 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${
-              activeTab === 'angel' ? 'bg-orange-50 text-orange-700' : 'text-slate-900 hover:bg-slate-50'
-            }`}
-          >
-            <div className="w-6 h-6 rounded-xl bg-orange-600 text-white flex items-center justify-center font-semibold text-xs">A</div>
-            Angel SmartAPI
-          </button>
-          
-          <button
-            onClick={() => setActiveTab('binance')}
-            className={`flex items-center gap-2 p-3 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${
-              activeTab === 'binance' ? 'bg-yellow-50 text-yellow-700' : 'text-slate-900 hover:bg-slate-50'
-            }`}
-          >
-            <div className="w-6 h-6 rounded-xl bg-yellow-500 text-slate-900 flex items-center justify-center font-semibold text-xs">B</div>
-            Binance API
-          </button>
+        {/* Monochrome Slate Sidebar Nav (horizontal pills on mobile, vertical rail on desktop) */}
+        <div className="md:col-span-3 bg-white rounded-xl p-1.5 sm:p-2 border border-slate-200 flex flex-row md:flex-col gap-1 overflow-x-auto scrollbar-hide">
+          {brokerItems.map((b) => {
+            const isActive = activeTab === b.id;
+            return (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => setActiveTab(b.id)}
+                className={`shrink-0 flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer whitespace-nowrap md:w-full ${
+                  isActive
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={`w-6 h-6 rounded-md flex items-center justify-center font-semibold text-xs shrink-0 ${
+                    isActive ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-900 border border-slate-200'
+                  }`}>
+                    {b.code}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-medium leading-tight">{b.label}</div>
+                    <div className={`hidden md:block text-[11px] leading-tight mt-0.5 ${isActive ? 'text-slate-300' : 'text-slate-500'}`}>
+                      {b.sub}
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    b.connected ? 'bg-emerald-500' : isActive ? 'bg-slate-500' : 'bg-slate-300'
+                  }`}
+                  title={b.connected ? 'Connected / Active' : 'Not connected'}
+                />
+              </button>
+            );
+          })}
         </div>
 
         {/* Content Area */}
-        <div className="md:col-span-9 bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-sm min-h-[400px]">
+        <div className="md:col-span-9 bg-white rounded-xl p-4 sm:p-5 border border-slate-200 min-h-[420px]">
           
           {/* UPSTOX */}
           {activeTab === 'upstox' && (
-            <div className="space-y-4 animate-fadeIn">
-              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 pb-3 border-b border-slate-100">
                 <div>
-                  <h3 className="text-lg font-semibold text-indigo-900 flex items-center gap-2">
+                  <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                     Upstox Developer API
                   </h3>
                   <p className="text-xs text-slate-700 leading-relaxed">
@@ -1393,12 +1428,12 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                     <div className="text-xs text-slate-900 font-medium animate-pulse">Fetching Account Data...</div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                      <div className="bg-white p-3 rounded-xl border border-slate-200">
                         <label className="text-xs font-bold text-slate-900 capitalize block mb-1">User Name</label>
                         <div className="text-sm font-semibold text-slate-900">{upstoxProfile?.user_name || 'N/A'}</div>
                         <div className="text-xs text-slate-900">{upstoxProfile?.email || ''}</div>
                       </div>
-                      <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                      <div className="bg-white p-3 rounded-xl border border-slate-200">
                         <label className="text-xs font-bold text-slate-900 capitalize block mb-1">Available Margin</label>
                         <div className="text-lg font-semibold text-slate-900">₹{upstoxFunds?.available_margin ? Number(upstoxFunds.available_margin).toLocaleString() : '0.00'}</div>
                         <div className="text-xs text-slate-900 font-medium">Used: ₹{upstoxFunds?.used_margin ? Number(upstoxFunds.used_margin).toLocaleString() : '0.00'}</div>
@@ -1419,7 +1454,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                       </div>
                       
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                        <div className="bg-white p-3 rounded-xl border border-slate-200">
                           <label className="text-xs font-bold text-slate-900 capitalize block mb-1">Today's Orders</label>
                           <div className="text-lg font-semibold text-slate-950">{upstoxOrders.length} Orders</div>
                           {upstoxOrders.length > 0 && (
@@ -1441,7 +1476,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                             </div>
                           )}
                         </div>
-                        <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                        <div className="bg-white p-3 rounded-xl border border-slate-200">
                           <label className="text-xs font-bold text-slate-900 capitalize block mb-1">Active Positions</label>
                           <div className="text-lg font-semibold text-slate-950">{upstoxPositions.length} Positions</div>
                         </div>
@@ -1493,10 +1528,10 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
 
           {/* GROWW TRADE API */}
           {activeTab === 'groww' && (
-            <div className="space-y-4 animate-fadeIn">
-              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 pb-3 border-b border-slate-100">
                 <div>
-                  <h3 className="text-lg font-semibold text-teal-900 flex items-center gap-2">
+                  <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                     Groww Trade API (v1.0)
                   </h3>
                   <p className="text-xs text-slate-700 leading-relaxed">
@@ -1530,7 +1565,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                       value={growwApiKey}
                       onChange={(e) => setGrowwApiKey(e.target.value)}
                       placeholder="Paste Groww API Key"
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-teal-500 font-mono tabular-nums"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums"
                     />
                   </div>
                   <div>
@@ -1540,7 +1575,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                       value={growwApiSecret}
                       onChange={(e) => setGrowwApiSecret(e.target.value)}
                       placeholder="SHA-256 checksum auto-computed"
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-teal-500 font-mono tabular-nums"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums"
                     />
                   </div>
                 </div>
@@ -1549,7 +1584,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                     type="button"
                     onClick={() => handleGrowwGenerateToken('approval')}
                     disabled={growwLoading || vaultBusyBroker === 'groww'}
-                    className="px-3 py-2 bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white font-medium text-xs rounded-xl transition-colors cursor-pointer"
+                    className="px-3 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-medium text-xs rounded-xl transition-colors cursor-pointer"
                   >
                     Generate via Key + Secret
                   </button>
@@ -1559,7 +1594,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                     value={growwTotp}
                     onChange={(e) => setGrowwTotp(e.target.value.replace(/\D/g, ''))}
                     placeholder="6-digit TOTP"
-                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-teal-500 font-mono tabular-nums"
+                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums"
                   />
                   <button
                     type="button"
@@ -1579,7 +1614,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                       value={growwToken}
                       onChange={(e) => setGrowwToken(e.target.value)}
                       placeholder="Bearer access token (expires 6:00 AM IST)"
-                      className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-teal-500 font-mono tabular-nums"
+                      className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums"
                     />
                     <button
                       type="button"
@@ -1666,13 +1701,13 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
 
           {/* DHAN */}
           {activeTab === 'dhan' && (
-            <div className="space-y-4 animate-fadeIn">
-              <div className="flex justify-between items-start">
+            <div className="space-y-4">
+              <div className="flex justify-between items-start pb-3 border-b border-slate-100">
                 <div>
-                  <h3 className="text-lg font-semibold text-emerald-900 flex items-center gap-2">
+                  <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                     Dhan HQ API
                   </h3>
-                  <p className="text-xs text-slate-900">Requires direct API Access Token generation from Dhan HQ.</p>
+                  <p className="text-xs text-slate-600">Requires direct API Access Token generation from Dhan HQ.</p>
                 </div>
               </div>
 
@@ -1684,7 +1719,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                     value={dhanClientId}
                     onChange={(e) => setDhanClientId(e.target.value)}
                     placeholder="e.g. 1000000001"
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-emerald-400 font-mono tabular-nums"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums"
                   />
                 </div>
                 <div>
@@ -1694,7 +1729,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                     onChange={(e) => setDhanAccessToken(e.target.value)}
                     rows={4}
                     placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-emerald-400 font-mono tabular-nums resize-none"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-slate-400 font-mono tabular-nums resize-none"
                   />
                 </div>
 
@@ -1738,8 +1773,8 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   {dhanLoading ? (
                     <div className="text-xs text-slate-900 font-medium animate-pulse">Fetching Account Data...</div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="bg-white p-3 rounded-xl border border-slate-200">
                         <label className="text-xs font-bold text-slate-900 capitalize block mb-1">Available Margin</label>
                         <div className="text-lg font-semibold text-emerald-700">₹{dhanFunds?.availabelBalance ? Number(dhanFunds.availabelBalance).toLocaleString() : '0.00'}</div>
                         <div className="text-xs text-slate-900 font-medium">Used: ₹{dhanFunds?.utilizedAmount ? Number(dhanFunds.utilizedAmount).toLocaleString() : '0.00'}</div>
@@ -1781,10 +1816,10 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
 
           {/* ANGEL ONE */}
           {activeTab === 'angel' && (
-            <div className="space-y-4 animate-fadeIn">
-              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 pb-3 border-b border-slate-100">
                 <div>
-                  <h3 className="text-lg font-semibold text-orange-900 flex items-center gap-2">
+                  <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                     Angel SmartAPI
                   </h3>
                   <p className="text-xs text-slate-700 leading-relaxed">
@@ -1821,7 +1856,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                     value={angelApiKey}
                     onChange={(e) => setAngelApiKey(e.target.value)}
                     placeholder="Enter SmartAPI Key"
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-orange-400 font-mono tabular-nums"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums"
                   />
                 </div>
                 <div>
@@ -1831,7 +1866,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                     value={angelClientCode}
                     onChange={(e) => setAngelClientCode(e.target.value)}
                     placeholder="e.g. S123456"
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-orange-400 font-mono tabular-nums capitalize"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums capitalize"
                   />
                 </div>
                 <div>
@@ -1841,7 +1876,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                     value={angelPin}
                     onChange={(e) => setAngelPin(e.target.value)}
                     placeholder="Enter 4-digit PIN"
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-orange-400 font-mono tabular-nums"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums"
                   />
                 </div>
 
@@ -1853,7 +1888,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                     value={angelTotp}
                     onChange={(e) => setAngelTotp(e.target.value.replace(/\D/g, ''))}
                     placeholder="Enter 6-digit TOTP"
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-orange-400 font-mono tabular-nums "
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums "
                   />
                 </div>
 
@@ -1861,7 +1896,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   <button
                     onClick={handleAngelLogin}
                     disabled={angelLoading || angelVaultBusy}
-                    className="flex-1 bg-orange-600 hover:bg-orange-700 text-white font-medium text-sm py-3 rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="flex-1 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-medium text-sm py-3 rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     {angelLoading ? <RefreshCw size={18} className="animate-spin" /> : <ShieldCheck size={18} />} 
                     {angelToken ? 'Reconnect Angel One' : 'Login to Angel One'}
@@ -1893,10 +1928,10 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   {angelLoading ? (
                     <div className="text-xs text-slate-900 font-medium animate-pulse">Fetching Account Data...</div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="bg-white p-3 rounded-xl border border-slate-200">
                         <label className="text-xs font-bold text-slate-900 capitalize block mb-1">Available Margin</label>
-                        <div className="text-lg font-semibold text-orange-700">₹{angelFunds?.availablecash ? Number(angelFunds.availablecash).toLocaleString() : '0.00'}</div>
+                        <div className="text-lg font-semibold text-slate-900 font-mono tabular-nums">₹{angelFunds?.availablecash ? Number(angelFunds.availablecash).toLocaleString() : '0.00'}</div>
                         <div className="text-xs text-slate-900 font-medium">Net: ₹{angelFunds?.net || '0.00'}</div>
                       </div>
                     </div>
@@ -2149,13 +2184,13 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
           )}
           {/* ZERODHA */}
           {activeTab === 'zerodha' && (
-            <div className="space-y-4 animate-fadeIn">
-              <div className="flex justify-between items-start">
+            <div className="space-y-4">
+              <div className="flex justify-between items-start pb-3 border-b border-slate-100">
                 <div>
-                  <h3 className="text-lg font-semibold text-rose-900 flex items-center gap-2">
+                  <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                     Zerodha Kite Connect
                   </h3>
-                  <p className="text-xs text-slate-900">Connect using Kite API Key and Secret.</p>
+                  <p className="text-xs text-slate-600">Connect using Kite API Key and Secret.</p>
                 </div>
                 {kiteToken ? (
                   <span className="bg-emerald-50 text-emerald-700 text-xs font-semibold capitalize px-2 py-1 rounded-xl flex items-center gap-1 border border-emerald-200">
@@ -2176,7 +2211,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                     value={kiteApiKey}
                     onChange={(e) => setKiteApiKey(e.target.value)}
                     placeholder="Enter Kite API Key"
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-rose-400 font-mono tabular-nums"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums"
                   />
                 </div>
                 <div>
@@ -2186,7 +2221,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                     value={kiteApiSecret}
                     onChange={(e) => setKiteApiSecret(e.target.value)}
                     placeholder="Enter Kite API Secret"
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-rose-400 font-mono tabular-nums"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums"
                   />
                 </div>
                 <div>
@@ -2229,7 +2264,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
 
               {kiteToken && (
                 <div className="space-y-4 pt-2">
-                  <div className="grid grid-cols-1 md:grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* Funds Card */}
                     <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm relative overflow-hidden">
                       <div className="flex justify-between items-start mb-2">
@@ -2312,10 +2347,10 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
           
           {/* BINANCE */}
           {activeTab === 'binance' && (
-            <div className="space-y-4 animate-fadeIn">
-              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 pb-3 border-b border-slate-100">
                 <div>
-                  <h3 className="text-lg font-semibold text-yellow-900 flex items-center gap-2">
+                  <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
                     {binanceMode === 'web3' ? 'Binance Web3 API (On-Chain)' : 'Binance Spot API (CEX)'}
                   </h3>
                   <p className="text-xs text-slate-700 leading-relaxed">

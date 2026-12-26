@@ -11,20 +11,18 @@
   <link rel="apple-touch-icon" href="/pwa-192x192.png" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script>
-    // Automatically handle new version deployments without breaking user session
+    // Silently reload once only if a stale lazy-loaded chunk fails after a deploy (guarded against loops)
     window.addEventListener('vite:preloadError', (event) => {
-      console.warn('New app version detected, reloading to fetch latest assets...');
-      window.location.reload();
-    });
-    if ('serviceWorker' in navigator) {
-      let refreshing = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!refreshing) {
-          refreshing = true;
+      event.preventDefault();
+      try {
+        const k = 'last_chunk_reload_ts';
+        const last = parseInt(sessionStorage.getItem(k) || '0', 10);
+        if (Date.now() - last > 15000) {
+          sessionStorage.setItem(k, String(Date.now()));
           window.location.reload();
         }
-      });
-    }
+      } catch {}
+    });
   </script>
 </head>
 

@@ -215,6 +215,18 @@
 /* ---------- broker */
 .tvp-head.broker-head { padding: 6px 10px; min-height: 44px; height: auto; gap: 8px; }
 .broker-info { padding: 0 6px; line-height: 1.35; }
+.broker-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+@media (max-width: 760px) {
+  .tvp-head.broker-head { flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 10px !important; min-height: 0 !important; }
+  .tvp-head.broker-head .tvp-vsep { display: none; }
+  .tvp-head.broker-head .tvp-title { order: 1; padding-left: 0; height: 26px; font-size: 13.5px; }
+  .tvp-head.broker-head .tvp-sp { order: 2; flex: 1 1 0; }
+  .tvp-head.broker-head .tvp-ib { order: 2; width: 26px; height: 26px; flex: none; }
+  .tvp-head.broker-head::after { content: ""; order: 3; flex-basis: 100%; height: 0; }
+  .tvp-head.broker-head .broker-info { order: 4; width: auto !important; flex: 1 1 auto; padding: 0; font-size: 11.5px; line-height: 1.2; white-space: nowrap; }
+  .tvp-head.broker-head .broker-actions { order: 5; margin-left: auto; gap: 5px; }
+  .tvp-head.broker-head .broker-actions .btn.sm { height: 26px; padding: 0 8px; font-size: 11.5px; }
+}
 .broker-body { padding-top: 12px; }
 .broker-body > .muted, .broker-body > .broker-foot { padding: 8px 16px; font-size: 12px; }
 .broker-body > .empty { padding: 32px 16px; }

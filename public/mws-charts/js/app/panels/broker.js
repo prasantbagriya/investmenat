@@ -133,12 +133,13 @@ export default {
       text: 'Manage Brokers',
       onclick: () => openBrokerManager(st.tab === 'overview' ? 'upstox' : st.tab),
     });
+    const actions = h('span', { class: 'broker-actions', style: 'display:inline-flex;align-items:center;gap:6px;' }, syncBtn, manageBtn);
     const refresh = iconBtn(TI.refresh, 'Refresh', () => { checkProxyStatuses(); renderTab(); });
     const body = h('div', { class: 'broker-body tvp-body', style: 'overflow:auto;padding:12px;' });
     const head = panelHead({
       title: 'Broker accounts',
       left: [h('span', { class: 'tvp-vsep' }), info],
-      right: [syncBtn, manageBtn, refresh],
+      right: [actions, refresh],
     });
     head.classList.add('broker-head');
     el.append(head, tabs, body);

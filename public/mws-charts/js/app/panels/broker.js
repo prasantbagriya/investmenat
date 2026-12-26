@@ -377,17 +377,26 @@ export default {
       if (w3Key && w3Sec) {
         body.replaceChildren(h('div', { class: 'muted', text: 'Verifying Binance Web3 API...' }));
         try {
-          const ep = '/api/v1/dex/balance/supported/chain';
-          const ts = new Date().toISOString();
-          const pre = `${ts}GET/build${ep}`;
-          const enc = new TextEncoder();
-          const k = await crypto.subtle.importKey('raw', enc.encode(w3Sec), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-          const sigBytes = new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(pre)));
-          let bin = ''; for (let i = 0; i < sigBytes.length; i++) bin += String.fromCharCode(sigBytes[i]);
-          const sign = btoa(bin);
-          const r = await safeFetchJson(`${CF_MARKET_PROXY}/api/binance-web3${ep}`, {
-            headers: { Accept: 'application/json', 'X-OC-APIKEY': w3Key, 'X-OC-TIMESTAMP': ts, 'X-OC-SIGN': sign, 'X-OC-RECV-WINDOW': '10000' },
-          });
+          const callW3 = async (offsetMs = 0) => {
+            const ep = '/api/v1/dex/balance/supported/chain';
+            const ts = new Date(Date.now() + offsetMs).toISOString();
+            const pre = `${ts}GET/build${ep}`;
+            const enc = new TextEncoder();
+            const k = await crypto.subtle.importKey('raw', enc.encode(w3Sec), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+            const sigBytes = new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(pre)));
+            let bin = ''; for (let i = 0; i < sigBytes.length; i++) bin += String.fromCharCode(sigBytes[i]);
+            return safeFetchJson(`${CF_MARKET_PROXY}/api/binance-web3${ep}`, {
+              headers: { Accept: 'application/json', 'X-OC-APIKEY': w3Key, 'X-OC-TIMESTAMP': ts, 'X-OC-SIGN': btoa(bin), 'X-OC-RECV-WINDOW': '60000' },
+            });
+          };
+          let r = await callW3(0);
+          if (r.data?.code === 40103) {
+            const m = String(r.data?.msg || '').match(/serverTime=([0-9TZ:.\-+]+)/i);
+            if (m) {
+              const sMs = Date.parse(m[1].replace(/(\.\d{3})\d+Z$/i, '$1Z'));
+              if (Number.isFinite(sMs)) r = await callW3(sMs - Date.now());
+            }
+          }
           if (!r.ok || (r.data && typeof r.data.code === 'number' && r.data.code !== 0)) {
             body.replaceChildren(missingBox('binance', 'Binance Web3 Error', extractErr(r, `HTTP ${r.status}`)));
             return;

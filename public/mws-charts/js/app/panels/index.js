@@ -19,7 +19,7 @@ export const PANELS = [
   P('paper', 'Paper trading', 'bottom', ICON.paper, () => import('./paper.js')),
   P('autodemo', 'AI Demo ($100K FX)', 'bottom', ICON.ai, () => import('../../autodemo/demoPanel.js?v=47')),
   P('mt5live', 'MT5 Live Accounts', 'bottom', ICON.trade, () => import('./mt5Live.js?v=33')),
-  P('broker', 'Broker account', 'bottom', ICON.trade, () => import('./broker.js?v=51')),
+  P('broker', 'Broker account', 'bottom', ICON.trade, () => import('./broker.js?v=53')),
   P('options', 'Options', 'bottom', ICON.candles, () => import('./options.js')),
   P('heatmap', 'Heatmap', 'bottom', ICON.layout, () => import('./heatmap.js?v=52')),
   P('calc', 'Risk & Size Calc', 'bottom', ICON.calc, () => import('./calculator.js')),

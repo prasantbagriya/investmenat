@@ -4,6 +4,20 @@ import { proxyFetch } from '../utils/proxyFetch';
 // Signing rule: Base64(HMAC-SHA256(secretKey, timestamp + UPPERCASE_METHOD + '/build' + path + query + rawBody))
 
 const BUILD_PREFIX = '/build';
+let web3TimeOffsetMs = 0;
+
+function extractWeb3ServerTimeMs(msg: string): number | null {
+  const m = String(msg || '').match(/serverTime=([0-9TZ:.\-+]+)/i);
+  if (!m) return null;
+  // Truncate nanoseconds (9 fractional digits) to milliseconds for reliable Date.parse
+  const isoMs = m[1].replace(/(\.\d{3})\d+Z$/i, '$1Z');
+  const parsed = Date.parse(isoMs);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function getSyncedWeb3Iso(): string {
+  return new Date(Date.now() + web3TimeOffsetMs).toISOString();
+}
 
 async function hmacSha256Base64(secretKey: string, message: string): Promise<string> {
   const enc = new TextEncoder();
@@ -27,7 +41,7 @@ export async function signBinanceWeb3Request(
   endpointPath: string,
   queryString: string,
   rawBody: string,
-  timestamp = new Date().toISOString(),
+  timestamp = getSyncedWeb3Iso(),
 ): Promise<{ timestamp: string; signature: string; requestPath: string }> {
   const qs = queryString ? (queryString.startsWith('?') ? queryString : `?${queryString}`) : '';
   const requestPath = `${BUILD_PREFIX}${endpointPath}${qs}`;
@@ -58,26 +72,37 @@ async function web3Request(
   }
   const qs = params.toString();
   const rawBody = method === 'POST' && bodyObj !== undefined ? JSON.stringify(bodyObj) : '';
-  const { timestamp, signature } = await signBinanceWeb3Request(cleanSecret, method, endpointPath, qs, rawBody);
 
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    'X-OC-APIKEY': cleanKey,
-    'X-OC-TIMESTAMP': timestamp,
-    'X-OC-SIGN': signature,
-    'X-OC-RECV-WINDOW': '10000',
+  const sendOnce = async () => {
+    const { timestamp, signature } = await signBinanceWeb3Request(cleanSecret, method, endpointPath, qs, rawBody, getSyncedWeb3Iso());
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'X-OC-APIKEY': cleanKey,
+      'X-OC-TIMESTAMP': timestamp,
+      'X-OC-SIGN': signature,
+      'X-OC-RECV-WINDOW': '60000',
+    };
+    if (method === 'POST') headers['Content-Type'] = 'application/json';
+    const res = await proxyFetch(`/api/binance-web3${endpointPath}${qs ? `?${qs}` : ''}`, {
+      method,
+      headers,
+      body: method === 'POST' ? rawBody : undefined,
+    });
+    const txt = await res.text().catch(() => '');
+    let data: any = null;
+    try { data = txt ? JSON.parse(txt) : null; } catch { data = null; }
+    return { res, data };
   };
-  if (method === 'POST') headers['Content-Type'] = 'application/json';
 
-  const res = await proxyFetch(`/api/binance-web3${endpointPath}${qs ? `?${qs}` : ''}`, {
-    method,
-    headers,
-    body: method === 'POST' ? rawBody : undefined,
-  });
-
-  const txt = await res.text().catch(() => '');
-  let data: any = null;
-  try { data = txt ? JSON.parse(txt) : null; } catch { data = null; }
+  let { res, data } = await sendOnce();
+  // Auto-sync device clock offset from Binance Web3 serverTime and retry once on 40103
+  if (data?.code === 40103) {
+    const serverMs = extractWeb3ServerTimeMs(data?.msg || data?.message || '');
+    if (serverMs != null) {
+      web3TimeOffsetMs = serverMs - Date.now();
+      ({ res, data } = await sendOnce());
+    }
+  }
   if (!res.ok || (data && typeof data.code === 'number' && data.code !== 0)) {
     const code = data?.code != null ? ` (${data.code})` : ` (HTTP ${res.status})`;
     const msg = data?.msg || data?.message || 'Binance Web3 API request failed';

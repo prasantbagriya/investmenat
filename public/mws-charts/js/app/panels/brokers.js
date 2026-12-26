@@ -30,6 +30,17 @@ function openBrokerManager(brokerId = 'upstox') {
 function readToken(key) {
   try { return (localStorage.getItem(key) || '').trim(); } catch { return ''; }
 }
+function readVaultMeta() {
+  try {
+    const m = JSON.parse(localStorage.getItem('broker_vault_meta') || '{}');
+    return m && typeof m === 'object' ? m : {};
+  } catch { return {}; }
+}
+function requestVaultSync() {
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({ type: 'INVESTMANT_SYNC_BROKER_VAULT' }, window.location.origin);
+  }
+}
 
 export default {
   id: 'brokers',
@@ -85,12 +96,14 @@ export default {
       const dhanTok = readToken('dhan_access_token');
       const kiteTok = readToken('kite_access_token');
       const binKey = readToken('binance_api_key');
+      const vMeta = readVaultMeta();
+      const vTag = (id) => vMeta[id] ? ' · Vault synced' : '';
 
       const upxLive = Boolean(upxTok || analyticsOk);
       const upxSub = upxTok
-        ? 'OAuth trading token saved (expires 3:30 AM IST)'
+        ? `OAuth trading token saved (expires 3:30 AM IST)${vTag('upstox')}`
         : analyticsOk
-          ? '1-year Analytics proxy live (quotes, bars, option chain)'
+          ? `1-year Analytics proxy live (quotes, bars, option chain)${vTag('upstox')}`
           : 'Not connected — connect OAuth or Analytics token';
 
       const tokInput = showUpstoxPaste ? h('input', {
@@ -107,12 +120,10 @@ export default {
             h('div', { style: 'font-weight:600;font-size:13px;', text: 'Connected broker accounts' }),
             h('div', { style: 'font-size:11px;color:var(--muted);', text: 'Link accounts to stream live prices & trade' }),
           ),
-          h('button', {
-            class: 'btn sm',
-            type: 'button',
-            text: 'Manage all',
-            onclick: () => openBrokerManager('upstox'),
-          }),
+          h('div', { style: 'display:flex;gap:6px;flex-shrink:0;' },
+            h('button', { class: 'btn sm', type: 'button', text: 'Accounts', onclick: () => app.openBottom?.('broker') }),
+            h('button', { class: 'btn sm', type: 'button', text: 'Manage all', onclick: () => openBrokerManager('upstox') }),
+          ),
         ),
         brokerRow({
           id: 'upstox',
@@ -146,7 +157,7 @@ export default {
         brokerRow({
           id: 'groww',
           name: 'Groww Trade API',
-          sub: gwTok ? 'Access token saved (expires 6:00 AM IST)' : 'Connect Groww API key/secret, TOTP, or daily token',
+          sub: gwTok ? `Access token saved (expires 6:00 AM IST)${vTag('groww')}` : 'Connect Groww API key/secret, TOTP, or daily token',
           ok: Boolean(gwTok),
           statusTxt: gwTok ? 'Connected' : 'Off',
           actions: [
@@ -156,7 +167,7 @@ export default {
         brokerRow({
           id: 'angel',
           name: 'Angel One',
-          sub: angTok ? 'SmartAPI session active' : 'Connect SmartAPI for live orders & holdings',
+          sub: angTok ? `SmartAPI session active${vTag('angel')}` : 'Connect SmartAPI for live orders & holdings',
           ok: Boolean(angTok),
           statusTxt: angTok ? 'Connected' : 'Off',
           actions: [
@@ -167,7 +178,7 @@ export default {
         brokerRow({
           id: 'dhan',
           name: 'Dhan',
-          sub: dhanTok ? 'Access token saved' : 'Connect DhanHQ client ID & token',
+          sub: dhanTok ? `Access token saved${vTag('dhan')}` : 'Connect DhanHQ client ID & token',
           ok: Boolean(dhanTok),
           statusTxt: dhanTok ? 'Connected' : 'Off',
           actions: [
@@ -177,7 +188,7 @@ export default {
         brokerRow({
           id: 'zerodha',
           name: 'Zerodha Kite',
-          sub: kiteTok ? 'Kite session active' : 'Connect Kite API key & secret',
+          sub: kiteTok ? `Kite session active${vTag('zerodha')}` : 'Connect Kite API key & secret',
           ok: Boolean(kiteTok),
           statusTxt: kiteTok ? 'Connected' : 'Off',
           actions: [
@@ -187,7 +198,7 @@ export default {
         brokerRow({
           id: 'binance',
           name: 'Binance',
-          sub: binKey ? 'API key saved' : 'Spot/futures public chart feed already live',
+          sub: binKey ? `API key saved${vTag('binance')}` : 'Spot/futures public chart feed already live',
           ok: Boolean(binKey),
           statusTxt: binKey ? 'Linked' : 'Public feed',
           actions: [
@@ -207,11 +218,17 @@ export default {
       );
     }
 
+    const onParentMsg = (ev) => {
+      if (ev.origin !== window.location.origin) return;
+      if (ev.data?.type === 'INVESTMANT_BROKER_VAULT_SYNCED') render();
+    };
+    window.addEventListener('message', onParentMsg);
+    requestVaultSync();
     render();
     checkAnalyticsStatus();
     return {
-      show() { render(); checkAnalyticsStatus(); },
-      destroy() { el.replaceChildren(); },
+      show() { requestVaultSync(); render(); checkAnalyticsStatus(); },
+      destroy() { window.removeEventListener('message', onParentMsg); el.replaceChildren(); },
     };
   },
 };

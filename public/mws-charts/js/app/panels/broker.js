@@ -1,28 +1,32 @@
-// Broker account panel: the user's OWN Angel One account (orders, trades, positions, holdings, funds, GTT) and the
-// live-order gate (preview -> typed confirmation phrase -> place). Nothing is ever placed automatically.
+// Multi-Broker Account Center for MWS Charts.
+// Displays ALL 6 brokers connected in Broker Manager (/brokers) and synced via the
+// owner-only encrypted Cloudflare D1 server vault: Upstox, Groww, Angel One, Binance, Dhan, Zerodha.
+// Fetches real live funds/margins/holdings/positions/orders from investmant-market-proxy.
+// No orders are ever placed automatically; live order execution stays gated on /brokers or local server.
 
+const CF_MARKET_PROXY = 'https://investmant-market-proxy.prashantbagriya7877.workers.dev';
 const ICON = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 7l7-4 7 4"/><path d="M3.5 7v7M7 7v7M11 7v7M14.5 7v7"/><path d="M2 15.5h14"/></svg>';
+
 import { panelHead, tvTabs, iconBtn, TI } from '../../quant/ui.js';
 
-// readable column titles for Angel One response keys (unknown keys are shown as-is)
-const LABELS = {
-  updatetime: 'Time', tradingsymbol: 'Symbol', exchange: 'Exchange', transactiontype: 'Side', ordertype: 'Type', producttype: 'Product', quantity: 'Qty',
-  price: 'Price', triggerprice: 'Trigger', averageprice: 'Avg price', filledshares: 'Filled', status: 'Status', text: 'Message', orderid: 'Order ID',
-  filltime: 'Fill time', fillsize: 'Fill qty', fillprice: 'Fill price', tradevalue: 'Value', fillid: 'Fill ID', netqty: 'Net qty', buyavgprice: 'Buy avg',
-  sellavgprice: 'Sell avg', netprice: 'Net price', ltp: 'LTP', realised: 'Realised P&L', unrealised: 'Unrealised P&L', pnl: 'P&L', t1quantity: 'T1 qty',
-  close: 'Prev close', profitandloss: 'P&L', pnlpercentage: 'P&L %', product: 'Product', id: 'ID', qty: 'Qty', createddate: 'Created', created: 'Time',
-  client_id: 'Client ID', broker: 'Broker', broker_order_id: 'Broker order ID', request: 'Request', response: 'Response',
-};
-const TABS = [['orders', 'Orders'], ['trades', 'Trades'], ['positions', 'Positions'], ['holdings', 'Holdings'], ['funds', 'Funds'], ['gtt', 'GTT'], ['ticket', 'Live order'], ['live', 'Sent live orders'], ['connection', 'Connection']];
-// preferred columns per Angel One response (fallback: every scalar key)
-const PREF = {
-  orders: ['updatetime', 'tradingsymbol', 'exchange', 'transactiontype', 'ordertype', 'producttype', 'quantity', 'price', 'triggerprice', 'averageprice', 'filledshares', 'status', 'text', 'orderid'],
-  trades: ['filltime', 'tradingsymbol', 'exchange', 'transactiontype', 'producttype', 'fillsize', 'fillprice', 'tradevalue', 'orderid', 'fillid'],
-  positions: ['tradingsymbol', 'exchange', 'producttype', 'netqty', 'buyavgprice', 'sellavgprice', 'netprice', 'ltp', 'realised', 'unrealised', 'pnl'],
-  holdings: ['tradingsymbol', 'exchange', 'quantity', 't1quantity', 'averageprice', 'ltp', 'close', 'profitandloss', 'pnlpercentage', 'product'],
-  gtt: ['id', 'tradingsymbol', 'exchange', 'transactiontype', 'producttype', 'qty', 'triggerprice', 'price', 'status', 'createddate'],
-  live: ['created', 'client_id', 'broker', 'status', 'broker_order_id', 'request', 'response'],
-};
+const TABS = [
+  ['overview', 'All Brokers'],
+  ['upstox', 'Upstox'],
+  ['groww', 'Groww'],
+  ['angel', 'Angel One'],
+  ['binance', 'Binance'],
+  ['dhan', 'Dhan'],
+  ['zerodha', 'Zerodha'],
+];
+
+const BROKERS = [
+  { id: 'upstox', name: 'Upstox', tokenKey: 'upstox_access_token', note: '1-Yr Analytics market data live · Trading token expires 3:30 AM IST' },
+  { id: 'groww', name: 'Groww Trade API', tokenKey: 'groww_access_token', note: 'Cloud REST proxy v1.0 · Token expires 6:00 AM IST' },
+  { id: 'angel', name: 'Angel One', tokenKey: 'angel_access_token', note: 'Cloud REST proxy live · JWT expires daily (TOTP required)' },
+  { id: 'binance', name: 'Binance Spot', tokenKey: 'binance_api_key', note: 'Public charts & signed spot balances via cloud proxy' },
+  { id: 'dhan', name: 'Dhan HQ', tokenKey: 'dhan_access_token', note: 'Vault synced · Manage funds/holdings on Broker API Center' },
+  { id: 'zerodha', name: 'Zerodha Kite', tokenKey: 'kite_access_token', note: 'Vault synced · Manage funds/holdings on Broker API Center' },
+];
 
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -37,254 +41,402 @@ function h(tag, props, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : String(c));
   return e;
 }
-const isScalar = (v) => v == null || ['string', 'number', 'boolean'].includes(typeof v);
+
+const readLs = (k) => { try { return (localStorage.getItem(k) || '').trim(); } catch { return ''; } };
+const readVaultMeta = () => {
+  try {
+    const m = JSON.parse(localStorage.getItem('broker_vault_meta') || '{}');
+    return m && typeof m === 'object' ? m : {};
+  } catch { return {}; }
+};
+const fmtIst = (ms) => {
+  if (!ms) return '';
+  try { return new Date(Number(ms)).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' IST'; }
+  catch { return ''; }
+};
+const openBrokerManager = (brokerId = 'upstox') => {
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({ type: 'INVESTMANT_OPEN_BROKERS', broker: brokerId }, window.location.origin);
+    return;
+  }
+  window.open(`https://investstment.web.app/#/brokers?tab=${encodeURIComponent(brokerId)}`, '_blank', 'noopener,noreferrer');
+};
+const requestVaultSync = () => {
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({ type: 'INVESTMANT_SYNC_BROKER_VAULT' }, window.location.origin);
+    return true;
+  }
+  return false;
+};
+
+async function safeFetchJson(url, init = {}) {
+  const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10000), ...init });
+  const txt = await res.text().catch(() => '');
+  let data = null;
+  try { data = txt ? JSON.parse(txt) : null; } catch { data = null; }
+  return { ok: res.ok, status: res.status, data, txt };
+}
+
+function extractErr(r, fallback) {
+  const d = r?.data;
+  return d?.error?.message
+    || d?.errorMessage?.message
+    || (typeof d?.error === 'string' ? d.error : '')
+    || d?.errors?.[0]?.message
+    || d?.message
+    || d?.msg
+    || fallback;
+}
+
+async function hmacSha256Hex(secret, message) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(message));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 export default {
   id: 'broker',
-  title: 'Broker',
+  title: 'Broker account',
   area: 'bottom',
   icon: ICON,
   mount(el, app) {
-    const U = app.util;
-    const st = { tab: 'orders', status: null, visible: false, ticket: { ins: null, side: 'BUY', qty: 1, otype: 'LIMIT', price: '', trigger: '', product: 'MIS' }, pending: null, timer: null };
     el.classList.add('broker', 'tvp');
+    const st = {
+      tab: 'overview',
+      proxyStatus: { upstox: null, groww: null, angel: null },
+      syncing: false,
+    };
+
     const tabs = tvTabs(TABS, st.tab, (k) => { st.tab = k; renderTab(); }, 'broker-tabs');
     const info = h('span', { class: 'tvp-note broker-info' });
-    const refresh = iconBtn(TI.refresh, 'Refresh', () => renderTab());
-    const body = h('div', { class: 'broker-body tvp-body' });
-    const head = panelHead({ title: 'Angel One account', left: [h('span', { class: 'tvp-vsep' }), info], right: [refresh] });
+    const syncBtn = h('button', {
+      class: 'btn sm',
+      type: 'button',
+      text: 'Sync Vault',
+      onclick: () => {
+        if (requestVaultSync()) {
+          st.syncing = true;
+          info.textContent = 'Syncing encrypted server vault...';
+        } else {
+          renderTab();
+        }
+      },
+    });
+    const manageBtn = h('button', {
+      class: 'btn sm primary',
+      type: 'button',
+      text: 'Manage Brokers',
+      onclick: () => openBrokerManager(st.tab === 'overview' ? 'upstox' : st.tab),
+    });
+    const refresh = iconBtn(TI.refresh, 'Refresh', () => { checkProxyStatuses(); renderTab(); });
+    const body = h('div', { class: 'broker-body tvp-body', style: 'overflow:auto;padding:10px 12px;' });
+    const head = panelHead({
+      title: 'Broker accounts',
+      left: [h('span', { class: 'tvp-vsep' }), info],
+      right: [syncBtn, manageBtn, refresh],
+    });
     el.append(head, tabs, body);
 
-    function renderTabs() { tabs.set(st.tab); }
+    const onParentMsg = (ev) => {
+      if (ev.origin !== window.location.origin) return;
+      if (ev.data?.type === 'INVESTMANT_BROKER_VAULT_SYNCED') {
+        st.syncing = false;
+        renderTab();
+      }
+    };
+    window.addEventListener('message', onParentMsg);
 
-    async function loadStatus() {
-      try { st.status = await app.api.get('/api/broker/status'); } catch (e) { st.status = null; }
-      const s = st.status;
-      info.textContent = !s ? 'Broker status unavailable'
-        : s.own ? `Angel One connected (${s.own.status}) · live trading ${s.live_trading_enabled ? 'ENABLED on this server' : 'disabled on this server'}`
-          : `No personal broker connected${s.platform_access ? ' (platform data feed in use)' : ''} · live trading ${s.live_trading_enabled ? 'enabled' : 'disabled'}`;
-    }
-
-    // ---------- generic table of broker rows
-    function table(rows, pref) {
-      if (!rows.length) return h('div', { class: 'empty', text: 'Nothing here.' });
-      const keys = new Set();
-      rows.forEach(r => Object.keys(r || {}).forEach(k => { if (isScalar(r[k])) keys.add(k); }));
-      let cols = (pref || []).filter(k => keys.has(k));
-      if (!cols.length) cols = [...keys].slice(0, 14);
-      const fmt = (k, v) => {
-        if (v == null || v === '') return '—';
-        if (k === 'created' && typeof v === 'number') return U.fmtDateTime(v);
-        if (typeof v === 'string' && v.length > 80) return v.slice(0, 80) + '…';
-        return String(v);
+    async function checkProxyStatuses() {
+      const [u, g, a] = await Promise.all([
+        safeFetchJson(`${CF_MARKET_PROXY}/api/upstox/status`).catch(() => null),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/groww/status`).catch(() => null),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/angel/status`).catch(() => null),
+      ]);
+      st.proxyStatus = {
+        upstox: Boolean(u?.ok && u?.data?.analyticsConfigured),
+        groww: Boolean(g?.ok && g?.data?.proxyLive),
+        angel: Boolean(a?.ok && a?.data?.proxyLive),
       };
-      const num = (v) => v !== '' && v != null && isFinite(Number(v));
-      return h('div', { class: 'broker-scroll' }, h('table', { class: 'tbl broker-tbl' },
-        h('thead', null, h('tr', null, cols.map(k => h('th', { class: k === 'tradingsymbol' ? 'l' : null, title: k, text: LABELS[k] || k })))),
-        h('tbody', null, rows.map(r => h('tr', null, cols.map(k => {
-          const v = r[k];
-          let cls = (/pnl|profitandloss|realised|unrealised/.test(k) && num(v)) ? (Number(v) > 0 ? 'up' : Number(v) < 0 ? 'down' : '') : '';
-          if (k === 'transactiontype') cls = /BUY/i.test(String(v)) ? 'up' : /SELL/i.test(String(v)) ? 'down' : '';
-          if (k === 'tradingsymbol') cls = 'l broker-sym';
-          return h('td', { class: (num(v) ? 'num ' : '') + cls, title: typeof v === 'string' && v.length > 80 ? v : null, text: fmt(k, v) });
-        }))))));
-    }
-    function kvTable(obj) {
-      const entries = Object.entries(obj || {}).filter(([, v]) => isScalar(v));
-      if (!entries.length) return h('div', { class: 'empty', text: 'Nothing here.' });
-      return h('table', { class: 'tbl broker-kv' }, h('tbody', null, entries.map(([k, v]) => h('tr', null, h('td', { class: 'muted', text: k }), h('td', { class: 'num', text: v == null ? '—' : String(v) })))));
+      if (st.tab === 'overview') renderOverview();
     }
 
-    async function renderRead(what) {
-      body.replaceChildren(h('div', { class: 'muted', text: 'Loading...' }));
-      let d;
-      try { d = await app.api.get(`/api/broker/${what}`); }
-      catch (e) {
-        if (e.status === 403) { body.replaceChildren(connectForm(e.message)); return; }
-        body.replaceChildren(h('div', { class: 'empty', text: `Broker request failed: ${e.message}` }));
+    function updateInfoLine() {
+      const meta = readVaultMeta();
+      const connectedCount = BROKERS.filter((b) => Boolean(readLs(b.tokenKey) || (b.id === 'upstox' && st.proxyStatus.upstox))).length;
+      const vaultCount = BROKERS.filter((b) => Boolean(meta[b.id])).length;
+      info.textContent = `${connectedCount}/6 active · ${vaultCount} synced in server vault`;
+    }
+
+    function simpleTable(headers, rows) {
+      if (!rows.length) return h('div', { class: 'empty', text: 'No records returned.' });
+      return h('div', { class: 'broker-scroll', style: 'overflow:auto;border:1px solid var(--border);border-radius:8px;' },
+        h('table', { class: 'tbl broker-tbl' },
+          h('thead', null, h('tr', null, headers.map((hd) => h('th', { class: hd.cls || '', text: hd.label })))),
+          h('tbody', null, rows.map((cells) => h('tr', null, cells.map((c) => h('td', { class: c.cls || '', text: c.text }))))),
+        ));
+    }
+
+    function statCard(label, value, sub = '') {
+      return h('div', { style: 'padding:9px 11px;border:1px solid var(--border);border-radius:8px;background:var(--bg2);min-width:140px;' },
+        h('div', { style: 'font-size:11px;color:var(--muted);', text: label }),
+        h('div', { style: 'font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:2px;', text: value }),
+        sub ? h('div', { style: 'font-size:11px;color:var(--muted);margin-top:1px;', text: sub }) : null,
+      );
+    }
+
+    function renderOverview() {
+      updateInfoLine();
+      const meta = readVaultMeta();
+      const grid = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;' });
+      for (const b of BROKERS) {
+        const hasLocal = Boolean(readLs(b.tokenKey));
+        const hasVault = Boolean(meta[b.id]);
+        const proxyOk = b.id === 'upstox' ? st.proxyStatus.upstox : b.id === 'groww' ? st.proxyStatus.groww : b.id === 'angel' ? st.proxyStatus.angel : null;
+        const isLive = hasLocal || (b.id === 'upstox' && Boolean(proxyOk));
+        const statusTxt = hasLocal ? 'Connected' : (b.id === 'upstox' && proxyOk) ? '1-Yr Data Live' : hasVault ? 'Vault Saved' : 'Not Connected';
+        grid.append(
+          h('div', { style: 'display:flex;flex-direction:column;gap:7px;padding:11px;border:1px solid var(--border);border-radius:8px;background:var(--bg2);' },
+            h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;' },
+              h('div', { style: 'display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;' },
+                h('span', { style: `width:7px;height:7px;border-radius:50%;background:${isLive ? 'var(--up)' : hasVault ? 'var(--warn)' : 'var(--muted)'};` }),
+                h('span', { text: b.name }),
+              ),
+              h('span', { style: `font-size:11px;font-weight:500;color:${isLive ? 'var(--up)' : 'var(--muted)'};`, text: statusTxt }),
+            ),
+            h('div', { style: 'font-size:11px;color:var(--muted);line-height:1.35;', text: b.note }),
+            hasVault ? h('div', { style: 'font-size:10.5px;color:var(--up);font-variant-numeric:tabular-nums;', text: `Vault saved: ${fmtIst(meta[b.id])}` }) : null,
+            h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;' },
+              h('button', { class: 'btn sm primary', type: 'button', text: 'Open account', onclick: () => { st.tab = b.id; tabs.set(b.id); renderTab(); } }),
+              h('button', { class: 'btn sm', type: 'button', text: hasLocal ? 'Manage' : 'Link', onclick: () => openBrokerManager(b.id) }),
+            ),
+          ),
+        );
+      }
+      body.replaceChildren(grid);
+    }
+
+    function missingBox(brokerId, title, msg) {
+      return h('div', { style: 'padding:16px;border:1px solid var(--border);border-radius:8px;background:var(--bg2);display:flex;flex-direction:column;gap:8px;max-width:520px;' },
+        h('b', { text: title }),
+        h('div', { style: 'font-size:12px;color:var(--muted);line-height:1.45;', text: msg }),
+        h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;' },
+          h('button', { class: 'btn sm primary', type: 'button', text: `Connect on Broker Manager`, onclick: () => openBrokerManager(brokerId) }),
+          h('button', { class: 'btn sm', type: 'button', text: 'Sync Vault', onclick: () => { requestVaultSync(); } }),
+        ),
+      );
+    }
+
+    async function renderUpstox() {
+      const tok = readLs('upstox_access_token');
+      if (!tok) {
+        body.replaceChildren(missingBox(
+          'upstox',
+          'Upstox Personal Trading Token Not Synced',
+          st.proxyStatus.upstox
+            ? 'Market data (charts/quotes/options) 1-Yr Analytics server proxy se already LIVE hai. Holdings, funds aur orders yahan dekhne ke liye Broker Manager mein apna daily Upstox token save karein (3:30 AM IST expiry).'
+            : 'Broker Manager mein apna Upstox token ya OAuth connect karein — phir yahan auto-sync ho jayega.'
+        ));
         return;
       }
-      if (what === 'funds') { body.replaceChildren(h('div', { class: 'muted', text: 'Angel One RMS limits (as returned by the broker)' }), kvTable(d)); return; }
-      if (what === 'holdings') {
-        const rows = Array.isArray(d) ? d : (d?.holdings || []);
-        const tot = !Array.isArray(d) ? d?.totalholding : null;
-        body.replaceChildren(tot ? h('div', { class: 'broker-sum' }, kvTable(tot)) : '', table(rows, PREF.holdings));
+      body.replaceChildren(h('div', { class: 'muted', text: 'Loading Upstox account...' }));
+      const hdr = { Authorization: `Bearer ${tok}` };
+      const [pR, fR, hR, oR] = await Promise.all([
+        safeFetchJson(`${CF_MARKET_PROXY}/api/upstox/profile`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/upstox/funds`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/upstox/holdings`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/upstox/orders`, { headers: hdr }),
+      ]);
+      if (!pR.ok && !fR.ok && !hR.ok) {
+        body.replaceChildren(missingBox('upstox', 'Upstox Session Expired / Error', extractErr(pR.ok ? fR : pR, `HTTP ${pR.status}`)));
         return;
       }
-      const rows = Array.isArray(d) ? d : (d && typeof d === 'object' ? (Object.values(d).find(Array.isArray) || []) : []);
-      body.replaceChildren(table(rows, PREF[what]), h('div', { class: 'muted broker-foot', text: `Fetched ${U.fmtDateTime(Date.now() / 1000)} from your Angel One account.` }));
+      const prof = pR.data?.data || {};
+      const funds = fR.data?.data?.equity || fR.data?.data || {};
+      const holdings = Array.isArray(hR.data?.data) ? hR.data.data : [];
+      const orders = Array.isArray(oR.data?.data) ? oR.data.data : [];
+      body.replaceChildren(
+        h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;' },
+          statCard('Account', prof.user_name || 'Connected', prof.email || ''),
+          statCard('Available Margin', `₹${Number(funds.available_margin || 0).toLocaleString('en-IN')}`, `Used: ₹${Number(funds.used_margin || 0).toLocaleString('en-IN')}`),
+          statCard('Holdings', String(holdings.length)),
+          statCard("Today's Orders", String(orders.length)),
+        ),
+        simpleTable(
+          [{ label: 'Symbol' }, { label: 'Qty', cls: 'num' }, { label: 'Avg', cls: 'num' }, { label: 'LTP', cls: 'num' }, { label: 'P&L', cls: 'num' }],
+          holdings.map((x) => {
+            const pnl = (Number(x.last_price || 0) - Number(x.average_price || 0)) * Number(x.quantity || 0);
+            return [
+              { text: x.tradingsymbol || x.symbol || '-' },
+              { text: String(x.quantity ?? 0), cls: 'num' },
+              { text: `₹${Number(x.average_price || 0).toFixed(2)}`, cls: 'num' },
+              { text: `₹${Number(x.last_price || 0).toFixed(2)}`, cls: 'num' },
+              { text: `${pnl >= 0 ? '+' : ''}₹${pnl.toFixed(2)}`, cls: `num ${pnl >= 0 ? 'up' : 'down'}` },
+            ];
+          }),
+        ),
+      );
     }
 
-    // ---------- connect form
-    function connectForm(reason) {
-      const f = {};
-      const field = (k, label, type = 'text') => { f[k] = h('input', { class: 'input', type, autocomplete: 'off', spellcheck: 'false', name: 'mws-' + k }); return h('label', { class: 'col' }, h('span', { class: 'muted', text: label }), f[k]); };
-      const msg = h('div', { class: 'broker-msg' });
-      const btn = h('button', { class: 'btn primary', text: 'Connect Angel One', onclick: async () => {
-        const creds = {};
-        for (const k of ['api_key', 'client_code', 'mpin', 'totp_secret']) { creds[k] = f[k].value.trim(); if (!creds[k]) { msg.textContent = `Missing: ${k}`; return; } }
-        btn.disabled = true; msg.textContent = 'Logging in to Angel One to validate...';
-        try {
-          await app.api.post('/api/broker/connect', { broker: 'angelone', creds });
-          for (const k in f) f[k].value = '';
-          app.toast('Angel One account connected. Reloading...', 'ok');
-          setTimeout(() => location.reload(), 800);
-        } catch (e) { msg.textContent = e.message; }
-        finally { btn.disabled = false; }
-      } });
-      return h('div', { class: 'card col broker-connect' },
-        h('b', { text: 'Connect your Angel One account' }),
-        reason ? h('div', { class: 'muted', text: `Server said: ${reason}` }) : '',
-        h('div', { class: 'muted', text: 'Use your own Angel One SmartAPI app. The server validates the login, then stores these values encrypted with the server key. They are used only for your account, are never shown again and are never shared with other users. Live order placement additionally needs the operator to enable it and a typed confirmation for every order.' }),
-        h('div', { class: 'row broker-fields' }, field('api_key', 'SmartAPI key'), field('client_code', 'Client code'), field('mpin', 'MPIN', 'password'), field('totp_secret', 'TOTP secret', 'password')),
-        h('div', { class: 'row' }, btn, msg));
+    async function renderGroww() {
+      const tok = readLs('groww_access_token');
+      if (!tok) {
+        body.replaceChildren(missingBox('groww', 'Groww Not Connected', 'Broker Manager → Groww API mein token generate/save karein (6:00 AM IST daily expiry), phir yahan holdings, margins, positions aur orders live dikhenge.'));
+        return;
+      }
+      body.replaceChildren(h('div', { class: 'muted', text: 'Loading Groww account...' }));
+      const hdr = { Authorization: `Bearer ${tok}`, 'X-API-VERSION': '1.0', Accept: 'application/json' };
+      const [uR, mR, hR, pR, oR] = await Promise.all([
+        safeFetchJson(`${CF_MARKET_PROXY}/api/groww/user/detail`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/groww/margins`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/groww/holdings`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/groww/positions`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/groww/orders`, { headers: hdr }),
+      ]);
+      if (!uR.ok && !mR.ok && !hR.ok && !pR.ok && !oR.ok) {
+        body.replaceChildren(missingBox('groww', 'Groww Session Expired / Error', extractErr(uR, `HTTP ${uR.status}`)));
+        return;
+      }
+      const prof = uR.data?.payload || uR.data || {};
+      const mar = mR.data?.payload || mR.data || {};
+      const holdings = hR.data?.payload?.holdings || hR.data?.payload || [];
+      const positions = pR.data?.payload?.positions || pR.data?.payload || [];
+      const orders = oR.data?.payload?.orders || oR.data?.payload || [];
+      const hArr = Array.isArray(holdings) ? holdings : [];
+      body.replaceChildren(
+        h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;' },
+          statCard('UCC', prof.ucc || 'Connected', Array.isArray(prof.active_segments) ? prof.active_segments.join(', ') : ''),
+          statCard('Clear Cash', `₹${Number(mar.clear_cash ?? 0).toLocaleString('en-IN')}`, `Margin Used: ₹${Number(mar.net_margin_used ?? 0).toLocaleString('en-IN')}`),
+          statCard('Holdings', String(hArr.length)),
+          statCard('Positions / Orders', `${Array.isArray(positions) ? positions.length : 0} / ${Array.isArray(orders) ? orders.length : 0}`),
+        ),
+        simpleTable(
+          [{ label: 'Symbol' }, { label: 'Qty', cls: 'num' }, { label: 'Avg', cls: 'num' }, { label: 'LTP', cls: 'num' }],
+          hArr.map((x) => [
+            { text: x.trading_symbol || x.tradingsymbol || x.isin || '-' },
+            { text: String(x.quantity ?? 0), cls: 'num' },
+            { text: `₹${Number(x.average_price ?? x.avg_price ?? 0).toFixed(2)}`, cls: 'num' },
+            { text: `₹${Number(x.ltp ?? x.last_price ?? 0).toFixed(2)}`, cls: 'num' },
+          ]),
+        ),
+      );
     }
 
-    // ---------- price source: free (delayed) or Angel One API (live)
-    async function sourceCard() {
-      let src = null;
-      try { src = await app.api.get('/api/data/source'); } catch (e) { return h('div'); }
-      const cur = src.active;
-      const opt = (value, title, lines) => {
-        const r = h('input', { type: 'radio', name: 'mws-source', value });
-        if (value === cur) r.checked = true;
-        return h('label', { class: 'src-opt' + (value === cur ? ' on' : '') }, r,
-          h('div', { class: 'col' }, h('b', { text: title }), ...lines.map(t => h('span', { class: 'muted', text: t }))));
-      };
-      const msg = h('div', { class: 'broker-msg' });
-      const save = h('button', { class: 'btn primary', text: 'Use this source', onclick: async () => {
-        const v = body.querySelector('input[name="mws-source"]:checked')?.value;
-        if (!v) return;
-        if (v === cur) { msg.textContent = 'Already in use.'; return; }
-        save.disabled = true;
-        try {
-          await app.api.post('/api/data/source', { source: v });
-          app.toast(v === 'free' ? 'Switched to free data. Reloading...' : 'Switched to Angel One API. Reloading...', 'ok');
-          setTimeout(() => location.reload(), 700);
-        } catch (e) { msg.textContent = e.message; save.disabled = false; }
-      } });
-      return h('div', { class: 'card col broker-connect src-card' },
-        h('b', { text: 'Price data source' }),
-        h('div', { class: 'row src-opts' },
-          opt('free', 'Free data', ['No account or keys needed', 'NSE / BSE stocks and indices', 'Delayed prices (Yahoo Finance)', 'No F&O, option chain or MCX']),
-          opt('api', 'Angel One API', ['Your own free SmartAPI keys (below)', 'Live prices, every NSE / BSE / F&O / MCX symbol', 'Option chain, open interest, market depth', src.api_available ? 'Status: connected' : 'Status: not connected yet'])),
-        src.warning ? h('div', { class: 'broker-msg', text: src.warning }) : '',
-        h('div', { class: 'row' }, save, msg));
+    async function renderAngel() {
+      const jwt = readLs('angel_access_token');
+      const apiKey = readLs('angel_api_key');
+      if (!jwt || !apiKey) {
+        body.replaceChildren(missingBox('angel', 'Angel One Not Logged In', 'Broker Manager → Angel SmartAPI mein API Key + Client Code + MPIN + fresh 6-digit TOTP se login karein. Session encrypted vault mein sync hoga (MPIN save nahi hota).'));
+        return;
+      }
+      body.replaceChildren(h('div', { class: 'muted', text: 'Loading Angel One account...' }));
+      const hdr = { Authorization: `Bearer ${jwt}`, 'X-PrivateKey': apiKey };
+      const [fR, hR, oR, pR] = await Promise.all([
+        safeFetchJson(`${CF_MARKET_PROXY}/api/angel/funds`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/angel/holdings`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/angel/orders`, { headers: hdr }),
+        safeFetchJson(`${CF_MARKET_PROXY}/api/angel/positions`, { headers: hdr }),
+      ]);
+      const ok = (fR.ok && fR.data?.status !== false) || (hR.ok && hR.data?.status !== false);
+      if (!ok) {
+        body.replaceChildren(missingBox('angel', 'Angel One Session Expired / Error', extractErr(fR, `HTTP ${fR.status}`)));
+        return;
+      }
+      const f = fR.data?.data || {};
+      const holdings = Array.isArray(hR.data?.data) ? hR.data.data : [];
+      const orders = Array.isArray(oR.data?.data) ? oR.data.data : [];
+      const positions = Array.isArray(pR.data?.data) ? pR.data.data : [];
+      body.replaceChildren(
+        h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;' },
+          statCard('Client', readLs('angel_client_code') || 'Connected'),
+          statCard('Available Cash', `₹${Number(f.availablecash || 0).toLocaleString('en-IN')}`, `Net: ₹${Number(f.net || 0).toLocaleString('en-IN')}`),
+          statCard('Holdings', String(holdings.length)),
+          statCard('Positions / Orders', `${positions.length} / ${orders.length}`),
+        ),
+        simpleTable(
+          [{ label: 'Symbol' }, { label: 'Qty', cls: 'num' }, { label: 'Avg', cls: 'num' }, { label: 'LTP', cls: 'num' }, { label: 'P&L', cls: 'num' }],
+          holdings.map((x) => {
+            const pnl = Number(x.profitandloss || 0);
+            return [
+              { text: x.tradingsymbol || '-' },
+              { text: String(x.quantity ?? 0), cls: 'num' },
+              { text: `₹${Number(x.averageprice || 0).toFixed(2)}`, cls: 'num' },
+              { text: `₹${Number(x.ltp || 0).toFixed(2)}`, cls: 'num' },
+              { text: `${pnl >= 0 ? '+' : ''}₹${pnl.toFixed(2)}`, cls: `num ${pnl >= 0 ? 'up' : 'down'}` },
+            ];
+          }),
+        ),
+      );
     }
 
-    async function renderConnection() {
-      await loadStatus();
-      const s = st.status;
-      if (!s) { body.replaceChildren(h('div', { class: 'empty', text: 'Broker status unavailable.' })); return; }
-      const parts = [h('div', { class: 'muted', text: `Supported: ${(s.supported || []).join(', ')}. Planned: ${(s.planned || []).join(', ')}.` })];
-      parts.unshift(await sourceCard());
-      if (s.own) {
-        parts.splice(1, 0, h('div', { class: 'card col' }, h('b', { text: `Angel One: ${s.own.status}` }), h('div', { class: 'muted', text: `Connected ${U.fmtDateTime(s.own.created)}` }),
-          h('div', { class: 'row' }, h('button', { class: 'btn', text: 'Replace keys', onclick: () => body.replaceChildren(connectForm()) }),
-            h('button', { class: 'btn', text: 'Disconnect', onclick: async () => {
-              const ok = await app.modal({ title: 'Disconnect Angel One', body: 'Remove your stored Angel One keys from this server? You can connect again later.', buttons: [{ label: 'Cancel', value: null }, { label: 'Disconnect', danger: true, value: true }] });
-              if (!ok) return;
-              try { await app.api.del('/api/broker/connect'); app.toast('Disconnected. Reloading...', 'ok'); setTimeout(() => location.reload(), 800); } catch (e) { app.toast(e.message, 'error'); }
-            } }))));
-      } else parts.splice(1, 0, connectForm());
-      body.replaceChildren(...parts);
-    }
-
-    // ---------- live ticket
-    function renderTicket() {
-      const t = st.ticket;
-      if (!t.ins) { const c = app.active?.(); if (c?.ins) t.ins = c.ins; }
-      const symBtn = h('button', { class: 'btn', text: t.ins ? `${t.ins.display} (${t.ins.exch})` : 'Pick symbol', onclick: async () => { const i = await app.symbolPicker(); if (i) { t.ins = i; if (i.lot > 1) t.qty = i.lot; renderTicket(); } } });
-      const side = h('select', { class: 'select', onchange: () => { t.side = side.value; } }, h('option', { value: 'BUY', text: 'BUY' }), h('option', { value: 'SELL', text: 'SELL' })); side.value = t.side;
-      const qty = h('input', { class: 'input broker-small', type: 'number', min: '1', step: String(t.ins?.lot || 1), value: t.qty, oninput: () => { t.qty = qty.value; } });
-      const otype = h('select', { class: 'select', onchange: () => { t.otype = otype.value; renderTicket(); } }, ['MARKET', 'LIMIT', 'SL', 'SL-M'].map(o => h('option', { value: o, text: o }))); otype.value = t.otype;
-      const price = h('input', { class: 'input broker-small', type: 'number', step: String(t.ins?.tick || 0.05), value: t.price, placeholder: 'price', disabled: !(t.otype === 'LIMIT' || t.otype === 'SL'), oninput: () => { t.price = price.value; } });
-      const trig = h('input', { class: 'input broker-small', type: 'number', step: String(t.ins?.tick || 0.05), value: t.trigger, placeholder: 'trigger', disabled: !(t.otype === 'SL' || t.otype === 'SL-M'), oninput: () => { t.trigger = trig.value; } });
-      const prod = h('select', { class: 'select', onchange: () => { t.product = prod.value; } }, [['MIS', 'MIS (intraday)'], ['CNC', 'CNC (delivery)'], ['NRML', 'NRML (F&O carry)']].map(([v, l]) => h('option', { value: v, text: l }))); prod.value = t.product;
-      const out = h('div', { class: 'broker-ticket-out' });
-      const prev = h('button', { class: 'btn primary', text: 'Preview order', onclick: () => preview(out) });
-      const live = st.status?.live_trading_enabled;
-      body.replaceChildren(h('div', { class: 'card col broker-ticket' },
-        h('div', { class: live ? 'warn' : 'muted', text: live ? 'Live trading is enabled on this server: a confirmed order goes to your real broker account.' : 'Live trading is disabled on this server by default. Preview shows the server\'s answer verbatim. Use paper trading to practise.' }),
-        h('div', { class: 'row broker-fields' }, symBtn, side, h('label', { class: 'row muted' }, 'Qty', qty), otype, price, trig, prod, prev),
-        t.ins?.lot > 1 ? h('div', { class: 'muted', text: `Lot size ${t.ins.lot}: quantity must be a multiple.` }) : '', out));
-      if (st.pending) showPending(out);
-    }
-
-    async function preview(out) {
-      const t = st.ticket;
-      if (!t.ins) { app.toast('Pick a symbol', 'warn'); return; }
-      clearPending();
-      const order = { key: t.ins.key, side: t.side, qty: Number(t.qty), otype: t.otype, product: t.product,
-        price: t.price === '' ? null : Number(t.price), trigger: t.trigger === '' ? null : Number(t.trigger) };
-      out.replaceChildren(h('div', { class: 'muted', text: 'Asking the server for a preview...' }));
+    async function renderBinance() {
+      const apiKey = readLs('binance_api_key');
+      const apiSecret = readLs('binance_api_secret');
+      if (!apiKey || !apiSecret) {
+        body.replaceChildren(missingBox('binance', 'Binance API Keys Not Connected', 'Broker Manager → Binance API mein 64-char System-generated (HMAC) Read-Only API Key aur Secret verify karke save karein.'));
+        return;
+      }
+      body.replaceChildren(h('div', { class: 'muted', text: 'Loading Binance Spot balances...' }));
       try {
-        const r = await app.api.post('/api/live/preview', order);
-        st.pending = { ...r, at: Date.now() };
-        showPending(out);
-      } catch (e) {
-        out.replaceChildren(h('div', { class: 'card broker-refused' }, h('b', { text: `Server refused (${e.status || 'error'})` }), h('div', { class: 'broker-verbatim', text: e.message })));
-      }
-    }
-    function clearPending() { st.pending = null; clearInterval(st.timer); st.timer = null; }
-    function showPending(out) {
-      const p = st.pending;
-      const left = () => Math.max(0, Math.round(p.expires_in - (Date.now() - p.at) / 1000));
-      const cd = h('span', { class: 'warn' });
-      const phrase = h('input', { class: 'input broker-phrase', autocomplete: 'off', spellcheck: 'false', placeholder: 'type the phrase exactly' });
-      const place = h('button', { class: 'btn danger', text: 'Place REAL order', disabled: true });
-      const res = h('div');
-      phrase.addEventListener('input', () => { place.disabled = phrase.value.trim() !== p.phrase || left() <= 0; });
-      place.addEventListener('click', async () => {
-        if (phrase.value.trim() !== p.phrase) return;
-        place.disabled = true;
-        try {
-          const r = await app.api.post('/api/live/place', { confirm_token: p.confirm_token, phrase: phrase.value.trim() });
-          clearPending();
-          res.replaceChildren(h('div', { class: 'card' }, h('b', { text: r.status }), h('pre', { class: 'broker-pre', text: JSON.stringify(r.broker_response, null, 2) })));
-          app.toast(r.status, 'ok');
-        } catch (e) {
-          clearPending();
-          res.replaceChildren(h('div', { class: 'card broker-refused' }, h('b', { text: `Not placed (${e.status || 'error'})` }), h('div', { class: 'broker-verbatim', text: e.message })));
+        const tR = await safeFetchJson(`${CF_MARKET_PROXY}/api/binance/api/v3/time`);
+        const serverTs = Number(tR?.data?.serverTime) || Date.now();
+        const qs = `timestamp=${serverTs}&recvWindow=5000`;
+        const sig = await hmacSha256Hex(apiSecret, qs);
+        const aR = await safeFetchJson(`${CF_MARKET_PROXY}/api/binance/api/v3/account?${qs}&signature=${sig}`, {
+          headers: { 'X-MBX-APIKEY': apiKey },
+        });
+        if (!aR.ok) {
+          body.replaceChildren(missingBox('binance', 'Binance API Error', extractErr(aR, `HTTP ${aR.status}`)));
+          return;
         }
-      });
-      const tick = () => {
-        const s = left();
-        cd.textContent = s > 0 ? `Confirmation expires in ${s} s` : 'Confirmation expired: preview again';
-        if (s <= 0) { place.disabled = true; clearInterval(st.timer); st.timer = null; }
-      };
-      tick();
-      clearInterval(st.timer);
-      st.timer = st.visible ? setInterval(tick, 1000) : null;
-      out.replaceChildren(h('div', { class: 'card col broker-confirm' },
-        h('b', { class: 'down', text: p.warning }),
-        h('div', { class: 'muted', text: 'Exact payload the server will send to Angel One:' }),
-        h('pre', { class: 'broker-pre', text: JSON.stringify(p.payload, null, 2) }),
-        h('div', null, 'Type this phrase to confirm: ', h('code', { class: 'broker-code', text: p.phrase })),
-        h('div', { class: 'row' }, phrase, place, h('button', { class: 'btn', text: 'Cancel', onclick: () => { clearPending(); out.replaceChildren(); } }), cd), res));
+        const bals = (aR.data?.balances || []).filter((b) => parseFloat(b.free) > 0 || parseFloat(b.locked) > 0);
+        body.replaceChildren(
+          h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;' },
+            statCard('Status', 'Connected', 'Read-Only Spot'),
+            statCard('Non-Zero Assets', String(bals.length)),
+          ),
+          simpleTable(
+            [{ label: 'Asset' }, { label: 'Free', cls: 'num' }, { label: 'Locked', cls: 'num' }],
+            bals.map((b) => [
+              { text: b.asset },
+              { text: parseFloat(b.free).toFixed(6), cls: 'num' },
+              { text: parseFloat(b.locked).toFixed(6), cls: 'num' },
+            ]),
+          ),
+        );
+      } catch (e) {
+        body.replaceChildren(missingBox('binance', 'Binance Request Failed', e?.message || 'Network error'));
+      }
     }
 
-    async function renderLive() {
-      body.replaceChildren(h('div', { class: 'muted', text: 'Loading...' }));
-      try {
-        const rows = await app.api.get('/api/live/orders');
-        body.replaceChildren(h('div', { class: 'muted', text: 'Live orders sent through this server (request and broker response stored verbatim). "Accepted by broker" is not "executed"; check Orders / Trades.' }), table(rows, PREF.live));
-      } catch (e) { body.replaceChildren(h('div', { class: 'empty', text: `Unavailable: ${e.message}` })); }
+    function renderVaultOnly(id, name, hasToken, desc) {
+      const meta = readVaultMeta();
+      body.replaceChildren(
+        missingBox(
+          id,
+          `${name}: ${hasToken ? 'Credentials Saved' : 'Not Connected'}`,
+          `${desc}${meta[id] ? ` (Vault saved: ${fmtIst(meta[id])})` : ''}`
+        ),
+      );
     }
 
     function renderTab() {
-      if (st.tab !== 'ticket') { clearInterval(st.timer); st.timer = null; }
-      if (st.tab === 'ticket') return renderTicket();
-      if (st.tab === 'live') return renderLive();
-      if (st.tab === 'connection') return renderConnection();
-      return renderRead(st.tab);
+      updateInfoLine();
+      if (st.tab === 'overview') return renderOverview();
+      if (st.tab === 'upstox') return renderUpstox();
+      if (st.tab === 'groww') return renderGroww();
+      if (st.tab === 'angel') return renderAngel();
+      if (st.tab === 'binance') return renderBinance();
+      if (st.tab === 'dhan') return renderVaultOnly('dhan', 'Dhan HQ', Boolean(readLs('dhan_access_token')), 'Dhan credentials encrypted server vault mein sync hote hain. Cloud Worker proxy abhi deploy nahi hua hai — Broker Manager mein manage karein.');
+      if (st.tab === 'zerodha') return renderVaultOnly('zerodha', 'Zerodha Kite', Boolean(readLs('kite_access_token')), 'Zerodha Kite credentials encrypted server vault mein sync hote hain. Cloud Worker proxy abhi deploy nahi hua hai — Broker Manager mein manage karein.');
     }
 
-    renderTabs();
+    requestVaultSync();
+    checkProxyStatuses();
+    renderTab();
     return {
-      async show() { st.visible = true; await loadStatus(); renderTab(); },
-      hide() { st.visible = false; clearInterval(st.timer); st.timer = null; },
-      destroy() { st.visible = false; clearPending(); el.replaceChildren(); },
+      show() { requestVaultSync(); checkProxyStatuses(); renderTab(); },
+      destroy() { window.removeEventListener('message', onParentMsg); el.replaceChildren(); },
     };
   },
 };

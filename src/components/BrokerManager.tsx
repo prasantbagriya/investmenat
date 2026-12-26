@@ -105,7 +105,16 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   const [vaultMeta, setVaultMeta] = useState<Record<string, number | null>>({});
   const [vaultBusyBroker, setVaultBusyBroker] = useState<string>('');
 
-  const [activeTab, setActiveTab] = useState<'upstox' | 'groww' | 'dhan' | 'angel' | 'zerodha' | 'binance'>('upstox');
+  const [activeTab, setActiveTab] = useState<'upstox' | 'groww' | 'dhan' | 'angel' | 'zerodha' | 'binance'>(() => {
+    try {
+      const hashQs = window.location.hash.includes('?') ? window.location.hash.slice(window.location.hash.indexOf('?') + 1) : '';
+      const tab = (new URLSearchParams(window.location.search).get('tab') || new URLSearchParams(hashQs).get('tab') || '').toLowerCase();
+      if (tab === 'upstox' || tab === 'groww' || tab === 'dhan' || tab === 'angel' || tab === 'zerodha' || tab === 'binance') {
+        return tab;
+      }
+    } catch {}
+    return 'upstox';
+  });
 
   // URL for OAuth Redirect
   const redirectUri = window.location.origin + '/brokers';

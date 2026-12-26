@@ -12,6 +12,7 @@ import { getBinanceAccountBalances } from '../services/binanceApi';
 import { binanceWeb3Api, WEB3_CHAIN_OPTIONS } from '../services/binanceWeb3Api';
 import { growwApi } from '../services/growwApi';
 import { kotakApi } from '../services/kotakApi';
+import { fyersApi } from '../services/fyersApi';
 import { auth } from '../firebase';
 import toast from 'react-hot-toast';
 
@@ -162,15 +163,37 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   const [kotakPositions, setKotakPositions] = useState<any[]>([]);
   const [kotakOrders, setKotakOrders] = useState<any[]>([]);
 
-  // Shared server vault timestamps across all 7 brokers
+  // FYERS API v3 State (secretId session-scoped; PIN strictly ephemeral in memory!)
+  const [fyersAppId, setFyersAppId] = useState(localStorage.getItem('fyers_app_id') || '');
+  const [fyersSecretId, setFyersSecretId] = useState(() => readSessionSecret('fyers_secret_id'));
+  const [fyersToken, setFyersToken] = useState(localStorage.getItem('fyers_access_token') || '');
+  const [fyersRefreshToken, setFyersRefreshToken] = useState(localStorage.getItem('fyers_refresh_token') || '');
+  const [fyersPin, setFyersPin] = useState('');
+  const [fyersAuthMode, setFyersAuthMode] = useState<'oauth' | 'token' | 'refresh'>('oauth');
+  const [fyersProxyLive, setFyersProxyLive] = useState<boolean | null>(null);
+  const [fyersSessionOk, setFyersSessionOk] = useState<boolean | null>(null);
+  const [fyersLoading, setFyersLoading] = useState(false);
+  const [fyersError, setFyersError] = useState('');
+  const [fyersProfile, setFyersProfile] = useState<any>(null);
+  const [fyersFunds, setFyersFunds] = useState<any[]>([]);
+  const [fyersHoldings, setFyersHoldings] = useState<any[]>([]);
+  const [fyersPositions, setFyersPositions] = useState<any[]>([]);
+  const [fyersOrders, setFyersOrders] = useState<any[]>([]);
+  const [fyersTrades, setFyersTrades] = useState<any[]>([]);
+  const [fyersGtts, setFyersGtts] = useState<any[]>([]);
+  const [fyersProbeSymbol, setFyersProbeSymbol] = useState('NSE:NIFTY50-INDEX');
+  const [fyersProbeResult, setFyersProbeResult] = useState<string>('');
+  const [fyersProbeBusy, setFyersProbeBusy] = useState(false);
+
+  // Shared server vault timestamps across all 8 brokers
   const [vaultMeta, setVaultMeta] = useState<Record<string, number | null>>({});
   const [vaultBusyBroker, setVaultBusyBroker] = useState<string>('');
 
-  const [activeTab, setActiveTab] = useState<'upstox' | 'groww' | 'dhan' | 'angel' | 'zerodha' | 'kotak' | 'binance'>(() => {
+  const [activeTab, setActiveTab] = useState<'upstox' | 'groww' | 'dhan' | 'angel' | 'zerodha' | 'kotak' | 'fyers' | 'binance'>(() => {
     try {
       const hashQs = window.location.hash.includes('?') ? window.location.hash.slice(window.location.hash.indexOf('?') + 1) : '';
       const tab = (new URLSearchParams(window.location.search).get('tab') || new URLSearchParams(hashQs).get('tab') || '').toLowerCase();
-      if (tab === 'upstox' || tab === 'groww' || tab === 'dhan' || tab === 'angel' || tab === 'zerodha' || tab === 'kotak' || tab === 'binance') {
+      if (tab === 'upstox' || tab === 'groww' || tab === 'dhan' || tab === 'angel' || tab === 'zerodha' || tab === 'kotak' || tab === 'fyers' || tab === 'binance') {
         return tab;
       }
     } catch {}
@@ -192,6 +215,21 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     const code = searchParams.get('code') || hashParams.get('code');
     const state = searchParams.get('state') || hashParams.get('state');
     const kiteTokenParam = searchParams.get('request_token') || hashParams.get('request_token');
+    const fyersAuthCode = searchParams.get('auth_code') || hashParams.get('auth_code');
+
+    if (fyersAuthCode && fyersAppId && fyersSecretId && !authProcessed.current) {
+      authProcessed.current = true;
+      const expectedFyersState = sessionStorage.getItem('fyers_oauth_state') || '';
+      sessionStorage.removeItem('fyers_oauth_state');
+      if (!expectedFyersState || state !== expectedFyersState) {
+        toast.error('FYERS login state mismatch (CSRF check). Dubara login karein.');
+        window.history.replaceState({}, document.title, '/#/brokers?tab=fyers');
+        return;
+      }
+      setActiveTab('fyers');
+      handleFyersAuthCallback(fyersAuthCode);
+      return;
+    }
 
     if (code && upstoxApiKey && upstoxApiSecret && activeTab === 'upstox' && !authProcessed.current) {
       authProcessed.current = true;
@@ -512,7 +550,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     (async () => {
       const headers = await getOwnerVaultHeaders();
       if (!headers || cancelled) return;
-      const list = ['dhan', 'zerodha', 'binance', 'binance_web3', 'groww', 'kotak'] as const;
+      const list = ['dhan', 'zerodha', 'binance', 'binance_web3', 'groww', 'kotak', 'fyers'] as const;
       await Promise.all(list.map(async (b) => {
         try {
           const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/vault/${b}`, { method: 'GET', headers, cache: 'no-store' });
@@ -602,6 +640,23 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
             if (!localStorage.getItem('kotak_trading_token') && d.tradingToken) {
               localStorage.setItem('kotak_trading_token', d.tradingToken);
               setKotakTradingToken(d.tradingToken);
+            }
+          } else if (b === 'fyers') {
+            if (!localStorage.getItem('fyers_app_id') && d.appId) {
+              localStorage.setItem('fyers_app_id', d.appId);
+              setFyersAppId(d.appId);
+            }
+            if (!readSessionSecret('fyers_secret_id') && d.secretId) {
+              writeSessionSecret('fyers_secret_id', d.secretId);
+              setFyersSecretId(d.secretId);
+            }
+            if (!localStorage.getItem('fyers_refresh_token') && d.refreshToken) {
+              localStorage.setItem('fyers_refresh_token', d.refreshToken);
+              setFyersRefreshToken(d.refreshToken);
+            }
+            if (!localStorage.getItem('fyers_access_token') && d.accessToken) {
+              localStorage.setItem('fyers_access_token', d.accessToken);
+              setFyersToken(d.accessToken);
             }
           }
         } catch {
@@ -694,6 +749,10 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (!cancelled) setKotakProxyLive(Boolean(d?.proxyLive)); })
       .catch(() => { if (!cancelled) setKotakProxyLive(false); });
+    fetch(`${MARKET_PROXY_URL}/api/fyers/status`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled) setFyersProxyLive(Boolean(d?.proxyLive)); })
+      .catch(() => { if (!cancelled) setFyersProxyLive(false); });
     return () => { cancelled = true; };
   }, []);
 
@@ -857,6 +916,174 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     });
     toast.success(synced ? 'Kotak Neo session vaulted.' : 'Kotak Neo session saved locally.');
     fetchKotakData(tt, ts, base);
+  };
+
+  // -- FYERS API v3 HANDLERS --
+  const fetchFyersData = async (appId = fyersAppId, token = fyersToken) => {
+    const id = appId.trim();
+    const tok = token.trim();
+    if (!id || !tok) return;
+    setFyersLoading(true);
+    setFyersError('');
+    try {
+      const results = await Promise.allSettled([
+        fyersApi.getProfile(id, tok),
+        fyersApi.getFunds(id, tok),
+        fyersApi.getHoldings(id, tok),
+        fyersApi.getPositions(id, tok),
+        fyersApi.getOrders(id, tok),
+        fyersApi.getTradebook(id, tok),
+        fyersApi.getGttOrders(id, tok),
+      ]);
+      const [pRes, fRes, hRes, posRes, oRes, tRes, gRes] = results;
+      let anyOk = false;
+      if (pRes.status === 'fulfilled') { setFyersProfile(pRes.value?.data || null); anyOk = true; }
+      if (fRes.status === 'fulfilled') { setFyersFunds(Array.isArray(fRes.value?.fund_limit) ? fRes.value.fund_limit : []); anyOk = true; }
+      if (hRes.status === 'fulfilled') { setFyersHoldings(Array.isArray(hRes.value?.holdings) ? hRes.value.holdings : []); anyOk = true; }
+      if (posRes.status === 'fulfilled') { setFyersPositions(Array.isArray(posRes.value?.netPositions) ? posRes.value.netPositions : []); anyOk = true; }
+      if (oRes.status === 'fulfilled') { setFyersOrders(Array.isArray(oRes.value?.orderBook) ? oRes.value.orderBook : []); anyOk = true; }
+      if (tRes.status === 'fulfilled') { setFyersTrades(Array.isArray(tRes.value?.tradeBook) ? tRes.value.tradeBook : []); anyOk = true; }
+      if (gRes.status === 'fulfilled') {
+        const gd = gRes.value?.orderBook;
+        setFyersGtts(Array.isArray(gd) ? gd : []);
+        anyOk = true;
+      }
+      setFyersSessionOk(anyOk);
+      if (!anyOk) {
+        const firstErr = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
+        setFyersError(firstErr?.reason?.message || 'FYERS session expired (6:30 AM IST daily reset).');
+      }
+    } catch (err: any) {
+      setFyersSessionOk(false);
+      setFyersError(err?.message || 'FYERS sync failed');
+    } finally {
+      setFyersLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (fyersAppId && fyersToken) {
+      fetchFyersData(fyersAppId, fyersToken);
+    }
+  }, [fyersAppId, fyersToken]);
+
+  const handleFyersLoginRedirect = () => {
+    const id = fyersAppId.trim();
+    const sec = fyersSecretId.trim();
+    if (!id || !sec) {
+      toast.error('App ID aur Secret ID daalein.');
+      return;
+    }
+    localStorage.setItem('fyers_app_id', id);
+    writeSessionSecret('fyers_secret_id', sec);
+    const nonce = `fyers_${crypto.randomUUID()}`;
+    sessionStorage.setItem('fyers_oauth_state', nonce);
+    window.location.href = fyersApi.getAuthUrl(id, redirectUri, nonce);
+  };
+
+  const handleFyersAuthCallback = async (authCode: string) => {
+    setFyersLoading(true);
+    setFyersError('');
+    try {
+      const res = await fyersApi.validateAuthCode(fyersAppId, fyersSecretId, authCode);
+      const tok = String(res?.access_token || '').trim();
+      const rt = String(res?.refresh_token || '').trim();
+      if (!tok) throw new Error(res?.message || 'No access_token returned by FYERS.');
+      localStorage.setItem('fyers_app_id', fyersAppId.trim());
+      localStorage.setItem('fyers_access_token', tok);
+      if (rt) localStorage.setItem('fyers_refresh_token', rt);
+      setFyersToken(tok);
+      if (rt) setFyersRefreshToken(rt);
+      const synced = await saveBrokerVault('fyers', {
+        appId: fyersAppId.trim(),
+        secretId: fyersSecretId.trim(),
+        accessToken: tok,
+        ...(rt ? { refreshToken: rt } : {}),
+      });
+      toast.success(synced ? 'FYERS connected & vaulted.' : 'FYERS connected locally.');
+    } catch (err: any) {
+      setFyersError(err?.message || 'FYERS OAuth exchange failed');
+      toast.error(err?.message || 'FYERS OAuth exchange failed');
+    } finally {
+      setFyersLoading(false);
+      window.history.replaceState({}, document.title, '/#/brokers?tab=fyers');
+    }
+  };
+
+  const handleFyersRefreshToken = async () => {
+    const id = fyersAppId.trim();
+    const sec = fyersSecretId.trim();
+    const rt = fyersRefreshToken.trim();
+    const pin = fyersPin.trim();
+    if (!id || !sec || !rt || !/^\d{4}$/.test(pin)) {
+      toast.error('App ID, Secret ID, Refresh Token, aur 4-digit PIN daalein.');
+      return;
+    }
+    setFyersLoading(true);
+    setFyersError('');
+    try {
+      const res = await fyersApi.validateRefreshToken(id, sec, rt, pin);
+      setFyersPin('');
+      const tok = String(res?.access_token || '').trim();
+      if (!tok) throw new Error(res?.message || 'Refresh failed.');
+      localStorage.setItem('fyers_app_id', id);
+      localStorage.setItem('fyers_access_token', tok);
+      writeSessionSecret('fyers_secret_id', sec);
+      localStorage.setItem('fyers_refresh_token', rt);
+      setFyersToken(tok);
+      const synced = await saveBrokerVault('fyers', { appId: id, secretId: sec, accessToken: tok, refreshToken: rt });
+      toast.success(synced ? 'FYERS token refreshed & vaulted (PIN not saved).' : 'FYERS token refreshed.');
+    } catch (err: any) {
+      setFyersPin('');
+      setFyersError(err?.message || 'FYERS token refresh failed');
+      toast.error(err?.message || 'FYERS token refresh failed');
+    } finally {
+      setFyersLoading(false);
+    }
+  };
+
+  const saveFyersDirectToken = async () => {
+    const id = fyersAppId.trim();
+    const tok = fyersToken.trim();
+    if (!id || !tok) {
+      toast.error('App ID aur Access Token daalein.');
+      return;
+    }
+    localStorage.setItem('fyers_app_id', id);
+    localStorage.setItem('fyers_access_token', tok);
+    if (fyersSecretId.trim()) writeSessionSecret('fyers_secret_id', fyersSecretId.trim());
+    if (fyersRefreshToken.trim()) localStorage.setItem('fyers_refresh_token', fyersRefreshToken.trim());
+    const synced = await saveBrokerVault('fyers', {
+      appId: id,
+      accessToken: tok,
+      ...(fyersSecretId.trim() ? { secretId: fyersSecretId.trim() } : {}),
+      ...(fyersRefreshToken.trim() ? { refreshToken: fyersRefreshToken.trim() } : {}),
+    });
+    toast.success(synced ? 'FYERS token vaulted.' : 'FYERS token saved locally.');
+    fetchFyersData(id, tok);
+  };
+
+  const runFyersMarketProbe = async (mode: 'status' | 'quote' | 'depth' | 'oc') => {
+    const id = fyersAppId.trim();
+    const tok = fyersToken.trim();
+    const sym = fyersProbeSymbol.trim();
+    if (!id || !tok) return;
+    setFyersProbeBusy(true);
+    try {
+      const data =
+        mode === 'status'
+          ? await fyersApi.getMarketStatus(id, tok)
+          : mode === 'quote'
+            ? await fyersApi.getQuotes(id, tok, sym)
+            : mode === 'depth'
+              ? await fyersApi.getDepth(id, tok, sym)
+              : await fyersApi.getOptionChain(id, tok, sym, 3);
+      setFyersProbeResult(JSON.stringify(data, null, 2).slice(0, 2400));
+    } catch (err: any) {
+      setFyersProbeResult(`Error: ${err?.message || 'Request failed'}`);
+    } finally {
+      setFyersProbeBusy(false);
+    }
   };
 
   const fetchDhanData = async () => {
@@ -1398,7 +1625,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   };
 
   const brokerItems: Array<{
-    id: 'upstox' | 'groww' | 'zerodha' | 'dhan' | 'angel' | 'kotak' | 'binance';
+    id: 'upstox' | 'groww' | 'zerodha' | 'dhan' | 'angel' | 'kotak' | 'fyers' | 'binance';
     code: string;
     label: string;
     sub: string;
@@ -1406,6 +1633,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     vaulted: boolean;
   }> = [
     { id: 'upstox', code: 'U', label: 'Upstox', sub: 'OAuth · 1-Yr Data', connected: Boolean(upstoxToken || upstoxAnalyticsLive), vaulted: Boolean(upstoxVaultSavedAt) },
+    { id: 'fyers', code: 'F', label: 'FYERS', sub: 'API v3 · Data + GTT', connected: Boolean(fyersSessionOk === true || (fyersAppId && fyersToken)), vaulted: Boolean(vaultMeta.fyers) },
     { id: 'groww', code: 'G', label: 'Groww', sub: 'Trade API v1.0', connected: Boolean(growwSessionOk === true || growwToken), vaulted: Boolean(vaultMeta.groww) },
     { id: 'zerodha', code: 'Z', label: 'Zerodha Kite', sub: 'Kite Connect', connected: Boolean(kiteToken), vaulted: Boolean(vaultMeta.zerodha) },
     { id: 'dhan', code: 'D', label: 'Dhan HQ', sub: 'Direct JWT', connected: Boolean(dhanAccessToken), vaulted: Boolean(vaultMeta.dhan) },
@@ -1415,7 +1643,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   ];
   const connectedBrokersCount = brokerItems.filter((b) => b.connected).length;
   const vaultedBrokersCount = brokerItems.filter((b) => b.vaulted).length;
-  const liveProxiesCount = [upstoxAnalyticsLive, growwProxyLive, dhanProxyLive, kiteProxyLive, angelProxyLive, kotakProxyLive, web3ProxyLive].filter(Boolean).length;
+  const liveProxiesCount = [upstoxAnalyticsLive, fyersProxyLive, growwProxyLive, dhanProxyLive, kiteProxyLive, angelProxyLive, kotakProxyLive, web3ProxyLive].filter(Boolean).length;
 
   return (
     <div className="space-y-3 font-sans text-slate-900">
@@ -1424,7 +1652,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
         <div>
           <h1 className="text-lg font-semibold text-slate-900 tracking-tight leading-tight">Brokers</h1>
           <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-            {connectedBrokersCount}/7 connected · {liveProxiesCount}/7 proxies live · {vaultedBrokersCount}/7 vaulted
+            {connectedBrokersCount}/8 connected · {liveProxiesCount}/8 proxies live · {vaultedBrokersCount}/8 vaulted
           </p>
         </div>
         <Link
@@ -2014,6 +2242,261 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                       </div>
                     </div>
                   )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* FYERS API v3 */}
+          {activeTab === 'fyers' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">FYERS API v3</h3>
+                  <p className="text-xs text-slate-500">Orders · Multi-Order · GTT · Margin · History · Depth · Option Chain</p>
+                </div>
+                <span className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full shrink-0 ${
+                  fyersSessionOk === true
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : fyersAppId && fyersToken
+                      ? 'bg-amber-50 text-amber-700'
+                      : 'bg-slate-100 text-slate-600'
+                }`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${fyersSessionOk === true ? 'bg-emerald-500' : fyersToken ? 'bg-amber-500' : 'bg-slate-400'}`} />
+                  {fyersSessionOk === true ? 'Connected' : fyersToken ? 'Token Saved' : 'Disconnected'}
+                </span>
+              </div>
+
+              <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 gap-0.5">
+                {(['oauth', 'token', 'refresh'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setFyersAuthMode(m)}
+                    className={`px-3 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      fyersAuthMode === m ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {m === 'oauth' ? 'OAuth Login' : m === 'token' ? 'Paste Token' : 'Refresh Token'}
+                  </button>
+                ))}
+              </div>
+
+              {fyersAuthMode === 'oauth' && (
+                <div className="space-y-3 max-w-xl">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">App ID</label>
+                      <input
+                        type="text"
+                        value={fyersAppId}
+                        onChange={(e) => setFyersAppId(e.target.value)}
+                        placeholder="XXXXXXX-100"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Secret ID</label>
+                      <input
+                        type="password"
+                        value={fyersSecretId}
+                        onChange={(e) => setFyersSecretId(e.target.value)}
+                        placeholder="Secret ID"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-slate-500">Redirect URL: <code className="bg-slate-100 px-1.5 py-0.5 rounded">{redirectUri}</code></p>
+                  <button
+                    type="button"
+                    onClick={handleFyersLoginRedirect}
+                    disabled={fyersLoading}
+                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                  >
+                    Login with FYERS
+                  </button>
+                </div>
+              )}
+
+              {fyersAuthMode === 'token' && (
+                <div className="space-y-3 max-w-xl">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">App ID</label>
+                      <input
+                        type="text"
+                        value={fyersAppId}
+                        onChange={(e) => setFyersAppId(e.target.value)}
+                        placeholder="XXXXXXX-100"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Access Token</label>
+                      <input
+                        type="password"
+                        value={fyersToken}
+                        onChange={(e) => setFyersToken(e.target.value)}
+                        placeholder="Daily JWT (6:30 AM IST reset)"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={saveFyersDirectToken}
+                    disabled={fyersLoading}
+                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                  >
+                    Save Token
+                  </button>
+                </div>
+              )}
+
+              {fyersAuthMode === 'refresh' && (
+                <div className="space-y-3 max-w-xl">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">App ID</label>
+                      <input
+                        type="text"
+                        value={fyersAppId}
+                        onChange={(e) => setFyersAppId(e.target.value)}
+                        placeholder="XXXXXXX-100"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Secret ID</label>
+                      <input
+                        type="password"
+                        value={fyersSecretId}
+                        onChange={(e) => setFyersSecretId(e.target.value)}
+                        placeholder="Secret ID"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Refresh Token</label>
+                      <input
+                        type="password"
+                        value={fyersRefreshToken}
+                        onChange={(e) => setFyersRefreshToken(e.target.value)}
+                        placeholder="15-day refresh token"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">4-digit PIN (not saved)</label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={4}
+                        value={fyersPin}
+                        onChange={(e) => setFyersPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                        placeholder="••••"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs tabular-nums bg-white focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleFyersRefreshToken}
+                    disabled={fyersLoading}
+                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                  >
+                    Refresh Access Token
+                  </button>
+                </div>
+              )}
+
+              {fyersError && (
+                <div className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                  {fyersError}
+                </div>
+              )}
+
+              {fyersAppId && fyersToken && (
+                <div className="pt-3 border-t border-slate-100 space-y-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                      <p className="text-slate-500">Cash (Avail)</p>
+                      <p className="font-semibold text-slate-900 tabular-nums mt-0.5">
+                        ₹{Number(fyersFunds.find((r) => Number(r.id) === 10)?.equityAmount || 0).toLocaleString('en-IN')}
+                      </p>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                      <p className="text-slate-500">Used Margin</p>
+                      <p className="font-semibold text-slate-900 tabular-nums mt-0.5">
+                        ₹{Number(fyersFunds.find((r) => Number(r.id) === 2)?.equityAmount || 0).toLocaleString('en-IN')}
+                      </p>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                      <p className="text-slate-500">Hold / Pos / Ord</p>
+                      <p className="font-semibold text-slate-900 tabular-nums mt-0.5">
+                        {fyersHoldings.length} / {fyersPositions.length} / {fyersOrders.length}
+                      </p>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                      <p className="text-slate-500">Trades / GTT</p>
+                      <p className="font-semibold text-slate-900 tabular-nums mt-0.5">
+                        {fyersTrades.length} / {fyersGtts.length}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Quick Live Data Inspector (History, Quote, Depth, Option Chain, Market Status) */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={fyersProbeSymbol}
+                        onChange={(e) => setFyersProbeSymbol(e.target.value)}
+                        placeholder="NSE:NIFTY50-INDEX"
+                        className="flex-1 min-w-[160px] px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white focus:outline-none focus:border-slate-400"
+                      />
+                      <button type="button" onClick={() => runFyersMarketProbe('status')} disabled={fyersProbeBusy} className="px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-900 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50">Status</button>
+                      <button type="button" onClick={() => runFyersMarketProbe('quote')} disabled={fyersProbeBusy} className="px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-900 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50">Quote</button>
+                      <button type="button" onClick={() => runFyersMarketProbe('depth')} disabled={fyersProbeBusy} className="px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-900 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50">Depth</button>
+                      <button type="button" onClick={() => runFyersMarketProbe('oc')} disabled={fyersProbeBusy} className="px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-900 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50">Option Chain</button>
+                    </div>
+                    {fyersProbeResult && (
+                      <pre className="text-[11px] bg-white border border-slate-200 rounded-lg p-2 max-h-48 overflow-auto text-slate-900">{fyersProbeResult}</pre>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {fyersProfile?.fy_id && (
+                      <span className="text-xs text-slate-500 mr-auto">{fyersProfile.name || fyersProfile.fy_id} · {fyersProfile.fy_id}</span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => fetchFyersData()}
+                      disabled={fyersLoading}
+                      className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-900 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                    >
+                      {fyersLoading ? 'Refreshing...' : 'Refresh'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => clearBrokerVault(
+                        'fyers',
+                        ['fyers_app_id', 'fyers_access_token', 'fyers_refresh_token', 'fyers_secret_id'],
+                        () => {
+                          try { sessionStorage.removeItem('fyers_secret_id'); } catch {}
+                          setFyersToken(''); setFyersRefreshToken(''); setFyersSecretId(''); setFyersPin('');
+                          setFyersProfile(null); setFyersFunds([]); setFyersHoldings([]); setFyersPositions([]);
+                          setFyersOrders([]); setFyersTrades([]); setFyersGtts([]); setFyersProbeResult('');
+                          setFyersSessionOk(null); setFyersError('');
+                        },
+                        'FYERS'
+                      )}
+                      disabled={vaultBusyBroker === 'fyers'}
+                      className="px-3 py-1.5 bg-white hover:bg-rose-50 border border-slate-200 text-rose-600 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                    >
+                      Disconnect
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

@@ -1,7 +1,7 @@
 import { auth } from '../firebase';
 
 const AUTODEMO_WORKER_URL = 'https://investmant-autodemo-cron.prashantbagriya7877.workers.dev';
-const VAULT_BROKERS = ['upstox', 'groww', 'angel', 'dhan', 'zerodha', 'kotak', 'binance', 'binance_web3'] as const;
+const VAULT_BROKERS = ['upstox', 'groww', 'angel', 'dhan', 'zerodha', 'kotak', 'fyers', 'binance', 'binance_web3'] as const;
 
 export type VaultBrokerId = (typeof VAULT_BROKERS)[number];
 export type BrokerVaultMeta = Partial<Record<VaultBrokerId, number | null>>;
@@ -113,6 +113,17 @@ export async function syncAllBrokerVaultsToLocal(): Promise<{ ok: boolean; meta:
           if (d.tradingToken && !localStorage.getItem('kotak_trading_token')) {
             localStorage.setItem('kotak_trading_token', String(d.tradingToken).trim());
             restored.push('kotak');
+          }
+        } else if (broker === 'fyers') {
+          if (d.appId && !localStorage.getItem('fyers_app_id')) localStorage.setItem('fyers_app_id', String(d.appId).trim());
+          if (d.secretId) {
+            try { sessionStorage.setItem('fyers_secret_id', String(d.secretId).trim()); } catch {}
+            localStorage.removeItem('fyers_secret_id');
+          }
+          if (d.refreshToken && !localStorage.getItem('fyers_refresh_token')) localStorage.setItem('fyers_refresh_token', String(d.refreshToken).trim());
+          if (d.accessToken && !localStorage.getItem('fyers_access_token')) {
+            localStorage.setItem('fyers_access_token', String(d.accessToken).trim());
+            restored.push('fyers');
           }
         }
       } catch {

@@ -6,6 +6,7 @@ import { handleGrowwRequest } from './growwRoutes.js';
 import { handleDhanRequest } from './dhanRoutes.js';
 import { handleKiteRequest } from './kiteRoutes.js';
 import { handleKotakRequest } from './kotakRoutes.js';
+import { handleFyersRequest } from './fyersRoutes.js';
 import { handleNewsRequest } from './newsRoutes.js';
 
 const CORS_HEADERS = {
@@ -76,6 +77,9 @@ export default {
     }
     if (path.startsWith('/api/kotak/')) {
       return handleKotakRequest(request, url, env);
+    }
+    if (path.startsWith('/api/fyers/')) {
+      return handleFyersRequest(request, url, env);
     }
     if (path === '/api/news') {
       return handleNewsRequest(request, url, env);

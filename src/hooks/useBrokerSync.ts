@@ -10,6 +10,7 @@ export interface BrokerFunds {
   angel: { available: number; utilized: number };
   zerodha: { available: number; utilized: number };
   kotak: { available: number; utilized: number };
+  fyers: { available: number; utilized: number };
   binance: { available: number; utilized: number };
   totalAvailable: number;
 }
@@ -26,6 +27,7 @@ export function useBrokerSync(userId: string | undefined) {
     angel: { available: 0, utilized: 0 },
     zerodha: { available: 0, utilized: 0 },
     kotak: { available: 0, utilized: 0 },
+    fyers: { available: 0, utilized: 0 },
     binance: { available: 0, utilized: 0 },
     totalAvailable: 0
   });
@@ -43,6 +45,8 @@ export function useBrokerSync(userId: string | undefined) {
     const kotakToken = localStorage.getItem('kotak_trading_token');
     const kotakSid = localStorage.getItem('kotak_trading_sid');
     const kotakBaseUrl = localStorage.getItem('kotak_base_url');
+    const fyersAppId = localStorage.getItem('fyers_app_id');
+    const fyersToken = localStorage.getItem('fyers_access_token');
     const binanceApiKey = localStorage.getItem('binance_api_key');
     const binanceApiSecret = localStorage.getItem('binance_api_secret');
 
@@ -56,6 +60,7 @@ export function useBrokerSync(userId: string | undefined) {
       angel: { available: 0, utilized: 0 },
       zerodha: { available: 0, utilized: 0 },
       kotak: { available: 0, utilized: 0 },
+      fyers: { available: 0, utilized: 0 },
       binance: { available: 0, utilized: 0 },
       totalAvailable: 0
     };
@@ -456,6 +461,63 @@ export function useBrokerSync(userId: string | undefined) {
       }
     }
 
+    // 8. Fetch FYERS API v3
+    if (fyersAppId && fyersToken) {
+      try {
+        const fyHeaders = {
+          Accept: 'application/json',
+          Authorization: `${fyersAppId.trim()}:${fyersToken.trim()}`,
+        };
+        const [fundsRes, holdingsRes, ordersRes] = await Promise.all([
+          proxyFetch('/api/fyers/funds', { headers: fyHeaders }),
+          proxyFetch('/api/fyers/holdings', { headers: fyHeaders }),
+          proxyFetch('/api/fyers/orders', { headers: fyHeaders }),
+        ]);
+
+        if (fundsRes.ok) {
+          const fData = await fundsRes.json();
+          const list = Array.isArray(fData?.fund_limit) ? fData.fund_limit : [];
+          const availRow = list.find((r: any) => Number(r.id) === 10 || /available balance/i.test(String(r.title || '')));
+          const usedRow = list.find((r: any) => Number(r.id) === 2 || /utilized amount/i.test(String(r.title || '')));
+          fundsState.fyers.available = parseFloat(availRow?.equityAmount || 0);
+          fundsState.fyers.utilized = parseFloat(usedRow?.equityAmount || 0);
+        }
+
+        if (holdingsRes.ok) {
+          const hData = await holdingsRes.json();
+          const list = Array.isArray(hData?.holdings) ? hData.holdings : [];
+          list.forEach((h: any) => {
+            const rawSym = String(h.symbol || '').trim();
+            const sym = rawSym.replace(/^[A-Z]+:/, '').replace(/-EQ$/i, '') || rawSym;
+            const qty = parseFloat(h.remainingQuantity ?? h.quantity ?? 0);
+            if (sym && qty > 0) {
+              allHoldings.push({
+                id: `fyers_${rawSym || sym}`,
+                userId,
+                type: 'stock',
+                symbol: sym,
+                name: rawSym || sym,
+                buyPrice: parseFloat(h.costPrice || 0),
+                quantity: qty,
+                buyDate: new Date().toISOString().split('T')[0],
+                assetClass: 'Equity',
+                broker: 'FYERS',
+                isAutoSynced: true,
+              });
+            }
+          });
+        }
+
+        if (ordersRes.ok) {
+          const oData = await ordersRes.json();
+          const list = Array.isArray(oData?.orderBook) ? oData.orderBook : [];
+          if (list.length) allOrders.push(...list);
+        }
+      } catch (err) {
+        console.error("FYERS sync error:", err);
+      }
+    }
+
     const binanceInr = fundsState.binance.available * 88;
     fundsState.totalAvailable =
       fundsState.upstox.available +
@@ -464,6 +526,7 @@ export function useBrokerSync(userId: string | undefined) {
       fundsState.angel.available +
       fundsState.zerodha.available +
       fundsState.kotak.available +
+      fundsState.fyers.available +
       binanceInr;
 
     setBrokerHoldings(allHoldings);
@@ -485,6 +548,7 @@ export function useBrokerSync(userId: string | undefined) {
         angel: { available: 0, utilized: 0 },
         zerodha: { available: 0, utilized: 0 },
         kotak: { available: 0, utilized: 0 },
+        fyers: { available: 0, utilized: 0 },
         binance: { available: 0, utilized: 0 },
         totalAvailable: 0
       });

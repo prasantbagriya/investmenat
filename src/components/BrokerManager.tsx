@@ -80,6 +80,8 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
 
   const [binanceApiKey, setBinanceApiKey] = useState(localStorage.getItem('binance_api_key') || '');
   const [binanceApiSecret, setBinanceApiSecret] = useState(localStorage.getItem('binance_api_secret') || '');
+  const [showBinanceKey, setShowBinanceKey] = useState(false);
+  const [showBinanceSecret, setShowBinanceSecret] = useState(false);
   const [binanceLoading, setBinanceLoading] = useState(false);
   const [binanceFunds, setBinanceFunds] = useState<any[]>([]);
   const [binanceError, setBinanceError] = useState('');
@@ -837,25 +839,30 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     }
   };
 
-  // -- BINANCE DATA FETCHING --
+  // -- BINANCE DATA FETCHING (only on mount/vault restore — never while typing) --
+  const binanceInitFetched = useRef(false);
   useEffect(() => {
-    if (binanceApiKey && binanceApiSecret) {
-      fetchBinanceData();
+    const savedKey = (localStorage.getItem('binance_api_key') || '').trim();
+    const savedSecret = (localStorage.getItem('binance_api_secret') || '').trim();
+    if (!binanceInitFetched.current && savedKey && savedSecret) {
+      binanceInitFetched.current = true;
+      fetchBinanceData(savedKey, savedSecret, false);
     }
-  }, [binanceApiKey, binanceApiSecret]);
+  }, [vaultMeta.binance]);
 
-  const fetchBinanceData = async (key = binanceApiKey, secret = binanceApiSecret) => {
+  const fetchBinanceData = async (key = binanceApiKey, secret = binanceApiSecret, showToast = true) => {
     if (!key.trim() || !secret.trim()) return;
     setBinanceLoading(true);
     setBinanceError('');
     try {
       const balances = await getBinanceAccountBalances(key.trim(), secret.trim());
       setBinanceFunds(balances);
+      setBinanceError('');
     } catch (err: any) {
       console.error(err);
       const msg = err?.message || 'Error fetching Binance data';
       setBinanceError(msg);
-      toast.error(msg);
+      if (showToast) toast.error(msg);
     } finally {
       setBinanceLoading(false);
     }
@@ -868,17 +875,30 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
       toast.error('Please enter both Binance API Key and Secret');
       return;
     }
-    localStorage.setItem('binance_api_key', key);
-    localStorage.setItem('binance_api_secret', secret);
-    setBinanceApiKey(key);
-    setBinanceApiSecret(secret);
-    const synced = await saveBrokerVault('binance', { apiKey: key, apiSecret: secret });
-    toast.success(
-      synced
-        ? 'Binance keys encrypted server vault mein save ho gaye (PC + phone sync)!'
-        : 'Binance keys browser mein save hui (server vault sync ke liye owner Google login karein).'
-    );
-    fetchBinanceData(key, secret);
+    setBinanceLoading(true);
+    setBinanceError('');
+    try {
+      // Verify with Binance FIRST — never save invalid keys or show a false green toast
+      const balances = await getBinanceAccountBalances(key, secret);
+      setBinanceFunds(balances);
+      localStorage.setItem('binance_api_key', key);
+      localStorage.setItem('binance_api_secret', secret);
+      setBinanceApiKey(key);
+      setBinanceApiSecret(secret);
+      const synced = await saveBrokerVault('binance', { apiKey: key, apiSecret: secret });
+      toast.success(
+        synced
+          ? `Binance connected (${balances.length} assets) & encrypted server vault mein save ho gaya!`
+          : `Binance connected (${balances.length} assets) locally saved.`
+      );
+    } catch (err: any) {
+      const msg = err?.message || 'Binance verification failed';
+      setBinanceFunds([]);
+      setBinanceError(msg);
+      toast.error(msg);
+    } finally {
+      setBinanceLoading(false);
+    }
   };
 
   // -- ZERODHA DATA FETCHING --
@@ -2201,23 +2221,48 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
               <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
                 <div>
                   <label className="text-xs font-bold text-slate-900 block mb-1">API Key</label>
-                  <input
-                    type="password"
-                    value={binanceApiKey}
-                    onChange={(e) => setBinanceApiKey(e.target.value)}
-                    placeholder="Enter Binance API Key"
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-yellow-400 font-mono tabular-nums"
-                  />
+                  <div className="relative flex items-center">
+                    <input
+                      type={showBinanceKey ? 'text' : 'password'}
+                      value={binanceApiKey}
+                      onChange={(e) => setBinanceApiKey(e.target.value)}
+                      placeholder="64-character Binance API Key"
+                      className="w-full pl-3 pr-10 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-yellow-400 font-mono tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowBinanceKey((v) => !v)}
+                      className="absolute right-2 p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
+                      title={showBinanceKey ? 'Hide API Key' : 'Show API Key'}
+                    >
+                      {showBinanceKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
+                  {binanceApiKey.trim().length > 0 && !/^[A-Za-z0-9]{64}$/.test(binanceApiKey.trim()) && (
+                    <p className="mt-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 tabular-nums">
+                      Binance live API Key usually 64 alphanumeric characters ki hoti hai (abhi: {binanceApiKey.trim().length} chars). Check karein poori key paste hui hai aur Secret ke saath swap nahi hui.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="text-xs font-bold text-slate-900 block mb-1">API Secret</label>
-                  <input
-                    type="password"
-                    value={binanceApiSecret}
-                    onChange={(e) => setBinanceApiSecret(e.target.value)}
-                    placeholder="Enter Binance API Secret"
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-yellow-400 font-mono tabular-nums"
-                  />
+                  <div className="relative flex items-center">
+                    <input
+                      type={showBinanceSecret ? 'text' : 'password'}
+                      value={binanceApiSecret}
+                      onChange={(e) => setBinanceApiSecret(e.target.value)}
+                      placeholder="64-character Binance API Secret"
+                      className="w-full pl-3 pr-10 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-yellow-400 font-mono tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowBinanceSecret((v) => !v)}
+                      className="absolute right-2 p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
+                      title={showBinanceSecret ? 'Hide API Secret' : 'Show API Secret'}
+                    >
+                      {showBinanceSecret ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="pt-2 flex flex-col sm:flex-row gap-2">

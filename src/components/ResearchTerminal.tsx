@@ -21,8 +21,6 @@ const TABS = [
   { id: 'fundamentals' as TabId, label: 'Fundamental Details', icon: Building2, color: 'text-slate-900', desc: 'View company profile, financials, and key metrics.' },
   { id: 'calendar' as TabId, label: 'Economic Calendar', icon: CalendarDays, color: 'text-slate-900', desc: 'Track global economic events and indicators.' },
   { id: 'news' as TabId, label: 'Market News', icon: Newspaper, color: 'text-slate-900', desc: 'Get the latest top stories and market news globally.' },
-  { id: 'options' as TabId, label: 'Option Chain', icon: BarChart2, color: 'text-slate-900', desc: 'Analyze strike prices, open interest, and LTP for options.' },
-  { id: 'order' as TabId, label: 'Order Execution', icon: Zap, color: 'text-slate-900', desc: 'Place buy and sell orders directly to your Upstox account.' },
   { id: 'portfolio' as TabId, label: 'Portfolio Analytics', icon: PieChart, color: 'text-slate-900', desc: 'Visualize your holdings distribution and exposure.' },
   { id: 'heatmap' as TabId, label: 'Market Heatmap', icon: Globe, color: 'text-slate-900', desc: 'Spot top gainers and losers in the market at a glance.' },
   { id: 'pnl' as TabId, label: 'P&L Tracker', icon: TrendingUp, color: 'text-slate-900', desc: 'Track your realized and unrealized profit & loss over time.' },
@@ -169,12 +167,15 @@ interface ResearchTerminalProps {
 export default function ResearchTerminal({ userSettings, onUpdateSettings, livePrices = {}, holdings = [] }: ResearchTerminalProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const VALID_TABS: TabId[] = ['dashboard', 'candlestick', 'options', 'portfolio', 'heatmap', 'fundamentals', 'pnl', 'calendar', 'news', 'order'];
+  const [mwsChartQuery, setMwsChartQuery] = useState('');
+  const VALID_TABS: TabId[] = ['dashboard', 'candlestick', 'portfolio', 'heatmap', 'fundamentals', 'pnl', 'calendar', 'news'];
   const [activeTab, setActiveTabState] = useState<TabId>(() => {
     try {
       const qTab = new URLSearchParams(window.location.search).get('tab') as TabId | null;
+      if (qTab === 'options' || qTab === 'order') return 'candlestick';
       if (qTab && VALID_TABS.includes(qTab)) return qTab;
       const saved = sessionStorage.getItem('mws_research_active_tab') as TabId | null;
+      if (saved === 'options' || saved === 'order') return 'candlestick';
       if (saved && VALID_TABS.includes(saved)) {
         return saved;
       }
@@ -182,9 +183,18 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
     return 'dashboard';
   });
   useEffect(() => {
-    const qTab = new URLSearchParams(location.search).get('tab') as TabId | null;
-    if (qTab && VALID_TABS.includes(qTab)) {
-      setActiveTabState(qTab);
+    const qTab = new URLSearchParams(location.search).get('tab');
+    if (qTab === 'options') {
+      setMwsChartQuery('&panel=options');
+      setActiveTabState('candlestick');
+      try { sessionStorage.setItem('mws_research_active_tab', 'candlestick'); } catch {}
+    } else if (qTab === 'order') {
+      setMwsChartQuery('&right=trade');
+      setActiveTabState('candlestick');
+      try { sessionStorage.setItem('mws_research_active_tab', 'candlestick'); } catch {}
+    } else if (qTab && VALID_TABS.includes(qTab as TabId)) {
+      setMwsChartQuery('');
+      setActiveTabState(qTab as TabId);
       try { sessionStorage.setItem('mws_research_active_tab', qTab); } catch {}
     }
   }, [location.search]);
@@ -986,7 +996,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 {/* Exact MWS Charts App */}
                 <div className="flex-1 flex flex-col h-full bg-[#0f0f0f] overflow-hidden relative">
                   <iframe
-                    src="/mws-charts/index.html?v=62"
+                    src={`/mws-charts/index.html?v=63${mwsChartQuery}`}
                     title="MWS Charts"
                     className="w-full h-full border-0 block"
                     allow="fullscreen"
@@ -1040,7 +1050,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             heatmapView === 'matrix' ? (
               <div className="w-full h-[calc(100dvh-112px)] min-h-[480px] bg-white overflow-hidden">
                 <iframe
-                  src="/mws-charts/index.html?v=62&panel=heatmap"
+                  src="/mws-charts/index.html?v=63&panel=heatmap"
                   title="Multi-Param Heatmap"
                   className="w-full h-full border-0 block"
                 />

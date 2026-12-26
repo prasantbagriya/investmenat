@@ -368,8 +368,9 @@ input[type=color].swatch { background: none; } input[type=color]::-webkit-color-
   #bottom .bt-body { height: min(var(--bottomh, 280px), 46dvh); padding-bottom: env(safe-area-inset-bottom, 0px); overflow-x: auto; }
   .broker-grid, .tvp-grid { grid-template-columns: 1fr !important; }
   .broker-scroll, .ad-table-wrap, .pa-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .tvp-head { flex-wrap: wrap; gap: 6px; }
-  .tvp-head .tvp-note { width: 100%; order: 3; }
+  .tvp-head { height: auto !important; min-height: 40px; flex-wrap: wrap; gap: 6px 8px; padding: 6px 10px !important; overflow: visible !important; }
+  .tvp-head .tvp-vsep { display: none; }
+  .tvp-head .tvp-note { width: 100%; order: 3; padding: 2px 2px 0; line-height: 1.35; }
 }
 /* menus */
 .pop { background: var(--bg2); border: 0; border-radius: 6px; box-shadow: var(--shadow); padding: 6px 0; min-width: 220px; font-size: 14px; }

@@ -176,9 +176,9 @@ export default {
     const brokerBtn = h('button', {
       type: 'button',
       class: 'icon-btn ai-broker-btn',
-      title: 'Link broker account',
-      'aria-label': 'Link broker account',
-      onclick: () => app.openRight?.('brokers'),
+      title: 'Broker account',
+      'aria-label': 'Broker account',
+      onclick: () => app.openBottom?.('broker'),
     });
     brokerBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 10.5l3-3"/><path d="M6.2 12.8l-1.1 1.1a2.6 2.6 0 0 1-3.7-3.7l2.2-2.2a2.6 2.6 0 0 1 3.7 0"/><path d="M11.8 5.2l1.1-1.1a2.6 2.6 0 0 1 3.7 3.7l-2.2 2.2a2.6 2.6 0 0 1-3.7 0"/></svg>';
     const closeBtn = h('button', {

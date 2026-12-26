@@ -15,7 +15,7 @@ import { tfSeconds, toArrays, tfLabel } from './feed.js';
 const toHexColor = c => { if (!c) return '#2962ff'; if (c.startsWith('#')) return c.slice(0, 7); const m = c.match(/[\d.]+/g); return m ? '#' + m.slice(0, 3).map(x => (+x).toString(16).padStart(2, '0')).join('') : '#2962ff'; };
 const LINK_BROKER_ICON = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 10.5l3-3"/><path d="M6.2 12.8l-1.1 1.1a2.6 2.6 0 0 1-3.7-3.7l2.2-2.2a2.6 2.6 0 0 1 3.7 0"/><path d="M11.8 5.2l1.1-1.1a2.6 2.6 0 0 1 3.7 3.7l-2.2 2.2a2.6 2.6 0 0 1-3.7 0"/></svg>';
 const tfShort = tf => { const n = parseInt(tf), u = tf.slice(-1); return u === 'm' ? n + 'm' : u === 'H' ? n + 'h' : u === 's' ? n + 's' : n === 1 ? u : n + u; };
-import { PANELS } from './panels/index.js?v=62';
+import { PANELS } from './panels/index.js?v=63';
 import { leg as chargeLeg } from './charges.js';
 import { orderTypeAt, roundTick, qtyStep, fmtQty, isGlobal } from './paper-math.js';
 import { scriptToIndicatorDef } from '../quant/script/interp.js';
@@ -88,6 +88,8 @@ class App extends Emitter {
       await this.openBottom('heatmap');
       return;
     }
+    const bootBottom = qpBoot.get('panel');
+    const bootRight = qpBoot.get('right');
     live.connect();
     live.on('status', () => this.renderStatus());
     live.on('alert', m => this.onAlert(m));
@@ -105,6 +107,12 @@ class App extends Emitter {
     this.on('symbol', alertLines); this.on('alerts', alertLines); this.on('alert', alertLines);
     this.initTrading();
     await this.loadWorkspace();
+    if (bootBottom && PANELS.some((x) => x.id === bootBottom && x.area === 'bottom')) {
+      setTimeout(() => { this.openBottom(bootBottom); }, 120);
+    }
+    if (bootRight && PANELS.some((x) => x.id === bootRight && x.area === 'right')) {
+      setTimeout(() => { this.openRight(bootRight); }, 140);
+    }
     setInterval(() => { this.renderStatus(); for (const c of this.cells) if (c.chart.meta.intraday) c.chart.invalidate(); }, 1000);
     const ds = me.data_source || {};
     if (ds.warning) toast(ds.warning + ' (Broker account tab → Connection)', 'warn', 9000);
@@ -184,7 +192,7 @@ class App extends Emitter {
       <button class="tb-btn${fs ? ' on' : ''}" data-a="full" title="${fs ? 'Exit fullscreen mode (Esc)' : 'Fullscreen mode (Shift+F)'}">${fs ? FS_EXIT : ICON.full}</button>
       <button class="tb-btn" data-a="snap" title="Take a snapshot">${ICON.camera}</button>
       <button class="tb-btn" data-a="theme" title="Dark / light theme">${ICON.theme}</button>
-      <button class="tb-btn${this.rightOpen === 'brokers' ? ' on' : ''}" data-a="brokers" title="Link broker account" aria-label="Link broker account">${LINK_BROKER_ICON}</button>
+      <button class="tb-btn${this.bottomOpen === 'broker' ? ' on' : ''}" data-a="brokers" title="Broker account" aria-label="Broker account">${LINK_BROKER_ICON}</button>
       <button class="tb-btn outline" data-a="trade" title="Paper trading order ticket">Trade</button></div>`;
     tb.onclick = e => {
       if (tb._tfWheelFired) { tb._tfWheelFired = false; return; }
@@ -302,7 +310,7 @@ class App extends Emitter {
       addsym: () => D.compare(c), interval: () => D.interval(c, anchor), type: () => D.chartType(c, anchor), indicators: () => D.indicators(c),
       templates: () => this.templatesMenu(anchor), alert: () => D.alert(c), replay: () => this.toggleReplay(),
       undo: () => this.doUndo(), redo: () => this.doRedo(), layout: () => this.layoutMenu(anchor), save: () => this.workspaceMenu(anchor),
-      palette: () => D.palette(), brokers: () => this.openRight(this.rightOpen === 'brokers' ? null : 'brokers'), trade: () => this.openRight('trade'),
+      palette: () => D.palette(), brokers: () => this.openBottom(this.bottomOpen === 'broker' ? null : 'broker'), trade: () => this.openRight('trade'),
       snap: () => this.snapshot(anchor), theme: () => this.setTheme(this.theme === 'dark' ? 'light' : 'dark'), settings: () => D.chartSettings(c),
       full: () => this.toggleFullscreen(),
       user: () => menu(anchor, [{ html: `<span class="brand-menu">${brandIcon()}${brandText()}</span>` }, { sep: 1 }, { head: this.user.email }, { label: 'Account & broker', icon: 'user', action: () => D.account() }, { label: 'Keyboard shortcuts', icon: 'keyboard', action: () => D.shortcuts() },
@@ -426,7 +434,7 @@ class App extends Emitter {
     const r = document.getElementById('right');
     if (this.rightOpen && this.rightOpen !== id) this.panels[this.rightOpen]?.hooks?.hide?.();
     this.rightOpen = id; r.classList.toggle('open', !!id); this.renderStrip();
-    document.querySelector('#topbar [data-a="brokers"]')?.classList.toggle('on', id === 'brokers');
+    document.querySelector('#topbar [data-a="brokers"]')?.classList.toggle('on', id === 'broker');
     try {
       if (window.parent && window.parent !== window) {
         window.parent.postMessage({ type: 'INVESTMANT_OVERLAY_STATE', rightOpen: Boolean(id), panel: id || '' }, window.location.origin);
@@ -451,6 +459,7 @@ class App extends Emitter {
     if (this.bottomOpen && this.bottomOpen !== id) this.panels[this.bottomOpen]?.hooks?.hide?.();
     if (!id) { b.classList.add('collapsed'); this.panels[this.bottomOpen]?.hooks?.hide?.(); this.renderStrip(); for (const c of this.cells) c.chart.resize(); return; }
     this.bottomOpen = id; b.classList.remove('collapsed'); this.renderStrip();
+    document.querySelector('#topbar [data-a="brokers"]')?.classList.toggle('on', id === 'broker');
     await this.mountPanel(PANELS.find(x => x.id === id), document.getElementById('bottom-body'));
     for (const c of this.cells) c.chart.resize();
   }
@@ -810,7 +819,7 @@ class App extends Emitter {
       ...(price ? [{ label: `Add alert on ${sym} at ${P}`, icon: 'alert', key: '⌥ A', action: () => this.dialogs.alert(cell, { kind: 'price', op: 'cross', value: price }) },
         ...this.tradeMenuItems(cell, h.price),
         { label: `Draw horizontal line at ${P}`, icon: 'Lines', key: '⌥ H', action: () => { this.history(cell); dm.store.add({ id: util.uid('d'), tool: 'hline', symbol: cell.ins.key, pts: [{ t: h.t, p: price }], style: { color: '#2962ff', width: 1, dash: 'solid' }, locked: false, hidden: false }); dm.emit('commit'); } }, { sep: 1 }] : []),
-      { label: 'Object tree', icon: 'objects', action: () => this.openRight('objects') },
+      { label: 'Chart assistant', icon: 'ai', action: () => this.openRight('ai') },
       { label: 'Chart template', icon: 'palette', action: () => this.templatesMenu(e) },
       { sep: 1 },
       { label: `Remove ${nInd} indicator${nInd === 1 ? '' : 's'}`, icon: 'trash', disabled: !nInd, action: () => { this.history(cell); for (const id of [...ch.indicators.keys()]) ch.removeIndicator(id); } },

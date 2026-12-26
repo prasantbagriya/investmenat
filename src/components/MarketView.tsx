@@ -532,27 +532,6 @@ export default function MarketView() {
         </div>
       </div>
 
-      {/* Quick Cross-Market Strip */}
-      <div className="flex gap-1.5 overflow-x-auto scrollbar-hide pb-0.5">
-        {['NIFTY 50', 'RELIANCE', 'XAUUSD (Gold)', 'EURUSD', 'BTCUSDT', 'ETHUSDT', 'AAPL', 'NVDA', 'SPY (S&P 500)', 'Nikkei 225'].map((lbl) => {
-          const item = INSTRUMENTS.find((x) => x.label === lbl);
-          if (!item) return null;
-          const active = selected.key === item.key;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => selectInstrument(item)}
-              className={`shrink-0 whitespace-nowrap h-7 px-2.5 rounded-[6px] text-[12px] border transition-colors cursor-pointer ${
-                active ? 'bg-[#131722] text-white border-[#131722] font-medium' : 'bg-white text-[#6a6d78] border-[#e0e3eb] hover:text-[#131722] hover:bg-[#f0f3fa]'
-              }`}
-            >
-              {lbl}
-            </button>
-          );
-        })}
-      </div>
-
       {errorMsg && (
         <div className="bg-[#f23645]/8 text-[#f23645] border border-[#f23645]/25 rounded-[6px] px-3 py-2 text-[12.5px] flex items-center gap-2">
           <AlertTriangle size={15} className="shrink-0" />

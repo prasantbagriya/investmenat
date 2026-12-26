@@ -134,6 +134,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   const [growwOrders, setGrowwOrders] = useState<any[]>([]);
   const [growwLoading, setGrowwLoading] = useState(false);
   const [growwProxyLive, setGrowwProxyLive] = useState<boolean | null>(null);
+  const [growwAuthMode, setGrowwAuthMode] = useState<'token' | 'approval' | 'totp'>('token');
   const [dhanProxyLive, setDhanProxyLive] = useState<boolean | null>(null);
   const [kiteProxyLive, setKiteProxyLive] = useState<boolean | null>(null);
   const [growwSessionOk, setGrowwSessionOk] = useState<boolean | null>(null);
@@ -1214,61 +1215,28 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   const liveProxiesCount = [upstoxAnalyticsLive, growwProxyLive, dhanProxyLive, kiteProxyLive, angelProxyLive, web3ProxyLive].filter(Boolean).length;
 
   return (
-    <div className="space-y-4">
-      
-      {/* Dashboard-Matched Compact Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="p-2 bg-slate-100 text-slate-900 rounded-lg border border-slate-200/70 shrink-0">
-            <Building2 size={18} />
+    <div
+      className="space-y-3 text-[#131722]"
+      style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif' }}
+    >
+      {/* Unified TradingView-Style Header + Underline Broker Tabs */}
+      <div className="bg-white border border-[#e0e3eb] rounded-[6px] overflow-hidden">
+        <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#e0e3eb]">
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+            <h1 className="text-[15px] font-semibold text-[#131722] leading-tight">Brokers</h1>
+            <span className="text-[12px] text-[#6a6d78] tabular-nums">
+              {connectedBrokersCount}/6 linked · {liveProxiesCount}/6 proxies · {vaultedBrokersCount}/6 vaulted
+            </span>
           </div>
-          <div className="min-w-0">
-            <h1 className="text-base font-semibold text-slate-900 tracking-tight leading-tight">Broker API Center</h1>
-            <p className="text-xs text-slate-600 truncate">Indian equities, F&amp;O, Forex &amp; Crypto API connections.</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
           <Link
             to="/terminal"
-            className="text-xs font-medium px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded-lg transition-colors whitespace-nowrap"
+            className="inline-flex items-center h-7 px-2.5 bg-[#131722] hover:bg-[#1e222d] text-white text-[12px] font-medium rounded-[5px] transition-colors whitespace-nowrap"
           >
             Open Chart
           </Link>
         </div>
-      </div>
 
-      {/* Dashboard-Style KPI Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-slate-900 text-white rounded-xl p-4 border border-slate-800 flex flex-col justify-between">
-          <span className="text-xs font-medium text-slate-400">Connected Brokers</span>
-          <div className="text-2xl font-semibold tracking-tight font-mono tabular-nums mt-1">{connectedBrokersCount} / 6</div>
-          <span className="text-[11px] text-slate-400 mt-2 truncate">
-            {brokerItems.filter((b) => b.connected).map((b) => b.label).join(', ') || 'No active links'}
-          </span>
-        </div>
-
-        <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">
-          <span className="text-xs font-medium text-slate-600">Cloud Proxies Live</span>
-          <div className="text-2xl font-semibold text-slate-900 font-mono tabular-nums mt-1">{liveProxiesCount} / 6</div>
-          <span className="text-[11px] text-slate-500 mt-2">Upstox · Groww · Dhan · Kite · Angel · Binance</span>
-        </div>
-
-        <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">
-          <span className="text-xs font-medium text-slate-600">Server Vault Sync</span>
-          <div className="text-2xl font-semibold text-slate-900 font-mono tabular-nums mt-1">{vaultedBrokersCount} / 6</div>
-          <span className="text-[11px] text-slate-500 mt-2">AES-256-GCM · PC + Phone</span>
-        </div>
-
-        <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">
-          <span className="text-xs font-medium text-slate-600">Daily Reset (IST)</span>
-          <div className="text-sm font-semibold text-slate-900 font-mono tabular-nums mt-2">03:30 / 06:00</div>
-          <span className="text-[11px] text-slate-500 mt-2">Upstox 3:30 AM · Groww 6:00 AM</span>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-        {/* Monochrome Slate Sidebar Nav (horizontal pills on mobile, vertical rail on desktop) */}
-        <div className="md:col-span-3 bg-white rounded-xl p-1.5 sm:p-2 border border-slate-200 flex flex-row md:flex-col gap-1 overflow-x-auto scrollbar-hide">
+        <nav className="flex items-center gap-0 overflow-x-auto scrollbar-hide px-2" aria-label="Brokers">
           {brokerItems.map((b) => {
             const isActive = activeTab === b.id;
             return (
@@ -1276,38 +1244,27 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                 key={b.id}
                 type="button"
                 onClick={() => setActiveTab(b.id)}
-                className={`shrink-0 flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer whitespace-nowrap md:w-full ${
+                className={`shrink-0 inline-flex items-center gap-2 px-3 h-10 text-[13px] border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                   isActive
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-800 hover:bg-slate-100'
+                    ? 'border-[#131722] text-[#131722] font-semibold'
+                    : 'border-transparent text-[#6a6d78] hover:text-[#131722] font-medium'
                 }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className={`w-6 h-6 rounded-md flex items-center justify-center font-semibold text-xs shrink-0 ${
-                    isActive ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-900 border border-slate-200'
-                  }`}>
-                    {b.code}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-medium leading-tight">{b.label}</div>
-                    <div className={`hidden md:block text-[11px] leading-tight mt-0.5 ${isActive ? 'text-slate-300' : 'text-slate-500'}`}>
-                      {b.sub}
-                    </div>
-                  </div>
-                </div>
                 <span
                   className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                    b.connected ? 'bg-emerald-500' : isActive ? 'bg-slate-500' : 'bg-slate-300'
+                    b.connected ? 'bg-[#089981]' : 'bg-[#d1d4dc]'
                   }`}
-                  title={b.connected ? 'Connected / Active' : 'Not connected'}
+                  aria-hidden="true"
                 />
+                <span>{b.label}</span>
               </button>
             );
           })}
-        </div>
+        </nav>
+      </div>
 
-        {/* Content Area */}
-        <div className="md:col-span-9 bg-white rounded-xl p-4 sm:p-5 border border-slate-200 min-h-[420px]">
+      {/* Content Area */}
+      <div className="bg-white rounded-[6px] border border-[#e0e3eb] p-4 sm:p-5 min-h-[380px]">
           
           {/* UPSTOX */}
           {activeTab === 'upstox' && (
@@ -1562,174 +1519,216 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
 
           {/* GROWW TRADE API */}
           {activeTab === 'groww' && (
-            <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 pb-3 border-b border-slate-100">
-                <div>
-                  <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
-                    Groww Trade API (v1.0)
-                  </h3>
-                  <p className="text-xs text-slate-700 leading-relaxed">
-                    Official Groww endpoints linked: Token Exchange (Approval SHA-256 & TOTP), User Detail, Holdings, Positions, Margins, Orders, Smart Orders (GTT/OCO), Live LTP/Quote/OHLC, Historical Candles, Expiries, Contracts & Option Chain Greeks. Sab credentials encrypted server vault mein save hote hain (daily expiry: 6:00 AM IST).
-                  </p>
+            <div className="space-y-5">
+              {/* Minimal single-line header */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e0e3eb]">
+                <div className="flex items-baseline gap-2 min-w-0">
+                  <h2 className="text-[15px] font-semibold text-[#131722]">Groww</h2>
+                  <span className="text-[12px] text-[#6a6d78]">Trade API v1.0 · resets 06:00 IST</span>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-3 text-[12px] shrink-0">
                   {growwProxyLive && (
-                    <span className="bg-slate-100 text-slate-800 text-xs font-medium px-2.5 py-1 rounded-lg flex items-center gap-1 border border-slate-200 whitespace-nowrap">
-                      <ShieldCheck size={12} className="text-emerald-600" /> Cloud REST Proxy Live
-                    </span>
+                    <span className="text-[#6a6d78]">Proxy live</span>
                   )}
-                  {growwSessionOk === true ? (
-                    <span className="bg-emerald-50 text-emerald-700 text-xs font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1 border border-emerald-200 whitespace-nowrap">
-                      <CheckCircle2 size={12} /> Connected
-                    </span>
-                  ) : (
-                    <span className="bg-amber-50 text-amber-700 text-xs font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1 border border-amber-200 whitespace-nowrap">
-                      <AlertCircle size={12} /> {growwSessionOk === false ? 'Expired / Error' : 'Not Connected'}
-                    </span>
-                  )}
+                  <span className={`inline-flex items-center gap-1.5 font-medium ${growwSessionOk === true ? 'text-[#089981]' : growwSessionOk === false ? 'text-[#f23645]' : 'text-[#6a6d78]'}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${growwSessionOk === true ? 'bg-[#089981]' : growwSessionOk === false ? 'bg-[#f23645]' : 'bg-[#d1d4dc]'}`} />
+                    {growwSessionOk === true ? 'Connected' : growwSessionOk === false ? 'Expired' : 'Not connected'}
+                  </span>
                 </div>
               </div>
 
-              <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-slate-900 block mb-1">Groww API Key</label>
-                    <input
-                      type="password"
-                      value={growwApiKey}
-                      onChange={(e) => setGrowwApiKey(e.target.value)}
-                      placeholder="Paste Groww API Key"
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums"
-                    />
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                {/* Left: Clean hairline auth form with mode switcher */}
+                <div className="lg:col-span-7 space-y-4">
+                  <div className="flex items-center gap-1 border-b border-[#e0e3eb]">
+                    {([
+                      ['token', 'Access token'],
+                      ['approval', 'Key + secret'],
+                      ['totp', 'TOTP'],
+                    ] as const).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setGrowwAuthMode(id)}
+                        className={`px-3 py-2 text-[12.5px] border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap ${
+                          growwAuthMode === id
+                            ? 'border-[#2962ff] text-[#131722] font-semibold'
+                            : 'border-transparent text-[#6a6d78] hover:text-[#131722] font-medium'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
                   </div>
-                  <div>
-                    <label className="text-xs font-bold text-slate-900 block mb-1">API Secret (Approval Flow)</label>
-                    <input
-                      type="password"
-                      value={growwApiSecret}
-                      onChange={(e) => setGrowwApiSecret(e.target.value)}
-                      placeholder="SHA-256 checksum auto-computed"
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums"
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleGrowwGenerateToken('approval')}
-                    disabled={growwLoading || vaultBusyBroker === 'groww'}
-                    className="px-3 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-medium text-xs rounded-xl transition-colors cursor-pointer"
-                  >
-                    Generate via Key + Secret
-                  </button>
-                  <input
-                    type="text"
-                    maxLength={6}
-                    value={growwTotp}
-                    onChange={(e) => setGrowwTotp(e.target.value.replace(/\D/g, ''))}
-                    placeholder="6-digit TOTP"
-                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleGrowwGenerateToken('totp')}
-                    disabled={growwLoading || vaultBusyBroker === 'groww'}
-                    className="px-3 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-medium text-xs rounded-xl transition-colors cursor-pointer"
-                  >
-                    Generate via TOTP
-                  </button>
-                </div>
 
-                <div className="pt-2 border-t border-slate-200">
-                  <label className="text-xs font-bold text-slate-900 block mb-1">OR: Paste Daily Access Token</label>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="password"
-                      value={growwToken}
-                      onChange={(e) => setGrowwToken(e.target.value)}
-                      placeholder="Bearer access token (expires 6:00 AM IST)"
-                      className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleSaveGrowwToken}
-                      disabled={growwLoading || vaultBusyBroker === 'groww'}
-                      className="px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-medium text-sm rounded-xl transition-colors whitespace-nowrap cursor-pointer"
-                    >
-                      Save Token
-                    </button>
-                    {(growwToken || growwApiKey || vaultMeta.groww) && (
+                  {growwAuthMode === 'token' && (
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block text-[12px] text-[#6a6d78] mb-1">Daily access token</label>
+                        <input
+                          type="password"
+                          value={growwToken}
+                          onChange={(e) => setGrowwToken(e.target.value)}
+                          placeholder="Paste Bearer access token"
+                          className="w-full h-9 px-3 bg-white border border-[#e0e3eb] focus:border-[#2962ff] rounded-[6px] text-[13px] font-mono tabular-nums text-[#131722] outline-none"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleSaveGrowwToken}
+                          disabled={growwLoading || vaultBusyBroker === 'groww'}
+                          className="h-9 px-4 bg-[#2962ff] hover:bg-[#1e53e5] disabled:opacity-60 text-white text-[13px] font-medium rounded-[6px] transition-colors cursor-pointer"
+                        >
+                          Save token
+                        </button>
+                        {(growwToken || growwApiKey || vaultMeta.groww) && (
+                          <button
+                            type="button"
+                            onClick={() => clearBrokerVault(
+                              'groww',
+                              ['groww_access_token', 'groww_api_key', 'groww_api_secret'],
+                              () => {
+                                setGrowwToken(''); setGrowwApiKey(''); setGrowwApiSecret(''); setGrowwTotp('');
+                                setGrowwProfile(null); setGrowwMargins(null); setGrowwHoldings([]);
+                                setGrowwPositions([]); setGrowwOrders([]); setGrowwSessionOk(null); setGrowwError('');
+                              },
+                              'Groww'
+                            )}
+                            disabled={vaultBusyBroker === 'groww'}
+                            className="h-9 px-3 text-[#f23645] hover:bg-[#f23645]/8 text-[13px] font-medium rounded-[6px] transition-colors cursor-pointer"
+                          >
+                            Disconnect
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {growwAuthMode === 'approval' && (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[12px] text-[#6a6d78] mb-1">API key</label>
+                          <input
+                            type="password"
+                            value={growwApiKey}
+                            onChange={(e) => setGrowwApiKey(e.target.value)}
+                            placeholder="Groww API key"
+                            className="w-full h-9 px-3 bg-white border border-[#e0e3eb] focus:border-[#2962ff] rounded-[6px] text-[13px] font-mono text-[#131722] outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[12px] text-[#6a6d78] mb-1">API secret</label>
+                          <input
+                            type="password"
+                            value={growwApiSecret}
+                            onChange={(e) => setGrowwApiSecret(e.target.value)}
+                            placeholder="Groww API secret"
+                            className="w-full h-9 px-3 bg-white border border-[#e0e3eb] focus:border-[#2962ff] rounded-[6px] text-[13px] font-mono text-[#131722] outline-none"
+                          />
+                        </div>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => clearBrokerVault(
-                          'groww',
-                          ['groww_access_token', 'groww_api_key', 'groww_api_secret'],
-                          () => {
-                            setGrowwToken(''); setGrowwApiKey(''); setGrowwApiSecret(''); setGrowwTotp('');
-                            setGrowwProfile(null); setGrowwMargins(null); setGrowwHoldings([]);
-                            setGrowwPositions([]); setGrowwOrders([]); setGrowwSessionOk(null); setGrowwError('');
-                          },
-                          'Groww'
-                        )}
-                        disabled={vaultBusyBroker === 'groww'}
-                        className="px-4 py-2 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-medium text-sm rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                        onClick={() => handleGrowwGenerateToken('approval')}
+                        disabled={growwLoading || vaultBusyBroker === 'groww'}
+                        className="h-9 px-4 bg-[#2962ff] hover:bg-[#1e53e5] disabled:opacity-60 text-white text-[13px] font-medium rounded-[6px] transition-colors cursor-pointer"
                       >
-                        Disconnect
+                        Generate session
                       </button>
-                    )}
-                  </div>
-                  {vaultMeta.groww && (
-                    <p className="mt-2 text-[11px] text-emerald-700 flex items-center gap-1 tabular-nums">
-                      <ShieldCheck size={12} /> Server vault mein saved (AES-256-GCM): {new Date(vaultMeta.groww).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
-                    </p>
+                    </div>
                   )}
+
+                  {growwAuthMode === 'totp' && (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[12px] text-[#6a6d78] mb-1">API key</label>
+                          <input
+                            type="password"
+                            value={growwApiKey}
+                            onChange={(e) => setGrowwApiKey(e.target.value)}
+                            placeholder="Groww API key"
+                            className="w-full h-9 px-3 bg-white border border-[#e0e3eb] focus:border-[#2962ff] rounded-[6px] text-[13px] font-mono text-[#131722] outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[12px] text-[#6a6d78] mb-1">6-digit TOTP</label>
+                          <input
+                            type="text"
+                            maxLength={6}
+                            value={growwTotp}
+                            onChange={(e) => setGrowwTotp(e.target.value.replace(/\D/g, ''))}
+                            placeholder="000000"
+                            className="w-full h-9 px-3 bg-white border border-[#e0e3eb] focus:border-[#2962ff] rounded-[6px] text-[13px] font-mono tabular-nums text-[#131722] outline-none"
+                          />
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleGrowwGenerateToken('totp')}
+                        disabled={growwLoading || vaultBusyBroker === 'groww'}
+                        className="h-9 px-4 bg-[#2962ff] hover:bg-[#1e53e5] disabled:opacity-60 text-white text-[13px] font-medium rounded-[6px] transition-colors cursor-pointer"
+                      >
+                        Verify TOTP
+                      </button>
+                    </div>
+                  )}
+
                   {growwError && (
-                    <p className="mt-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                    <p className="text-[12px] text-[#f23645] bg-[#f23645]/8 border border-[#f23645]/25 rounded-[6px] px-3 py-2">
                       {growwError}
                     </p>
                   )}
                 </div>
-              </div>
 
-              {(growwProfile || growwMargins || growwHoldings.length > 0 || growwOrders.length > 0 || growwPositions.length > 0) && (
-                <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="bg-white p-3 rounded-xl border border-slate-200">
-                      <label className="text-xs font-bold text-slate-700 block mb-1">UCC / Segments</label>
-                      <div className="text-sm font-semibold text-slate-950 font-mono tabular-nums">{growwProfile?.ucc || 'N/A'}</div>
-                      <div className="text-xs text-slate-600">{Array.isArray(growwProfile?.active_segments) ? growwProfile.active_segments.join(', ') : '-'}</div>
-                    </div>
-                    <div className="bg-white p-3 rounded-xl border border-slate-200">
-                      <label className="text-xs font-bold text-slate-700 block mb-1">Available Cash</label>
-                      <div className="text-lg font-semibold text-teal-700 tabular-nums">
-                        ₹{Number(growwMargins?.clear_cash ?? growwMargins?.net_margin_used ?? 0).toLocaleString('en-IN')}
+                {/* Right: Flat hairline Account Summary */}
+                <div className="lg:col-span-5 lg:border-l lg:border-[#e0e3eb] lg:pl-6 space-y-4">
+                  <div className="divide-y divide-[#e0e3eb] text-[13px] tabular-nums">
+                    {[
+                      ['UCC', growwProfile?.ucc || '—'],
+                      ['Segments', Array.isArray(growwProfile?.active_segments) && growwProfile.active_segments.length ? growwProfile.active_segments.join(', ') : '—'],
+                      ['Available cash', growwMargins ? `₹${Number(growwMargins?.clear_cash ?? growwMargins?.net_margin_used ?? 0).toLocaleString('en-IN')}` : '—'],
+                      ['Holdings', String(growwHoldings.length)],
+                      ['Positions', String(growwPositions.length)],
+                      ['Orders', String(growwOrders.length)],
+                      ['Vault synced', vaultMeta.groww ? new Date(vaultMeta.groww).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'],
+                    ].map(([k, v]) => (
+                      <div key={k} className="py-2 flex items-center justify-between gap-3">
+                        <span className="text-[#6a6d78]">{k}</span>
+                        <span className="font-medium text-[#131722] text-right truncate">{v}</span>
                       </div>
-                    </div>
-                    <div className="bg-white p-3 rounded-xl border border-slate-200">
-                      <label className="text-xs font-bold text-slate-700 block mb-1">Summary</label>
-                      <div className="text-xs text-slate-900 tabular-nums">Holdings: {growwHoldings.length} · Positions: {growwPositions.length} · Orders: {growwOrders.length}</div>
-                    </div>
+                    ))}
                   </div>
+
                   {growwOrders.length > 0 && (
-                    <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-1 max-h-40 overflow-y-auto">
-                      {growwOrders.map((o: any, i: number) => (
-                        <div key={i} className="flex justify-between items-center text-xs p-1.5 bg-slate-50 rounded-lg">
-                          <div>
-                            <span className="font-bold">{o.transaction_type}</span> {o.trading_symbol} · Qty {o.quantity} · <span className="text-slate-600">{o.order_status || o.status}</span>
+                    <div className="space-y-1.5 pt-2">
+                      <div className="text-[12px] font-medium text-[#6a6d78]">Recent orders</div>
+                      <div className="divide-y divide-[#e0e3eb] border-t border-b border-[#e0e3eb] max-h-40 overflow-y-auto">
+                        {growwOrders.map((o: any, i: number) => (
+                          <div key={i} className="flex justify-between items-center text-[12px] py-2 gap-2">
+                            <div className="truncate tabular-nums">
+                              <span className={o.transaction_type === 'BUY' ? 'text-[#089981] font-semibold' : 'text-[#f23645] font-semibold'}>{o.transaction_type}</span>{' '}
+                              <span className="font-medium text-[#131722]">{o.trading_symbol}</span>{' '}
+                              <span className="text-[#6a6d78]">×{o.quantity} · {o.order_status || o.status}</span>
+                            </div>
+                            {/^(OPEN|PENDING|NEW)$/i.test(String(o.order_status || o.status || '')) && o.groww_order_id && (
+                              <button
+                                type="button"
+                                onClick={() => handleCancelGrowwOrder(o.groww_order_id, o.segment || 'CASH')}
+                                className="shrink-0 text-[#f23645] hover:underline font-medium cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            )}
                           </div>
-                          {/^(OPEN|PENDING|NEW)$/i.test(String(o.order_status || o.status || '')) && o.groww_order_id && (
-                            <button
-                              type="button"
-                              onClick={() => handleCancelGrowwOrder(o.groww_order_id, o.segment || 'CASH')}
-                              className="px-2 py-1 text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg font-medium cursor-pointer"
-                            >Cancel</button>
-                          )}
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>
-              )}
+              </div>
             </div>
           )}
 
@@ -2679,7 +2678,6 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
             </div>
           )}
 
-        </div>
       </div>
     </div>
   );

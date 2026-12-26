@@ -146,14 +146,15 @@ export default function Header({
                 id="workspace-research-btn"
                 onClick={() => setCurrentWorkspace('research')}
                 to="/market"
-                className={`hidden md:flex shrink-0 items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                title="Research"
+                aria-label="Research"
+                className={`hidden md:flex shrink-0 items-center justify-center px-2 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   currentWorkspace === 'research'
                     ? 'bg-slate-900 text-white shadow-2xs'
                     : 'text-slate-900 hover:text-slate-900 hover:bg-white/60'
                 }`}
               >
-                <LineChart size={12} className={currentWorkspace === 'research' ? 'text-sky-400' : 'text-slate-900'} /> 
-                <span>Research</span>
+                <LineChart size={13} className={currentWorkspace === 'research' ? 'text-sky-400' : 'text-slate-900'} />
               </Link>
 
               <Link

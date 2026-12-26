@@ -149,6 +149,31 @@ export function renderSeries(ch, c, p, a, b) {
   const thin = bw < 3;
   let barCol = null;   // script barcolor() overrides (last visible indicator wins)
   if (!ch.hiddenIndicators) for (const inst of ch.indicators.values()) if (inst.visible && inst.result?.barcolor) barCol = inst.result.barcolor;
+  // Fast batched TradingView-style rendering (centered odd-pixel bodies & wicks split cleanly in ~4 draw calls!)
+  if (type === 'candles' || type === 'candle') {
+    let custom = false;
+    if (barCol) for (let i = a; i <= b; i++) if (barCol[i]) { custom = true; break; }
+    if (!custom && th.borderUp === th.up && th.borderDown === th.down && th.wickUp === th.up && th.wickDown === th.down) {
+      const oddW = thin ? 1 : Math.max(1, (Math.round(bw) | 1));
+      const half = Math.floor(oddW / 2);
+      const upPath = [], dnPath = [];
+      for (let i = a; i <= b; i++) {
+        const x = Math.round(X(i));
+        const yo = Y(d.open[i]), yh = Y(d.high[i]), yl = Y(d.low[i]), yc = Y(d.close[i]);
+        const top = Math.min(yo, yc), hh = Math.max(1, Math.abs(yo - yc));
+        (up(i) ? upPath : dnPath).push(x, yh, yl, top, hh);
+      }
+      for (const [arr, col] of [[upPath, th.up], [dnPath, th.down]]) {
+        if (!arr.length) continue;
+        c.strokeStyle = col; c.lineWidth = 1; c.beginPath();
+        for (let k = 0; k < arr.length; k += 5) { const x = arr[k] + 0.5; c.moveTo(x, arr[k + 1]); c.lineTo(x, arr[k + 2]); }
+        c.stroke();
+        c.fillStyle = col;
+        for (let k = 0; k < arr.length; k += 5) { c.fillRect(arr[k] - half, arr[k + 3], oddW, arr[k + 4]); }
+      }
+      return;
+    }
+  }
   for (let i = a; i <= b; i++) {
     const x = Math.round(X(i)), o = d.open[i], h = d.high[i], l = d.low[i], cl = d.close[i], isUp = up(i);
     const yo = Y(o), yh = Y(h), yl = Y(l), yc = Y(cl);
@@ -168,7 +193,8 @@ export function renderSeries(ch, c, p, a, b) {
     c.beginPath(); c.moveTo(x + 0.5, yh); c.lineTo(x + 0.5, yl); c.stroke();
     const top = Math.min(yo, yc), hh = Math.max(1, Math.abs(yo - yc));
     if (thin) { c.fillStyle = col; c.fillRect(x, top, 1, hh); continue; }
-    const xl = Math.round(x - w / 2), ww = Math.round(w);
+    const ww = Math.max(1, (Math.round(w) | 1));
+    const xl = x - Math.floor(ww / 2);
     if (type === 'hollow') {
       // hollow: close>open hollow; color by close vs previous close
       const pc = i > 0 ? d.close[i - 1] : o, colH = cl >= pc ? th.up : th.down;
@@ -214,5 +240,5 @@ function renderTPO(ch, c, p, a, b) {
       else { c.fillStyle = r.price === s.poc ? '#f59e0b' : inVA ? th.textStrong : th.text; c.fillText(r.letters, x0, y); }
     }
   }
-  c.font = '11px -apple-system, BlinkMacSystemFont, Trebuchet MS, Roboto, sans-serif';
+  c.font = '11px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 }

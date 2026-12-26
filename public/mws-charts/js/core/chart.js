@@ -14,7 +14,7 @@ export const THEMES = {
     volUp: 'rgba(8,153,129,0.3)', volDown: 'rgba(242,54,69,0.3)', cross: '#9598a1', crossLabel: '#131722',
     accent: '#2962ff', line: '#2962ff', watermark: 'rgba(19,23,34,0.05)', session: 'rgba(41,98,255,0.3)', bid: '#2962ff', ask: '#ff9800' },
 };
-export const FONT = '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif';
+export const FONT = '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 
 const SV = d => `<svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const EYE_SVG = SV('<path d="M1.5 9S4.5 3.5 9 3.5 16.5 9 16.5 9 13.5 14.5 9 14.5 1.5 9 1.5 9z"/><circle cx="9" cy="9" r="2.3"/>');
@@ -56,7 +56,9 @@ export class Chart extends Emitter {
     this.trading = null;         // paper-trading layer, set by app/trading-overlay.js
     this.demoOverlay = null;     // AI Demo trade analysis layer, set by autodemo/demoChartOverlay.js
     this.events = null;          // news & corporate events row, set by app/events-overlay.js
-    this._dirty = true; this._raf = 0; this.dpr = window.devicePixelRatio || 1;
+    this._dirty = true; this._raf = 0; this._topRaf = 0; this._momRaf = 0; this._zoomRaf = 0;
+    this._vpDirty = false; this._lastLegendHtml = ''; this._lastBadgesHtml = ''; this._zoomTarget = null;
+    this.dpr = window.devicePixelRatio || 1;
     this._build();
     this._ro = new ResizeObserver(() => this.resize());
     this._ro.observe(this.el);
@@ -115,7 +117,29 @@ export class Chart extends Emitter {
     });
   }
 
-  destroy() { this._ro.disconnect(); cancelAnimationFrame(this._raf); this.el.innerHTML = ''; this._h = {}; }
+  destroy() {
+    this._ro.disconnect();
+    cancelAnimationFrame(this._raf);
+    cancelAnimationFrame(this._topRaf);
+    cancelAnimationFrame(this._momRaf);
+    cancelAnimationFrame(this._zoomRaf);
+    this.el.innerHTML = ''; this._h = {};
+  }
+
+  _stopMotion() {
+    if (this._momRaf) { cancelAnimationFrame(this._momRaf); this._momRaf = 0; }
+    if (this._zoomRaf) { cancelAnimationFrame(this._zoomRaf); this._zoomRaf = 0; }
+    this._zoomTarget = null;
+  }
+
+  _scheduleTop() {
+    if (this._topRaf) return;
+    this._topRaf = requestAnimationFrame(() => {
+      this._topRaf = 0;
+      this._drawTop();
+      this._legend();
+    });
+  }
 
   resize() {
     const r = this.el.getBoundingClientRect();
@@ -384,7 +408,14 @@ export class Chart extends Emitter {
   }
 
   // ------------------------------------------------------------------ rendering
-  invalidate() { if (!this._raf) this._raf = requestAnimationFrame(() => { this._raf = 0; this.render(); }); }
+  invalidate(emitVp = false) {
+    if (emitVp) this._vpDirty = true;
+    if (!this._raf) this._raf = requestAnimationFrame(() => {
+      this._raf = 0;
+      this.render();
+      if (this._vpDirty) { this._vpDirty = false; this.emit('viewport', this.visibleRange()); }
+    });
+  }
 
   render() {
     if (!this.W) return;
@@ -402,7 +433,7 @@ export class Chart extends Emitter {
     const { from, to } = this.visibleRange();
     const a = Math.max(0, from - 1), b = Math.min(this.n - 1, to + 1);
     this._timeTicks = this._computeTimeTicks(a, b);
-    for (const p of this.panes) this._renderPane(c, p, a, b);
+    for (const p of this.panes) { p._ticks = this._priceTicks(p); this._renderPane(c, p, a, b); }
     this._renderTimeAxis(c);
     if (this.events) this.events.render(c);   // news & events icons just above the time axis (app/events-overlay.js)
     this._drawTop();
@@ -417,7 +448,7 @@ export class Chart extends Emitter {
     // grid
     if (this.settings.grid) {
       c.strokeStyle = th.grid; c.lineWidth = 1; c.beginPath();
-      for (const tk of this._priceTicks(p)) { const y = Math.round(this.yOf(p, tk)) + 0.5; c.moveTo(x0, y); c.lineTo(x0 + w, y); }
+      for (const tk of (p._ticks || this._priceTicks(p))) { const y = Math.round(this.yOf(p, tk)) + 0.5; c.moveTo(x0, y); c.lineTo(x0 + w, y); }
       if (this.settings.gridV) for (const t of this._timeTicks) { const x = Math.round(this.xOf(t.i)) + 0.5; c.moveTo(x, p.top); c.lineTo(x, p.top + p.height); }
       c.stroke();
     }
@@ -481,8 +512,9 @@ export class Chart extends Emitter {
     c.fillStyle = th.axisBg; c.fillRect(x, p.top, AXIS_W, p.height);
     c.fillStyle = th.border; c.fillRect(x, p.top, 1, p.height);
     c.fillStyle = th.text; c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = '12px ' + FONT;
-    for (const v of this._priceTicks(p)) { const y = this.yOf(p, v); if (y > p.top + 6 && y < p.top + p.height - 6) c.fillText(this.fmtAxis(p, v), x + 6, y); }
-    if (this.settings.leftAxis) { c.fillStyle = th.axisBg; c.fillRect(0, p.top, AXIS_W, p.height); c.fillStyle = th.text; c.textAlign = 'right'; for (const v of this._priceTicks(p)) { const y = this.yOf(p, v); if (y > p.top + 6 && y < p.top + p.height - 6) c.fillText(this.fmtAxis(p, v), AXIS_W - 6, y); } }
+    const ticks = p._ticks || this._priceTicks(p);
+    for (const v of ticks) { const y = this.yOf(p, v); if (y > p.top + 6 && y < p.top + p.height - 6) c.fillText(this.fmtAxis(p, v), x + 6, y); }
+    if (this.settings.leftAxis) { c.fillStyle = th.axisBg; c.fillRect(0, p.top, AXIS_W, p.height); c.fillStyle = th.text; c.textAlign = 'right'; for (const v of ticks) { const y = this.yOf(p, v); if (y > p.top + 6 && y < p.top + p.height - 6) c.fillText(this.fmtAxis(p, v), AXIS_W - 6, y); } }
     // last value labels
     const labels = [];
     if (p.id === 'main' && this.n) {
@@ -501,11 +533,11 @@ export class Chart extends Emitter {
       }
     }
     for (const L of labels) {
-      const y = this.yOf(p, L.v); if (y < p.top || y > p.top + p.height) continue;
-      const h = L.sub ? 30 : 17;
-      c.fillStyle = L.color; roundRect(c, x + 1, y - 8.5, AXIS_W - 2, h, 2); c.fill();
+      const y = Math.round(this.yOf(p, L.v)); if (y < p.top || y > p.top + p.height) continue;
+      const h = L.sub ? 31 : 19;
+      c.fillStyle = L.color; roundRect(c, x + 1, y - 9.5, AXIS_W - 2, h, 2); c.fill();
       c.fillStyle = '#fff'; c.textAlign = 'left'; c.fillText(L.text, x + 6, y);
-      if (L.sub) { c.font = '10px ' + FONT; c.fillText(L.sub, x + 6, y + 13); c.font = '12px ' + FONT; }
+      if (L.sub) { c.font = '10px ' + FONT; c.fillText(L.sub, x + 6, y + 14); c.font = '12px ' + FONT; }
     }
     if (p.id === 'main' && this.drawings && !this.hiddenDrawings) this.drawings.renderAxisLabels(c, p, x);
     if (p.id === 'main' && this.trading && !this.hiddenTrading) this.trading.renderAxisLabels(c, p, x);
@@ -718,7 +750,8 @@ export class Chart extends Emitter {
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     c.clearRect(0, 0, this.W, this.H);
     if (this.drawings) this.drawings.renderTop(c);
-    const h = this.hover; if (!h || this.settings.crosshair === 'none') return;
+    const h = this.hover;
+    if (!h || this.settings.crosshair === 'none' || (this._drag?.kind === 'pan' && this._drag.moved)) return;
     const x = h.snapX ?? h.x, y = h.snapY ?? h.y;
     c.strokeStyle = th.cross; c.lineWidth = 1; c.setLineDash(this.settings.crosshair === 'dot' ? [1, 3] : [4, 4]);
     c.beginPath();
@@ -768,6 +801,7 @@ export class Chart extends Emitter {
   }
 
   _down(e) {
+    this._stopMotion();
     try { this.top.setPointerCapture(e.pointerId); } catch (_) { /* */ }
     const h = this._hit(e);
     this._ptrs.set(e.pointerId, { x: h.x, y: h.y });
@@ -799,7 +833,7 @@ export class Chart extends Emitter {
     if (h.sep >= 0) { this._drag = { kind: 'sep', k: h.sep, y: h.y, h0: this.panes[h.sep].h, h1: this.panes[h.sep + 1].h }; return; }
     if (h.area === 'price') { this._drag = { kind: 'pscale', y: h.y, pane: h.pane, min: h.pane.min, max: h.pane.max }; h.pane.auto = false; return; }
     if (h.area === 'time') { this._drag = { kind: 'tscale', x: h.x, sp: this.view.spacing }; return; }
-    this._drag = { kind: 'pan', x: h.x, y: h.y, end: this.view.end, pane: h.pane, min: h.pane.min, max: h.pane.max, moved: false };
+    this._drag = { kind: 'pan', x: h.x, y: h.y, lastX: h.x, lastT: performance.now(), vx: 0, end: this.view.end, pane: h.pane, min: h.pane.min, max: h.pane.max, moved: false };
   }
   _move(e) {
     const h = this._hit(e);
@@ -838,12 +872,18 @@ export class Chart extends Emitter {
     }
     if (d?.kind === 'tscale') { this.view.spacing = clamp(d.sp * Math.exp((h.x - d.x) / 150), 0.5, 80); this._userView(); this.invalidate(); return; }
     if (d?.kind === 'pan') {
+      const now = performance.now();
+      const dt = Math.max(4, now - (d.lastT || now));
+      const instV = (h.x - (d.lastX ?? h.x)) / dt; // px / ms
+      d.vx = d.vx * 0.45 + instV * 0.55;
+      d.lastX = h.x; d.lastT = now;
       const dx = h.x - d.x; if (Math.abs(dx) > 2 || Math.abs(h.y - d.y) > 2) d.moved = true;
       this.view.end = clamp(d.end - dx / this.view.spacing, -5, this.n - 1 + 0.9 * this.plotW / this.view.spacing);
-      if (d.moved) this._userView();
+      if (d.moved) { this._userView(); this.plus.style.display = 'none'; }
       if (!d.pane.auto) { const dy = (h.y - d.y) / (d.pane.height * 0.84) * (d.max - d.min); d.pane.min = d.min + dy; d.pane.max = d.max + dy; }
       this.top.style.cursor = 'grabbing';
-      this.invalidate(); this.emit('viewport', this.visibleRange());
+      this.invalidate(true);
+      return;
     }
     this.hover = this._snap(h);
     const alh = h.area === 'plot' && (!this.drawings || ['cursor', 'cross', 'dot'].includes(this.drawings.tool)) ? alertAt(this._alertHit, h.x, h.y) : null;
@@ -852,7 +892,7 @@ export class Chart extends Emitter {
     if (this.drawings) this.drawings.hover(this.hover, e);
     if (h.pane?.id === 'main' && h.area === 'plot') { this._plusPrice = h.price; this.plus.style.display = 'grid'; this.plus.style.top = (h.y - 9) + 'px'; this.plus.style.left = (this.plotX0 + this.plotW - 22) + 'px'; }
     else if (h.area !== 'price') this.plus.style.display = 'none';
-    this._drawTop(); this._legend();
+    this._scheduleTop();
     this.emit('crosshair', h.area === 'plot' ? { t: this.indexToTime(h.i), price: h.pane?.id === 'main' ? h.price : null, i: h.i } : null);
   }
   _up(e) {
@@ -868,24 +908,67 @@ export class Chart extends Emitter {
     if (d?.kind === 'drawing') { this.drawings.pointerUp(this._snap(this._hit(e)), e); this.invalidate(); return; }
     if (d?.kind === 'trading') { this.trading.pointerUp(this._hit(e), e); this.invalidate(); return; }
     if (d?.kind === 'alert') { if (d.moved && d.a.price !== d.price0) this.emit('alertline', 'move', d.a, d.a.price, d.price0); else if (!d.moved && d.part === 'label') this.emit('alertline', 'edit', d.a); this.invalidate(); return; }
-    if (d?.kind === 'pan' && !d.moved) this.emit('click', this._hit(e), e);
+    if (d?.kind === 'pan' && !d.moved) { this.emit('click', this._hit(e), e); return; }
+    if (d?.kind === 'pan' && d.moved && Math.abs(d.vx) > 0.12 && (performance.now() - (d.lastT || 0)) < 90) {
+      let vx = d.vx; // px / ms
+      let prevT = performance.now();
+      const step = () => {
+        const now = performance.now();
+        const dt = Math.min(48, Math.max(4, now - prevT));
+        prevT = now;
+        const dx = vx * dt;
+        const minE = -5, maxE = this.n - 1 + 0.9 * this.plotW / this.view.spacing;
+        const nextEnd = clamp(this.view.end - dx / this.view.spacing, minE, maxE);
+        if (Math.abs(nextEnd - this.view.end) < 1e-4) { this._momRaf = 0; return; }
+        this.view.end = nextEnd;
+        this._userView();
+        this.invalidate(true);
+        vx *= Math.pow(0.92, dt / 16.67);
+        if (Math.abs(vx) > 0.035) this._momRaf = requestAnimationFrame(step);
+        else this._momRaf = 0;
+      };
+      this._momRaf = requestAnimationFrame(step);
+    }
   }
   _wheel(e) {
     e.preventDefault();
+    this._stopMotion();
     const h = this._hit(e);
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) {
       const dx = (e.shiftKey ? e.deltaY : e.deltaX);
       this.view.end = clamp(this.view.end + dx / this.view.spacing, -5, this.n - 1 + 0.9 * this.plotW / this.view.spacing);
-    } else if (h.area === 'price' && !this.settings.lockScale) {
-      const p = h.pane; p.auto = false; const f = Math.exp(e.deltaY / 400), mid = (p.min + p.max) / 2, half = (p.max - p.min) / 2 * f; p.min = mid - half; p.max = mid + half;
-    } else {
-      const f = Math.exp(-e.deltaY / (e.ctrlKey ? 100 : 300));
-      const anchor = this.settings.autoScroll && this._atEnd() ? this.n - 1 : this.indexAtX(h.x);
-      const ax = this.xOf(anchor);
-      this.view.spacing = clamp(this.view.spacing * f, 0.5, 80);
-      this.view.end = anchor + (this.plotX0 + this.plotW - this.view.spacing / 2 - ax) / this.view.spacing;
+      this._userView(); this.invalidate(true);
+      return;
     }
-    this._userView(); this.invalidate(); this.emit('viewport', this.visibleRange());
+    if (h.area === 'price' && !this.settings.lockScale) {
+      const p = h.pane; p.auto = false; const f = Math.exp(e.deltaY / 400), mid = (p.min + p.max) / 2, half = (p.max - p.min) / 2 * f; p.min = mid - half; p.max = mid + half;
+      this.invalidate();
+      return;
+    }
+    // Smooth TradingView-style spring zoom anchored to cursor bar
+    const f = Math.exp(-clamp(e.deltaY, -240, 240) / (e.ctrlKey ? 140 : 320));
+    const anchor = this.settings.autoScroll && this._atEnd() ? this.n - 1 : this.indexAtX(h.x);
+    const ax = this.xOf(anchor);
+    const baseSp = this._zoomTarget ? this._zoomTarget.sp : this.view.spacing;
+    this._zoomTarget = { sp: clamp(baseSp * f, 0.5, 80), anchor, ax };
+    if (!this._zoomRaf) {
+      const tickZoom = () => {
+        const z = this._zoomTarget;
+        if (!z) { this._zoomRaf = 0; return; }
+        const diff = z.sp - this.view.spacing;
+        if (Math.abs(diff) < 0.015) {
+          this.view.spacing = z.sp;
+          this.view.end = z.anchor + (this.plotX0 + this.plotW - this.view.spacing / 2 - z.ax) / this.view.spacing;
+          this._zoomTarget = null; this._zoomRaf = 0;
+        } else {
+          this.view.spacing += diff * 0.34;
+          this.view.end = z.anchor + (this.plotX0 + this.plotW - this.view.spacing / 2 - z.ax) / this.view.spacing;
+          this._zoomRaf = requestAnimationFrame(tickZoom);
+        }
+        this._userView(); this.invalidate(true);
+      };
+      this._zoomRaf = requestAnimationFrame(tickZoom);
+    }
   }
   _dbl(e) {
     const h = this._hit(e);
@@ -929,9 +1012,10 @@ export class Chart extends Emitter {
     }
     for (const cmp of this.compares) html += `<div class="lg-row lg-ind"><span style="color:${cmp.color}">${esc(cmp.label)}</span><span class="lg-tools"><button class="lg-btn" data-act="rmcompare" data-id="${esc(cmp.key)}" title="Remove">${X_SVG}</button></span></div>`;
     for (const inst of this.indicators.values()) if (inst.pane === 'main') html += this._indLegend(inst, i);
-    this.legend.innerHTML = html;
-    this.badges.innerHTML = this.panes.slice(1).map((p, k) => `<div class="pane-legend" style="top:${p.top + 4}px">${p.ind.map(id => this._indLegend(this.indicators.get(id), i)).join('')}</div>`
+    if (html !== this._lastLegendHtml) { this._lastLegendHtml = html; this.legend.innerHTML = html; }
+    const bHtml = this.panes.slice(1).map((p, k) => `<div class="pane-legend" style="top:${p.top + 4}px">${p.ind.map(id => this._indLegend(this.indicators.get(id), i)).join('')}</div>`
       + `<div class="pane-btns" style="top:${p.top + 4}px;right:${AXIS_W + 8}px">${k > 0 ? `<button data-pane="up" data-k="${k + 1}" title="Move pane up">↑</button>` : ''}${k < this.panes.length - 2 ? `<button data-pane="down" data-k="${k + 1}" title="Move pane down">↓</button>` : ''}<button data-pane="max" data-k="${k + 1}" title="${p._max ? 'Restore' : 'Maximize'} pane">${p._max ? '▭' : '□'}</button><button data-pane="close" data-k="${k + 1}" title="Remove pane">×</button></div>`).join('');
+    if (bHtml !== this._lastBadgesHtml) { this._lastBadgesHtml = bHtml; this.badges.innerHTML = bHtml; }
   }
   paneAction(act, k) {
     const P = this.panes, p = P[k]; if (!p) return;

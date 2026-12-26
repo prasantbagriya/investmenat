@@ -427,6 +427,45 @@ async function saveAccount(env, a) {
     a.lastScanAt || '', a.lastCronAt || '', a.cronRuns || 0, a.updatedAt,
   ).run();
 }
+async function ensureBrokerVaultSchema(env) {
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS broker_tokens (
+      broker TEXT PRIMARY KEY,
+      enc_token TEXT NOT NULL,
+      iv TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`
+  ).run();
+}
+function bytesToB64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+function b64ToBytes(b64) {
+  const bin = atob(String(b64 || ''));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+async function deriveVaultKey(env) {
+  const secret = String(env?.ADMIN_TOKEN || '').trim();
+  if (!secret) throw new Error('Vault encryption secret unavailable');
+  const raw = new TextEncoder().encode(`investmant-broker-vault-v1:${secret}`);
+  const hash = await crypto.subtle.digest('SHA-256', raw);
+  return crypto.subtle.importKey('raw', hash, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+async function encryptVaultToken(env, plaintext) {
+  const key = await deriveVaultKey(env);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plaintext));
+  return { encToken: bytesToB64(new Uint8Array(ct)), iv: bytesToB64(iv) };
+}
+async function decryptVaultToken(env, encToken, ivB64) {
+  const key = await deriveVaultKey(env);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(ivB64) }, key, b64ToBytes(encToken));
+  return new TextDecoder().decode(pt);
+}
 async function ensureAlertsSchema(env) {
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS alerts (
@@ -1773,6 +1812,49 @@ export default {
             'Cache-Control': 'private, max-age=86400',
           },
         });
+      }
+
+      if (path === '/api/broker/upstox-token') {
+        const auth = await checkAdminAuth(request, env);
+        if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
+        if (!String(env?.ADMIN_TOKEN || '').trim()) {
+          return jsonResCors({ ok: false, error: 'Vault secret not configured on Worker' }, 503, cors);
+        }
+        await ensureBrokerVaultSchema(env);
+        if (request.method === 'GET') {
+          const row = await env.DB.prepare('SELECT enc_token, iv, updated_at FROM broker_tokens WHERE broker = ?').bind('upstox').first();
+          if (!row?.enc_token || !row?.iv) {
+            return jsonResCors({ ok: true, hasToken: false, token: '', updatedAt: null }, 200, cors);
+          }
+          try {
+            const token = await decryptVaultToken(env, row.enc_token, row.iv);
+            return jsonResCors({ ok: true, hasToken: true, token, updatedAt: Number(row.updated_at) || null }, 200, cors);
+          } catch {
+            return jsonResCors({ ok: false, error: 'Failed to decrypt stored token — re-save token' }, 500, cors);
+          }
+        }
+        if (request.method === 'POST') {
+          const rawText = await request.text();
+          if (rawText.length > 4096) return jsonResCors({ ok: false, error: 'Payload too large' }, 413, cors);
+          let body = null;
+          try { body = JSON.parse(rawText); } catch { return jsonResCors({ ok: false, error: 'Invalid JSON' }, 400, cors); }
+          const token = String(body?.token || '').trim();
+          if (!token || token.length < 20 || token.length > 2048 || /\s/.test(token)) {
+            return jsonResCors({ ok: false, error: 'Invalid Upstox access token format' }, 400, cors);
+          }
+          const { encToken, iv } = await encryptVaultToken(env, token);
+          const nowMs = Date.now();
+          await env.DB.prepare(
+            `INSERT INTO broker_tokens (broker, enc_token, iv, updated_at) VALUES ('upstox', ?, ?, ?)
+             ON CONFLICT(broker) DO UPDATE SET enc_token=excluded.enc_token, iv=excluded.iv, updated_at=excluded.updated_at`
+          ).bind(encToken, iv, nowMs).run();
+          return jsonResCors({ ok: true, saved: true, updatedAt: nowMs }, 200, cors);
+        }
+        if (request.method === 'DELETE') {
+          await env.DB.prepare("DELETE FROM broker_tokens WHERE broker = 'upstox'").run();
+          return jsonResCors({ ok: true, cleared: true }, 200, cors);
+        }
+        return jsonResCors({ ok: false, error: 'Method not allowed' }, 405, cors);
       }
 
       if (path.startsWith('/api/alerts')) {

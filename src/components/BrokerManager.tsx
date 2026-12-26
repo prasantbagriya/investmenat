@@ -9,7 +9,11 @@ import { proxyFetch } from '../utils/proxyFetch';
 import { Link } from 'react-router-dom';
 import { upstoxApi } from '../services/upstoxApi';
 import { getBinanceAccountBalances } from '../services/binanceApi';
+import { auth } from '../firebase';
 import toast from 'react-hot-toast';
+
+const AUTODEMO_WORKER_URL = 'https://investmant-autodemo-cron.prashantbagriya7877.workers.dev';
+const MARKET_PROXY_URL = 'https://investmant-market-proxy.prashantbagriya7877.workers.dev';
 
 interface BrokerManagerProps {
   user: any;
@@ -29,6 +33,9 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   const [upstoxOrders, setUpstoxOrders] = useState<any[]>([]);
   const [upstoxPositions, setUpstoxPositions] = useState<any[]>([]);
   const [upstoxLoading, setUpstoxLoading] = useState(false);
+  const [upstoxAnalyticsLive, setUpstoxAnalyticsLive] = useState(false);
+  const [upstoxVaultSavedAt, setUpstoxVaultSavedAt] = useState<number | null>(null);
+  const [upstoxVaultBusy, setUpstoxVaultBusy] = useState(false);
   
   // Dhan State
   const [dhanClientId, setDhanClientId] = useState(localStorage.getItem('dhan_client_id') || '');
@@ -112,6 +119,120 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     }
   }, [upstoxToken]);
 
+  const getOwnerVaultHeaders = async (): Promise<Record<string, string> | null> => {
+    try {
+      const curUser = auth.currentUser;
+      if (curUser) {
+        const idToken = await curUser.getIdToken();
+        if (idToken) return { Authorization: `Bearer ${idToken}` };
+      }
+    } catch {
+      // Fall through to optional session admin token
+    }
+    try {
+      const adminTok = (sessionStorage.getItem('investmant_autodemo_admin_token') || '').trim();
+      if (adminTok) return { 'X-Admin-Token': adminTok };
+    } catch {}
+    return null;
+  };
+
+  const syncUpstoxTokenToServer = async (tok: string): Promise<boolean> => {
+    const headers = await getOwnerVaultHeaders();
+    if (!headers) return false;
+    setUpstoxVaultBusy(true);
+    try {
+      const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/upstox-token`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: tok }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.saved) {
+        setUpstoxVaultSavedAt(Number(data.updatedAt) || Date.now());
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      setUpstoxVaultBusy(false);
+    }
+  };
+
+  const clearUpstoxTokenEverywhere = async () => {
+    setUpstoxVaultBusy(true);
+    let serverCleared = false;
+    try {
+      const headers = await getOwnerVaultHeaders();
+      if (headers) {
+        const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/upstox-token`, {
+          method: 'DELETE',
+          headers,
+        });
+        serverCleared = res.ok;
+      }
+    } catch {
+      // Always clear local browser state even if network fails
+    } finally {
+      localStorage.removeItem('upstox_access_token');
+      setUpstoxToken('');
+      setUpstoxProfile(null);
+      setUpstoxFunds(null);
+      setUpstoxHoldings([]);
+      setUpstoxMfHoldings([]);
+      setUpstoxOrders([]);
+      setUpstoxPositions([]);
+      if (serverCleared) setUpstoxVaultSavedAt(null);
+      setUpstoxVaultBusy(false);
+      toast.success(
+        serverCleared
+          ? 'Upstox token browser aur server vault dono se hata diya gaya.'
+          : 'Upstox token is browser se hata diya gaya (server vault clear karne ke liye owner login check karein).'
+      );
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${MARKET_PROXY_URL}/api/upstox/status`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled) setUpstoxAnalyticsLive(Boolean(d?.analyticsConfigured));
+      })
+      .catch(() => {
+        if (!cancelled) setUpstoxAnalyticsLive(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const headers = await getOwnerVaultHeaders();
+      if (!headers || cancelled) return;
+      try {
+        const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/upstox-token`, {
+          method: 'GET',
+          headers,
+          cache: 'no-store',
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json().catch(() => null);
+        if (!data?.ok || !data?.hasToken || cancelled) return;
+        setUpstoxVaultSavedAt(Number(data.updatedAt) || null);
+        const existingLocal = (localStorage.getItem('upstox_access_token') || '').trim();
+        if (!existingLocal && typeof data.token === 'string' && data.token.trim().length >= 20) {
+          const restored = data.token.trim();
+          localStorage.setItem('upstox_access_token', restored);
+          setUpstoxToken(restored);
+        }
+      } catch {
+        // Ignore transient vault fetch failures
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user?.uid, user?.email]);
+
   const fetchUpstoxData = async () => {
     setUpstoxLoading(true);
     try {
@@ -162,12 +283,17 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
       const data = await res.json();
       
       if (data.access_token) {
-        localStorage.setItem('upstox_access_token', data.access_token);
-        setUpstoxToken(data.access_token);
-        // Clean URL
+        const tok = String(data.access_token).trim();
+        localStorage.setItem('upstox_access_token', tok);
+        setUpstoxToken(tok);
+        const synced = await syncUpstoxTokenToServer(tok);
         // Avoid stripping the HashRouter hash
         window.history.replaceState({}, document.title, '/#/brokers');
-        toast.success('Upstox connected successfully!');
+        toast.success(
+          synced
+            ? 'Upstox connected & encrypted server vault mein save ho gaya!'
+            : 'Upstox connected locally (server vault sync ke liye owner Google login karein).'
+        );
       }
     } catch (err: any) {
       console.error(err);
@@ -190,15 +316,24 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     window.location.href = upstoxAuthUrl;
   };
 
-  const handleSaveDirectUpstoxToken = () => {
-    if (!upstoxToken.trim()) {
+  const handleSaveDirectUpstoxToken = async () => {
+    const trimmed = upstoxToken.trim();
+    if (!trimmed) {
       toast.error('Please enter the Access Token generated from the Upstox portal.');
       return;
     }
-    localStorage.setItem('upstox_access_token', upstoxToken.trim());
-    setUpstoxToken(upstoxToken.trim());
-    toast.success('Direct Access Token saved! Re-fetching data...');
-    // Data will re-fetch automatically via useEffect on upstoxToken change
+    if (trimmed.length < 20 || /\s/.test(trimmed)) {
+      toast.error('Valid Upstox Access Token paste karein (spaces ke bina).');
+      return;
+    }
+    localStorage.setItem('upstox_access_token', trimmed);
+    setUpstoxToken(trimmed);
+    const synced = await syncUpstoxTokenToServer(trimmed);
+    toast.success(
+      synced
+        ? 'Token encrypted server vault mein save ho gaya (PC + phone sync). Data fetch ho raha hai...'
+        : 'Token is browser mein save hua (server vault sync ke liye owner Google login karein).'
+    );
   };
 
   const handleCancelUpstoxOrder = async (orderId: string) => {
@@ -541,22 +676,31 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
           {/* UPSTOX */}
           {activeTab === 'upstox' && (
             <div className="space-y-4 animate-fadeIn">
-              <div className="flex justify-between items-start">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
                 <div>
                   <h3 className="text-lg font-semibold text-indigo-900 flex items-center gap-2">
                     Upstox Developer API
                   </h3>
-                  <p className="text-xs text-slate-900">Requires OAuth 2.0. Note: Token expires daily for security. Reconnect if data stops syncing.</p>
+                  <p className="text-xs text-slate-700 leading-relaxed">
+                    Market data 1-Yr Analytics server proxy se live rehta hai. Personal Upstox token save karne par wo encrypted server vault mein sync hota hai (PC + phone). Note: Algo Trading OAuth token Upstox rule ke hisaab se roz 3:30 AM IST par expire hota hai.
+                  </p>
                 </div>
-                {upstoxToken ? (
-                  <span className="bg-emerald-50 text-emerald-700 text-xs font-semibold capitalize px-2 py-1 rounded-xl flex items-center gap-1 border border-emerald-200">
-                    <CheckCircle2 size={12} /> Connected
-                  </span>
-                ) : (
-                  <span className="bg-amber-50 text-amber-700 text-xs font-semibold capitalize px-2 py-1 rounded-xl flex items-center gap-1 border border-amber-200">
-                    <AlertCircle size={12} /> Disconnected
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {upstoxAnalyticsLive && (
+                    <span className="bg-slate-100 text-slate-800 text-xs font-medium px-2.5 py-1 rounded-lg flex items-center gap-1 border border-slate-200 whitespace-nowrap">
+                      <ShieldCheck size={12} className="text-emerald-600" /> 1-Yr Server Data Live
+                    </span>
+                  )}
+                  {upstoxToken ? (
+                    <span className="bg-emerald-50 text-emerald-700 text-xs font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1 border border-emerald-200 whitespace-nowrap">
+                      <CheckCircle2 size={12} /> Connected
+                    </span>
+                  ) : !upstoxAnalyticsLive ? (
+                    <span className="bg-amber-50 text-amber-700 text-xs font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1 border border-amber-200 whitespace-nowrap">
+                      <AlertCircle size={12} /> Disconnected
+                    </span>
+                  ) : null}
+                </div>
               </div>
 
               <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
@@ -634,23 +778,41 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                 </div>
 
                 <div className="pt-2">
-                  <h4 className="text-sm font-bold text-slate-950 mb-2">OR: Use Generated Access Token</h4>
-                  <p className="text-xs text-slate-900 mb-3">If you generated an Access Token directly from the Upstox Developer Apps dashboard, paste it here to connect instantly without OAuth.</p>
+                  <h4 className="text-sm font-bold text-slate-950 mb-1">OR: Use Generated Access Token</h4>
+                  <p className="text-xs text-slate-700 mb-3">
+                    Upstox Developer portal se generate kiya hua Access Token yahan paste karein. Save karne par ye encrypted Cloudflare server vault mein save hota hai taaki dubara paste na karna pade (3:30 AM IST expiry tak).
+                  </p>
                   <div className="flex flex-col sm:flex-row gap-2 w-full">
                     <input
                       type="password"
                       value={upstoxToken}
                       onChange={(e) => setUpstoxToken(e.target.value)}
                       placeholder="eyJ0eXAiOiJKV1Qi..."
-                      className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-indigo-400 font-mono tabular-nums w-full"
+                      className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums w-full"
                     />
                     <button
                       onClick={handleSaveDirectUpstoxToken}
-                      className="px-4 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-medium font-medium text-sm rounded-xl transition-colors shadow-sm flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                      disabled={upstoxVaultBusy}
+                      className="px-4 py-2 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 disabled:opacity-60 text-white font-medium text-sm rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
                     >
-                      <CheckCircle2 size={16} /> Save Token
+                      <CheckCircle2 size={16} /> {upstoxVaultBusy ? 'Saving...' : 'Save Token'}
                     </button>
+                    {(upstoxToken || upstoxVaultSavedAt) && (
+                      <button
+                        type="button"
+                        onClick={clearUpstoxTokenEverywhere}
+                        disabled={upstoxVaultBusy}
+                        className="px-4 py-2 bg-white hover:bg-rose-50 disabled:opacity-60 text-rose-700 border border-rose-200 font-medium text-sm rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        Disconnect
+                      </button>
+                    )}
                   </div>
+                  {upstoxVaultSavedAt && (
+                    <p className="mt-2 text-[11px] text-emerald-700 flex items-center gap-1 tabular-nums">
+                      <ShieldCheck size={12} /> Server vault mein saved (AES-256-GCM): {new Date(upstoxVaultSavedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+                    </p>
+                  )}
                 </div>
               </div>
 

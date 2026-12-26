@@ -112,6 +112,12 @@ CREATE TABLE IF NOT EXISTS alert_events (
   delivered_json TEXT NOT NULL,
   ts INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS broker_tokens (
+  broker TEXT PRIMARY KEY,
+  enc_token TEXT NOT NULL,
+  iv TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_trades_status_updated ON trades(status, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_trades_symbol_status ON trades(symbol, status);
 CREATE INDEX IF NOT EXISTS idx_recs_priority ON recommendations(priority DESC);

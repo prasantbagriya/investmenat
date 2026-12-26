@@ -354,7 +354,9 @@ input[type=color].swatch { background: none; } input[type=color]::-webkit-color-
 #bottom .bt-tabs .tab:hover { background: var(--bg3); } #bottom .bt-tabs .tab.on { font-weight: 600; }
 #bottom .bt-body { border-top: 1px solid var(--border); }
 /* right panel header like TradingView widget headers */
-#right .panel-head { height: 44px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600; padding: 0 8px 0 12px; }
+#right .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 42px; background: var(--bg2); color: var(--text); border-bottom: 1px solid var(--border); font-size: 13.5px; font-weight: 600; padding: 0 8px 0 12px; }
+#right .panel-head .icon-btn { color: var(--muted); width: 28px; height: 28px; border-radius: 6px; }
+#right .panel-head .icon-btn:hover { background: var(--bg3); color: var(--text); }
 @media (max-width: 760px) {
   #right .panel-head { height: 40px; font-size: 13.5px; }
   #bottom .bt-tabs { height: 36px; overflow-x: auto; scrollbar-width: none; }

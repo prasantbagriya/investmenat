@@ -44,15 +44,15 @@
 .tvp-badge-n { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--bg4); color: var(--text); font-size: 11px; }
 .tvp-tabs > .tvp-sp + * , .tvp-tabs .tvp-note { align-self: center; }
 
-/* filter pills */
-.tvp-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: none; padding: 8px 12px; border-bottom: 1px solid var(--border); }
-.tvp-pill { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px 0 12px; border: 0; border-radius: 999px; background: var(--bg3); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
-.tvp-pill:hover, .tvp-pill.open { background: var(--bg4); }
+/* filter controls (flat hairline buttons matching dashboard & TradingView theme) */
+.tvp-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: none; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--bg); }
+.tvp-pill { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.tvp-pill:hover, .tvp-pill.open { background: var(--bg3); border-color: var(--bg4); }
 .tvp-pill b { font-weight: 600; }
-.tvp-pill.on { background: color-mix(in srgb, var(--accent) 16%, var(--bg3)); color: var(--text); }
-.tvp-pill.on:hover, .tvp-pill.on.open { background: color-mix(in srgb, var(--accent) 24%, var(--bg3)); }
+.tvp-pill.on { background: var(--bg3); border-color: var(--text); color: var(--text); font-weight: 500; }
+.tvp-pill.on:hover, .tvp-pill.on.open { background: var(--bg4); }
 .tvp-pill svg { color: var(--muted); }
-.tvp-pill.add { width: 30px; padding: 0; justify-content: center; }
+.tvp-pill.add { width: 28px; padding: 0; justify-content: center; border-radius: 6px; }
 
 /* popovers and dropdown menus */
 .tvp-pop { position: fixed; z-index: 1000; min-width: 180px; max-width: min(92vw, 980px); max-height: 70vh; overflow: auto; background: var(--bg2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,.2), 0 8px 24px rgba(0,0,0,.3);
@@ -104,8 +104,8 @@
 .tvp .btn { height: 34px; padding: 0 14px; border-radius: 6px; font-size: 13px; font-weight: 500; }
 .tvp .btn:not(.primary):not(.buy):not(.sell):not(.danger) { background: transparent; border: 1px solid var(--border); color: var(--text); }
 .tvp .btn:not(.primary):not(.buy):not(.sell):not(.danger):hover { background: var(--bg3); }
-.tvp .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.tvp .btn.primary:hover { background: color-mix(in srgb, var(--accent) 86%, #000); }
+.tvp .btn.primary { background: var(--contrast); border-color: var(--contrast); color: var(--contrast-text); }
+.tvp .btn.primary:hover { opacity: .88; background: var(--contrast); }
 .tvp .btn.sm, .tvp-head .btn { height: 28px; padding: 0 10px; font-size: 13px; }
 .tvp .btn.danger { background: transparent; border: 1px solid var(--down); color: var(--down); }
 .tvp .btn.danger:hover { background: color-mix(in srgb, var(--down) 12%, transparent); }
@@ -291,8 +291,9 @@
 .journal-tags { display: flex; flex-wrap: wrap; gap: 6px !important; }
 .journal-tags .chip { cursor: pointer; height: 28px; padding: 0 12px; border-radius: 6px; font-size: 12px; }
 .journal-tags .chip:hover { background: var(--bg4); }
-.journal-tags .chip.active { background: var(--accent); color: #fff; }
+.journal-tags .chip.active { background: var(--contrast); border-color: var(--contrast); color: var(--contrast-text); }
 @media (max-width: 760px) {
+  .journal-body { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); -webkit-overflow-scrolling: touch; }
   .journal-filters { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 10px; }
   .journal-filters .jf-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
   .journal-filters .jf-date { display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; }
@@ -301,13 +302,15 @@
   .journal-filters .jf-ctrls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; width: 100%; align-items: stretch; }
   .journal-filters .select { width: 100%; min-width: 0; height: 34px; font-size: 12.5px; padding: 0 8px; }
   .journal-filters .jf-clear { height: 34px; padding: 0 12px; font-size: 12.5px; white-space: nowrap; }
-  .journal-form { margin: 8px 8px 72px; padding: 12px; border-radius: 8px; }
-  .journal-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: stretch !important; }
+  .journal-form { margin: 8px 8px 20px; padding: 12px; gap: 10px; border-radius: 6px; box-shadow: none; }
+  .journal-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; align-items: stretch !important; }
   .journal-fields > .journal-field:first-child { grid-column: 1 / -1; }
-  .journal-field .input, .journal-field .select { width: 100%; height: 34px; font-size: 13px; }
+  .journal-field .input, .journal-field .select { width: 100%; height: 32px; font-size: 12.5px; padding: 0 8px; }
   .journal-field .row { gap: 6px; width: 100%; flex-wrap: nowrap; }
   .journal-field .row .input { flex: 1 1 auto; min-width: 0; }
-  .journal-field .row .btn { flex: 0 0 auto; height: 34px; padding: 0 12px; }
+  .journal-field .row .btn { flex: 0 0 auto; height: 32px; padding: 0 10px; font-size: 12.5px; }
+  .journal-form > .row:last-child { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .journal-form > .row:last-child .btn { width: 100%; justify-content: center; height: 34px; }
 }
 
 /* ---------- paper trading */

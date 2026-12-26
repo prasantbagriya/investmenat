@@ -9,6 +9,7 @@ export interface BrokerFunds {
   dhan: { available: number; utilized: number };
   angel: { available: number; utilized: number };
   zerodha: { available: number; utilized: number };
+  kotak: { available: number; utilized: number };
   binance: { available: number; utilized: number };
   totalAvailable: number;
 }
@@ -24,6 +25,7 @@ export function useBrokerSync(userId: string | undefined) {
     dhan: { available: 0, utilized: 0 },
     angel: { available: 0, utilized: 0 },
     zerodha: { available: 0, utilized: 0 },
+    kotak: { available: 0, utilized: 0 },
     binance: { available: 0, utilized: 0 },
     totalAvailable: 0
   });
@@ -38,6 +40,9 @@ export function useBrokerSync(userId: string | undefined) {
     const dhanToken = localStorage.getItem('dhan_access_token');
     const angelToken = localStorage.getItem('angel_access_token');
     const kiteToken = localStorage.getItem('kite_access_token');
+    const kotakToken = localStorage.getItem('kotak_trading_token');
+    const kotakSid = localStorage.getItem('kotak_trading_sid');
+    const kotakBaseUrl = localStorage.getItem('kotak_base_url');
     const binanceApiKey = localStorage.getItem('binance_api_key');
     const binanceApiSecret = localStorage.getItem('binance_api_secret');
 
@@ -50,6 +55,7 @@ export function useBrokerSync(userId: string | undefined) {
       dhan: { available: 0, utilized: 0 },
       angel: { available: 0, utilized: 0 },
       zerodha: { available: 0, utilized: 0 },
+      kotak: { available: 0, utilized: 0 },
       binance: { available: 0, utilized: 0 },
       totalAvailable: 0
     };
@@ -394,6 +400,62 @@ export function useBrokerSync(userId: string | undefined) {
       }
     }
 
+    // 7. Fetch Kotak Neo
+    if (kotakToken && kotakSid && kotakBaseUrl) {
+      try {
+        const knHeaders = {
+          Accept: 'application/json',
+          Auth: kotakToken.trim(),
+          Sid: kotakSid.trim(),
+          'X-Kotak-Base-Url': kotakBaseUrl.trim().replace(/\/+$/, ''),
+        };
+        const [limitsRes, holdingsRes, ordersRes] = await Promise.all([
+          proxyFetch('/api/kotak/limits', { headers: knHeaders }),
+          proxyFetch('/api/kotak/holdings', { headers: knHeaders }),
+          proxyFetch('/api/kotak/orders', { headers: knHeaders }),
+        ]);
+
+        if (limitsRes.ok) {
+          const lData = await limitsRes.json();
+          const row = Array.isArray(lData?.data) ? lData.data[0] : (lData?.Net !== undefined ? lData : (lData?.data || {}));
+          fundsState.kotak.available = parseFloat(row?.Net || 0);
+          fundsState.kotak.utilized = parseFloat(row?.MarginUsed || 0);
+        }
+
+        if (holdingsRes.ok) {
+          const hData = await holdingsRes.json();
+          const list = Array.isArray(hData?.data) ? hData.data : (Array.isArray(hData) ? hData : []);
+          list.forEach((h: any) => {
+            const sym = h.displaySymbol || h.symbol;
+            const qty = parseFloat(h.quantity || h.sellableQuantity || 0);
+            if (sym && qty > 0) {
+              allHoldings.push({
+                id: `kotak_${sym}`,
+                userId,
+                type: 'stock',
+                symbol: sym,
+                name: h.securityInfo || sym,
+                buyPrice: parseFloat(h.averagePrice || (h.holdingCost && qty ? Number(h.holdingCost) / qty : 0) || 0),
+                quantity: qty,
+                buyDate: new Date().toISOString().split('T')[0],
+                assetClass: 'Equity',
+                broker: 'Kotak Neo',
+                isAutoSynced: true,
+              });
+            }
+          });
+        }
+
+        if (ordersRes.ok) {
+          const oData = await ordersRes.json();
+          const list = Array.isArray(oData?.data) ? oData.data : [];
+          if (list.length) allOrders.push(...list);
+        }
+      } catch (err) {
+        console.error("Kotak Neo sync error:", err);
+      }
+    }
+
     const binanceInr = fundsState.binance.available * 88;
     fundsState.totalAvailable =
       fundsState.upstox.available +
@@ -401,6 +463,7 @@ export function useBrokerSync(userId: string | undefined) {
       fundsState.dhan.available +
       fundsState.angel.available +
       fundsState.zerodha.available +
+      fundsState.kotak.available +
       binanceInr;
 
     setBrokerHoldings(allHoldings);
@@ -421,6 +484,7 @@ export function useBrokerSync(userId: string | undefined) {
         dhan: { available: 0, utilized: 0 },
         angel: { available: 0, utilized: 0 },
         zerodha: { available: 0, utilized: 0 },
+        kotak: { available: 0, utilized: 0 },
         binance: { available: 0, utilized: 0 },
         totalAvailable: 0
       });

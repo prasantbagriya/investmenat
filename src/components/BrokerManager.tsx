@@ -11,6 +11,7 @@ import { upstoxApi } from '../services/upstoxApi';
 import { getBinanceAccountBalances } from '../services/binanceApi';
 import { binanceWeb3Api, WEB3_CHAIN_OPTIONS } from '../services/binanceWeb3Api';
 import { growwApi } from '../services/growwApi';
+import { kotakApi } from '../services/kotakApi';
 import { auth } from '../firebase';
 import toast from 'react-hot-toast';
 
@@ -140,15 +141,36 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   const [growwSessionOk, setGrowwSessionOk] = useState<boolean | null>(null);
   const [growwError, setGrowwError] = useState('');
 
-  // Shared server vault timestamps across all 6 brokers
+  // Kotak Neo Trade API v2 State (TOTP/MPIN are ephemeral in memory only — never stored!)
+  const [kotakConsumerKey, setKotakConsumerKey] = useState(localStorage.getItem('kotak_consumer_key') || '');
+  const [kotakMobile, setKotakMobile] = useState('');
+  const [kotakUcc, setKotakUcc] = useState(localStorage.getItem('kotak_ucc') || '');
+  const [kotakTotp, setKotakTotp] = useState('');
+  const [kotakMpin, setKotakMpin] = useState('');
+  const [kotakViewToken, setKotakViewToken] = useState('');
+  const [kotakViewSid, setKotakViewSid] = useState('');
+  const [kotakTradingToken, setKotakTradingToken] = useState(localStorage.getItem('kotak_trading_token') || '');
+  const [kotakTradingSid, setKotakTradingSid] = useState(localStorage.getItem('kotak_trading_sid') || '');
+  const [kotakBaseUrl, setKotakBaseUrl] = useState(localStorage.getItem('kotak_base_url') || '');
+  const [kotakAuthMode, setKotakAuthMode] = useState<'totp' | 'session'>('totp');
+  const [kotakProxyLive, setKotakProxyLive] = useState<boolean | null>(null);
+  const [kotakSessionOk, setKotakSessionOk] = useState<boolean | null>(null);
+  const [kotakLoading, setKotakLoading] = useState(false);
+  const [kotakError, setKotakError] = useState('');
+  const [kotakLimits, setKotakLimits] = useState<any>(null);
+  const [kotakHoldings, setKotakHoldings] = useState<any[]>([]);
+  const [kotakPositions, setKotakPositions] = useState<any[]>([]);
+  const [kotakOrders, setKotakOrders] = useState<any[]>([]);
+
+  // Shared server vault timestamps across all 7 brokers
   const [vaultMeta, setVaultMeta] = useState<Record<string, number | null>>({});
   const [vaultBusyBroker, setVaultBusyBroker] = useState<string>('');
 
-  const [activeTab, setActiveTab] = useState<'upstox' | 'groww' | 'dhan' | 'angel' | 'zerodha' | 'binance'>(() => {
+  const [activeTab, setActiveTab] = useState<'upstox' | 'groww' | 'dhan' | 'angel' | 'zerodha' | 'kotak' | 'binance'>(() => {
     try {
       const hashQs = window.location.hash.includes('?') ? window.location.hash.slice(window.location.hash.indexOf('?') + 1) : '';
       const tab = (new URLSearchParams(window.location.search).get('tab') || new URLSearchParams(hashQs).get('tab') || '').toLowerCase();
-      if (tab === 'upstox' || tab === 'groww' || tab === 'dhan' || tab === 'angel' || tab === 'zerodha' || tab === 'binance') {
+      if (tab === 'upstox' || tab === 'groww' || tab === 'dhan' || tab === 'angel' || tab === 'zerodha' || tab === 'kotak' || tab === 'binance') {
         return tab;
       }
     } catch {}
@@ -490,7 +512,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     (async () => {
       const headers = await getOwnerVaultHeaders();
       if (!headers || cancelled) return;
-      const list = ['dhan', 'zerodha', 'binance', 'binance_web3', 'groww'] as const;
+      const list = ['dhan', 'zerodha', 'binance', 'binance_web3', 'groww', 'kotak'] as const;
       await Promise.all(list.map(async (b) => {
         try {
           const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/vault/${b}`, { method: 'GET', headers, cache: 'no-store' });
@@ -559,6 +581,27 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
             if (!localStorage.getItem('groww_access_token') && d.accessToken) {
               localStorage.setItem('groww_access_token', d.accessToken);
               setGrowwToken(d.accessToken);
+            }
+          } else if (b === 'kotak') {
+            if (!localStorage.getItem('kotak_consumer_key') && d.consumerKey) {
+              localStorage.setItem('kotak_consumer_key', d.consumerKey);
+              setKotakConsumerKey(d.consumerKey);
+            }
+            if (!localStorage.getItem('kotak_ucc') && d.ucc) {
+              localStorage.setItem('kotak_ucc', d.ucc);
+              setKotakUcc(d.ucc);
+            }
+            if (!localStorage.getItem('kotak_base_url') && d.baseUrl) {
+              localStorage.setItem('kotak_base_url', d.baseUrl);
+              setKotakBaseUrl(d.baseUrl);
+            }
+            if (!localStorage.getItem('kotak_trading_sid') && d.tradingSid) {
+              localStorage.setItem('kotak_trading_sid', d.tradingSid);
+              setKotakTradingSid(d.tradingSid);
+            }
+            if (!localStorage.getItem('kotak_trading_token') && d.tradingToken) {
+              localStorage.setItem('kotak_trading_token', d.tradingToken);
+              setKotakTradingToken(d.tradingToken);
             }
           }
         } catch {
@@ -647,6 +690,10 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (!cancelled) setKiteProxyLive(Boolean(d?.proxyLive)); })
       .catch(() => { if (!cancelled) setKiteProxyLive(false); });
+    fetch(`${MARKET_PROXY_URL}/api/kotak/status`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled) setKotakProxyLive(Boolean(d?.proxyLive)); })
+      .catch(() => { if (!cancelled) setKotakProxyLive(false); });
     return () => { cancelled = true; };
   }, []);
 
@@ -656,6 +703,161 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
       fetchDhanData();
     }
   }, [dhanAccessToken, dhanClientId]);
+
+  // -- KOTAK NEO v2 DATA FETCHING & LOGIN --
+  const fetchKotakData = async (tok = kotakTradingToken, sid = kotakTradingSid, base = kotakBaseUrl) => {
+    const t = tok.trim();
+    const s = sid.trim();
+    const b = base.trim().replace(/\/+$/, '');
+    if (!t || !s || !b) return;
+    setKotakLoading(true);
+    setKotakError('');
+    try {
+      const session = { tradingToken: t, tradingSid: s, baseUrl: b };
+      const results = await Promise.allSettled([
+        kotakApi.getLimits(session),
+        kotakApi.getHoldings(session),
+        kotakApi.getPositions(session),
+        kotakApi.getOrders(session),
+      ]);
+      const [lRes, hRes, pRes, oRes] = results;
+      let anyOk = false;
+      if (lRes.status === 'fulfilled') {
+        const d = lRes.value;
+        setKotakLimits(Array.isArray(d?.data) ? d.data[0] : (d?.Net !== undefined ? d : (d?.data || null)));
+        anyOk = true;
+      }
+      if (hRes.status === 'fulfilled') {
+        const list = Array.isArray(hRes.value?.data) ? hRes.value.data : (Array.isArray(hRes.value) ? hRes.value : []);
+        setKotakHoldings(list);
+        anyOk = true;
+      }
+      if (pRes.status === 'fulfilled') {
+        const list = Array.isArray(pRes.value?.data) ? pRes.value.data : (Array.isArray(pRes.value) ? pRes.value : []);
+        setKotakPositions(list);
+        anyOk = true;
+      }
+      if (oRes.status === 'fulfilled') {
+        const list = Array.isArray(oRes.value?.data) ? oRes.value.data : (Array.isArray(oRes.value) ? oRes.value : []);
+        setKotakOrders(list);
+        anyOk = true;
+      }
+      setKotakSessionOk(anyOk);
+      if (!anyOk) {
+        const firstErr = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
+        setKotakError(firstErr?.reason?.message || 'Kotak Neo session expired.');
+      }
+    } catch (err: any) {
+      setKotakSessionOk(false);
+      setKotakError(err?.message || 'Kotak Neo sync failed');
+    } finally {
+      setKotakLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (kotakTradingToken && kotakTradingSid && kotakBaseUrl) {
+      fetchKotakData(kotakTradingToken, kotakTradingSid, kotakBaseUrl);
+    }
+  }, [kotakTradingToken, kotakTradingSid, kotakBaseUrl]);
+
+  const handleKotakTotpLogin = async () => {
+    const ck = kotakConsumerKey.trim();
+    const mob = kotakMobile.trim();
+    const ucc = kotakUcc.trim().toUpperCase();
+    const totp = kotakTotp.trim();
+    if (!ck || !mob || !ucc || !/^\d{6}$/.test(totp)) {
+      toast.error('Consumer Key, Mobile (+91...), UCC, aur 6-digit TOTP required hain.');
+      return;
+    }
+    setKotakLoading(true);
+    setKotakError('');
+    try {
+      const res = await kotakApi.totpLogin(ck, { mobileNumber: mob, ucc, totp });
+      const vt = res?.data?.token || '';
+      const vs = res?.data?.sid || '';
+      if (!vt || !vs) throw new Error('Kotak TOTP login did not return view token/sid.');
+      localStorage.setItem('kotak_consumer_key', ck);
+      localStorage.setItem('kotak_ucc', ucc);
+      setKotakViewToken(vt);
+      setKotakViewSid(vs);
+      setKotakTotp('');
+      toast.success('Step 1 done. Ab 6-digit MPIN verify karein.');
+    } catch (err: any) {
+      setKotakTotp('');
+      setKotakError(err?.message || 'Kotak TOTP login failed');
+      toast.error(err?.message || 'Kotak TOTP login failed');
+    } finally {
+      setKotakLoading(false);
+    }
+  };
+
+  const handleKotakMpinValidate = async () => {
+    const ck = kotakConsumerKey.trim();
+    const mpin = kotakMpin.trim();
+    if (!ck || !kotakViewToken || !kotakViewSid || !/^\d{4,6}$/.test(mpin)) {
+      toast.error('Pehle TOTP login karein, phir 4-6 digit MPIN daalein.');
+      return;
+    }
+    setKotakLoading(true);
+    setKotakError('');
+    try {
+      const res = await kotakApi.mpinValidate(ck, kotakViewToken, kotakViewSid, mpin);
+      const tt = res?.data?.token || '';
+      const ts = res?.data?.sid || '';
+      const base = String(res?.data?.baseUrl || '').trim().replace(/\/+$/, '');
+      if (!tt || !ts || !base) throw new Error('Kotak MPIN validation did not return token/sid/baseUrl.');
+      localStorage.setItem('kotak_consumer_key', ck);
+      localStorage.setItem('kotak_ucc', kotakUcc.trim().toUpperCase());
+      localStorage.setItem('kotak_trading_token', tt);
+      localStorage.setItem('kotak_trading_sid', ts);
+      localStorage.setItem('kotak_base_url', base);
+      setKotakTradingToken(tt);
+      setKotakTradingSid(ts);
+      setKotakBaseUrl(base);
+      setKotakViewToken('');
+      setKotakViewSid('');
+      setKotakMpin('');
+      const synced = await saveBrokerVault('kotak', {
+        consumerKey: ck,
+        tradingToken: tt,
+        tradingSid: ts,
+        baseUrl: base,
+        ucc: kotakUcc.trim().toUpperCase(),
+      });
+      toast.success(synced ? 'Kotak Neo connected & vaulted (MPIN not saved).' : 'Kotak Neo connected locally.');
+    } catch (err: any) {
+      setKotakMpin('');
+      setKotakError(err?.message || 'Kotak MPIN verify failed');
+      toast.error(err?.message || 'Kotak MPIN verify failed');
+    } finally {
+      setKotakLoading(false);
+    }
+  };
+
+  const saveKotakDirectSession = async () => {
+    const tt = kotakTradingToken.trim();
+    const ts = kotakTradingSid.trim();
+    const base = kotakBaseUrl.trim().replace(/\/+$/, '');
+    if (!tt || !ts || !/^https:\/\/[a-z0-9-]+\.kotaksecurities\.com$/i.test(base)) {
+      toast.error('Valid Auth token, Sid, aur https://<dc>.kotaksecurities.com baseUrl daalein.');
+      return;
+    }
+    localStorage.setItem('kotak_trading_token', tt);
+    localStorage.setItem('kotak_trading_sid', ts);
+    localStorage.setItem('kotak_base_url', base);
+    if (kotakConsumerKey.trim()) localStorage.setItem('kotak_consumer_key', kotakConsumerKey.trim());
+    if (kotakUcc.trim()) localStorage.setItem('kotak_ucc', kotakUcc.trim().toUpperCase());
+    const synced = await saveBrokerVault('kotak', {
+      consumerKey: kotakConsumerKey.trim(),
+      tradingToken: tt,
+      tradingSid: ts,
+      baseUrl: base,
+      ucc: kotakUcc.trim().toUpperCase(),
+    });
+    toast.success(synced ? 'Kotak Neo session vaulted.' : 'Kotak Neo session saved locally.');
+    fetchKotakData(tt, ts, base);
+  };
 
   const fetchDhanData = async () => {
     setDhanLoading(true);
@@ -1196,7 +1398,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   };
 
   const brokerItems: Array<{
-    id: 'upstox' | 'groww' | 'zerodha' | 'dhan' | 'angel' | 'binance';
+    id: 'upstox' | 'groww' | 'zerodha' | 'dhan' | 'angel' | 'kotak' | 'binance';
     code: string;
     label: string;
     sub: string;
@@ -1208,11 +1410,12 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     { id: 'zerodha', code: 'Z', label: 'Zerodha Kite', sub: 'Kite Connect', connected: Boolean(kiteToken), vaulted: Boolean(vaultMeta.zerodha) },
     { id: 'dhan', code: 'D', label: 'Dhan HQ', sub: 'Direct JWT', connected: Boolean(dhanAccessToken), vaulted: Boolean(vaultMeta.dhan) },
     { id: 'angel', code: 'A', label: 'Angel One', sub: 'SmartAPI REST', connected: Boolean(angelSessionOk === true || angelToken), vaulted: Boolean(angelVaultSavedAt) },
+    { id: 'kotak', code: 'K', label: 'Kotak Neo', sub: 'Trade API v2', connected: Boolean(kotakSessionOk === true || (kotakTradingToken && kotakTradingSid && kotakBaseUrl)), vaulted: Boolean(vaultMeta.kotak) },
     { id: 'binance', code: 'B', label: 'Binance', sub: 'Web3 · Spot CEX', connected: Boolean(web3ApiKey || binanceApiKey), vaulted: Boolean(vaultMeta.binance || vaultMeta.binance_web3) },
   ];
   const connectedBrokersCount = brokerItems.filter((b) => b.connected).length;
   const vaultedBrokersCount = brokerItems.filter((b) => b.vaulted).length;
-  const liveProxiesCount = [upstoxAnalyticsLive, growwProxyLive, dhanProxyLive, kiteProxyLive, angelProxyLive, web3ProxyLive].filter(Boolean).length;
+  const liveProxiesCount = [upstoxAnalyticsLive, growwProxyLive, dhanProxyLive, kiteProxyLive, angelProxyLive, kotakProxyLive, web3ProxyLive].filter(Boolean).length;
 
   return (
     <div className="space-y-3 font-sans text-slate-900">
@@ -1221,7 +1424,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
         <div>
           <h1 className="text-lg font-semibold text-slate-900 tracking-tight leading-tight">Brokers</h1>
           <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-            {connectedBrokersCount}/6 connected · {liveProxiesCount}/6 proxies live · {vaultedBrokersCount}/6 vaulted
+            {connectedBrokersCount}/7 connected · {liveProxiesCount}/7 proxies live · {vaultedBrokersCount}/7 vaulted
           </p>
         </div>
         <Link
@@ -1811,6 +2014,225 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                       </div>
                     </div>
                   )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* KOTAK NEO */}
+          {activeTab === 'kotak' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">Kotak Neo</h3>
+                  <p className="text-xs text-slate-500">Trade API v2 · TOTP + MPIN (MPIN/TOTP not saved)</p>
+                </div>
+                <span className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full shrink-0 ${
+                  kotakSessionOk === true
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : kotakTradingToken && kotakTradingSid && kotakBaseUrl
+                      ? 'bg-amber-50 text-amber-700'
+                      : 'bg-slate-100 text-slate-600'
+                }`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${kotakSessionOk === true ? 'bg-emerald-500' : kotakTradingToken ? 'bg-amber-500' : 'bg-slate-400'}`} />
+                  {kotakSessionOk === true ? 'Connected' : kotakTradingToken ? 'Session Saved' : 'Disconnected'}
+                </span>
+              </div>
+
+              <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 gap-0.5">
+                {(['totp', 'session'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setKotakAuthMode(m)}
+                    className={`px-3 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      kotakAuthMode === m ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {m === 'totp' ? 'TOTP + MPIN' : 'Paste Session'}
+                  </button>
+                ))}
+              </div>
+
+              {kotakAuthMode === 'totp' ? (
+                <div className="space-y-3 max-w-xl">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Consumer Key</label>
+                      <input
+                        type="password"
+                        value={kotakConsumerKey}
+                        onChange={(e) => setKotakConsumerKey(e.target.value)}
+                        placeholder="Neo API token"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">UCC (Client Code)</label>
+                      <input
+                        type="text"
+                        value={kotakUcc}
+                        onChange={(e) => setKotakUcc(e.target.value.toUpperCase())}
+                        placeholder="e.g. ABC12"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Mobile (+91...)</label>
+                      <input
+                        type="tel"
+                        value={kotakMobile}
+                        onChange={(e) => setKotakMobile(e.target.value)}
+                        placeholder="+9198XXXXXXXX"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">6-digit TOTP</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={kotakTotp}
+                        onChange={(e) => setKotakTotp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="123456"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs tabular-nums bg-white focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleKotakTotpLogin}
+                      disabled={kotakLoading}
+                      className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                    >
+                      {kotakLoading ? 'Working...' : '1. Send TOTP'}
+                    </button>
+                    {kotakViewToken && (
+                      <>
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={kotakMpin}
+                          onChange={(e) => setKotakMpin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          placeholder="MPIN"
+                          className="w-28 px-3 py-2 border border-slate-200 rounded-xl text-xs tabular-nums bg-white focus:outline-none focus:border-slate-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleKotakMpinValidate}
+                          disabled={kotakLoading}
+                          className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                        >
+                          2. Verify MPIN
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3 max-w-xl">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Auth Token</label>
+                      <input
+                        type="password"
+                        value={kotakTradingToken}
+                        onChange={(e) => setKotakTradingToken(e.target.value)}
+                        placeholder="Trading JWT"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Sid</label>
+                      <input
+                        type="text"
+                        value={kotakTradingSid}
+                        onChange={(e) => setKotakTradingSid(e.target.value)}
+                        placeholder="Session ID"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Base URL</label>
+                      <input
+                        type="text"
+                        value={kotakBaseUrl}
+                        onChange={(e) => setKotakBaseUrl(e.target.value)}
+                        placeholder="https://e21.kotaksecurities.com"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={saveKotakDirectSession}
+                    disabled={kotakLoading}
+                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                  >
+                    Save Session
+                  </button>
+                </div>
+              )}
+
+              {kotakError && (
+                <div className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                  {kotakError}
+                </div>
+              )}
+
+              {(kotakTradingToken && kotakTradingSid && kotakBaseUrl) && (
+                <div className="pt-3 border-t border-slate-100 space-y-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                      <p className="text-slate-500">Cash (Net)</p>
+                      <p className="font-semibold text-slate-900 tabular-nums mt-0.5">
+                        ₹{Number(kotakLimits?.Net || 0).toLocaleString('en-IN')}
+                      </p>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                      <p className="text-slate-500">Used Margin</p>
+                      <p className="font-semibold text-slate-900 tabular-nums mt-0.5">
+                        ₹{Number(kotakLimits?.MarginUsed || 0).toLocaleString('en-IN')}
+                      </p>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 col-span-2 sm:col-span-1">
+                      <p className="text-slate-500">Hold / Pos / Ord</p>
+                      <p className="font-semibold text-slate-900 tabular-nums mt-0.5">
+                        {kotakHoldings.length} / {kotakPositions.length} / {kotakOrders.length}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => fetchKotakData()}
+                      disabled={kotakLoading}
+                      className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-900 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                    >
+                      {kotakLoading ? 'Refreshing...' : 'Refresh'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => clearBrokerVault(
+                        'kotak',
+                        ['kotak_trading_token', 'kotak_trading_sid', 'kotak_base_url', 'kotak_consumer_key', 'kotak_ucc'],
+                        () => {
+                          setKotakTradingToken(''); setKotakTradingSid(''); setKotakBaseUrl('');
+                          setKotakViewToken(''); setKotakViewSid(''); setKotakMpin(''); setKotakTotp('');
+                          setKotakLimits(null); setKotakHoldings([]); setKotakPositions([]); setKotakOrders([]);
+                          setKotakSessionOk(null); setKotakError('');
+                        },
+                        'Kotak Neo'
+                      )}
+                      disabled={vaultBusyBroker === 'kotak'}
+                      className="px-3 py-1.5 bg-white hover:bg-rose-50 border border-slate-200 text-rose-600 rounded-xl text-xs font-medium cursor-pointer disabled:opacity-50"
+                    >
+                      Disconnect
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

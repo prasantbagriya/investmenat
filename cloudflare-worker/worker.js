@@ -5,6 +5,7 @@ import { handleBinanceWeb3Request } from './binanceWeb3Routes.js';
 import { handleGrowwRequest } from './growwRoutes.js';
 import { handleDhanRequest } from './dhanRoutes.js';
 import { handleKiteRequest } from './kiteRoutes.js';
+import { handleKotakRequest } from './kotakRoutes.js';
 import { handleNewsRequest } from './newsRoutes.js';
 
 const CORS_HEADERS = {
@@ -72,6 +73,9 @@ export default {
     }
     if (path.startsWith('/api/kite/')) {
       return handleKiteRequest(request, url, env);
+    }
+    if (path.startsWith('/api/kotak/')) {
+      return handleKotakRequest(request, url, env);
     }
     if (path === '/api/news') {
       return handleNewsRequest(request, url, env);

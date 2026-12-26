@@ -1,7 +1,7 @@
 import { auth } from '../firebase';
 
 const AUTODEMO_WORKER_URL = 'https://investmant-autodemo-cron.prashantbagriya7877.workers.dev';
-const VAULT_BROKERS = ['upstox', 'groww', 'angel', 'dhan', 'zerodha', 'binance', 'binance_web3'] as const;
+const VAULT_BROKERS = ['upstox', 'groww', 'angel', 'dhan', 'zerodha', 'kotak', 'binance', 'binance_web3'] as const;
 
 export type VaultBrokerId = (typeof VAULT_BROKERS)[number];
 export type BrokerVaultMeta = Partial<Record<VaultBrokerId, number | null>>;
@@ -105,6 +105,15 @@ export async function syncAllBrokerVaultsToLocal(): Promise<{ ok: boolean; meta:
           if (d.apiSecret && !localStorage.getItem('binance_web3_api_secret')) localStorage.setItem('binance_web3_api_secret', String(d.apiSecret).trim());
           if (d.walletAddress && !localStorage.getItem('binance_web3_wallet_address')) localStorage.setItem('binance_web3_wallet_address', String(d.walletAddress).trim());
           if (d.chainId && !localStorage.getItem('binance_web3_chain_id')) localStorage.setItem('binance_web3_chain_id', String(d.chainId).trim());
+        } else if (broker === 'kotak') {
+          if (d.consumerKey && !localStorage.getItem('kotak_consumer_key')) localStorage.setItem('kotak_consumer_key', String(d.consumerKey).trim());
+          if (d.ucc && !localStorage.getItem('kotak_ucc')) localStorage.setItem('kotak_ucc', String(d.ucc).trim());
+          if (d.baseUrl && !localStorage.getItem('kotak_base_url')) localStorage.setItem('kotak_base_url', String(d.baseUrl).trim());
+          if (d.tradingSid && !localStorage.getItem('kotak_trading_sid')) localStorage.setItem('kotak_trading_sid', String(d.tradingSid).trim());
+          if (d.tradingToken && !localStorage.getItem('kotak_trading_token')) {
+            localStorage.setItem('kotak_trading_token', String(d.tradingToken).trim());
+            restored.push('kotak');
+          }
         }
       } catch {
         // Ignore transient per-broker sync errors

@@ -34,6 +34,7 @@ interface PortfolioTrackerProps {
     dhan: { available: number; utilized: number };
     angel: { available: number; utilized: number };
     zerodha?: { available: number; utilized: number };
+    kotak?: { available: number; utilized: number };
     binance?: { available: number; utilized: number };
     totalAvailable: number;
   };

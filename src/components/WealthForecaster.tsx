@@ -94,24 +94,20 @@ export function WealthForecaster({ sips, fds, holdings, physicalAssets = [], ban
 
   return (
     <div className="space-y-6 pb-24 max-w-lg mx-auto">
-      <div className="bg-slate-900 card-grid-br border border-slate-800 rounded-xl p-6 text-white shadow-xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 p-4 opacity-10">
-          <TrendingUp size={120} />
-        </div>
-        
+      <div className="bg-white card-grid-br border border-slate-200 rounded-xl p-5 text-slate-900">
         <div className="relative z-10">
-          <h2 className="text-indigo-200 font-medium text-sm mb-1">PROJECTED WEALTH IN {projectionYears} YEARS</h2>
+          <h2 className="text-slate-500 font-medium text-xs mb-1">Projected Wealth ({projectionYears}Y)</h2>
           <div className="flex items-baseline gap-1">
-            <span className="text-4xl font-semibold tracking-tight">{formatCurrency(finalWealth)}</span>
+            <span className="text-4xl font-semibold tracking-tight tabular-nums text-slate-900">{formatCurrency(finalWealth)}</span>
           </div>
           <div className="mt-4 flex gap-6 text-sm">
             <div>
-              <p className="text-indigo-300/70 text-xs font-medium">Total Invested</p>
-              <p className="font-semibold">{formatCurrency(finalInvested)}</p>
+              <p className="text-slate-500 text-xs font-medium">Invested</p>
+              <p className="font-semibold tabular-nums text-slate-900">{formatCurrency(finalInvested)}</p>
             </div>
             <div>
-              <p className="text-indigo-300/70 text-xs font-medium">Est. Returns</p>
-              <p className="font-semibold text-emerald-400">+{formatCurrency(wealthGained)}</p>
+              <p className="text-slate-500 text-xs font-medium">Est. Returns</p>
+              <p className="font-semibold tabular-nums text-emerald-600">+{formatCurrency(wealthGained)}</p>
             </div>
           </div>
         </div>
@@ -263,9 +259,9 @@ export function WealthForecaster({ sips, fds, holdings, physicalAssets = [], ban
           />
         </div>
 
-        <div className="bg-slate-50 p-3 rounded-xl flex gap-3 text-xs text-slate-900 mt-2">
-          <Info size={16} className="text-indigo-400 shrink-0 mt-0.5" />
-          <p>This forecast calculates exponential growth compounded monthly based on your current active SIPs ({formatCurrency(sips.reduce((s,x)=>s+x.amount,0))}/mo), FDs, Bank Balances, Physical Assets, and Stock Holdings. Inflation is not factored in.</p>
+        <div className="bg-slate-50 p-3 rounded-xl flex gap-2 text-xs text-slate-500 mt-2">
+          <Info size={15} className="text-slate-500 shrink-0 mt-0.5" />
+          <p>Monthly compounding from SIPs ({formatCurrency(sips.reduce((s,x)=>s+x.amount,0))}/mo), FDs, banks, assets & stocks. Excludes inflation.</p>
         </div>
       </div>
     </div>

@@ -1114,7 +1114,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#e0e3eb] bg-slate-50 p-3.5">
             <div>
               <h4 className="text-xs font-semibold text-slate-900">AI Fundamental Analysis (Grounded in Audited FY Filings)</h4>
-              <p className="text-[11px] text-slate-600 mt-0.5">Feeds real P&amp;L, Balance Sheet, Cash Flow, P/E, P/B, ROE, ROCE, D/E &amp; live trend into Gemini AI.</p>
+              <p className="text-[11px] text-slate-600 mt-0.5">Feeds live statements &amp; ratios to Gemini AI.</p>
             </div>
             <button
               type="button"
@@ -1138,7 +1138,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
       {/* Single Calm Source Line */}
       <div className="text-[11px] text-[#6a6d78] pt-2 border-t border-[#e0e3eb] flex flex-wrap items-center justify-between gap-2">
         <span>Data: Cloudflare Market Proxy · Yahoo Finance Daily Bars &amp; Audited Timeseries Filings{computed?.fy ? ` (${computed.fy})` : ''}.</span>
-        <span>Promoter pledging &amp; auditor notes require NSE/Screener filing check.</span>
+        <span>Check NSE/Screener for pledging &amp; auditor notes.</span>
       </div>
     </div>
   );

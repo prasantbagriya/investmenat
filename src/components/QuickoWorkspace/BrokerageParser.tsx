@@ -115,7 +115,7 @@ export default function BrokerageParser() {
               </div>
             </div>
             <div className="bg-white p-2.5 text-center border-t border-slate-200">
-              <p className="text-[11px] text-slate-900">This data can now be automatically piped into your Tax Planner.</p>
+              <p className="text-[11px] text-slate-900">Ready for Tax Planner.</p>
             </div>
           </div>
         )}

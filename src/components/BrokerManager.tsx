@@ -1967,7 +1967,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                       <span className={`w-2 h-2 rounded-full ${angelSessionOk === true ? 'bg-emerald-500' : angelSessionOk === false ? 'bg-rose-500' : 'bg-slate-400'}`} />
                       <h3 className="font-semibold text-sm text-slate-950 font-display">SmartAPI Status & App Notes (Angel One)</h3>
                     </div>
-                    <p className="text-xs text-slate-600 mt-0.5">Browser WebSocket tick stream connected nahi hai. Charts ke liye Upstox 1-Yr Analytics proxy live hai; Angel One REST APIs (funds/holdings/orders) yahan se verify hoti hain.</p>
+                    <p className="text-xs text-slate-600 mt-0.5">REST APIs verified. Click "Check Account Status".</p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
@@ -2151,7 +2151,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                     
                     <div className="flex-1 overflow-y-auto space-y-1 py-1.5 scrollbar-thin">
                       {feedLogs.length === 0 ? (
-                        <p className="text-zinc-500 italic text-center pt-3">No REST check yet. Login karein ya "Check Account Status" dabayein.</p>
+                        <p className="text-zinc-500 italic text-center pt-3">Not checked yet.</p>
                       ) : (
                         feedLogs.map((log, idx) => (
                           <p key={idx} className="break-words select-all leading-tight">{log}</p>

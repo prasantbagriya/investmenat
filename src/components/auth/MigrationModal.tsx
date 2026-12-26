@@ -84,7 +84,7 @@ export default function MigrationModal({
               </div>
 
               {migrationProgress && (
-                <div className="flex items-center gap-1 text-slate-900 font-semibold text-xs capitalize animate-pulse bg-slate-100 border border-indigo-150 p-1 rounded-xl justify-center">
+                <div className="flex items-center gap-1 text-slate-900 font-semibold text-xs capitalize animate-pulse bg-slate-100 border border-slate-200 p-1 rounded-xl justify-center">
                   <RefreshCw size={12} className="animate-spin" />
                   <span>{migrationProgress}</span>
                 </div>

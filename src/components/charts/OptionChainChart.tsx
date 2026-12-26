@@ -261,7 +261,7 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
                 <span className={`text-4xl font-semibold tracking-tighter ${parseFloat(analytics.pcr) > 1 ? 'text-emerald-500' : 'text-red-500'}`}>{analytics.pcr}</span>
                 <span className="text-sm font-bold text-slate-900 mb-1.5">{analytics.pcrSentiment}</span>
               </div>
-              <p className="text-xs text-slate-900 mt-2 leading-tight">A PCR &gt; 1 indicates more Puts (Support), suggesting bullish sentiment.</p>
+              <p className="text-xs text-slate-900 mt-2 leading-tight">PCR &gt; 1: more Puts (bullish).</p>
             </div>
             
             {/* Max Pain Card */}
@@ -273,7 +273,7 @@ const OptionChainChart: React.FC<OptionChainChartProps> = ({ data, theme = 'ligh
               <div className="flex items-end gap-2 relative z-10">
                 <span className="text-4xl font-semibold tracking-tighter text-slate-900">{maxPain}</span>
               </div>
-              <p className="text-xs text-slate-900 mt-2 leading-tight relative z-10">The strike where option sellers face the least payout (minimum pain).</p>
+              <p className="text-xs text-slate-900 mt-2 leading-tight relative z-10">Minimum seller payout strike.</p>
             </div>
 
             {/* Support Card */}

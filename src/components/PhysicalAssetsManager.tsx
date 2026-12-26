@@ -169,7 +169,7 @@ export default function PhysicalAssetsManager({ assets, onAdd, onEdit, onDelete 
           <div className="col-span-full py-10 text-center text-slate-900 border border-dashed border-slate-300 rounded-lg bg-white shadow-sm">
             <Car size={32} className="mx-auto mb-2 opacity-50" />
             <p className="text-sm font-semibold">No physical assets logged yet.</p>
-            <p className="text-xs mt-1 max-w-sm mx-auto">Track your bikes, cars, property, and gold here to include them in your net worth.</p>
+            <p className="text-xs mt-1 max-w-sm mx-auto">Add vehicles, property, or gold.</p>
             <button type="button" onClick={openAddForm} className="mt-3 text-slate-900 font-medium text-xs hover:underline cursor-pointer">+ Add your first asset</button>
           </div>
         ) : (

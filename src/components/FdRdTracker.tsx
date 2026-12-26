@@ -206,34 +206,30 @@ export default function FdRdTracker({ fds, onAddFd, onDeleteFd, onEditFd }: FdRd
 
       {/* Top metrics */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-        <div className="bg-slate-900 text-white rounded-lg p-2 shadow-sm">
-          <p className="text-xs text-slate-500 font-bold">Total Bank Deposits</p>
-          <p className="text-2xl font-semibold mt-1 font-display">₹{totals.totalPrincipal.toLocaleString('en-IN')}</p>
-          <p className="text-xs text-slate-500 mt-1.5">Sum of all active bank deposits.</p>
+        <div className="bg-white card-grid-br border border-slate-200 text-slate-900 rounded-xl p-3">
+          <p className="text-xs text-slate-500 font-medium">Total Bank Deposits</p>
+          <p className="text-2xl font-semibold mt-1 tabular-nums text-slate-900">₹{totals.totalPrincipal.toLocaleString('en-IN')}</p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-sm">
-          <p className="text-xs text-slate-900 font-bold ">Accumulated Interest</p>
-          <p className="text-2xl font-semibold mt-1 font-display text-emerald-600">₹{totals.interestGain.toLocaleString('en-IN', { maximumFractionDigits: 1 })}</p>
-          <p className="text-xs text-slate-900 mt-1.5">Assured non-market interest earned.</p>
+        <div className="bg-white border border-slate-200 rounded-xl p-3">
+          <p className="text-xs text-slate-500 font-medium">Accumulated Interest</p>
+          <p className="text-2xl font-semibold mt-1 tabular-nums text-emerald-600">₹{totals.interestGain.toLocaleString('en-IN', { maximumFractionDigits: 1 })}</p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-sm">
-          <p className="text-xs text-slate-900 font-bold">Projected Maturity Balance</p>
-          <p className="text-2xl font-semibold mt-1 font-display text-slate-900">₹{totals.totalMaturity.toLocaleString('en-IN', { maximumFractionDigits: 1 })}</p>
-          <p className="text-xs text-slate-900 mt-1.5">Total due payout at term end.</p>
+        <div className="bg-white border border-slate-200 rounded-xl p-3">
+          <p className="text-xs text-slate-500 font-medium">Projected Maturity</p>
+          <p className="text-2xl font-semibold mt-1 tabular-nums text-slate-900">₹{totals.totalMaturity.toLocaleString('en-IN', { maximumFractionDigits: 1 })}</p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-sm flex flex-col justify-between">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-col justify-between">
           <div>
-            <p className="text-xs text-slate-900 font-bold">Upcoming FD Maturity</p>
+            <p className="text-xs text-slate-500 font-medium">Next Maturity</p>
             {processedFds.filter(f => !f.isMatured).length === 0 ? (
-              <p className="text-xs font-bold text-slate-900 mt-1">No upcoming maturities</p>
+              <p className="text-xs font-medium text-slate-900 mt-1">None</p>
             ) : (
               <div className="mt-1">
                 <span className="text-xs font-semibold text-rose-500">{Math.min(...processedFds.filter(f => !f.isMatured).map(f => f.daysRemaining))} days</span>
-                <span className="text-xs text-slate-900"> left for first locked release</span>
+                <span className="text-xs text-slate-500"> left</span>
               </div>
             )}
           </div>
-          <p className="text-xs text-slate-900 leading-normal">Secure, non-volatile compounding investments.</p>
         </div>
       </div>
 
@@ -305,7 +301,7 @@ export default function FdRdTracker({ fds, onAddFd, onDeleteFd, onEditFd }: FdRd
               <div className="p-4 flex flex-col items-center justify-center text-center space-y-1">
                 <div className="p-1 bg-slate-50 rounded-full text-slate-900"><Landmark size={24} /></div>
                 <h3 className="text-xs font-bold text-slate-900">No bank deposits registered</h3>
-                <p className="text-xs text-slate-900 max-w-xs">Track Fixed and Recurring Deposits under a centralized overview.</p>
+                <p className="text-xs text-slate-900 max-w-xs">No FDs or RDs yet.</p>
               </div>
             ) : (
               <div className="p-2 space-y-2">
@@ -407,29 +403,29 @@ export default function FdRdTracker({ fds, onAddFd, onDeleteFd, onEditFd }: FdRd
           </div>
 
           {/* Quick Stats */}
-          <div className="bg-linear-to-br from-slate-900 to-indigo-950 text-white rounded-lg p-3 shadow-sm space-y-2">
-            <p className="text-xs text-indigo-300 font-semibold">Quick Stats</p>
-            <div className="grid grid-cols-2 gap-2">
+          <div className="bg-white card-grid-br border border-slate-200 text-slate-900 rounded-xl p-3 space-y-2.5">
+            <p className="text-xs text-slate-500 font-semibold">Quick Stats</p>
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <p className="text-xs text-slate-900">Active Deposits</p>
-                <p className="text-xl font-semibold text-white font-mono tabular-nums">{fds.length}</p>
+                <p className="text-xs text-slate-500">Active Deposits</p>
+                <p className="text-xl font-semibold text-slate-900 tabular-nums">{fds.length}</p>
               </div>
               <div>
-                <p className="text-xs text-slate-900">Matured</p>
-                <p className="text-xl font-semibold text-emerald-400 font-mono tabular-nums">{processedFds.filter(f => f.isMatured).length}</p>
+                <p className="text-xs text-slate-500">Matured</p>
+                <p className="text-xl font-semibold text-emerald-600 tabular-nums">{processedFds.filter(f => f.isMatured).length}</p>
               </div>
               <div>
-                <p className="text-xs text-slate-900">FDs</p>
-                <p className="text-lg font-semibold text-blue-300 font-mono tabular-nums">{fds.filter(f => !f.isRd).length}</p>
+                <p className="text-xs text-slate-500">FDs</p>
+                <p className="text-lg font-semibold text-blue-600 tabular-nums">{fds.filter(f => !f.isRd).length}</p>
               </div>
               <div>
-                <p className="text-xs text-slate-900">RDs</p>
-                <p className="text-lg font-semibold text-purple-300 font-mono tabular-nums">{fds.filter(f => f.isRd).length}</p>
+                <p className="text-xs text-slate-500">RDs</p>
+                <p className="text-lg font-semibold text-slate-900 tabular-nums">{fds.filter(f => f.isRd).length}</p>
               </div>
             </div>
-            <div className="pt-2 border-t border-white/10">
-              <p className="text-xs text-slate-900">Avg. Interest Rate</p>
-              <p className="text-sm font-semibold text-amber-300 font-mono tabular-nums">
+            <div className="pt-2 border-t border-slate-100">
+              <p className="text-xs text-slate-500">Avg. Interest Rate</p>
+              <p className="text-sm font-semibold text-amber-600 tabular-nums">
                 {fds.length > 0 ? (fds.reduce((a, f) => a + f.interestRate, 0) / fds.length).toFixed(2) : '0.00'}% p.a.
               </p>
             </div>

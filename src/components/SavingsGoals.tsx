@@ -323,7 +323,7 @@ export default function SavingsGoals({
       {/* Grid listing goals */}
       {savingsGoals.length === 0 ? (
         <div className="bg-white p-6 text-center text-slate-900 rounded-xl border border-slate-200 border-slate-200/80" id="no-goals-container">
-          <p className="text-xs">You have not established savings metrics yet. Create your first goal metric above.</p>
+          <p className="text-xs">No savings goals yet.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3" id="goals-list-grid">
@@ -353,7 +353,7 @@ export default function SavingsGoals({
                   </div>
 
                   <div className="flex items-baseline gap-1 mt-1 font-mono tabular-nums text-xs">
-                    <span className="text-sm font-bold text-slate-955">₹{g.currentSavings.toLocaleString('en-IN')}</span>
+                    <span className="text-sm font-bold text-slate-900">₹{g.currentSavings.toLocaleString('en-IN')}</span>
                     <span className="text-slate-900"> of ₹{g.targetAmount.toLocaleString('en-IN')} Target</span>
                   </div>
 
@@ -370,7 +370,7 @@ export default function SavingsGoals({
                     </div>
                     <div className="relative w-full h-1 bg-slate-100 rounded-full overflow-hidden">
                       <div 
-                        className={`h-full rounded-full transition-all duration-500 ${completed ? 'bg-slate-950/40' : 'bg-slate-955'}`}
+                        className={`h-full rounded-full transition-all duration-500 ${completed ? 'bg-slate-950/40' : 'bg-slate-900'}`}
                         style={{ width: `${Math.min(pct, 100)}%` }}
                       />
                     </div>

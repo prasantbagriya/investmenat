@@ -951,7 +951,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                         <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
                           <FolderOpen className="text-slate-950" size={16} /> Google Drive File Library <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-900 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Hide Form" : "+ Create"}</button>
                         </h3>
-                        <p className="text-xs text-slate-900">Search and read documents directly inside Drive cloud storage.</p>
+                        <p className="text-xs text-slate-500">Search Google Drive files.</p>
                       </div>
                       
                       {/* Search box */}
@@ -1037,7 +1037,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                       <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
                         <Mail className="text-red-500" size={16} /> Secure Gmail Mailbox <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-red-50 hover:bg-red-100 text-red-600 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Cancel" : "Compose Email"}</button>
                       </h3>
-                      <p className="text-xs text-slate-900">Dispatch messages and query inbox feeds using verified credentials.</p>
+                      <p className="text-xs text-slate-500">Send & read Gmail.</p>
                     </div>
 
                     <div className={`grid grid-cols-1 ${showCreateUI ? "md:grid-cols-2 items-start" : ""} gap-2`}>
@@ -1151,7 +1151,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                     )}
 
                     {createdMeetLink && (
-                      <div className="p-2 bg-emerald-50 border border-emerald-250/50 rounded-lg mt-2 space-y-1 animate-bounce">
+                      <div className="p-2 bg-emerald-50 border border-emerald-200/50 rounded-lg mt-2 space-y-1 animate-bounce">
                         <p className="text-xs capitalize font-semibold text-emerald-800">Room is Live! 🎉</p>
                         <p className="text-xs font-bold text-slate-950 truncate select-all">{createdMeetLink}</p>
                         <a
@@ -1202,7 +1202,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                         <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
                           <CheckSquare className="text-slate-950" size={16} /> Google Tasks synchronization <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-900 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Hide Form" : "+ Create"}</button>
                         </h3>
-                        <p className="text-xs text-slate-900">Map local checklists directly with official Google Tasks schedules.</p>
+                        <p className="text-xs text-slate-500">Sync with Google Tasks.</p>
                       </div>
 
                       {/* Dropdown lists selection */}
@@ -1302,7 +1302,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                         <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
                           <MessageSquare className="text-indigo-650" size={16} /> Google Chat Rooms <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-950 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Cancel" : "Post Message"}</button>
                         </h3>
-                        <p className="text-xs text-slate-900">Post messages inside security room alerts or corporate threads.</p>
+                        <p className="text-xs text-slate-500">Send thread alerts.</p>
                       </div>
 
                       {chatSpaces.length > 0 && (
@@ -1387,7 +1387,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                       <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
                         <FileText className="text-slate-950" size={16} /> Google Forms <button type="button" onClick={() => setShowCreateUI(!showCreateUI)} className="ml-3 bg-slate-100 hover:bg-slate-200 text-slate-900 px-2 py-0.5 rounded-xl text-xs font-medium transition-colors">{showCreateUI ? "Hide Form" : "+ Create"}</button>
                       </h3>
-                      <p className="text-xs text-slate-900">View active surveys, question structures, and spreadsheet links.</p>
+                      <p className="text-xs text-slate-500">View active forms.</p>
                     </div>
 
                     <div className={`grid grid-cols-1 ${showCreateUI ? "md:grid-cols-2 items-start" : ""} gap-2`}>
@@ -1451,7 +1451,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                         <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
                           <GraduationCap className="text-amber-650" size={16} /> Google Classroom course roster
                         </h3>
-                        <p className="text-xs text-slate-900">Manage enrolled classroom sections, coursework files, and user streams.</p>
+                        <p className="text-xs text-slate-500">Manage coursework.</p>
                       </div>
                       {selectedCourse && (
                         <button
@@ -1746,7 +1746,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                       <h3 className="text-sm font-semibold text-slate-900 capitalize flex items-center gap-1.5 pb-0.5">
                         <MousePointerClick className="text-slate-950" size={16} /> Google File Picker
                       </h3>
-                      <p className="text-xs text-slate-900">Launch the official Google Picker UI to select any file from your Drive.</p>
+                      <p className="text-xs text-slate-500">Pick a file from Drive.</p>
                     </div>
                     <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg flex flex-col items-center justify-center text-center space-y-2">
                       <FolderOpen size={32} className="text-slate-900" />
@@ -1824,7 +1824,7 @@ export default function WorkspaceSuite({ user, onNavigateToTab }: WorkspaceSuite
                           <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-900 p-6 text-center">
                             <Calendar size={32} className="text-slate-900 mb-2" />
                             <p className="text-sm font-bold">Email Required</p>
-                            <p className="text-xs">Your Google account email is required to fetch the default embedded calendar.</p>
+                            <p className="text-xs">Connect Google email to load calendar.</p>
                           </div>
                         )}
                       </div>

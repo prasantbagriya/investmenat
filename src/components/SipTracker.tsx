@@ -272,28 +272,25 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
 
       {/* SIP Net Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-        <div className="bg-slate-900 text-white rounded-lg p-2 shadow-sm">
-          <p className="text-xs capitalize text-slate-500 font-bold">Total Monthly SIP Outflow</p>
-          <p className="text-2xl font-semibold mt-1 font-display">₹{totals.totalSipPerMonth.toLocaleString('en-IN')}</p>
-          <p className="text-xs text-slate-500 mt-1.5">Sum of all systematic commitments.</p>
+        <div className="bg-white card-grid-br border border-slate-200 text-slate-900 rounded-xl p-3">
+          <p className="text-xs text-slate-500 font-medium">Monthly SIP Outflow</p>
+          <p className="text-2xl font-semibold mt-1 tabular-nums text-slate-900">₹{totals.totalSipPerMonth.toLocaleString('en-IN')}</p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-sm">
-          <p className="text-xs capitalize text-slate-900 font-bold">SIP Invested Capital</p>
-          <p className="text-2xl font-semibold mt-1 font-display text-slate-900">₹{totals.totalInvested.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
-          <p className="text-xs text-slate-900 mt-1.5">Total auto-accrued principal base.</p>
+        <div className="bg-white border border-slate-200 rounded-xl p-3">
+          <p className="text-xs text-slate-500 font-medium">Invested Capital</p>
+          <p className="text-2xl font-semibold mt-1 tabular-nums text-slate-900">₹{totals.totalInvested.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-sm">
-          <p className="text-xs capitalize text-slate-900 font-bold">Current SIP Valuation</p>
-          <p className="text-2xl font-semibold mt-1 font-display text-slate-900">₹{totals.totalCurrent.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
+        <div className="bg-white border border-slate-200 rounded-xl p-3">
+          <p className="text-xs text-slate-500 font-medium">Current Valuation</p>
+          <p className="text-2xl font-semibold mt-1 tabular-nums text-slate-900">₹{totals.totalCurrent.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
           <div className="flex items-center gap-1 mt-1">
-            <TrendingUp size={12} className="text-emerald-500" />
-            <span className="text-xs text-emerald-600 font-bold">₹{totalSipPnL.toLocaleString('en-IN', { maximumFractionDigits: 1 })} gain</span>
+            <TrendingUp size={12} className="text-emerald-600" />
+            <span className="text-xs text-emerald-600 font-medium tabular-nums">₹{totalSipPnL.toLocaleString('en-IN', { maximumFractionDigits: 1 })}</span>
           </div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-sm">
-          <p className="text-xs capitalize text-slate-900 font-bold">Estimated SIP XIRR</p>
-          <p className="text-2xl font-semibold mt-1 font-display text-emerald-600">{overallSipXirr > 0 ? '+' : ''}{overallSipXirr.toFixed(2)}%</p>
-          <p className="text-xs text-slate-900 mt-1.5">Weighted average annualized CAGR.</p>
+        <div className="bg-white border border-slate-200 rounded-xl p-3">
+          <p className="text-xs text-slate-500 font-medium">Est. SIP XIRR</p>
+          <p className="text-2xl font-semibold mt-1 tabular-nums text-emerald-600">{overallSipXirr > 0 ? '+' : ''}{overallSipXirr.toFixed(2)}%</p>
         </div>
       </div>
 
@@ -374,7 +371,7 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
               <div className="p-4 flex flex-col items-center justify-center text-center space-y-1">
                 <div className="p-1 bg-slate-50 rounded-full text-slate-900"><CalIcon size={24} /></div>
                 <h3 className="text-xs font-bold text-slate-900">No active SIPs</h3>
-                <p className="text-xs text-slate-900 max-w-xs">Establish monthly systematic investment schedules to auto-accrue portfolio valuations.</p>
+                <p className="text-xs text-slate-900 max-w-xs">No SIPs yet.</p>
               </div>
             ) : (
               <div className="overflow-x-auto text-xs">
@@ -453,7 +450,7 @@ export default function SipTracker({ sips, onAddSip, onDeleteSip, onEditSip }: S
               <CalIcon size={16} className="text-slate-900" />
               <h3 className="font-bold text-xs text-slate-900 font-display">SIP Calendar Highlight</h3>
             </div>
-            <p className="text-xs text-slate-900 leading-relaxed">Days on which a systematic plan executes are highlighted so you can budget your bank balance accordingly.</p>
+            <p className="text-xs text-slate-900 leading-relaxed">Highlighted days have SIP debits.</p>
             <div className="grid grid-cols-7 gap-1.5 text-center mt-1 font-mono tabular-nums">
               {Array.from({ length: 28 }, (_, i) => i + 1).map((day) => {
                 const hasSip = activeSipDays.includes(day);

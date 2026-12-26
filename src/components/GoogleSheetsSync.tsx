@@ -407,7 +407,7 @@ export default function GoogleSheetsSync({
 
         {/* Status indicators */}
         <div className="flex items-center gap-1 text-xs">
-          <span className="bg-emerald-50 text-emerald-700 border border-emerald-250/50 p-1.5 px-1 rounded-lg font-semibold flex items-center gap-1.5 shrink-0" title="Managed under Settings tab">
+          <span className="bg-emerald-50 text-emerald-700 border border-emerald-200/50 p-1.5 px-1 rounded-lg font-semibold flex items-center gap-1.5 shrink-0" title="Managed under Settings tab">
             <ShieldCheck size={14} className="animate-pulse" /> Google Sync Active
           </span>
           {onNavigateToTab && (
@@ -546,7 +546,7 @@ export default function GoogleSheetsSync({
                 <span className="font-semibold text-slate-950">Prerequisites Required:</span> Standard Google API Sheets sync requires you to:
                 <ol className="list-decimal pl-2.5 mt-1.5 space-y-1 text-slate-900 text-xs">
                   <li>Authorize Google Connection by clicking the button above.</li>
-                  <li>Provide your Spreadsheet ID OR click "Bootstrap New Sheets" to generate one.</li>
+                  <li>Enter Sheet ID or click Bootstrap.</li>
                 </ol>
               </div>
             </div>

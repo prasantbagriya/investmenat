@@ -570,7 +570,7 @@ export default function SettingsManager({
 
           <div className="flex items-center gap-1.5 pt-0.5 text-[11px] text-slate-900">
             <Info size={12} className="shrink-0 text-slate-900" />
-            <span>Stored locally in private device storage (localStorage). Never sent to third parties.</span>
+            <span>Stored locally in browser only.</span>
           </div>
         </div>
       </div>

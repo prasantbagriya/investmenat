@@ -1010,7 +1010,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-white/50 m-4 rounded-xl border border-red-100">
                   <AlertTriangle size={32} className="text-red-400 mb-3" />
                   <p className="text-sm font-semibold text-slate-950">{errorMsg}</p>
-                  <p className="text-xs text-slate-900 mt-2 max-w-md">Try checking if the selected Expiry Date is a valid F&O expiry (like Thursday), or click 'Disconnect' to reconnect your broker.</p>
+                  <p className="text-xs text-slate-900 mt-2 max-w-md">Check expiry date or reconnect broker.</p>
                 </div>
               ) : optionChainData.length === 0 && !isLoading ? (
                 <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-white/50 m-4 rounded-xl border border-slate-200">

@@ -199,43 +199,43 @@ export default function QuickoConnect() {
           </div>
 
           {/* Tax Computation */}
-          <div className="bg-slate-900 card-grid-br border border-slate-800 p-5 rounded-2xl shadow-xs sm:col-span-2 text-white">
-            <div className="flex items-center gap-2 border-b border-slate-800 pb-3 mb-4">
-              <Calculator size={16} className="text-emerald-400" />
-              <h3 className="font-semibold text-white text-sm">Official Tax Computation</h3>
+          <div className="bg-white card-grid-br border border-slate-200 p-5 rounded-2xl sm:col-span-2 text-slate-900">
+            <div className="flex items-center gap-2 border-b border-slate-100 pb-3 mb-4">
+              <Calculator size={16} className="text-emerald-600" />
+              <h3 className="font-semibold text-slate-900 text-sm">Tax Computation</h3>
             </div>
             {taxComp && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4 text-xs">
                 <div className="space-y-2.5">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Income from Salary</span>
-                    <span className="font-mono tabular-nums text-slate-200">₹{taxComp.salaryIncome.toLocaleString('en-IN')}</span>
+                    <span className="text-slate-500">Salary</span>
+                    <span className="tabular-nums text-slate-900">₹{taxComp.salaryIncome.toLocaleString('en-IN')}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">House Property</span>
-                    <span className="font-mono tabular-nums text-slate-200">₹{taxComp.housePropertyIncome.toLocaleString('en-IN')}</span>
+                    <span className="text-slate-500">House Property</span>
+                    <span className="tabular-nums text-slate-900">₹{taxComp.housePropertyIncome.toLocaleString('en-IN')}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Capital Gains (STCG + LTCG)</span>
-                    <span className="font-mono tabular-nums text-slate-200">₹{(taxComp.stcg + taxComp.ltcg).toLocaleString('en-IN')}</span>
+                    <span className="text-slate-500">Capital Gains</span>
+                    <span className="tabular-nums text-slate-900">₹{(taxComp.stcg + taxComp.ltcg).toLocaleString('en-IN')}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Other Sources</span>
-                    <span className="font-mono tabular-nums text-slate-200">₹{taxComp.otherSources.toLocaleString('en-IN')}</span>
+                    <span className="text-slate-500">Other Sources</span>
+                    <span className="tabular-nums text-slate-900">₹{taxComp.otherSources.toLocaleString('en-IN')}</span>
                   </div>
                 </div>
-                <div className="space-y-2.5 border-t md:border-t-0 md:border-l border-slate-800 pt-3 md:pt-0 md:pl-8">
-                  <div className="flex justify-between text-emerald-400">
-                    <span>Chapter VI-A Deductions</span>
-                    <span className="font-mono tabular-nums font-semibold">- ₹{taxComp.deductions.toLocaleString('en-IN')}</span>
+                <div className="space-y-2.5 border-t md:border-t-0 md:border-l border-slate-100 pt-3 md:pt-0 md:pl-8">
+                  <div className="flex justify-between text-emerald-600">
+                    <span>VI-A Deductions</span>
+                    <span className="tabular-nums font-semibold">- ₹{taxComp.deductions.toLocaleString('en-IN')}</span>
                   </div>
-                  <div className="flex justify-between pt-2 border-t border-slate-800">
-                    <span className="text-white font-medium">Total Taxable Income</span>
-                    <span className="font-mono tabular-nums text-white font-semibold">₹{taxComp.totalTaxable.toLocaleString('en-IN')}</span>
+                  <div className="flex justify-between pt-2 border-t border-slate-100">
+                    <span className="text-slate-900 font-medium">Taxable Income</span>
+                    <span className="tabular-nums text-slate-900 font-semibold">₹{taxComp.totalTaxable.toLocaleString('en-IN')}</span>
                   </div>
                   <div className="flex justify-between pt-2">
-                    <span className="text-rose-400 font-medium">Total Tax Payable</span>
-                    <span className="font-mono tabular-nums text-rose-400 font-semibold text-sm">₹{taxComp.taxPayable.toLocaleString('en-IN')}</span>
+                    <span className="text-rose-600 font-medium">Tax Payable</span>
+                    <span className="tabular-nums text-rose-600 font-semibold text-sm">₹{taxComp.taxPayable.toLocaleString('en-IN')}</span>
                   </div>
                 </div>
               </div>

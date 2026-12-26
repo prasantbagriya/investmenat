@@ -273,7 +273,7 @@ export default function Dashboard({
           <div className="flex items-center gap-2">
             <AlertTriangle className="text-rose-600 shrink-0" size={16} />
             <div>
-              <span className="font-semibold text-rose-900">Action Required:</span> You have <span className="font-semibold underline tabular-nums">{overdueCount + overdueCcBillsCount} overdue items</span> pending settlement.
+              <span className="font-semibold text-rose-900">Overdue:</span> <span className="font-semibold underline tabular-nums">{overdueCount + overdueCcBillsCount} items</span> due.
             </div>
           </div>
           <button 
@@ -289,24 +289,24 @@ export default function Dashboard({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         
         {/* Net Worth Card (Assets - Liabilities) */}
-        <div className="bg-slate-900 card-grid-br text-white rounded-xl p-5 border border-slate-800 flex flex-col justify-between space-y-4">
+        <div className="bg-white card-grid-br text-slate-900 rounded-xl p-5 border border-slate-200 flex flex-col justify-between space-y-4">
           <div>
-            <span className="text-xs font-medium text-slate-400">Total Net Worth</span>
-            <p className="text-3xl font-semibold tracking-tight text-white mt-1 font-mono tabular-nums">
+            <span className="text-xs font-medium text-slate-500">Total Net Worth</span>
+            <p className="text-3xl font-semibold tracking-tight text-slate-900 mt-1 font-mono tabular-nums">
               ₹{netWorthSummary.netWorth.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 pt-3 border-t border-slate-800/80 text-xs">
+          <div className="grid grid-cols-2 gap-3 pt-3 border-t border-slate-100 text-xs">
             <div>
-              <span className="text-slate-400 font-normal">Assets</span>
-              <p className="font-medium text-slate-200 font-mono tabular-nums mt-0.5">
+              <span className="text-slate-500 font-normal">Assets</span>
+              <p className="font-medium text-slate-900 font-mono tabular-nums mt-0.5">
                 ₹{netWorthSummary.assets.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
               </p>
             </div>
             <div>
-              <span className="text-slate-400 font-normal">Liabilities</span>
-              <p className="font-medium text-slate-200 font-mono tabular-nums mt-0.5">
+              <span className="text-slate-500 font-normal">Liabilities</span>
+              <p className="font-medium text-slate-900 font-mono tabular-nums mt-0.5">
                 ₹{netWorthSummary.liabilities.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
               </p>
             </div>
@@ -315,9 +315,9 @@ export default function Dashboard({
           <div className="pt-1">
             <button
               onClick={() => setShowPreferences(!showPreferences)}
-              className="text-xs text-slate-400 hover:text-slate-200 font-medium transition-colors cursor-pointer"
+              className="text-xs text-slate-500 hover:text-slate-900 font-medium transition-colors cursor-pointer"
             >
-              {showPreferences ? 'Hide Manual Declarations' : 'Configure Manual Balances →'}
+              {showPreferences ? 'Hide Manual' : 'Manual Balances →'}
             </button>
           </div>
         </div>
@@ -543,7 +543,7 @@ export default function Dashboard({
 
           {horizontalSpendingData.length === 0 ? (
             <div className="h-64 bg-slate-50 rounded-lg flex flex-col items-center justify-center text-slate-500 border border-dashed border-slate-200">
-              <span className="text-xs">No debit activity recorded in {monthLabel}.</span>
+              <span className="text-xs">No expenses in {monthLabel}.</span>
             </div>
           ) : (
             <div className="h-64 w-full">
@@ -585,7 +585,7 @@ export default function Dashboard({
             </div>
 
             {recentTransactions.length === 0 ? (
-              <p className="text-xs text-slate-500 py-8 text-center">Transactions ledger is currently empty.</p>
+              <p className="text-xs text-slate-500 py-8 text-center">No transactions yet.</p>
             ) : (
               <div className="divide-y divide-slate-100 text-xs">
                 {recentTransactions.map((t) => (

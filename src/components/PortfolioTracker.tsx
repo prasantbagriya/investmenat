@@ -594,36 +594,35 @@ export default function PortfolioTracker({
       {subTab !== 'watchlist' && (
       <>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div className="bg-slate-900 card-grid-br text-white rounded-xl p-4 border border-slate-800">
-          <p className="text-xs text-slate-400 font-medium">Total Portfolio Value</p>
-          <p className="text-2xl font-semibold mt-1 font-mono tabular-nums text-white">₹{aggregate.totalCurrent.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
+        <div className="bg-white card-grid-br text-slate-900 rounded-xl p-4 border border-slate-200">
+          <p className="text-xs text-slate-500 font-medium">Total Portfolio Value</p>
+          <p className="text-2xl font-semibold mt-1 tabular-nums text-slate-900">₹{aggregate.totalCurrent.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
           <div className="flex items-center gap-1.5 mt-1.5">
-            <span className="text-xs text-slate-400">Invested: ₹{aggregate.totalInvested.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+            <span className="text-xs text-slate-500">Invested: <strong className="font-medium text-slate-900 tabular-nums">₹{aggregate.totalInvested.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</strong></span>
           </div>
         </div>
 
         <div className="bg-white rounded-xl p-4 border border-slate-200">
-          <p className="text-xs text-slate-900 font-medium">Absolute Profit & Loss</p>
-          <p className={`text-2xl font-semibold mt-1 font-mono tabular-nums flex items-center gap-1 ${totalPnL >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+          <p className="text-xs text-slate-500 font-medium">Profit & Loss</p>
+          <p className={`text-2xl font-semibold mt-1 tabular-nums flex items-center gap-1 ${totalPnL >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
             {totalPnL >= 0 ? '+' : ''}₹{totalPnL.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
           </p>
           <div className="flex items-center gap-1 mt-1.5">
             {totalPnL >= 0 ? <TrendingUp size={14} className="text-emerald-600" /> : <TrendingDown size={14} className="text-rose-600" />}
-            <span className={`text-xs font-medium font-mono tabular-nums ${totalPnL >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+            <span className={`text-xs font-medium tabular-nums ${totalPnL >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
               {totalPnL >= 0 ? '+' : ''}{totalPnLPercent.toFixed(2)}%
             </span>
-            <span className="text-xs text-slate-900 ml-1">All Time</span>
           </div>
         </div>
 
         <div className="bg-white rounded-xl p-4 border border-slate-200">
-          <p className="text-xs text-slate-900 font-medium">Portfolio XIRR</p>
-          <p className="text-2xl font-semibold mt-1 font-mono tabular-nums text-slate-900">
+          <p className="text-xs text-slate-500 font-medium">Portfolio XIRR</p>
+          <p className="text-2xl font-semibold mt-1 tabular-nums text-slate-900">
             {portfolioXirr > 0 ? '+' : ''}{portfolioXirr.toFixed(2)}%
           </p>
           <div className="flex items-center gap-1.5 mt-1.5">
-            <ShieldCheck size={14} className="text-slate-900" />
-            <span className="text-xs text-slate-900">Compounded Annualized Return</span>
+            <ShieldCheck size={14} className="text-slate-500" />
+            <span className="text-xs text-slate-500">Annualized</span>
           </div>
         </div>
       </div>
@@ -634,17 +633,17 @@ export default function PortfolioTracker({
         <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between space-y-3">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-1.5">
-              <Wallet className="text-slate-900" size={15} />
-              <h4 className="font-medium text-xs text-slate-900">Investment Cash Balance</h4>
+              <Wallet className="text-slate-500" size={15} />
+              <h4 className="font-medium text-xs text-slate-500">Investment Cash</h4>
             </div>
-            <span className="text-[11px] bg-slate-100 text-slate-900 font-medium px-2 py-0.5 rounded-xl">Liquid cash</span>
+            <span className="text-[11px] bg-slate-100 text-slate-500 font-medium px-2 py-0.5 rounded-xl">Liquid</span>
           </div>
           <div>
-            <div className="text-2xl font-semibold text-slate-900 font-mono tabular-nums flex items-center gap-2">
+            <div className="text-2xl font-semibold text-slate-900 tabular-nums flex items-center gap-2">
               ₹{((userSettings?.investmentCashBalance || 0) + (brokerFunds?.totalAvailable || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-              {isSyncingBrokerData && <RefreshCw size={12} className="animate-spin text-slate-900" />}
+              {isSyncingBrokerData && <RefreshCw size={12} className="animate-spin text-slate-500" />}
             </div>
-            <p className="text-xs text-slate-900 mt-1">
+            <p className="text-xs text-slate-500 mt-1 tabular-nums">
               Manual: ₹{(userSettings?.investmentCashBalance || 0).toLocaleString('en-IN')} | Broker: ₹{(brokerFunds?.totalAvailable || 0).toLocaleString('en-IN')}
             </p>
           </div>
@@ -666,34 +665,28 @@ export default function PortfolioTracker({
 
         {/* Realized P&L Summary Card */}
         <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between space-y-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-1.5 text-slate-900">
-              <FolderCheck size={15} className="text-slate-900" />
-              <h4 className="font-medium text-xs text-slate-900">Realized Profit/Loss</h4>
-            </div>
-            <p className="text-xs text-slate-900">Cumulative lock-in profit/loss booked from closed trades.</p>
+          <div className="flex items-center gap-1.5 text-slate-500">
+            <FolderCheck size={15} className="text-slate-500" />
+            <h4 className="font-medium text-xs text-slate-500">Realized P&L</h4>
           </div>
-          <div className="mt-1">
-            <div className={`text-2xl font-semibold font-mono tabular-nums ${(userSettings?.realizedPnL || 0) >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+          <div>
+            <div className={`text-2xl font-semibold tabular-nums ${(userSettings?.realizedPnL || 0) >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
               {(userSettings?.realizedPnL || 0) >= 0 ? '+' : ''}₹{(userSettings?.realizedPnL || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
-            <p className="text-xs text-slate-900 mt-1">
-              Ledger database tracks {realizedTrades?.length || 0} exited positions.
+            <p className="text-xs text-slate-500 mt-1 tabular-nums">
+              {realizedTrades?.length || 0} closed trades
             </p>
           </div>
         </div>
 
         {/* Total Net Worth Card */}
-        <div className="bg-slate-900 card-grid-br rounded-xl p-4 border border-slate-800 text-white flex flex-col justify-between space-y-3">
-          <div className="space-y-1">
-            <p className="text-xs text-slate-400 font-medium">Total Portfolio Net Worth</p>
-            <p className="text-xs text-slate-400">Combined sum of active securities and liquid cash.</p>
-          </div>
-          <div className="mt-1">
-            <div className="text-2xl font-semibold font-mono tabular-nums text-white">
+        <div className="bg-white card-grid-br rounded-xl p-4 border border-slate-200 text-slate-900 flex flex-col justify-between space-y-3">
+          <p className="text-xs text-slate-500 font-medium">Portfolio Net Worth</p>
+          <div>
+            <div className="text-2xl font-semibold tabular-nums text-slate-900">
               ₹{(aggregate.totalCurrent + (userSettings?.investmentCashBalance || 0) + (brokerFunds?.totalAvailable || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
             </div>
-            <div className="text-xs text-slate-400 font-mono tabular-nums mt-1">
+            <div className="text-xs text-slate-500 tabular-nums mt-1">
               Holdings: {((aggregate.totalCurrent / (aggregate.totalCurrent + (userSettings?.investmentCashBalance || 0) + (brokerFunds?.totalAvailable || 0) || 1)) * 100).toFixed(1)}% | Cash: {((((userSettings?.investmentCashBalance || 0) + (brokerFunds?.totalAvailable || 0)) / (aggregate.totalCurrent + (userSettings?.investmentCashBalance || 0) + (brokerFunds?.totalAvailable || 0) || 1)) * 100).toFixed(1)}%
             </div>
           </div>
@@ -923,24 +916,24 @@ export default function PortfolioTracker({
 
                     {/* Live Ticker Lookup & Price Verification Feedback Board */}
                     {(isLookingUpTicker || tickerLookupResult) && (
-                      <div className="col-span-1 md:col-span-3 bg-slate-900 text-white p-1.5 rounded-xl border border-slate-800 text-xs font-mono tabular-nums space-y-1 shadow-md">
+                      <div className="col-span-1 md:col-span-3 bg-slate-50 text-slate-900 p-2 rounded-xl border border-slate-200 text-xs tabular-nums space-y-1">
                         {isLookingUpTicker ? (
-                          <div className="flex items-center gap-1.5 text-slate-300">
-                            <span className="inline-block animate-spin font-semibold font-mono tabular-nums">↻</span> 
-                            <span>Fetching live price & validating asset with market gates...</span>
+                          <div className="flex items-center gap-1.5 text-slate-500">
+                            <span className="inline-block animate-spin font-semibold tabular-nums">↻</span> 
+                            <span>Fetching live price...</span>
                           </div>
                         ) : (
                           tickerLookupResult && (
                             <div className="flex justify-between items-center flex-wrap gap-1">
                               <div>
-                                <span className="text-xs text-slate-500 block capitalize font-semibold ">Matched Security Resolved</span>
-                                <span className="font-bold text-slate-100 tracking-tight">{tickerLookupResult.name}</span>
+                                <span className="text-[11px] text-slate-500 block font-medium">Matched</span>
+                                <span className="font-semibold text-slate-900">{tickerLookupResult.name}</span>
                               </div>
                               <div className="text-right">
-                                <span className="text-xs text-slate-500 block capitalize font-semibold ">Current Live Quote</span>
-                                <span className="text-emerald-400 font-semibold text-sm">₹{tickerLookupResult.price.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                                <span className="text-[11px] text-slate-500 block font-medium">LTP</span>
+                                <span className="text-emerald-600 font-semibold text-sm">₹{tickerLookupResult.price.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                                 {tickerLookupResult.change !== 0 && (
-                                  <span className={`text-xs font-semibold ml-1.5 ${tickerLookupResult.change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                  <span className={`text-xs font-semibold ml-1.5 ${tickerLookupResult.change >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                                     ({tickerLookupResult.change >= 0 ? '+' : ''}{tickerLookupResult.change.toFixed(2)}%)
                                   </span>
                                 )}
@@ -1175,7 +1168,7 @@ export default function PortfolioTracker({
                     <Wallet size={24} />
                   </div>
                   <h3 className="text-xs font-bold text-slate-900">No holdings logged</h3>
-                  <p className="text-xs text-slate-900 max-w-xs font-medium">Maintain manual tracking records for your stocks, indices and mutual funds.</p>
+                  <p className="text-xs text-slate-500 max-w-xs">No manual holdings yet.</p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -1519,7 +1512,7 @@ export default function PortfolioTracker({
 
           {/* Forex Factory Live Market News & Calendar */}
           {subTab !== 'watchlist' && (
-          <div className="bg-white border border-slate-150 rounded-lg p-2.5 shadow-sm space-y-2 mt-3">
+          <div className="bg-white border border-slate-200 rounded-lg p-2.5 shadow-sm space-y-2 mt-3">
             <div className="flex justify-between items-center border-b border-slate-100 pb-1.5">
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
@@ -1760,7 +1753,7 @@ export default function PortfolioTracker({
                 <div className="bg-slate-900 text-zinc-300 p-1 rounded-xl font-mono tabular-nums text-xs space-y-1">
                   <div className="flex justify-between">
                     <span>Gross Proceeds:</span>
-                    <span className="text-slate-105 font-bold">
+                    <span className="text-white font-bold">
                       ₹{((parseFloat(exitQuantity) || 0) * (parseFloat(exitPrice) || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </span>
                   </div>

@@ -348,7 +348,7 @@ export default function BankProfiles({
               </div>
               {editingBank && (
                 <div className="flex items-end md:col-span-2">
-                  <p className="text-xs text-slate-900 italic ">Adjusting the current balance here will directly overwrite it to match your real-world bank account.</p>
+                  <p className="text-xs text-slate-900 italic ">Overwrites current account balance.</p>
                 </div>
               )}
               <div className="md:col-span-2 pt-2">
@@ -445,34 +445,30 @@ export default function BankProfiles({
           className="mb-2 sm:mb-0"
         >
           {/* App-like Card Header */}
-          <div className="bg-slate-900 px-3 py-3 sm:px-3 sm:py-4 text-white flex flex-col justify-between gap-3 sm:gap-4 rounded-xl mx-0.5 my-1 sm:mx-0.5 sm:my-1.5 shadow-xs relative overflow-hidden">
-            {/* Background design */}
-            <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none"></div>
-            <div className="absolute bottom-0 left-0 w-24 h-24 bg-white/5 rounded-full blur-xl -ml-5 -mb-5 pointer-events-none"></div>
-            
+          <div className="bg-white card-grid-br border border-slate-200 px-3 py-3 sm:px-4 sm:py-4 text-slate-900 flex flex-col justify-between gap-3 sm:gap-4 rounded-xl mx-0.5 my-1 sm:mx-0.5 sm:my-1.5">
             <div className="relative z-10 flex justify-between items-start">
               <div>
-                <p className="text-xs text-slate-900 capitalize mb-1">{selectedBank.bankName}</p>
-                <h3 className="text-lg font-bold text-white mb-4 leading-tight">{selectedBank.accountName}</h3>
+                <p className="text-xs text-slate-500 mb-0.5">{selectedBank.bankName}</p>
+                <h3 className="text-lg font-semibold text-slate-900 mb-3 leading-tight">{selectedBank.accountName}</h3>
               </div>
-              <div className="p-2.5 bg-slate-800 rounded-xl shrink-0 border border-white/10 shadow-xs">
-                {selectedBank.accountType === 'Crypto Wallet' ? <TrendingUp size={20} className="text-white" /> : selectedBank.accountType === 'Cash' ? <Wallet size={20} className="text-white" /> : <Landmark size={20} className="text-white" />}
+              <div className="p-2.5 bg-slate-100 rounded-xl shrink-0 border border-slate-200">
+                {selectedBank.accountType === 'Crypto Wallet' ? <TrendingUp size={20} className="text-slate-900" /> : selectedBank.accountType === 'Cash' ? <Wallet size={20} className="text-slate-900" /> : <Landmark size={20} className="text-slate-900" />}
               </div>
             </div>
 
             <div className="relative z-10">
               <div className="flex items-end justify-between">
                 <div>
-                  <p className="text-xs text-slate-900 capitalize mb-0.5">Available Balance</p>
+                  <p className="text-xs text-slate-500 mb-0.5">Available Balance</p>
                   {selectedBank.accountType === 'Crypto Wallet' && selectedBank.cryptoBalances ? (
                     <div className="flex flex-col gap-1">
                       {Object.entries(selectedBank.cryptoBalances).map(([coin, amount]) => (
-                        <p key={coin} className="text-3xl font-mono tabular-nums font-semibold tracking-tight leading-none drop-shadow-sm">{amount.toLocaleString()} <span className="text-xs text-slate-900">{coin}</span></p>
+                        <p key={coin} className="text-3xl tabular-nums font-semibold tracking-tight leading-none text-slate-900">{amount.toLocaleString()} <span className="text-xs text-slate-500">{coin}</span></p>
                       ))}
-                      {Object.keys(selectedBank.cryptoBalances).length === 0 && <p className="text-3xl font-mono tabular-nums font-semibold tracking-tight leading-none drop-shadow-sm">0</p>}
+                      {Object.keys(selectedBank.cryptoBalances).length === 0 && <p className="text-3xl tabular-nums font-semibold tracking-tight leading-none text-slate-900">0</p>}
                     </div>
                   ) : (
-                    <p className="text-3xl font-mono tabular-nums font-semibold tracking-tight drop-shadow-sm">{formatBalance(selectedBank.currentBalance, selectedBank.currency)}</p>
+                    <p className="text-3xl tabular-nums font-semibold tracking-tight text-slate-900">{formatBalance(selectedBank.currentBalance, selectedBank.currency)}</p>
                   )}
                 </div>
               </div>

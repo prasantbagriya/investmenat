@@ -63,7 +63,7 @@ body {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
 }
 
-/* Subtle bottom-right architectural grid overlay for dark highlight cards */
+/* Subtle light bottom-right grid overlay for clean white highlight cards */
 .card-grid-br {
   position: relative;
   overflow: hidden;
@@ -74,11 +74,11 @@ body {
   inset: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-  background-size: 24px 24px;
-  -webkit-mask-image: radial-gradient(ellipse 75% 85% at 100% 100%, #000 0%, rgba(0, 0, 0, 0.45) 42%, transparent 78%);
-  mask-image: radial-gradient(ellipse 75% 85% at 100% 100%, #000 0%, rgba(0, 0, 0, 0.45) 42%, transparent 78%);
+    linear-gradient(to right, rgba(19, 23, 34, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(19, 23, 34, 0.06) 1px, transparent 1px);
+  background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(ellipse 72% 88% at 100% 100%, #000 0%, rgba(0, 0, 0, 0.45) 42%, transparent 76%);
+  mask-image: radial-gradient(ellipse 72% 88% at 100% 100%, #000 0%, rgba(0, 0, 0, 0.45) 42%, transparent 76%);
 }
 .card-grid-br > * {
   position: relative;

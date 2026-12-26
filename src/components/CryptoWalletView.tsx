@@ -906,7 +906,7 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
           <Wallet size={24} className="text-slate-900" />
         </div>
         <h2 className="text-xl sm:text-2xl font-semibold text-slate-900 mb-1.5">Welcome to Crypto Space</h2>
-        <p className="text-slate-900 text-xs sm:text-sm font-normal mb-6 max-w-sm mx-auto">Your secure, non-custodial Web3 wallet. Store, send, and receive crypto directly on your device.</p>
+        <p className="text-slate-900 text-xs sm:text-sm font-normal mb-6 max-w-sm mx-auto">Your non-custodial Web3 wallet.</p>
         
         <div className="flex flex-col gap-2.5 w-full max-w-xs mx-auto">
           <button onClick={startCreate} className="w-full bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-medium py-2 px-4 rounded-xl text-xs sm:text-sm transition-colors shadow-xs">
@@ -927,7 +927,7 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-10 shadow-sm max-w-2xl mx-auto w-full text-left">
         <h2 className="text-xl sm:text-2xl font-semibold text-slate-900 mb-2">Secret Recovery Phrase</h2>
-        <p className="text-slate-900 text-sm font-medium mb-6">Write down these 12 words in order and keep them safe. If you lose them, you lose your crypto.</p>
+        <p className="text-slate-900 text-sm font-medium mb-6">Save these 12 words safely. Loss means lost funds.</p>
         
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-6">
           <div className="grid grid-cols-3 md:grid-cols-4 gap-3">
@@ -957,7 +957,7 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-10 shadow-sm max-w-2xl mx-auto w-full text-left">
         <h2 className="text-xl sm:text-2xl font-semibold text-slate-900 mb-2">Restore Existing Wallet</h2>
-        <p className="text-slate-900 text-sm font-medium mb-6">Enter your 12-word Secret Recovery Phrase to restore your funds.</p>
+        <p className="text-slate-900 text-sm font-medium mb-6">Enter 12-word recovery phrase.</p>
         
         <textarea 
           value={restorePhrase}
@@ -1063,35 +1063,35 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
                     <Wallet className="text-slate-900" />
                     Crypto Space
                   </h1>
-                  <p className="text-xs sm:text-sm text-slate-900 font-medium mt-1">Non-custodial secure Web3 wallet directly on your device.</p>
+                  <p className="text-xs sm:text-sm text-slate-900 font-medium mt-1">Non-custodial on-device wallet.</p>
                 </div>
               </div>
             </div>
-            <div className="bg-slate-950 card-grid-br rounded-xl p-4 sm:p-6 text-white shadow-md border border-slate-800 relative overflow-hidden">
+            <div className="bg-white card-grid-br rounded-xl p-4 sm:p-5 text-slate-900 border border-slate-200">
 
-              <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
+              <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
                 <div>
-                  <p className="text-slate-400 font-medium text-xs sm:text-sm mb-1 capitalize ">Wallet Address</p>
-                  <div className="flex items-center gap-2 mb-4 sm:mb-6">
-                    <span className="font-mono tabular-nums text-base sm:text-lg bg-slate-800 border border-slate-700/80 px-3 py-1 rounded-xl truncate max-w-[200px] sm:max-w-none text-white">
+                  <p className="text-slate-500 font-medium text-xs mb-1">Wallet Address</p>
+                  <div className="flex items-center gap-2 mb-4">
+                    <span className="tabular-nums text-sm sm:text-base bg-slate-100 border border-slate-200 px-3 py-1 rounded-xl truncate max-w-[200px] sm:max-w-none text-slate-900">
                       {wallet.address.slice(0, 6)}...{wallet.address.slice(-4)}
                     </span>
-                    <button onClick={() => copyToClipboard(wallet.address)} className="p-2 hover:bg-white/10 rounded-xl transition-colors shrink-0">
+                    <button onClick={() => copyToClipboard(wallet.address)} className="p-2 hover:bg-slate-100 rounded-xl transition-colors shrink-0 text-slate-500 hover:text-slate-900">
                       <Copy size={16} />
                     </button>
                   </div>
                   
-                  <p className="text-slate-900 font-medium text-xs sm:text-sm mb-1 capitalize ">Total Value (Approx)</p>
-                  <h2 className="text-3xl sm:text-4xl font-semibold">
-                    Live Balances
+                  <p className="text-slate-500 font-medium text-xs mb-0.5">Live Balances</p>
+                  <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900">
+                    On-Chain
                   </h2>
                 </div>
                 <button 
                   onClick={() => fetchBalances(wallet.address, wallet.btcAddress)}
                   disabled={isLoading}
-                  className="w-full md:w-auto flex items-center justify-center gap-2 px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-medium transition-colors disabled:opacity-50"
+                  className="w-full md:w-auto flex items-center justify-center gap-2 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-medium transition-colors disabled:opacity-50"
                 >
-                  <RefreshCw size={18} className={isLoading ? "animate-spin" : ""} />
+                  <RefreshCw size={15} className={isLoading ? "animate-spin" : ""} />
                   Refresh
                 </button>
               </div>
@@ -1313,7 +1313,7 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
                   <Key size={18} /> Master Wallet Password
                 </h3>
                 <p className="text-slate-900 text-xs sm:text-sm font-medium mb-3 sm:mb-4">
-                  Set a permanent password to encrypt your seed phrase locally. <span className="text-red-500 font-medium">WARNING: If you forget this password, there is NO recovery option. You will lose access forever.</span>
+                  Set a permanent password to encrypt your seed phrase locally. <span className="text-red-500 font-medium">If forgotten, password cannot be recovered.</span>
                 </p>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
@@ -1455,7 +1455,7 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
                 <div className="bg-white border border-amber-200 rounded-xl p-4 sm:p-6 text-center mt-2">
                   <ShieldCheck size={32} className="text-amber-500 mx-auto mb-3" />
                   <h4 className="font-medium text-slate-950 mb-1">Phrase Already Backed Up</h4>
-                  <p className="text-sm text-slate-900 font-medium">For maximum security, your seed phrase can only be viewed once on this device. You have already revealed it previously.</p>
+                  <p className="text-sm text-slate-900 font-medium">Seed phrase can only be viewed once on this device.</p>
                 </div>
               ) : (
                 <>
@@ -1574,7 +1574,7 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
               <p className="text-slate-900 text-xs font-medium mb-3 leading-relaxed">
                 ✅ Secure Pack was created on this device. The Pack Password is <strong>not stored anywhere</strong> — only you know it. To restore on a new device, use the .tvpack file + your Pack Password.
               </p>
-              <p className="text-slate-900 text-xs font-medium">This section is dimmed for security — no pack data exists on this device.</p>
+              <p className="text-slate-900 text-xs font-medium">No pack data on this device.</p>
             </>
           ) : (
             <>

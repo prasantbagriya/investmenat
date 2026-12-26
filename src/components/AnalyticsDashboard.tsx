@@ -190,13 +190,12 @@ export default function AnalyticsDashboard({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <motion.div 
           initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
-          className="bg-slate-900 p-4 rounded-lg text-white shadow-sm relative overflow-hidden"
+          className="bg-white card-grid-br border border-slate-200 p-4 rounded-xl text-slate-900"
         >
-          <div className="absolute -right-4 -top-4 w-24 h-24 bg-slate-200 rounded-full blur-3xl opacity-20"></div>
-          <p className="text-xs font-bold text-slate-900 capitalize mb-1 flex items-center gap-1.5">
+          <p className="text-xs font-medium text-slate-500 mb-1 flex items-center gap-1.5">
             <IndianRupee size={12} /> Live Net Worth
           </p>
-          <p className="text-2xl font-semibold font-mono tabular-nums tracking-tight">₹{netWorth.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
+          <p className="text-2xl font-semibold tabular-nums tracking-tight text-slate-900">₹{netWorth.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</p>
         </motion.div>
 
         <motion.div 

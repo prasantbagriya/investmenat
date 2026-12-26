@@ -353,7 +353,7 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 bg-white p-4 sm:p-5 border border-slate-200 rounded-2xl shadow-xs">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Capital gains & tax ledger</h2>
-          <p className="text-xs text-slate-900 mt-0.5">Estimating STCG/LTCG taxes under 2024 budget rules and 80C relief benchmarks</p>
+          <p className="text-xs text-slate-900 mt-0.5">STCG/LTCG & 80C estimate</p>
         </div>
         <div className="flex gap-2 text-xs">
           <select 
@@ -386,7 +386,7 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
             </div>
 
             {holdings.length === 0 ? (
-              <p className="text-xs text-slate-900 text-center py-6">Register holdings inside the Stock & MF Tracker to calculate gains.</p>
+              <p className="text-xs text-slate-900 text-center py-6">Add holdings in Portfolio to calculate gains.</p>
             ) : (
               <div className="space-y-3">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -433,13 +433,12 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
                   </div>
                 </div>
 
-                <div className="bg-slate-900 card-grid-br text-white rounded-xl p-3.5 flex justify-between items-center shadow-xs">
+                <div className="bg-white card-grid-br border border-slate-200 text-slate-900 rounded-xl p-3.5 flex justify-between items-center">
                   <div>
-                    <h5 className="font-semibold text-xs text-slate-300">Aggregate Estimated Gains Tax Liability</h5>
-                    <p className="text-xs text-slate-400 mt-0.5">Indicative tax payable based on total profit declarations.</p>
+                    <h5 className="font-semibold text-xs text-slate-500">Est. Total Gains Tax</h5>
                   </div>
-                  <div className="text-right font-mono tabular-nums">
-                    <span className="text-lg font-bold text-rose-300">₹{totalTaxLiability.toLocaleString('en-IN', { maximumFractionDigits: 1 })}</span>
+                  <div className="text-right tabular-nums">
+                    <span className="text-lg font-bold text-rose-600">₹{totalTaxLiability.toLocaleString('en-IN', { maximumFractionDigits: 1 })}</span>
                   </div>
                 </div>
 
@@ -447,7 +446,7 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
                 <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl flex gap-2 items-start text-xs text-amber-800 leading-relaxed">
                   <ShieldAlert size={14} className="text-amber-600 shrink-0 mt-0.5" />
                   <p>
-                    <strong>Federal Compliance Note:</strong> In budget terms modified on July 23, 2024, equity LTCG tax increased from 10% to 12.5% while the free threshold shifted to ₹1.25L. STCG increased to 20%. Ensure correct acquisition period mappings before making files.
+                    <strong>Note:</strong> Equity LTCG 12.5% above ₹1.25L exempt; STCG 20% (FY 2025-26).
                   </p>
                 </div>
               </div>

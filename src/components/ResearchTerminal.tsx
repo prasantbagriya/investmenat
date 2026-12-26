@@ -248,6 +248,10 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
   const [symbolSearchResults, setSymbolSearchResults] = useState<Array<{ symbol: string; rawSymbol: string; name: string; exch: string }>>([]);
   const [symbolSearchLoading, setSymbolSearchLoading] = useState(false);
   const [showNewsSidebar, setShowNewsSidebar] = useState(false);
+  const [newsMeta, setNewsMeta] = useState<{ regionLabel: string; count: number; loading: boolean }>({ regionLabel: 'All', count: 0, loading: false });
+  const [newsSearch, setNewsSearch] = useState('');
+  const [newsSearchOpen, setNewsSearchOpen] = useState(false);
+  const [newsRefreshSeq, setNewsRefreshSeq] = useState(0);
 
   useEffect(() => {
     if (!showSearchDropdown) return;
@@ -843,98 +847,162 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
         <div className={activeTab === 'candlestick' ? 'fixed inset-0 z-[100] bg-[#0f0f0f] w-full h-[100dvh] flex flex-col overflow-hidden' : 'flex-1 w-full px-1.5 sm:px-2 mt-1.5 mb-2 flex flex-col'}>
         <div className={activeTab === 'candlestick' ? 'h-full flex flex-col bg-transparent overflow-hidden' : 'flex-1 bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col'}>
           {activeTab !== 'candlestick' && (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white border-b border-[#e0e3eb]" style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif' }}>
-              <div className="flex items-center gap-2 min-w-0">
-                <button
-                  onClick={() => window.dispatchEvent(new Event('open-nav-drawer'))}
-                  className="p-1.5 bg-white rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
-                  title="Global Navigation"
-                >
-                  <List size={15} />
-                </button>
-                <h3 className="font-semibold text-[#131722] text-sm leading-tight flex items-center gap-1.5 truncate">
-                  <span className="truncate">{shortTabLabel[activeTab]}</span>
-                  {(activeTab === 'options' || activeTab === 'fundamentals') && (
-                    <span className="text-xs text-[#6a6d78] tabular-nums font-normal">{stockLabel}</span>
+            <div className="bg-white border-b border-[#e0e3eb]" style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif' }}>
+              <div className="flex items-center justify-between gap-2 px-3 h-11">
+                <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    onClick={() => window.dispatchEvent(new Event('open-nav-drawer'))}
+                    className="p-1.5 bg-white rounded-[6px] border border-[#e0e3eb] text-[#131722] hover:bg-[#f0f3fa] cursor-pointer shrink-0"
+                    title="Global Navigation"
+                  >
+                    <List size={15} />
+                  </button>
+                  <h3 className="font-semibold text-[#131722] text-[14px] leading-tight flex items-center gap-1.5 truncate">
+                    {activeTab === 'news' ? (
+                      <>
+                        <Newspaper size={14} className="text-[#131722] shrink-0 hidden sm:inline-block" />
+                        <span className="truncate">{newsMeta.regionLabel} Market News</span>
+                        <span className="shrink-0 text-[11px] tabular-nums px-1.5 py-0.5 rounded bg-[#f0f3fa] text-[#6a6d78] font-medium">
+                          {newsMeta.count}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="truncate">{shortTabLabel[activeTab]}</span>
+                        {(activeTab === 'options' || activeTab === 'fundamentals') && (
+                          <span className="text-[12px] text-[#6a6d78] tabular-nums font-normal hidden sm:inline">{stockLabel}</span>
+                        )}
+                      </>
+                    )}
+                  </h3>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {activeTab === 'heatmap' && (
+                    <>
+                      <div className="inline-flex rounded-[6px] border border-[#e0e3eb] bg-[#f0f3fa] p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setHeatmapView('matrix')}
+                          className={`px-2 py-1 rounded-[4px] text-[12px] font-medium transition-colors cursor-pointer ${heatmapView === 'matrix' ? 'bg-white text-[#131722]' : 'text-[#6a6d78] hover:text-[#131722]'}`}
+                        >
+                          Multi-Param
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHeatmapView('overview')}
+                          className={`px-2 py-1 rounded-[4px] text-[12px] font-medium transition-colors cursor-pointer ${heatmapView === 'overview' ? 'bg-white text-[#131722]' : 'text-[#6a6d78] hover:text-[#131722]'}`}
+                        >
+                          Overview
+                        </button>
+                      </div>
+                      {heatmapView === 'overview' && (
+                        <button
+                          type="button"
+                          onClick={fetchData}
+                          className="p-1.5 bg-white border border-[#e0e3eb] rounded-[6px] text-[#131722] hover:bg-[#f0f3fa] cursor-pointer"
+                          title="Refresh Live Heatmap"
+                        >
+                          <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
+                        </button>
+                      )}
+                    </>
                   )}
-                </h3>
-              </div>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {activeTab === 'heatmap' && (
-                  <>
-                    <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+
+                  {activeTab === 'news' && (
+                    <>
+                      <div className="relative hidden sm:flex items-center">
+                        <Search size={13} className="absolute left-2.5 text-[#6a6d78]" />
+                        <input
+                          type="text"
+                          value={newsSearch}
+                          onChange={(e) => setNewsSearch(e.target.value)}
+                          placeholder="Search headlines..."
+                          className="w-48 pl-8 pr-2.5 py-1 text-[12.5px] border border-[#e0e3eb] rounded-[6px] bg-white text-[#131722] placeholder-[#6a6d78] focus:border-[#2962ff] focus:outline-none"
+                        />
+                      </div>
                       <button
                         type="button"
-                        onClick={() => setHeatmapView('matrix')}
-                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${heatmapView === 'matrix' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                        onClick={() => setNewsSearchOpen((v) => !v)}
+                        className={`sm:hidden p-1.5 border rounded-[6px] cursor-pointer shrink-0 ${newsSearchOpen ? 'bg-[#f0f3fa] border-[#2962ff] text-[#2962ff]' : 'bg-white border-[#e0e3eb] text-[#131722]'}`}
+                        title="Search headlines"
                       >
-                        Multi-Param
+                        <Search size={13} />
                       </button>
                       <button
                         type="button"
-                        onClick={() => setHeatmapView('overview')}
-                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${heatmapView === 'overview' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                        onClick={() => setNewsRefreshSeq((s) => s + 1)}
+                        disabled={newsMeta.loading}
+                        className="p-1.5 bg-white hover:bg-[#f0f3fa] border border-[#e0e3eb] rounded-[6px] text-[#131722] cursor-pointer shrink-0"
+                        title="Refresh News"
                       >
-                        Overview
+                        <RefreshCw size={13} className={newsMeta.loading ? 'animate-spin' : ''} />
                       </button>
-                    </div>
-                    {heatmapView === 'overview' && (
+                    </>
+                  )}
+
+                  {(activeTab === 'options' || activeTab === 'fundamentals') && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSymbolSearchQuery('');
+                          setShowSearchDropdown(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 h-7 px-2.5 bg-white hover:bg-[#f0f3fa] border border-[#e0e3eb] rounded-[6px] text-[12.5px] font-medium text-[#131722] cursor-pointer transition-colors"
+                        title="Search stock or index"
+                      >
+                        <Search size={13} className="text-[#6a6d78]" />
+                        <span>{stockLabel}</span>
+                      </button>
+                      {activeTab === 'options' && (
+                        <input
+                          type="date"
+                          value={expiryDate}
+                          onChange={e => setExpiryDate(e.target.value)}
+                          className="h-7 px-2 bg-white border border-[#e0e3eb] rounded-[6px] text-[11.5px] focus:border-[#2962ff] focus:outline-none text-[#131722] tabular-nums w-[112px] cursor-pointer"
+                          title="Expiry Date"
+                        />
+                      )}
                       <button
                         type="button"
                         onClick={fetchData}
-                        className="p-1.5 bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 cursor-pointer"
-                        title="Refresh Live Heatmap"
+                        className="h-7 w-7 inline-flex items-center justify-center bg-white hover:bg-[#f0f3fa] border border-[#e0e3eb] rounded-[6px] text-[#131722] cursor-pointer shrink-0"
+                        title="Refresh"
                       >
                         <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
                       </button>
-                    )}
-                  </>
-                )}
-                {isConnected && (activeTab === 'options' || activeTab === 'order') && (
-                  <button
-                    onClick={() => { localStorage.removeItem('upstox_access_token'); window.location.reload(); }}
-                    className="text-xs font-medium bg-white text-rose-700 px-2.5 py-1 rounded-lg border border-rose-200 hover:bg-rose-50 cursor-pointer"
-                  >
-                    Disconnect
-                  </button>
-                )}
+                    </>
+                  )}
+
+                  {isConnected && (activeTab === 'options' || activeTab === 'order') && (
+                    <button
+                      onClick={() => { localStorage.removeItem('upstox_access_token'); window.location.reload(); }}
+                      className="text-[12px] font-medium bg-white text-[#f23645] px-2.5 h-7 rounded-[6px] border border-[#f23645]/30 hover:bg-[#f23645]/10 cursor-pointer"
+                    >
+                      Disconnect
+                    </button>
+                  )}
+                </div>
               </div>
 
-            {(activeTab === 'options' || activeTab === 'fundamentals') && (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSymbolSearchQuery('');
-                    setShowSearchDropdown(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-xs font-medium text-slate-800 cursor-pointer"
-                  title="Search stock or index"
-                >
-                  <Search size={13} className="text-slate-600" />
-                  <span className="font-mono">{stockLabel}</span>
-                </button>
-                {activeTab === 'options' && (
-                  <input
-                    type="date"
-                    value={expiryDate}
-                    onChange={e => setExpiryDate(e.target.value)}
-                    className="px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] focus:outline-none text-slate-800 font-mono w-[112px] cursor-pointer"
-                    title="Expiry Date"
-                  />
-                )}
-                <button
-                  type="button"
-                  onClick={fetchData}
-                  className="p-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg text-slate-700 cursor-pointer shrink-0"
-                  title="Refresh"
-                >
-                  <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+              {activeTab === 'news' && newsSearchOpen && (
+                <div className="sm:hidden px-3 pb-2">
+                  <div className="relative flex items-center">
+                    <Search size={13} className="absolute left-2.5 text-[#6a6d78]" />
+                    <input
+                      type="text"
+                      autoFocus
+                      value={newsSearch}
+                      onChange={(e) => setNewsSearch(e.target.value)}
+                      placeholder="Search headlines..."
+                      className="w-full pl-8 pr-3 py-1.5 text-[13px] border border-[#e0e3eb] rounded-[6px] bg-white text-[#131722] placeholder-[#6a6d78] focus:border-[#2962ff] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
         {/* Tool Content Wrapper */}
         <div className="flex-1 flex w-full h-full min-h-0 overflow-hidden">
@@ -1032,8 +1100,15 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
              </div>
           )}
           {activeTab === 'news' && (
-             <div className="flex-1 w-full relative min-h-[calc(100dvh-190px)]">
-                <NewsWidget theme="light" instrumentKey={instrumentKey} />
+             <div className="flex-1 w-full relative min-h-[calc(100dvh-140px)]">
+                <NewsWidget
+                  theme="light"
+                  instrumentKey={instrumentKey}
+                  hideHeader={true}
+                  externalSearch={newsSearch}
+                  refreshSeq={newsRefreshSeq}
+                  onMetaChange={setNewsMeta}
+                />
              </div>
           )}
           {activeTab === 'fundamentals' && (
@@ -1082,36 +1157,38 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
       </>
     )}
 
-    {/* Chart-style Symbol Search Modal */}
+    {/* TradingView-Style Symbol Search Modal */}
     {showSearchDropdown && (activeTab === 'options' || activeTab === 'fundamentals') && (
       <div
-        className="fixed inset-0 z-[120] bg-slate-950/40 flex items-start justify-center pt-16 px-3"
+        className="fixed inset-0 z-[120] bg-[#131722]/35 flex items-start justify-center pt-14 px-3"
+        style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif' }}
         onClick={() => setShowSearchDropdown(false)}
       >
         <div
-          className="w-full max-w-md bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden"
+          className="w-full max-w-lg bg-white rounded-[6px] border border-[#e0e3eb] overflow-hidden"
+          style={{ boxShadow: '0 4px 24px rgba(19,23,34,0.18)' }}
           onClick={e => e.stopPropagation()}
         >
-          <div className="flex items-center gap-2 px-3 py-2.5 border-b border-slate-200">
-            <Search size={15} className="text-slate-500 shrink-0" />
+          <div className="flex items-center gap-2.5 px-3.5 h-12 border-b border-[#e0e3eb]">
+            <Search size={17} className="text-[#6a6d78] shrink-0" />
             <input
               type="text"
               autoFocus
               value={symbolSearchQuery}
               onChange={e => setSymbolSearchQuery(e.target.value)}
               onKeyDown={e => { if (e.key === 'Escape') setShowSearchDropdown(false); }}
-              placeholder="Search NSE, BSE or global stock (e.g. TCS, INFY, AAPL)..."
-              className="flex-1 text-sm text-slate-900 placeholder-slate-400 focus:outline-none bg-transparent"
+              placeholder="Search symbol (TCS, INFY, RELIANCE, AAPL)..."
+              className="flex-1 text-[14px] text-[#131722] placeholder-[#6a6d78] focus:outline-none bg-transparent"
             />
             <button
               type="button"
               onClick={() => setShowSearchDropdown(false)}
-              className="px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-md cursor-pointer"
+              className="px-2 py-1 text-[11px] font-medium text-[#6a6d78] border border-[#e0e3eb] hover:bg-[#f0f3fa] hover:text-[#131722] rounded-[4px] cursor-pointer"
             >
-              Esc
+              ESC
             </button>
           </div>
-          <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+          <div className="max-h-80 overflow-y-auto divide-y divide-[#e0e3eb]">
             {POPULAR_STOCKS.filter(s =>
               !symbolSearchQuery.trim() ||
               s.label.toLowerCase().includes(symbolSearchQuery.toLowerCase()) ||
@@ -1128,14 +1205,14 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                   setChartSymbols(newCharts);
                   setShowSearchDropdown(false);
                 }}
-                className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 cursor-pointer"
+                className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-[#f0f3fa] transition-colors cursor-pointer"
               >
-                <span className="text-sm font-medium text-slate-900">{s.label}</span>
-                <span className="text-[11px] font-mono text-slate-500">{s.key.split('|')[0]}</span>
+                <span className="text-[13.5px] font-medium text-[#131722]">{s.label}</span>
+                <span className="text-[11px] text-[#6a6d78] px-1.5 py-0.5 rounded bg-[#f0f3fa]">{s.key.split('|')[0]}</span>
               </button>
             ))}
             {symbolSearchLoading && (
-              <div className="px-3.5 py-3 text-xs text-slate-500 text-center">Searching live markets...</div>
+              <div className="px-3.5 py-3 text-[12px] text-[#6a6d78] text-center">Searching live markets...</div>
             )}
             {symbolSearchResults.map(r => (
               <button
@@ -1150,18 +1227,18 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                   setChartSymbols(newCharts);
                   setShowSearchDropdown(false);
                 }}
-                className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 cursor-pointer"
+                className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#f0f3fa] transition-colors cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="text-sm font-medium text-slate-900 truncate">{r.symbol}</div>
-                  <div className="text-[11px] text-slate-500 truncate">{r.name}</div>
+                  <div className="text-[13.5px] font-medium text-[#131722] truncate">{r.symbol}</div>
+                  <div className="text-[11.5px] text-[#6a6d78] truncate">{r.name}</div>
                 </div>
-                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">{r.exch}</span>
+                <span className="shrink-0 text-[10.5px] px-1.5 py-0.5 rounded bg-[#f0f3fa] text-[#6a6d78]">{r.exch}</span>
               </button>
             ))}
             {symbolSearchQuery.trim().length >= 2 && !symbolSearchLoading && symbolSearchResults.length === 0 &&
               POPULAR_STOCKS.filter(s => s.label.toLowerCase().includes(symbolSearchQuery.toLowerCase())).length === 0 && (
-              <div className="px-3.5 py-4 text-xs text-slate-500 text-center">No matching symbols found.</div>
+              <div className="px-3.5 py-4 text-[12.5px] text-[#6a6d78] text-center">No matching symbols found.</div>
             )}
           </div>
         </div>

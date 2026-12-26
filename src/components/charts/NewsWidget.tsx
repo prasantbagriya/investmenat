@@ -29,6 +29,10 @@ interface NewsWidgetProps {
   theme?: 'light' | 'dark';
   instrumentKey?: string;
   compact?: boolean;
+  hideHeader?: boolean;
+  externalSearch?: string;
+  refreshSeq?: number;
+  onMetaChange?: (meta: { regionLabel: string; count: number; loading: boolean }) => void;
 }
 
 const NEWS_API = 'https://investmant-market-proxy.prashantbagriya7877.workers.dev/api/news';
@@ -73,7 +77,7 @@ function fmtIst(ts: string) {
   }
 }
 
-const NewsWidget = ({ compact = false }: NewsWidgetProps) => {
+const NewsWidget = ({ compact = false, hideHeader = false, externalSearch, refreshSeq = 0, onMetaChange }: NewsWidgetProps) => {
   const [region, setRegion] = useState('all');
   const [articles, setArticles] = useState<MarketHeadline[]>([]);
   const [sources, setSources] = useState<NewsSourceStatus[]>([]);
@@ -82,6 +86,7 @@ const NewsWidget = ({ compact = false }: NewsWidgetProps) => {
   const [searchQuery, setSearchQuery] = useState('');
   const cacheRef = useRef<Map<string, RegionCacheEntry>>(new Map());
   const activeRegionRef = useRef('all');
+  const lastRefreshSeqRef = useRef(0);
 
   useEffect(() => {
     activeRegionRef.current = region;
@@ -160,72 +165,94 @@ const NewsWidget = ({ compact = false }: NewsWidgetProps) => {
     return () => clearInterval(id);
   }, [region, loadNews]);
 
+  useEffect(() => {
+    if (refreshSeq > 0 && refreshSeq !== lastRefreshSeqRef.current) {
+      lastRefreshSeqRef.current = refreshSeq;
+      loadNews(activeRegionRef.current, true);
+    }
+  }, [refreshSeq, loadNews]);
+
+  const effectiveSearch = externalSearch !== undefined ? externalSearch : searchQuery;
   const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = effectiveSearch.trim().toLowerCase();
     if (!q) return articles;
     return articles.filter((a) => `${a.title} ${a.description} ${a.source}`.toLowerCase().includes(q));
-  }, [articles, searchQuery]);
+  }, [articles, effectiveSearch]);
+
+  useEffect(() => {
+    onMetaChange?.({
+      regionLabel: REGION_LABEL[region] || 'All',
+      count: filtered.length,
+      loading: isLoading,
+    });
+  }, [region, filtered.length, isLoading, onMetaChange]);
 
   const liveSources = useMemo(() => sources.filter((s) => s.ok), [sources]);
 
   return (
-    <div className={`w-full flex flex-col bg-white rounded-xl ${compact ? 'p-2' : 'p-2.5 sm:p-4'}`}>
-      <div className="pb-2.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <Newspaper size={17} className="text-slate-900 shrink-0" />
-            <h3 className="text-sm font-semibold text-slate-900 truncate">
-              {REGION_LABEL[region] || 'Global'} Market News
-            </h3>
-            <span className="shrink-0 text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 font-medium">
-              {filtered.length}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => loadNews(region, true)}
-            disabled={isLoading}
-            className="sm:hidden p-1.5 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-900 cursor-pointer shrink-0"
-            title="Refresh News"
-          >
-            <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
-          </button>
-        </div>
-        {!compact && (
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="relative flex-1 sm:w-52">
-              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search headlines..."
-                className="w-full pl-8 pr-2.5 py-2 sm:py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none"
-              />
+    <div
+      className={`w-full flex flex-col bg-white text-[#131722] ${compact ? 'p-2' : 'px-3 pb-3 pt-0 sm:px-4'}`}
+      style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif' }}
+    >
+      {!hideHeader && (
+        <div className="py-2 border-b border-[#e0e3eb] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <Newspaper size={15} className="text-[#131722] shrink-0" />
+              <h3 className="text-[13px] font-semibold text-[#131722] truncate">
+                {REGION_LABEL[region] || 'Global'} Market News
+              </h3>
+              <span className="shrink-0 text-[11px] tabular-nums px-1.5 py-0.5 rounded bg-[#f0f3fa] text-[#6a6d78] font-medium">
+                {filtered.length}
+              </span>
             </div>
             <button
               type="button"
               onClick={() => loadNews(region, true)}
               disabled={isLoading}
-              className="hidden sm:inline-flex p-1.5 hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-900 cursor-pointer shrink-0"
+              className="sm:hidden p-1.5 hover:bg-[#f0f3fa] border border-[#e0e3eb] rounded-[6px] text-[#131722] cursor-pointer shrink-0"
               title="Refresh News"
             >
-              <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+              <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
             </button>
           </div>
-        )}
-      </div>
+          {!compact && (
+            <div className="flex items-center gap-1.5 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-52">
+                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#6a6d78]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search headlines..."
+                  className="w-full pl-8 pr-2.5 py-1.5 text-[12.5px] border border-[#e0e3eb] rounded-[6px] bg-white text-[#131722] placeholder-[#6a6d78] focus:border-[#2962ff] focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => loadNews(region, true)}
+                disabled={isLoading}
+                className="hidden sm:inline-flex p-1.5 hover:bg-[#f0f3fa] border border-[#e0e3eb] rounded-[6px] text-[#131722] cursor-pointer shrink-0"
+                title="Refresh News"
+              >
+                <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
-      <div className="flex gap-1.5 overflow-x-auto py-2 border-b border-slate-100 scrollbar-hide -mx-0.5 px-0.5">
+      {/* TradingView Flat Underline Region Tabs */}
+      <div className="flex gap-0 overflow-x-auto border-b border-[#e0e3eb] scrollbar-hide">
         {REGIONS.map((r) => (
           <button
             key={r.id}
             type="button"
             onClick={() => setRegion(r.id)}
-            className={`shrink-0 whitespace-nowrap px-3 py-1.5 sm:py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+            className={`shrink-0 whitespace-nowrap h-9 px-2.5 sm:px-3 text-[12.5px] sm:text-[13px] -mb-px border-b-2 transition-colors cursor-pointer ${
               region === r.id
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                ? 'border-[#131722] text-[#131722] font-semibold'
+                : 'border-transparent text-[#6a6d78] hover:text-[#131722]'
             }`}
           >
             {r.label}
@@ -234,34 +261,34 @@ const NewsWidget = ({ compact = false }: NewsWidgetProps) => {
       </div>
 
       {!compact && liveSources.length > 0 && (
-        <div className="py-1.5 px-0.5 text-[11px] text-slate-500 border-b border-slate-100 truncate">
+        <div className="py-1.5 text-[11px] text-[#6a6d78] border-b border-[#e0e3eb] truncate">
           Live sources ({liveSources.length}): {liveSources.map((s) => s.name).join(' · ')}
         </div>
       )}
 
       {isLoading && articles.length === 0 ? (
         <div className="w-full min-h-[240px] flex flex-col items-center justify-center p-6 text-center">
-          <RefreshCw className="animate-spin text-slate-900 w-6 h-6 mb-2.5" />
-          <p className="text-xs text-slate-700 font-medium">Loading live {REGION_LABEL[region]} news from multiple sources...</p>
+          <RefreshCw className="animate-spin text-[#2962ff] w-5 h-5 mb-2.5" />
+          <p className="text-[12.5px] text-[#6a6d78]">Loading live {REGION_LABEL[region]} news...</p>
         </div>
       ) : error && articles.length === 0 ? (
         <div className="w-full min-h-[220px] flex flex-col items-center justify-center p-6 text-center">
-          <AlertCircle size={28} className="text-amber-500 mb-2" />
-          <p className="text-sm font-medium text-slate-900">{error}</p>
+          <AlertCircle size={26} className="text-[#f59e0b] mb-2" />
+          <p className="text-[13px] font-medium text-[#131722]">{error}</p>
           <button
             type="button"
             onClick={() => loadNews(region, true)}
-            className="mt-3 px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-medium cursor-pointer"
+            className="mt-3 px-3 py-1.5 bg-[#2962ff] hover:bg-[#1e53e5] text-white rounded-[6px] text-[12.5px] font-medium cursor-pointer"
           >
             Retry
           </button>
         </div>
       ) : (
-        <div className="flex-1 divide-y divide-slate-100 mt-1 sm:overflow-y-auto sm:max-h-[65vh]">
+        <div className="flex-1 divide-y divide-[#e0e3eb] sm:overflow-y-auto sm:max-h-[70vh]">
           {filtered.length === 0 ? (
-            <div className="flex flex-col items-center justify-center p-8 text-center text-slate-600">
-              <Newspaper size={28} className="mb-2 text-slate-400" />
-              <p className="text-xs font-medium">No recent {REGION_LABEL[region]} headlines matched this search.</p>
+            <div className="flex flex-col items-center justify-center p-8 text-center text-[#6a6d78]">
+              <Newspaper size={24} className="mb-2 text-[#6a6d78]" />
+              <p className="text-[12.5px]">No recent {REGION_LABEL[region]} headlines matched this search.</p>
             </div>
           ) : (
             filtered.map((item, idx) => (
@@ -270,24 +297,24 @@ const NewsWidget = ({ compact = false }: NewsWidgetProps) => {
                 href={item.url || '#'}
                 target={item.url ? '_blank' : undefined}
                 rel="noopener noreferrer"
-                className="block py-3 px-1 sm:px-2 hover:bg-slate-50 rounded-lg transition-colors group"
+                className="block py-2.5 px-1 sm:px-2 hover:bg-[#f0f3fa]/70 transition-colors group"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <h4 className="text-[13px] sm:text-sm font-semibold text-slate-950 group-hover:text-blue-700 leading-snug break-words">
+                  <h4 className="text-[13px] font-medium text-[#131722] group-hover:text-[#2962ff] leading-snug break-words">
                     {item.title}
                   </h4>
-                  {item.url && <ExternalLink size={13} className="shrink-0 mt-1 text-slate-400 group-hover:text-blue-600" />}
+                  {item.url && <ExternalLink size={12} className="shrink-0 mt-1 text-[#6a6d78] group-hover:text-[#2962ff]" />}
                 </div>
                 {item.description && !compact && (
-                  <p className="text-xs text-slate-600 mt-1 line-clamp-2 leading-relaxed break-words">{item.description}</p>
+                  <p className="text-[12px] text-[#6a6d78] mt-1 line-clamp-2 leading-relaxed break-words">{item.description}</p>
                 )}
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1.5 text-[11px] text-slate-500">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[11px] text-[#6a6d78] tabular-nums">
                   {region === 'all' && item.region && REGION_CODE[item.region] && (
-                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-semibold">
+                    <span className="px-1.5 py-0.5 rounded bg-[#f0f3fa] text-[#131722] text-[10px] font-medium">
                       {REGION_CODE[item.region]}
                     </span>
                   )}
-                  <span className="font-semibold text-slate-700">{item.source}</span>
+                  <span className="font-medium text-[#131722]">{item.source}</span>
                   {item.publishedAt && <span>· {fmtIst(item.publishedAt)}</span>}
                 </div>
               </a>

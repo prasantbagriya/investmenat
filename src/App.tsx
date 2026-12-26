@@ -1917,7 +1917,7 @@ export default function App() {
             </Route>
           )}
           <Route path="/market" element={<div className="h-screen w-screen overflow-hidden"><ResearchTerminal livePrices={livePrices} holdings={holdings} userSettings={userSettings} onUpdateSettings={handleUpdateSmartApiSettings} /></div>} />
-          <Route path="/terminal" element={<div className="min-h-screen bg-slate-100 p-2 sm:p-4"><StockTerminal /></div>} />
+          <Route path="/terminal" element={<div className="h-[100dvh] w-screen overflow-hidden bg-[#0f0f0f]"><StockTerminal /></div>} />
           <Route path="/login" element={
             <LoginScreen
               handleGuestSignIn={handleGuestSignIn}

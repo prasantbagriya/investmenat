@@ -122,7 +122,10 @@
 
 /* ---------------------------------------------------------------- ai (chart assistant) */
 .ai-root { display: flex; flex-direction: column; gap: 10px; padding: 12px; height: 100%; min-height: 0; overflow: auto; font-size: 13px; }
-.ai-head { font-variant-numeric: tabular-nums; font-size: 12px; }
+.ai-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; font-size: 12px; }
+.ai-head-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-broker-btn { flex-shrink: 0; width: 26px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); background: var(--bg2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.ai-broker-btn:hover { color: var(--text); border-color: var(--accent); }
 .ai-ask { gap: 8px; }
 .ai-q { flex: 1; }
 .ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }

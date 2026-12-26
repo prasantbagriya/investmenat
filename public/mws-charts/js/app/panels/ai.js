@@ -172,7 +172,16 @@ export default {
   icon: QI.ai,
   mount(el, app) {
     el.classList.add('ai-root');
-    const head = h('div', { class: 'ai-head muted' });
+    const headMeta = h('span', { class: 'ai-head-meta' });
+    const brokerBtn = h('button', {
+      type: 'button',
+      class: 'icon-btn ai-broker-btn',
+      title: 'Link broker account',
+      'aria-label': 'Link broker account',
+      onclick: () => app.openRight?.('brokers'),
+    });
+    brokerBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 10.5l3-3"/><path d="M6.2 12.8l-1.1 1.1a2.6 2.6 0 0 1-3.7-3.7l2.2-2.2a2.6 2.6 0 0 1 3.7 0"/><path d="M11.8 5.2l1.1-1.1a2.6 2.6 0 0 1 3.7 3.7l-2.2 2.2a2.6 2.6 0 0 1-3.7 0"/></svg>';
+    const head = h('div', { class: 'ai-head muted' }, headMeta, brokerBtn);
     const q = h('input', {
       class: 'input ai-q',
       placeholder: 'Ask AI: "overall setup?", "SMC + SMT + news?"',
@@ -449,7 +458,7 @@ export default {
     function renderHead() {
       const c = cell();
       const n = c?.feed?.bars?.time?.length || 0;
-      head.textContent = c ? `${c.ins?.display || c.ins?.symbol || ''} · ${c.tf} · ${n} bars` : 'No active chart';
+      headMeta.textContent = c ? `${c.ins?.display || c.ins?.symbol || ''} · ${c.tf} · ${n} bars` : 'No active chart';
     }
 
     function section(title, calculated, interpretation, extra) {

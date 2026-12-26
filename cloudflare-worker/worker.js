@@ -3,6 +3,7 @@ import { handleAngelRequest } from './angelRoutes.js';
 import { handleBinanceRequest } from './binanceRoutes.js';
 import { handleBinanceWeb3Request } from './binanceWeb3Routes.js';
 import { handleGrowwRequest } from './growwRoutes.js';
+import { handleNewsRequest } from './newsRoutes.js';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -63,6 +64,9 @@ export default {
     }
     if (path.startsWith('/api/groww/')) {
       return handleGrowwRequest(request, url, env);
+    }
+    if (path === '/api/news') {
+      return handleNewsRequest(request, url, env);
     }
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });

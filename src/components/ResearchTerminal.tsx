@@ -1005,7 +1005,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 {/* Exact MWS Charts App */}
                 <div className="flex-1 flex flex-col h-full bg-[#0f0f0f] overflow-hidden relative">
                   <iframe
-                    src="/mws-charts/index.html?v=53"
+                    src="/mws-charts/index.html?v=54"
                     title="MWS Charts"
                     className="w-full h-full border-0 block"
                     allow="fullscreen"
@@ -1054,7 +1054,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             heatmapView === 'matrix' ? (
               <div className="w-full h-[calc(100dvh-112px)] min-h-[480px] bg-white overflow-hidden">
                 <iframe
-                  src="/mws-charts/index.html?v=53&panel=heatmap"
+                  src="/mws-charts/index.html?v=54&panel=heatmap"
                   title="Multi-Param Heatmap"
                   className="w-full h-full border-0 block"
                 />

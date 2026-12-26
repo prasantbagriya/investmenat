@@ -21,6 +21,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Safe-area bottom padding helper for fixed mobile bars */
+@utility pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+}
+
 /* Subtle bottom-right architectural grid overlay for dark highlight cards */
 .card-grid-br {
   position: relative;

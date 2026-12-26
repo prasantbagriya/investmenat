@@ -72,7 +72,7 @@ export default function BottomNavigation({
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-slate-200 shadow-xs lg:hidden" aria-label="Bottom navigation">
       {/* Tab Row */}
-      <div className="flex justify-around py-2 px-1 pb-safe">
+      <div className="flex justify-around pt-2 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]">
         {tabs.map(({ id, label, icon: Icon }) => {
           const isActive = activeTab === id;
           return (

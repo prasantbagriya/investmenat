@@ -2046,17 +2046,17 @@ export default function App() {
       </AnimatePresence>
 
       {/* Mobile Bottom Sticky Bar - Redesigned to show the Workspace Switcher + Horizontally scrollable row containing all tabs */}
-      {activeTab !== 'market' && (
+      {location.pathname !== '/market' && location.pathname !== '/terminal' && (
         <BottomNavigation
-        currentWorkspace={currentWorkspace}
-        setCurrentWorkspace={setCurrentWorkspace}
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-      />
+          currentWorkspace={currentWorkspace}
+          setCurrentWorkspace={setCurrentWorkspace}
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+        />
       )}
 
       {/* Primary Display Content Container */}
-      <main className={`w-full grow ${location.pathname === '/market' ? '' : 'md:pb-0 w-full mx-auto px-2 sm:px-3 lg:px-4 mt-3'}`}>
+      <main className={`w-full grow ${location.pathname === '/market' || location.pathname === '/terminal' ? '' : 'w-full mx-auto px-2 sm:px-3 lg:px-4 mt-3 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] lg:pb-6'}`}>
         <div className="transition-all duration-300 h-full">
           <ErrorBoundary>
             <React.Suspense fallback={<div className="flex h-64 items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500"></div></div>}>
@@ -2080,12 +2080,12 @@ export default function App() {
                 <Route path="/crypto-receive" element={<CryptoWalletView activeTab="receive" />} />
                 <Route path="/crypto-security" element={<CryptoWalletView activeTab="security" />} />
                 <Route path="/quicko" element={<Navigate to="/quicko-kyc" replace />} />
-                <Route path="/quicko-kyc" element={<div className="p-2 sm:p-3 pb-24"><PanVerification /></div>} />
-                <Route path="/quicko-bank" element={<div className="p-2 sm:p-3 pb-24"><BankVerification /></div>} />
-                <Route path="/quicko-aadhaar" element={<div className="p-2 sm:p-3 pb-24"><AadhaarVerification /></div>} />
-                <Route path="/quicko-gstin" element={<div className="p-2 sm:p-3 pb-24"><GstinSearch /></div>} />
-                <Route path="/quicko-brokerage" element={<div className="p-2 sm:p-3 pb-24"><BrokerageParser /></div>} />
-                <Route path="/quicko-connect" element={<div className="p-2 sm:p-3 pb-24"><QuickoConnect /></div>} />
+                <Route path="/quicko-kyc" element={<div className="p-2 sm:p-3"><PanVerification /></div>} />
+                <Route path="/quicko-bank" element={<div className="p-2 sm:p-3"><BankVerification /></div>} />
+                <Route path="/quicko-aadhaar" element={<div className="p-2 sm:p-3"><AadhaarVerification /></div>} />
+                <Route path="/quicko-gstin" element={<div className="p-2 sm:p-3"><GstinSearch /></div>} />
+                <Route path="/quicko-brokerage" element={<div className="p-2 sm:p-3"><BrokerageParser /></div>} />
+                <Route path="/quicko-connect" element={<div className="p-2 sm:p-3"><QuickoConnect /></div>} />
                 <Route path="/dashboard" element={<Dashboard
                   transactions={transactions}
                   pendingPayments={pendingPayments}

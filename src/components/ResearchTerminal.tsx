@@ -843,7 +843,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
         <div className={activeTab === 'candlestick' ? 'fixed inset-0 z-[100] bg-[#0f0f0f] w-full h-[100dvh] flex flex-col overflow-hidden' : 'flex-1 w-full px-1.5 sm:px-2 mt-1.5 mb-2 flex flex-col'}>
         <div className={activeTab === 'candlestick' ? 'h-full flex flex-col bg-transparent overflow-hidden' : 'flex-1 bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col'}>
           {activeTab !== 'candlestick' && (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white border-b border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white border-b border-[#e0e3eb]" style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif' }}>
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   onClick={() => window.dispatchEvent(new Event('open-nav-drawer'))}
@@ -852,10 +852,10 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 >
                   <List size={15} />
                 </button>
-                <h3 className="font-semibold text-slate-900 text-sm leading-tight flex items-center gap-1.5 truncate">
+                <h3 className="font-semibold text-[#131722] text-sm leading-tight flex items-center gap-1.5 truncate">
                   <span className="truncate">{shortTabLabel[activeTab]}</span>
                   {(activeTab === 'options' || activeTab === 'fundamentals') && (
-                    <span className="text-xs text-slate-500 font-mono tabular-nums font-medium">{stockLabel}</span>
+                    <span className="text-xs text-[#6a6d78] tabular-nums font-normal">{stockLabel}</span>
                   )}
                 </h3>
               </div>
@@ -1168,44 +1168,47 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
       </div>
     )}
 
-    {/* Clean Live-Chart-Style Sticky Footer Tab Bar (1-tap jump across all tools) */}
+    {/* TradingView-Style Single-Line Bottom Navigation Bar (responsive mobile swipe + desktop flat underline) */}
     {activeTab !== 'candlestick' && (
       <nav
         aria-label="Research workspace tabs"
-        className="fixed bottom-0 left-0 right-0 z-40 h-11 bg-white border-t border-slate-200 px-2 flex items-center gap-1 overflow-x-auto scrollbar-hide"
+        style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif' }}
+        className="fixed bottom-0 left-0 right-0 z-40 h-10 bg-white border-t border-[#e0e3eb] px-1.5 sm:px-2 flex items-stretch gap-0 overflow-x-auto scrollbar-hide pb-[env(safe-area-inset-bottom,0px)]"
       >
         <button
           type="button"
           onClick={() => setActiveTab('dashboard')}
-          className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-            activeTab === 'dashboard' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 text-[12.5px] sm:text-[13px] border-t-2 -mt-px transition-colors cursor-pointer ${
+            activeTab === 'dashboard'
+              ? 'border-[#2962ff] text-[#131722] font-semibold'
+              : 'border-transparent text-[#6a6d78] hover:text-[#131722] hover:bg-[#f0f3fa]'
           }`}
         >
-          <LayoutGrid size={13} />
+          <LayoutGrid size={13} className="shrink-0" />
           <span>Hub</span>
         </button>
-        <div className="h-4 w-px bg-slate-200 shrink-0 mx-0.5" />
+        <div className="w-px h-5 bg-[#e0e3eb] self-center shrink-0 mx-1" />
         {TABS.map(tab => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+            className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 text-[12.5px] sm:text-[13px] border-t-2 -mt-px transition-colors cursor-pointer ${
               activeTab === tab.id
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                ? 'border-[#2962ff] text-[#131722] font-semibold'
+                : 'border-transparent text-[#6a6d78] hover:text-[#131722] hover:bg-[#f0f3fa]'
             }`}
           >
-            <tab.icon size={13} />
+            <tab.icon size={13} className="shrink-0 hidden sm:inline-block" />
             <span>{shortTabLabel[tab.id]}</span>
           </button>
         ))}
-        <div className="flex-1" />
+        <div className="flex-1 min-w-2" />
         <a
           href="#/brokers"
-          className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-2.5 text-[12.5px] sm:text-[13px] text-[#6a6d78] hover:text-[#131722] hover:bg-[#f0f3fa] border-t-2 border-transparent -mt-px"
         >
-          <span className={`w-1.5 h-1.5 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isConnected ? 'bg-[#089981]' : 'bg-[#6a6d78]'}`} />
           <span>Brokers</span>
         </a>
       </nav>

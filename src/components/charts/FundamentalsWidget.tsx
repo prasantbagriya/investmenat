@@ -378,11 +378,11 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
           </div>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">24h High</div><div className="font-semibold text-slate-950 mt-0.5 font-mono tabular-nums">${parseFloat(ticker.highPrice).toLocaleString()}</div></div>
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">24h Low</div><div className="font-semibold text-slate-950 mt-0.5 font-mono tabular-nums">${parseFloat(ticker.lowPrice).toLocaleString()}</div></div>
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">24h Vol (USDT)</div><div className="font-semibold text-slate-950 mt-0.5 font-mono tabular-nums">${(parseFloat(ticker.quoteVolume) / 1e6).toFixed(2)}M</div></div>
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">Open Interest</div><div className="font-semibold text-slate-950 mt-0.5 font-mono tabular-nums">{oi ? parseFloat(oi.openInterest).toLocaleString() : '—'}</div></div>
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200"><div className="text-slate-500">Funding Rate</div><div className="font-semibold text-slate-950 mt-0.5 font-mono tabular-nums">{funding ? `${(parseFloat(funding.lastFundingRate) * 100).toFixed(4)}%` : '—'}</div></div>
+          <div className="bg-slate-50 p-3 rounded-md border border-[#e0e3eb]"><div className="text-slate-500">24h High</div><div className="font-semibold text-slate-950 mt-0.5 font-mono tabular-nums">${parseFloat(ticker.highPrice).toLocaleString()}</div></div>
+          <div className="bg-slate-50 p-3 rounded-md border border-[#e0e3eb]"><div className="text-slate-500">24h Low</div><div className="font-semibold text-slate-950 mt-0.5 font-mono tabular-nums">${parseFloat(ticker.lowPrice).toLocaleString()}</div></div>
+          <div className="bg-slate-50 p-3 rounded-md border border-[#e0e3eb]"><div className="text-slate-500">24h Vol (USDT)</div><div className="font-semibold text-slate-950 mt-0.5 font-mono tabular-nums">${(parseFloat(ticker.quoteVolume) / 1e6).toFixed(2)}M</div></div>
+          <div className="bg-slate-50 p-3 rounded-md border border-[#e0e3eb]"><div className="text-slate-500">Open Interest</div><div className="font-semibold text-slate-950 mt-0.5 font-mono tabular-nums">{oi ? parseFloat(oi.openInterest).toLocaleString() : '—'}</div></div>
+          <div className="bg-slate-50 p-3 rounded-md border border-[#e0e3eb]"><div className="text-slate-500">Funding Rate</div><div className="font-semibold text-slate-950 mt-0.5 font-mono tabular-nums">{funding ? `${(parseFloat(funding.lastFundingRate) * 100).toFixed(4)}%` : '—'}</div></div>
         </div>
       </div>
     );
@@ -513,46 +513,47 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
   };
 
   return (
-    <div className="w-full bg-white p-3 sm:p-5 space-y-4">
-      {/* Hero Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
+    <div
+      className="w-full bg-white p-3 sm:p-4 space-y-4 text-[#131722]"
+      style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif' }}
+    >
+      {/* TradingView-Style Flat Symbol Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-3 border-b border-[#e0e3eb]">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
-            <span>{metrics.exch}</span>
+          <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-[#6a6d78]">
+            <span className="font-medium text-[#131722]">{metrics.exch}</span>
             <span>·</span>
-            <span className="font-mono">{metrics.symbol}</span>
+            <span>{metrics.symbol}</span>
             {computed?.fy && (
               <>
                 <span>·</span>
-                <span className="text-slate-700">Audited through {computed.fy}</span>
+                <span>Audited {computed.fy}</span>
               </>
             )}
           </div>
-          <h2 className="text-lg sm:text-xl font-semibold text-slate-900 mt-0.5 truncate">{metrics.name}</h2>
+          <h2 className="text-[18px] sm:text-[20px] font-semibold text-[#131722] tracking-[-0.01em] mt-0.5 truncate">{metrics.name}</h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <div className="text-left sm:text-right">
-            <div className="text-2xl font-semibold font-mono tabular-nums text-slate-950">{fmtP(metrics.price)}</div>
-            <div className={`inline-flex items-center gap-1 text-xs font-medium tabular-nums ${isUp ? 'text-emerald-600' : 'text-rose-600'}`}>
-              {isUp ? <TrendingUp size={13} /> : <TrendingDown size={13} />}
-              {fmtPct(metrics.chgp)}
-            </div>
-          </div>
-          <span className={`px-2.5 py-1 rounded-lg text-xs font-medium border ${
+        <div className="flex flex-wrap items-baseline gap-2.5 shrink-0">
+          <span className="text-[26px] leading-none font-semibold tabular-nums text-[#131722]">{fmtP(metrics.price)}</span>
+          <span className={`inline-flex items-center gap-0.5 text-[13px] font-medium tabular-nums ${isUp ? 'text-[#089981]' : 'text-[#f23645]'}`}>
+            {isUp ? <TrendingUp size={13} /> : <TrendingDown size={13} />}
+            {fmtPct(metrics.chgp)}
+          </span>
+          <span className={`px-2 py-0.5 rounded text-[11px] font-medium ${
             trendLabel === 'Uptrend'
-              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              ? 'bg-[#089981]/10 text-[#089981]'
               : trendLabel === 'Downtrend'
-                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                : 'bg-slate-100 text-slate-700 border-slate-200'
+                ? 'bg-[#f23645]/10 text-[#f23645]'
+                : 'bg-[#f0f3fa] text-[#6a6d78]'
           }`}>
             {trendLabel}
           </span>
         </div>
       </div>
 
-      {/* Primary KPI Grid (Audited Valuation + Quality) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs">
+      {/* TradingView Flat Hairline Metric Strip (no chunky rounded boxes) */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 border-t border-l border-[#e0e3eb]">
         {[
           { k: 'Market Cap', v: fmtMoneyCompact(computed?.mcap, cur) },
           { k: 'P/E Ratio', v: fmtRatio(computed?.pe, 'x') },
@@ -565,34 +566,34 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
           { k: 'Net Margin', v: computed?.netMargin != null ? `${computed.netMargin.toFixed(1)}%` : '—' },
           { k: 'OCF / Profit', v: fmtRatio(computed?.ocfToPat, 'x') },
         ].map((item) => (
-          <div key={item.k} className="bg-slate-50/70 rounded-xl border border-slate-200 px-3 py-2.5">
-            <div className="text-[11px] text-slate-500">{item.k}</div>
-            <div className="text-sm font-semibold font-mono tabular-nums text-slate-900 mt-0.5 truncate">{item.v}</div>
+          <div key={item.k} className="px-3 py-2.5 border-r border-b border-[#e0e3eb] bg-white hover:bg-[#f0f3fa]/50 transition-colors min-w-0">
+            <div className="text-[12px] text-[#6a6d78] truncate">{item.k}</div>
+            <div className="text-[16px] leading-6 font-medium tabular-nums text-[#131722] mt-0.5 truncate">{item.v}</div>
           </div>
         ))}
       </div>
 
-      {/* Clean 52W Range Bar */}
-      <div className="bg-slate-50/60 px-3.5 py-2.5 rounded-xl border border-slate-200">
-        <div className="flex justify-between text-[11px] text-slate-600 mb-1.5 tabular-nums">
-          <span>52W Low <b className="text-slate-900 font-mono">{fmtP(metrics.lo52)}</b></span>
-          <span className="font-medium text-slate-800">{metrics.pos52.toFixed(0)}% of 52W range · RSI(14): <b className="font-mono">{metrics.rsi14?.toFixed(1) ?? '—'}</b></span>
-          <span>52W High <b className="text-slate-900 font-mono">{fmtP(metrics.hi52)}</b></span>
+      {/* TradingView 52-Week Range Bar */}
+      <div className="px-1 py-1">
+        <div className="flex flex-wrap justify-between items-center gap-x-3 gap-y-0.5 text-[12px] text-[#6a6d78] mb-1.5 tabular-nums">
+          <span>52W Low <b className="text-[#131722] font-medium">{fmtP(metrics.lo52)}</b></span>
+          <span className="text-[#131722] font-medium">{metrics.pos52.toFixed(0)}% of 52W range · RSI(14) {metrics.rsi14?.toFixed(1) ?? '—'}</span>
+          <span>52W High <b className="text-[#131722] font-medium">{fmtP(metrics.hi52)}</b></span>
         </div>
-        <div className="relative h-1.5 bg-slate-200 rounded-full">
+        <div className="relative h-1 bg-[#e0e3eb] rounded-full">
           <div
-            className="absolute top-0 bottom-0 left-0 bg-slate-800 rounded-full"
+            className="absolute top-0 bottom-0 left-0 bg-[#2962ff] rounded-full"
             style={{ width: `${Math.max(0, Math.min(100, metrics.pos52))}%` }}
           />
           <div
-            className="absolute top-1/2 -translate-y-1/2 w-3 h-3 -ml-1.5 rounded-full bg-slate-950 border-2 border-white shadow-xs"
+            className="absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 -ml-[5px] rounded-full bg-[#131722] border-2 border-white"
             style={{ left: `${Math.max(0, Math.min(100, metrics.pos52))}%` }}
           />
         </div>
       </div>
 
-      {/* Aligned Sub-Navigation Tabs */}
-      <div className="flex gap-1 overflow-x-auto border-b border-slate-200 pb-0.5 scrollbar-hide">
+      {/* TradingView Underline Sub-Tabs (tvp-tabs) */}
+      <div className="flex gap-0 overflow-x-auto border-b border-[#e0e3eb] scrollbar-hide">
         {([
           ['overview', 'Overview'],
           ['pnl', 'P&L & Growth'],
@@ -604,10 +605,10 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
             key={id}
             type="button"
             onClick={() => setSubTab(id)}
-            className={`shrink-0 px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer ${
+            className={`shrink-0 whitespace-nowrap h-9 px-3 text-[13px] -mb-px border-b-2 transition-colors cursor-pointer ${
               subTab === id
-                ? 'border-slate-900 text-slate-900'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
+                ? 'border-[#131722] text-[#131722] font-semibold'
+                : 'border-transparent text-[#6a6d78] hover:text-[#131722]'
             }`}
           >
             {label}
@@ -618,7 +619,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
       {/* TAB 1: OVERVIEW */}
       {subTab === 'overview' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2 rounded-xl border border-slate-200 p-3.5 bg-white">
+          <div className="lg:col-span-2 rounded-md border border-[#e0e3eb] p-3.5 bg-white">
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-xs font-semibold text-slate-900">1-Year Price vs Moving Averages</h3>
               <span className="text-[11px] text-slate-500 tabular-nums">{metrics.barsLoaded} daily bars</span>
@@ -626,22 +627,22 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
             <div className="h-[250px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={priceSeries}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#64748b' }} minTickGap={24} />
-                  <YAxis domain={['auto', 'auto']} tick={{ fontSize: 10, fill: '#64748b' }} width={56} />
-                  <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8, borderColor: '#cbd5e1' }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e0e3eb" />
+                  <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#6a6d78' }} minTickGap={24} />
+                  <YAxis domain={['auto', 'auto']} tick={{ fontSize: 10, fill: '#6a6d78' }} width={56} />
+                  <Tooltip contentStyle={{ fontSize: 11, borderRadius: 6, borderColor: '#e0e3eb' }} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Area type="monotone" dataKey="close" name="Close" stroke="#0f172a" fill="#e2e8f0" fillOpacity={0.45} strokeWidth={1.8} dot={false} />
-                  <Line type="monotone" dataKey="sma20" name="SMA 20" stroke="#2563eb" strokeWidth={1.2} dot={false} />
-                  <Line type="monotone" dataKey="sma50" name="SMA 50" stroke="#d97706" strokeWidth={1.2} dot={false} />
-                  <Line type="monotone" dataKey="sma200" name="SMA 200" stroke="#e11d48" strokeWidth={1.4} dot={false} />
+                  <Area type="monotone" dataKey="close" name="Close" stroke="#2962ff" fill="#2962ff" fillOpacity={0.08} strokeWidth={1.8} dot={false} />
+                  <Line type="monotone" dataKey="sma20" name="SMA 20" stroke="#089981" strokeWidth={1.2} dot={false} />
+                  <Line type="monotone" dataKey="sma50" name="SMA 50" stroke="#f59e0b" strokeWidth={1.2} dot={false} />
+                  <Line type="monotone" dataKey="sma200" name="SMA 200" stroke="#f23645" strokeWidth={1.4} dot={false} />
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
           </div>
 
           <div className="space-y-4">
-            <div className="rounded-xl border border-slate-200 p-3.5 bg-white">
+            <div className="rounded-md border border-[#e0e3eb] p-3.5 bg-white">
               <h3 className="text-xs font-semibold text-slate-900 mb-2">Returns (%)</h3>
               <div className="h-[130px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -653,7 +654,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
                     <Tooltip formatter={(v: any) => [`${v}%`, 'Return']} contentStyle={{ fontSize: 11, borderRadius: 8 }} />
                     <Bar dataKey="value" radius={[4, 4, 0, 0]}>
                       {returnsChartData.map((d, idx) => (
-                        <Cell key={idx} fill={d.value >= 0 ? '#10b981' : '#f43f5e'} />
+                        <Cell key={idx} fill={d.value >= 0 ? '#089981' : '#f23645'} />
                       ))}
                     </Bar>
                   </BarChart>
@@ -661,7 +662,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 p-3.5 bg-white space-y-2">
+            <div className="rounded-md border border-[#e0e3eb] p-3.5 bg-white space-y-2">
               <h3 className="text-xs font-semibold text-slate-900">Health Scorecard</h3>
               {healthChecks.map((hc) => (
                 <div key={hc.label} className="flex items-center justify-between gap-2 text-xs py-1 border-b border-slate-100 last:border-0" title={hc.hint}>
@@ -672,7 +673,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
                           : <span className="w-3 h-3 rounded-full bg-slate-200 shrink-0" />}
                     <span className="truncate">{hc.label}</span>
                   </span>
-                  <span className="font-mono font-semibold tabular-nums text-slate-900 shrink-0">{hc.val}</span>
+                  <span className="font-medium tabular-nums text-[#131722] shrink-0">{hc.val}</span>
                 </div>
               ))}
             </div>
@@ -683,7 +684,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
       {/* TAB 2: P&L & GROWTH */}
       {subTab === 'pnl' && (
         !hasFilings ? (
-          <div className="p-8 text-center text-xs text-slate-600 border border-slate-200 rounded-xl bg-slate-50">
+          <div className="p-8 text-center text-xs text-slate-600 border border-[#e0e3eb] rounded-md bg-slate-50">
             Corporate P&amp;L statements are not available for indices/commodities/FX. Select a stock (e.g. Reliance, TCS, Infosys, HDFC Bank).
           </div>
         ) : (
@@ -697,7 +698,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="rounded-xl border border-slate-200 p-3.5">
+              <div className="rounded-md border border-[#e0e3eb] p-3.5">
                 <h4 className="text-xs font-semibold text-slate-900 mb-2">Revenue, Operating Profit &amp; Net Profit ({unitLabel})</h4>
                 <div className="h-[240px]">
                   <ResponsiveContainer width="100%" height="100%">
@@ -707,14 +708,14 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
                       <YAxis tick={{ fontSize: 10, fill: '#64748b' }} width={58} />
                       <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8 }} />
                       <Legend wrapperStyle={{ fontSize: 11 }} />
-                      <Bar dataKey="Revenue" fill="#334155" radius={[3, 3, 0, 0]} />
-                      <Bar dataKey="EBIT" fill="#3b82f6" radius={[3, 3, 0, 0]} />
-                      <Bar dataKey="NetProfit" name="Net Profit" fill="#10b981" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="Revenue" fill="#2962ff" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="EBIT" fill="#6a6d78" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="NetProfit" name="Net Profit" fill="#089981" radius={[3, 3, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-200 p-3.5">
+              <div className="rounded-md border border-[#e0e3eb] p-3.5">
                 <h4 className="text-xs font-semibold text-slate-900 mb-2">Profitability Margins (%)</h4>
                 <div className="h-[240px]">
                   <ResponsiveContainer width="100%" height="100%">
@@ -724,24 +725,24 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
                       <YAxis tick={{ fontSize: 10, fill: '#64748b' }} width={44} />
                       <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8 }} />
                       <Legend wrapperStyle={{ fontSize: 11 }} />
-                      <Line type="monotone" dataKey="GrossMargin" name="Gross %" stroke="#64748b" strokeWidth={2} />
-                      <Line type="monotone" dataKey="OpMargin" name="Operating %" stroke="#2563eb" strokeWidth={2} />
-                      <Line type="monotone" dataKey="NetMargin" name="Net %" stroke="#10b981" strokeWidth={2} />
+                      <Line type="monotone" dataKey="GrossMargin" name="Gross %" stroke="#6a6d78" strokeWidth={2} />
+                      <Line type="monotone" dataKey="OpMargin" name="Operating %" stroke="#2962ff" strokeWidth={2} />
+                      <Line type="monotone" dataKey="NetMargin" name="Net %" stroke="#089981" strokeWidth={2} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
               </div>
             </div>
 
-            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+            <div className="overflow-x-auto border border-[#e0e3eb] rounded-md">
               <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
+                <thead className="bg-[#f0f3fa]/70 border-b border-[#e0e3eb] text-[#6a6d78]">
                   <tr>
                     <th className="p-2.5 font-semibold">Metric</th>
                     {pnlChartData.map((d) => <th key={d.period} className="p-2.5 font-semibold text-right tabular-nums">{d.period}</th>)}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                <tbody className="divide-y divide-[#e0e3eb] tabular-nums">
                   {[
                     ['Revenue', (r: FinancialRow) => fmtMoneyCompact(r.revenue, cur)],
                     ['Gross Profit', (r: FinancialRow) => fmtMoneyCompact(r.grossProfit, cur)],
@@ -751,7 +752,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
                     ['Interest Expense', (r: FinancialRow) => fmtMoneyCompact(r.interestExpense, cur)],
                   ].map(([lbl, fn]: any) => (
                     <tr key={lbl} className="hover:bg-slate-50/60">
-                      <td className="p-2.5 font-sans font-medium text-slate-800">{lbl}</td>
+                      <td className="p-2.5 font-medium text-[#131722]">{lbl}</td>
                       {pnlChartData.map((d) => <td key={d.period} className="p-2.5 text-right text-slate-900">{fn(d.raw)}</td>)}
                     </tr>
                   ))}
@@ -765,13 +766,13 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
       {/* TAB 3: BALANCE SHEET */}
       {subTab === 'balance' && (
         !hasFilings ? (
-          <div className="p-8 text-center text-xs text-slate-600 border border-slate-200 rounded-xl bg-slate-50">
+          <div className="p-8 text-center text-xs text-slate-600 border border-[#e0e3eb] rounded-md bg-slate-50">
             Balance sheet filings are only available for corporate equities.
           </div>
         ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="rounded-xl border border-slate-200 p-3.5">
+              <div className="rounded-md border border-[#e0e3eb] p-3.5">
                 <h4 className="text-xs font-semibold text-slate-900 mb-2">Total Assets vs Liabilities vs Equity ({unitLabel})</h4>
                 <div className="h-[240px]">
                   <ResponsiveContainer width="100%" height="100%">
@@ -781,14 +782,14 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
                       <YAxis tick={{ fontSize: 10, fill: '#64748b' }} width={58} />
                       <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8 }} />
                       <Legend wrapperStyle={{ fontSize: 11 }} />
-                      <Bar dataKey="Assets" fill="#0f172a" radius={[3, 3, 0, 0]} />
-                      <Bar dataKey="Liabilities" fill="#f43f5e" radius={[3, 3, 0, 0]} />
-                      <Bar dataKey="Equity" fill="#10b981" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="Assets" fill="#2962ff" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="Liabilities" fill="#f23645" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="Equity" fill="#089981" radius={[3, 3, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-200 p-3.5">
+              <div className="rounded-md border border-[#e0e3eb] p-3.5">
                 <h4 className="text-xs font-semibold text-slate-900 mb-2">Total Debt vs Cash vs Net Debt ({unitLabel})</h4>
                 <div className="h-[240px]">
                   <ResponsiveContainer width="100%" height="100%">
@@ -808,15 +809,15 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
               </div>
             </div>
 
-            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+            <div className="overflow-x-auto border border-[#e0e3eb] rounded-md">
               <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
+                <thead className="bg-[#f0f3fa]/70 border-b border-[#e0e3eb] text-[#6a6d78]">
                   <tr>
                     <th className="p-2.5 font-semibold">Balance Sheet Item</th>
                     {balanceChartData.map((d) => <th key={d.period} className="p-2.5 font-semibold text-right tabular-nums">{d.period}</th>)}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                <tbody className="divide-y divide-[#e0e3eb] tabular-nums">
                   {[
                     ['Total Assets', (r: FinancialRow) => fmtMoneyCompact(r.totalAssets, cur)],
                     ['Current Assets', (r: FinancialRow) => fmtMoneyCompact(r.currentAssets, cur)],
@@ -829,7 +830,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
                     ['Book Value / Share', (r: FinancialRow) => r.equity && r.shares ? fmtP(r.equity / r.shares) : '—'],
                   ].map(([lbl, fn]: any) => (
                     <tr key={lbl} className="hover:bg-slate-50/60">
-                      <td className="p-2.5 font-sans font-medium text-slate-800">{lbl}</td>
+                      <td className="p-2.5 font-medium text-[#131722]">{lbl}</td>
                       {balanceChartData.map((d) => <td key={d.period} className="p-2.5 text-right text-slate-900">{fn(d.raw)}</td>)}
                     </tr>
                   ))}
@@ -843,13 +844,13 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
       {/* TAB 4: CASH FLOW */}
       {subTab === 'cashflow' && (
         !hasFilings ? (
-          <div className="p-8 text-center text-xs text-slate-600 border border-slate-200 rounded-xl bg-slate-50">
+          <div className="p-8 text-center text-xs text-slate-600 border border-[#e0e3eb] rounded-md bg-slate-50">
             Cash flow statements are only available for corporate equities.
           </div>
         ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="rounded-xl border border-slate-200 p-3.5">
+              <div className="rounded-md border border-[#e0e3eb] p-3.5">
                 <h4 className="text-xs font-semibold text-slate-900 mb-2">Operating CF vs CapEx vs Free CF ({unitLabel})</h4>
                 <div className="h-[240px]">
                   <ResponsiveContainer width="100%" height="100%">
@@ -860,14 +861,14 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
                       <ReferenceLine y={0} stroke="#94a3b8" />
                       <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8 }} />
                       <Legend wrapperStyle={{ fontSize: 11 }} />
-                      <Bar dataKey="OCF" name="Operating CF" fill="#0f172a" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="OCF" name="Operating CF" fill="#2962ff" radius={[3, 3, 0, 0]} />
                       <Bar dataKey="CapEx" fill="#f59e0b" radius={[3, 3, 0, 0]} />
-                      <Bar dataKey="FCF" name="Free CF" fill="#10b981" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="FCF" name="Free CF" fill="#089981" radius={[3, 3, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-200 p-3.5">
+              <div className="rounded-md border border-[#e0e3eb] p-3.5">
                 <h4 className="text-xs font-semibold text-slate-900 mb-2">Earnings Quality: Operating CF vs Net Profit ({unitLabel})</h4>
                 <div className="h-[240px]">
                   <ResponsiveContainer width="100%" height="100%">
@@ -885,15 +886,15 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
               </div>
             </div>
 
-            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+            <div className="overflow-x-auto border border-[#e0e3eb] rounded-md">
               <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
+                <thead className="bg-[#f0f3fa]/70 border-b border-[#e0e3eb] text-[#6a6d78]">
                   <tr>
                     <th className="p-2.5 font-semibold">Cash Flow Item</th>
                     {cashFlowChartData.map((d) => <th key={d.period} className="p-2.5 font-semibold text-right tabular-nums">{d.period}</th>)}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
+                <tbody className="divide-y divide-[#e0e3eb] tabular-nums">
                   {[
                     ['Operating Cash Flow', (r: FinancialRow) => fmtMoneyCompact(r.operatingCashFlow, cur)],
                     ['Capital Expenditure', (r: FinancialRow) => fmtMoneyCompact(r.capex, cur)],
@@ -901,7 +902,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
                     ['OCF / Net Profit', (r: FinancialRow) => r.netIncome && r.netIncome > 0 && r.operatingCashFlow != null ? `${(r.operatingCashFlow / r.netIncome).toFixed(2)}x` : '—'],
                   ].map(([lbl, fn]: any) => (
                     <tr key={lbl} className="hover:bg-slate-50/60">
-                      <td className="p-2.5 font-sans font-medium text-slate-800">{lbl}</td>
+                      <td className="p-2.5 font-medium text-[#131722]">{lbl}</td>
                       {cashFlowChartData.map((d) => <td key={d.period} className="p-2.5 text-right text-slate-900">{fn(d.raw)}</td>)}
                     </tr>
                   ))}
@@ -915,7 +916,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
       {/* TAB 5: AI DEEP FA */}
       {subTab === 'ai' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#e0e3eb] bg-slate-50 p-3.5">
             <div>
               <h4 className="text-xs font-semibold text-slate-900">AI Fundamental Analysis (Grounded in Audited FY Filings)</h4>
               <p className="text-[11px] text-slate-600 mt-0.5">Feeds real P&amp;L, Balance Sheet, Cash Flow, P/E, P/B, ROE, ROCE, D/E &amp; live trend into Gemini AI.</p>
@@ -932,7 +933,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
           </div>
           {aiFaErr && <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">{aiFaErr}</div>}
           {aiFaReport && (
-            <div className="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap bg-white border border-slate-200 rounded-xl p-4">
+            <div className="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap bg-white border border-[#e0e3eb] rounded-md p-4">
               {aiFaReport}
             </div>
           )}
@@ -940,7 +941,7 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
       )}
 
       {/* Single Calm Source Line */}
-      <div className="text-[11px] text-slate-500 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+      <div className="text-[11px] text-[#6a6d78] pt-2 border-t border-[#e0e3eb] flex flex-wrap items-center justify-between gap-2">
         <span>Data: Cloudflare Market Proxy · Yahoo Finance Daily Bars &amp; Audited Timeseries Filings{computed?.fy ? ` (${computed.fy})` : ''}.</span>
         <span>Promoter pledging &amp; auditor notes require NSE/Screener filing check.</span>
       </div>

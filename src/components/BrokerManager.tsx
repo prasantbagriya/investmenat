@@ -1658,7 +1658,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                     {[
                       ['UCC', growwProfile?.ucc || '—'],
                       ['Segments', Array.isArray(growwProfile?.active_segments) && growwProfile.active_segments.length ? growwProfile.active_segments.join(', ') : '—'],
-                      ['Cash', growwMargins ? `₹${Number(growwMargins?.clear_cash ?? growwMargins?.net_margin_used ?? 0).toLocaleString('en-IN')}` : '—'],
+                      ['Cash', growwMargins ? `₹${Number(growwMargins?.clear_cash ?? 0).toLocaleString('en-IN')}` : '—'],
                       ['Holdings / Pos / Ord', `${growwHoldings.length} / ${growwPositions.length} / ${growwOrders.length}`],
                       ['Vault', vaultMeta.groww ? new Date(vaultMeta.groww).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'],
                     ].map(([k, v]) => (

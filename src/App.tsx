@@ -104,6 +104,7 @@ import { useSmsListener } from './hooks/useSmsListener';
 import { useLivePrices } from './hooks/useLivePrices';
 import { useSmsTracker } from './hooks/useSmsTracker';
 import { useBrokerSync } from './hooks/useBrokerSync';
+import { syncAllBrokerVaultsToLocal } from './utils/brokerVaultSync';
 import { useBankAccounts } from './hooks/useBankAccounts';
 import { usePhysicalAssets } from './hooks/usePhysicalAssets';
 import { Capacitor } from '@capacitor/core';
@@ -175,6 +176,20 @@ export default function App() {
   const { physicalAssets, handleAddPhysicalAsset, handleEditPhysicalAsset, handleDeletePhysicalAsset } = usePhysicalAssets(user);
 
   const { brokerFunds, brokerHoldings, brokerOrders, brokerRealizedTrades, isSyncing, refreshBrokerData } = useBrokerSync(user?.uid);
+
+  // Restore connected broker tokens from owner server vault on login so Dashboard & Portfolio sync on any device
+  useEffect(() => {
+    if (!user?.uid) return;
+    let cancelled = false;
+    syncAllBrokerVaultsToLocal()
+      .then((res) => {
+        if (!cancelled && res.restored.length > 0) {
+          refreshBrokerData();
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [user?.uid]);
 
   const unifiedHoldings = useMemo(() => {
     return [...holdings, ...(brokerHoldings || [])];
@@ -2097,6 +2112,7 @@ export default function App() {
                   ccBills={ccBills}
                   ccEmis={ccEmis}
                   physicalAssets={physicalAssets}
+                  brokerFunds={brokerFunds}
                   selectedMonth={selectedMonth}
                   onMonthChange={setSelectedMonth}
                   onNavigateToTab={setActiveTab}

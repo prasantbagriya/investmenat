@@ -1,16 +1,53 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
 @theme {
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Unified with Chart Page Theme (public/mws-charts/css/app.css) */
+  --color-slate-950: #131722;
+  --color-slate-900: #131722;
+  --color-slate-800: #1e222d;
+  --color-slate-700: #2a2e39;
+  --color-slate-600: #434651;
+  --color-slate-500: #6a6d78;
+  --color-slate-400: #8a8a8a;
+  --color-slate-300: #d1d4dc;
+  --color-slate-200: #e0e3eb;
+  --color-slate-100: #f0f3fa;
+  --color-slate-50: #f8f9fd;
+
+  --color-gray-950: #131722;
+  --color-gray-900: #131722;
+  --color-gray-500: #6a6d78;
+  --color-gray-400: #8a8a8a;
+  --color-zinc-900: #131722;
+  --color-zinc-500: #6a6d78;
+  --color-zinc-400: #8a8a8a;
+
+  --color-emerald-500: #089981;
+  --color-emerald-600: #089981;
+  --color-emerald-700: #067a67;
+
+  --color-rose-500: #f23645;
+  --color-rose-600: #f23645;
+  --color-rose-700: #cc2b38;
+  --color-red-500: #f23645;
+  --color-red-600: #f23645;
+  --color-red-700: #cc2b38;
+
+  --color-blue-600: #2962ff;
+  --color-blue-700: #1e53e5;
+
+  --color-amber-500: #f59e0b;
 }
 
 body {
   font-family: var(--font-sans);
-  background-color: #f8fafc;
-  color: #020617;
+  background-color: #f0f3fa;
+  color: #131722;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior-y: none; /* Prevents native pull-to-refresh on mobile Chrome */
@@ -126,13 +163,13 @@ body {
    Unified Button System (Synchronized with LoginScreen Design Tokens)
    ========================================================================= */
 
-/* Primary Button: Slate-900 / Slate-800 / Slate-950, rounded-xl, medium weight, crisp shadow-xs */
+/* Primary Button: Chart dark ink (#131722), rounded-xl, medium weight, crisp shadow-xs */
 .btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.625rem;
-  background-color: #0f172a;
+  background-color: #131722;
   color: #ffffff;
   font-family: var(--font-sans);
   font-size: 0.875rem;
@@ -148,11 +185,11 @@ body {
 }
 
 .btn-primary:hover:not(:disabled) {
-  background-color: #1e293b;
+  background-color: #1e222d;
 }
 
 .btn-primary:active:not(:disabled) {
-  background-color: #020617;
+  background-color: #0f1219;
   transform: scale(0.99);
 }
 
@@ -161,14 +198,14 @@ body {
   cursor: not-allowed;
 }
 
-/* Secondary Button: Slate-100 / Slate-200 / Slate-300, text-slate-800, rounded-xl */
+/* Secondary Button: Chart bg3 (#f0f3fa) / border (#e0e3eb), text #131722, rounded-xl */
 .btn-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.625rem;
-  background-color: #f1f5f9;
-  color: #1e293b;
+  background-color: #f0f3fa;
+  color: #131722;
   font-family: var(--font-sans);
   font-size: 0.875rem;
   font-weight: 500;
@@ -182,11 +219,11 @@ body {
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background-color: #e2e8f0;
+  background-color: #e0e3eb;
 }
 
 .btn-secondary:active:not(:disabled) {
-  background-color: #cbd5e1;
+  background-color: #d1d4dc;
 }
 
 .btn-secondary:disabled {
@@ -194,34 +231,34 @@ body {
   cursor: not-allowed;
 }
 
-/* Outline Button: White bg, 1px border-slate-200, hover:bg-slate-50, active:bg-slate-100, text-slate-700, rounded-xl */
+/* Outline Button: White bg, 1px border #e0e3eb, hover #f0f3fa, text #131722, rounded-xl */
 .btn-outline {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.625rem;
   background-color: #ffffff;
-  color: #0f172a;
+  color: #131722;
   font-family: var(--font-sans);
   font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.25rem;
   padding: 0.625rem 1rem;
   border-radius: 0.75rem;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e0e3eb;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
   user-select: none;
 }
 
 .btn-outline:hover:not(:disabled) {
-  background-color: #f8fafc;
-  border-color: #cbd5e1;
-  color: #0f172a;
+  background-color: #f0f3fa;
+  border-color: #d1d4dc;
+  color: #131722;
 }
 
 .btn-outline:active:not(:disabled) {
-  background-color: #f1f5f9;
+  background-color: #e0e3eb;
 }
 
 .btn-outline:disabled {
@@ -248,7 +285,7 @@ body {
 /* Universal Card Base */
 .card-base {
   background-color: #ffffff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e0e3eb;
   border-radius: 1rem;
   box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
 }
@@ -256,8 +293,8 @@ body {
 /* Universal Input Base */
 .input-base {
   background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  color: #0f172a;
+  border: 1px solid #e0e3eb;
+  color: #131722;
   border-radius: 0.75rem;
   padding: 0.625rem 0.875rem;
   font-size: 0.875rem;
@@ -267,20 +304,26 @@ body {
 }
 
 .input-base:focus {
-  border-color: #94a3b8;
-  box-shadow: 0 0 0 1px #cbd5e1;
+  border-color: #2962ff;
+  box-shadow: 0 0 0 1px #2962ff33;
 }
 
 @layer base {
   input::placeholder,
   textarea::placeholder {
-    color: #1e293b;
+    color: #6a6d78;
     opacity: 1;
   }
 
   input,
   select,
   textarea {
-    color: #020617;
+    color: #131722;
+  }
+
+  kbd,
+  pre,
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 }

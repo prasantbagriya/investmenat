@@ -5,6 +5,7 @@ import { getBinanceAccountBalances } from '../services/binanceApi';
 
 export interface BrokerFunds {
   upstox: { available: number; utilized: number };
+  groww: { available: number; utilized: number };
   dhan: { available: number; utilized: number };
   angel: { available: number; utilized: number };
   zerodha: { available: number; utilized: number };
@@ -19,6 +20,7 @@ export function useBrokerSync(userId: string | undefined) {
   // We collect all realized trades in a local array per-refresh to avoid accumulation
   const [brokerFunds, setBrokerFunds] = useState<BrokerFunds>({
     upstox: { available: 0, utilized: 0 },
+    groww: { available: 0, utilized: 0 },
     dhan: { available: 0, utilized: 0 },
     angel: { available: 0, utilized: 0 },
     zerodha: { available: 0, utilized: 0 },
@@ -32,6 +34,7 @@ export function useBrokerSync(userId: string | undefined) {
     setIsSyncing(true);
 
     const upstoxToken = localStorage.getItem('upstox_access_token');
+    const growwToken = localStorage.getItem('groww_access_token');
     const dhanToken = localStorage.getItem('dhan_access_token');
     const angelToken = localStorage.getItem('angel_access_token');
     const kiteToken = localStorage.getItem('kite_access_token');
@@ -41,8 +44,9 @@ export function useBrokerSync(userId: string | undefined) {
     let allHoldings: Holding[] = [];
     let allRealizedTrades: any[] = []; // collect fresh each refresh, never accumulate
     let allOrders: any[] = []; // New local array
-    let fundsState = {
+    let fundsState: BrokerFunds = {
       upstox: { available: 0, utilized: 0 },
+      groww: { available: 0, utilized: 0 },
       dhan: { available: 0, utilized: 0 },
       angel: { available: 0, utilized: 0 },
       zerodha: { available: 0, utilized: 0 },
@@ -177,29 +181,32 @@ export function useBrokerSync(userId: string | undefined) {
 
         if (fundsRes.ok) {
           const fData = await fundsRes.json();
-          fundsState.dhan.available = parseFloat(fData.availabelBalance || 0);
-          fundsState.dhan.utilized = parseFloat(fData.utilizedAmount || 0);
+          const fd = fData?.data ?? fData ?? {};
+          fundsState.dhan.available = parseFloat(fd.availabelBalance || fd.availableBalance || 0);
+          fundsState.dhan.utilized = parseFloat(fd.utilizedAmount || 0);
         }
 
         if (holdingsRes.ok) {
           const hData = await holdingsRes.json();
-          if (Array.isArray(hData)) {
-            hData.forEach((h: any) => {
+          const list = Array.isArray(hData?.data) ? hData.data : (Array.isArray(hData) ? hData : []);
+          list.forEach((h: any) => {
+            const qty = parseInt(h.totalQty || 0);
+            if (qty > 0) {
               allHoldings.push({
                 id: `dhan_${h.tradingSymbol}`,
                 userId,
                 type: 'stock',
                 symbol: h.tradingSymbol,
-                name: h.tradingSymbol, // Dhan API might not return full company name
-                buyPrice: parseFloat(h.avgCostPrice),
-                quantity: parseInt(h.totalQty),
+                name: h.tradingSymbol,
+                buyPrice: parseFloat(h.avgCostPrice || 0),
+                quantity: qty,
                 buyDate: new Date().toISOString().split('T')[0],
                 assetClass: 'Equity',
                 broker: 'Dhan',
                 isAutoSynced: true
               });
-            });
-          }
+            }
+          });
         }
       } catch (err) {
         console.error("Dhan sync error:", err);
@@ -330,8 +337,71 @@ export function useBrokerSync(userId: string | undefined) {
       }
     }
 
+    // 6. Fetch Groww
+    if (growwToken) {
+      try {
+        const gwHeaders = {
+          Accept: 'application/json',
+          Authorization: `Bearer ${growwToken.trim()}`,
+          'X-API-VERSION': '1.0',
+        };
+        const [marginsRes, holdingsRes, ordersRes] = await Promise.all([
+          proxyFetch('/api/groww/margins', { headers: gwHeaders }),
+          proxyFetch('/api/groww/holdings', { headers: gwHeaders }),
+          proxyFetch('/api/groww/orders', { headers: gwHeaders }),
+        ]);
+
+        if (marginsRes.ok) {
+          const mData = await marginsRes.json();
+          const mp = mData?.payload || mData || {};
+          fundsState.groww.available = parseFloat(mp.clear_cash || 0);
+          fundsState.groww.utilized = parseFloat(mp.net_margin_used || 0);
+        }
+
+        if (holdingsRes.ok) {
+          const hData = await holdingsRes.json();
+          const hp = hData?.payload?.holdings || (Array.isArray(hData?.payload) ? hData.payload : []);
+          if (Array.isArray(hp)) {
+            hp.forEach((h: any) => {
+              const qty = parseFloat(h.quantity || 0) + parseFloat(h.t1_quantity || 0);
+              const sym = h.trading_symbol || h.symbol;
+              if (sym && qty > 0) {
+                allHoldings.push({
+                  id: `groww_${h.isin || sym}`,
+                  userId,
+                  type: 'stock',
+                  symbol: sym,
+                  name: sym,
+                  buyPrice: parseFloat(h.average_price || 0),
+                  quantity: qty,
+                  buyDate: new Date().toISOString().split('T')[0],
+                  assetClass: 'Equity',
+                  broker: 'Groww',
+                  isAutoSynced: true,
+                });
+              }
+            });
+          }
+        }
+
+        if (ordersRes.ok) {
+          const oData = await ordersRes.json();
+          const op = oData?.payload?.orders || (Array.isArray(oData?.payload) ? oData.payload : []);
+          if (Array.isArray(op)) allOrders.push(...op);
+        }
+      } catch (err) {
+        console.error("Groww sync error:", err);
+      }
+    }
+
     const binanceInr = fundsState.binance.available * 88;
-    fundsState.totalAvailable = fundsState.upstox.available + fundsState.dhan.available + fundsState.angel.available + fundsState.zerodha.available + binanceInr;
+    fundsState.totalAvailable =
+      fundsState.upstox.available +
+      fundsState.groww.available +
+      fundsState.dhan.available +
+      fundsState.angel.available +
+      fundsState.zerodha.available +
+      binanceInr;
 
     setBrokerHoldings(allHoldings);
     setBrokerRealizedTrades(allRealizedTrades); // Set once, fresh — avoids accumulation bug
@@ -347,6 +417,7 @@ export function useBrokerSync(userId: string | undefined) {
       setBrokerOrders([]);
       setBrokerFunds({
         upstox: { available: 0, utilized: 0 },
+        groww: { available: 0, utilized: 0 },
         dhan: { available: 0, utilized: 0 },
         angel: { available: 0, utilized: 0 },
         zerodha: { available: 0, utilized: 0 },

@@ -82,7 +82,7 @@ export default {
     const U = app.util;
     const st = { list: [], id: null, doc: null, quotes: {}, industry: null, visible: false, bench: null, tab: 'holdings', pick: null };
     el.classList.add('portfolio', 'tvp');
-    const pfSel = h('select', { class: 'select', onchange: () => openDoc(Number(pfSel.value)) });
+    const pfSel = h('select', { class: 'select', onchange: () => openDoc(pfSel.value) });
     const body = h('div', { class: 'portfolio-body tvp-body' });
     const sum = h('div', { class: 'tvp-metrics tvp-strip portfolio-sum' });
     const sumNote = h('div', { class: 'tvp-line portfolio-sumnote' });

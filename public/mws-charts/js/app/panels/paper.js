@@ -35,15 +35,25 @@ export default {
     });
     el.replaceChildren(head, strip, tabs, body);
 
-    function renderStrip(s) {
+    function renderStrip(s = {}) {
+      const retPct = Number(s.return_pct);
+      const retTxt = Number.isFinite(retPct) ? `${retPct >= 0 ? '+' : ''}${retPct.toFixed(2)}%` : '0.00%';
+      const bal = Number(s.balance) || 0;
+      const eq = Number(s.equity) || 0;
+      const real = Number(s.realized) || 0;
+      const unreal = Number(s.unrealized) || 0;
+      const chg = Number(s.charges) || 0;
+      const mUsed = Number(s.margin_used) || 0;
+      const resv = Number(s.reserved) || 0;
+      const avail = Number(s.available) || 0;
       strip.replaceChildren(
-        metric('Account balance', rs(s.balance), '', null, 'Starting capital + realised P&L − all charges'),
-        metric('Equity', rs(s.equity), '', `${s.return_pct >= 0 ? '+' : ''}${s.return_pct.toFixed(2)}%`, 'Balance + unrealised P&L'),
-        metric('Realized P&L', rs(s.realized), cls(s.realized), null, 'Gross realised P&L of closed quantity (before charges)'),
-        metric('Unrealized P&L', rs(s.unrealized), cls(s.unrealized)),
-        metric('Charges', rs(s.charges), '', null, 'Brokerage, STT/CTT, exchange, SEBI, stamp, GST, DP; crypto 0.1% fee'),
-        metric('Margin used', rs(s.margin_used + s.reserved), '', s.reserved ? `${rs(s.reserved)} by orders` : null, s.notes?.margin),
-        metric('Available funds', rs(s.available), s.available < 0 ? 'down' : '', null, 'Equity − margin used − margin reserved by working orders'));
+        metric('Account balance', rs(bal), '', null, 'Starting capital + realised P&L − all charges'),
+        metric('Equity', rs(eq), '', retTxt, 'Balance + unrealised P&L'),
+        metric('Realized P&L', rs(real), cls(real), null, 'Gross realised P&L of closed quantity (before charges)'),
+        metric('Unrealized P&L', rs(unreal), cls(unreal)),
+        metric('Charges', rs(chg), '', null, 'Brokerage, STT/CTT, exchange, SEBI, stamp, GST, DP; crypto 0.1% fee'),
+        metric('Margin used', rs(mUsed + resv), '', resv ? `${rs(resv)} by orders` : null, s.notes?.margin),
+        metric('Available funds', rs(avail), avail < 0 ? 'down' : '', null, 'Equity − margin used − margin reserved by working orders'));
     }
     const sym = (key, s) => `<a href="#" class="paper-sym" data-open="${esc(key)}"><span class="tvp-badge">${esc(String(s).replace(/^[^A-Za-z0-9]+/, '').charAt(0).toUpperCase())}</span><span class="tvp-tick">${esc(s)}</span></a>`;
     const tbl = (cols, rows, empty) => rows.length ? `<table class="tbl pa-tbl"><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` : `<div class="empty">${empty}</div>`;

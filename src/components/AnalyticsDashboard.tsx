@@ -44,15 +44,12 @@ export default function AnalyticsDashboard({
       let val = 0;
       if (curr.accountType === 'Crypto Wallet' && curr.cryptoBalances) {
         Object.entries(curr.cryptoBalances).forEach(([coin, amount]) => {
-          if (coin === 'USDT' || coin === 'USD') val += amount * 85;
-          else if (coin === 'BTC') val += amount * 5500000;
-          else if (coin === 'ETH') val += amount * 250000;
-          // Default ignore unknown coins for net worth safety
+          if (coin === 'USDT' || coin === 'USD') val += amount * 88;
         });
       } else {
         val = Number(curr.currentBalance || 0);
         if (curr.currency === 'USD' || curr.currency === 'USDT') {
-          val = val * 85; // Default exchange rate for net worth estimation
+          val = val * 88;
         }
       }
       return acc + val;

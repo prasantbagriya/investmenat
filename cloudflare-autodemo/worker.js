@@ -177,11 +177,6 @@ function jsonResCors(data, status, cors) {
     headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
   });
 }
-const CORS = {
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Token',
-  'Access-Control-Max-Age': '86400',
-};
 
 const ACTIVE_PAIRS = [
   // India (NSE / BSE)
@@ -351,12 +346,6 @@ function usdFmt(v) {
 function escXml(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
-function jsonRes(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
-  });
-}
 function quoteToUsd(pair, price, settings) {
   if (pair?.group === 'india') return 1 / (Number(settings?.usdInr) || 85);
   const lbl = String(pair?.label || pair?.symbol || '').toUpperCase();
@@ -448,8 +437,11 @@ function b64ToBytes(b64) {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
-async function deriveVaultKey(env) {
-  const secret = String(env?.ADMIN_TOKEN || '').trim();
+function getVaultSecret(env) {
+  return String(env?.VAULT_ENCRYPTION_KEY || env?.ADMIN_TOKEN || '').trim();
+}
+async function deriveVaultKey(env, secretOverride = '') {
+  const secret = String(secretOverride || getVaultSecret(env)).trim();
   if (!secret) throw new Error('Vault encryption secret unavailable');
   const raw = new TextEncoder().encode(`investmant-broker-vault-v1:${secret}`);
   const hash = await crypto.subtle.digest('SHA-256', raw);
@@ -462,9 +454,22 @@ async function encryptVaultToken(env, plaintext) {
   return { encToken: bytesToB64(new Uint8Array(ct)), iv: bytesToB64(iv) };
 }
 async function decryptVaultToken(env, encToken, ivB64) {
-  const key = await deriveVaultKey(env);
-  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(ivB64) }, key, b64ToBytes(encToken));
-  return new TextDecoder().decode(pt);
+  const ivBytes = b64ToBytes(ivB64);
+  const ctBytes = b64ToBytes(encToken);
+  const primarySecret = getVaultSecret(env);
+  try {
+    const key = await deriveVaultKey(env, primarySecret);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivBytes }, key, ctBytes);
+    return new TextDecoder().decode(pt);
+  } catch (err) {
+    const fallbackSecret = String(env?.ADMIN_TOKEN || '').trim();
+    if (fallbackSecret && fallbackSecret !== primarySecret) {
+      const legacyKey = await deriveVaultKey(env, fallbackSecret);
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivBytes }, legacyKey, ctBytes);
+      return new TextDecoder().decode(pt);
+    }
+    throw err;
+  }
 }
 async function ensureAlertsSchema(env) {
   await env.DB.prepare(
@@ -643,14 +648,15 @@ async function runAlertsEvaluation(env, memMap = new Map(), budget = { used: 0, 
     const tf = ['5m', '15m', '1H', '1D'].includes(params.tf) ? params.tf : (row.kind === 'indicator' ? '15m' : '5m');
     const pair = resolveDynamicAlertPair(row.key_id, PAIR_MAP);
     if (!pair) continue;
-    if ((pair.binance || pair.group === 'forex' || String(pair.key || '').startsWith('MT5:')) && row.kind === 'price' && !tickerCache.has(pair.key) && extraFetches < 8) {
+    if ((pair.binance || pair.group === 'forex' || String(pair.key || '').startsWith('MT5:')) && (row.kind === 'price' || row.kind === 'percent') && !tickerCache.has(pair.key) && extraFetches < 8) {
       tickerCache.set(pair.key, 'pending');
       extraFetches++;
     }
-    const id = `${pair.key}|${tf}`;
+    const fetchTf = row.kind === 'percent' ? '1D' : tf;
+    const id = `${pair.key}|${fetchTf}`;
     if ((forceFresh || !memMap.has(id)) && !needPairs.has(id)) {
       if (extraFetches < 10) {
-        needPairs.set(id, { pair, tf });
+        needPairs.set(id, { pair, tf: fetchTf });
         extraFetches++;
       }
     }
@@ -682,7 +688,9 @@ async function runAlertsEvaluation(env, memMap = new Map(), budget = { used: 0, 
     const bars = pair ? (memMap.get(`${pair.key}|${tf}`) || memMap.get(`${pair.key}|1H`) || memMap.get(`${pair.key}|15m`) || memMap.get(`${pair.key}|5m`) || null) : null;
     const currPrice = liveTk?.price || (bars?.length ? Number(bars[bars.length - 1].c) : NaN);
     const priceSource = liveTk?.source || (bars?.length ? (pair?.yahoo ? 'bars/yahoo' : 'bars') : 'none');
-    const prevClose = bars?.length >= 2 ? Number(bars[bars.length - 2].c) : NaN;
+    const dailyBars = pair ? (memMap.get(`${pair.key}|1D`) || null) : null;
+    const refBars = (row.kind === 'percent' && dailyBars?.length >= 2) ? dailyBars : bars;
+    const prevClose = refBars?.length >= 2 ? Number(refBars[refBars.length - 2].c) : NaN;
     if (samples.length < 10) samples.push({ id: row.id, key: row.key_id, price: currPrice, source: priceSource, target: params.value ?? null });
 
     const ev = evaluateAlertCondition(row, { bars, currPrice, prevClose, portfolioUnrealized, nowMs });
@@ -767,14 +775,15 @@ async function notifyTelegramTradePlan(env, settings, phase, trade, bars = []) {
   if (settings?.telegramTradeAlerts === false) return { ok: false, status: 'disabled' };
   const chatId = getDefaultTelegramChatId(env, settings);
   if (!chatId) return { ok: false, status: 'no_chat_id' };
+  const istTime = fmtIst();
+  const caption = formatFullTradePlanCaption(phase, trade, { istTime });
   try {
-    const istTime = fmtIst();
-    const caption = formatFullTradePlanCaption(phase, trade, { istTime });
     const png = await renderTradeChartPng(phase, trade, bars, { istTime });
     return await sendTelegramPhoto(env, chatId, png, caption);
   } catch (e) {
     console.error(JSON.stringify({ event: 'tg_photo_error', msg: e?.message || String(e) }));
-    return { ok: false, status: e?.message || 'render_error' };
+    const fallback = await sendTelegramMessage(env, chatId, caption);
+    return { ok: fallback.ok, status: fallback.ok ? 'fallback_text_after_render_err' : (e?.message || 'render_error') };
   }
 }
 async function addEvent(env, kind, symbol, message, skipTelegram = false) {
@@ -1199,7 +1208,7 @@ function buildPostMortem(t) {
     holdMin,
     mistakeTags: lost ? tags : [],
     winTags: won ? tags : [],
-    summary: won ? `Kyu Sahi Gaya: ${why.join(' · ')}` : lost ? `Kyu Galaat Hua: ${why.join(' · ')}` : why[0],
+    summary: won ? `Kyu Sahi Gaya: ${why.join(' · ')}` : lost ? `Kyu Galat Hua: ${why.join(' · ')}` : why[0],
     lessonsLearned: lost ? `Avoid: ${tags.join(', ') || 'tight stop / weak trigger'}` : won ? `Repeat edge: ${feats.slice(0, 3).join(', ') || 'disciplined plan'}` : 'Capital preserved.',
   };
 }
@@ -1389,8 +1398,6 @@ async function armPlan(env, account, trades, rec, bars = null) {
   const mkt = getMarketStatus(pair);
   if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Cannot arm in closed market` };
   const recTf = rec.tf || '1H';
-  const multiTf = account.settings.multiTf !== false;
-  const maxPerSym = Math.max(1, Math.min(3, Number(account.settings.maxPerSymbol) || 2));
   const rules = getEnforcedRules(account.settings);
   const pfArm = checkPortfolioGuard(trades, {
     symbol: rec.symbol,
@@ -1612,6 +1619,9 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
             const oldLot = t.lotLabel;
             const oldRisk = Number(t.riskUsd || 0).toFixed(2);
             t.targetRiskUsd = szA.targetRiskUsd; t.riskUsd = szA.riskUsd; t.lotLabel = szA.lotLabel;
+            if (t.recSnapshot && typeof t.recSnapshot === 'object') {
+              t.recSnapshot = { ...t.recSnapshot, targetRiskUsd: szA.targetRiskUsd, maxFlexRiskUsd: maxR, riskUsd: szA.riskUsd, lotLabel: szA.lotLabel };
+            }
             await upsertTrade(env, t);
             await addEvent(env, 'info', t.symbol, `RESIZED ARMED ${t.display} (${tTf}) ${oldLot} ($${oldRisk}) → ${szA.lotLabel} ($${szA.riskUsd.toFixed(2)} + $${szA.estCostUsd.toFixed(2)} cost ≤ $${maxR})`);
           } else {
@@ -1789,7 +1799,12 @@ export default {
           defaultChatSet: Boolean(getDefaultTelegramChatId(env, account.settings)),
           activeCount: activeAlerts,
         };
-        return jsonResCors({ ok: true, engine: ALIGNED_ENGINE_VERSION, enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, alertsSummary, recommendations: recs, trades, events: evRes.results || [], shots: shRes.results || [] }, 200, cors);
+        const tradeMetaById = new Map(trades.map((tr) => [tr.id, { tf: tr.tf || '', side: tr.side || '' }]));
+        const enrichedShots = (shRes.results || []).map((s) => {
+          const meta = tradeMetaById.get(s.trade_id);
+          return meta ? { ...s, tf: meta.tf, side: meta.side } : s;
+        });
+        return jsonResCors({ ok: true, engine: ALIGNED_ENGINE_VERSION, enforcedRules: getEnforcedRules(account.settings), serverTimeIst: fmtIst(), account, live, learned, alertsSummary, recommendations: recs, trades, events: evRes.results || [], shots: enrichedShots }, 200, cors);
       }
 
       if (path.startsWith('/api/shot/')) {
@@ -1817,7 +1832,7 @@ export default {
       if (path === '/api/broker/upstox-token') {
         const auth = await checkAdminAuth(request, env);
         if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
-        if (!String(env?.ADMIN_TOKEN || '').trim()) {
+        if (!getVaultSecret(env)) {
           return jsonResCors({ ok: false, error: 'Vault secret not configured on Worker' }, 503, cors);
         }
         await ensureBrokerVaultSchema(env);
@@ -1827,8 +1842,13 @@ export default {
             return jsonResCors({ ok: true, hasToken: false, token: '', updatedAt: null }, 200, cors);
           }
           try {
-            const token = await decryptVaultToken(env, row.enc_token, row.iv);
-            return jsonResCors({ ok: true, hasToken: true, token, updatedAt: Number(row.updated_at) || null }, 200, cors);
+            const raw = await decryptVaultToken(env, row.enc_token, row.iv);
+            let token = raw;
+            try {
+              const parsed = JSON.parse(raw);
+              if (parsed && typeof parsed === 'object' && typeof parsed.token === 'string') token = parsed.token;
+            } catch {}
+            return jsonResCors({ ok: true, hasToken: Boolean(token), token, updatedAt: Number(row.updated_at) || null }, 200, cors);
           } catch {
             return jsonResCors({ ok: false, error: 'Failed to decrypt stored token — re-save token' }, 500, cors);
           }
@@ -1842,7 +1862,7 @@ export default {
           if (!token || token.length < 20 || token.length > 2048 || /\s/.test(token)) {
             return jsonResCors({ ok: false, error: 'Invalid Upstox access token format' }, 400, cors);
           }
-          const { encToken, iv } = await encryptVaultToken(env, token);
+          const { encToken, iv } = await encryptVaultToken(env, JSON.stringify({ token }));
           const nowMs = Date.now();
           await env.DB.prepare(
             `INSERT INTO broker_tokens (broker, enc_token, iv, updated_at) VALUES ('upstox', ?, ?, ?)
@@ -1860,7 +1880,7 @@ export default {
       if (path === '/api/broker/angel-token') {
         const auth = await checkAdminAuth(request, env);
         if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
-        if (!String(env?.ADMIN_TOKEN || '').trim()) {
+        if (!getVaultSecret(env)) {
           return jsonResCors({ ok: false, error: 'Vault secret not configured on Worker' }, 503, cors);
         }
         await ensureBrokerVaultSchema(env);
@@ -1930,7 +1950,7 @@ export default {
       if (path.startsWith('/api/broker/vault/')) {
         const auth = await checkAdminAuth(request, env);
         if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
-        if (!String(env?.ADMIN_TOKEN || '').trim()) {
+        if (!getVaultSecret(env)) {
           return jsonResCors({ ok: false, error: 'Vault secret not configured on Worker' }, 503, cors);
         }
         const broker = path.slice('/api/broker/vault/'.length).trim().toLowerCase();
@@ -2297,6 +2317,9 @@ export default {
             t.status = 'CANCELLED'; t.exitReason = 'MANUAL_CANCEL'; await upsertTrade(env, t);
             return jsonResCors({ ok: true, trade: t }, 200, cors);
           }
+          if (t.status !== 'OPEN' && t.status !== 'PARTIAL') {
+            return jsonResCors({ ok: false, reason: `Trade already ${t.status}` }, 409, cors);
+          }
           const bars = PAIR_MAP[t.symbol] ? await fetchBarsForPair(PAIR_MAP[t.symbol], t.tf) : null;
           const px = bars?.[bars.length - 1]?.c || t.lastPrice || t.entry;
           await closeSlice(env, account, t, px, 1.0, 'MANUAL', bars);
@@ -2305,6 +2328,21 @@ export default {
         } finally {
           await releaseCycleLock(env, lockOwner);
         }
+      }
+
+      if (path === '/api/ai-note' && request.method === 'POST') {
+        const body = await request.json().catch(() => ({}));
+        const tradeId = String(body?.tradeId || '').trim();
+        const kind = body?.kind === 'entry' ? 'entry' : 'postmortem';
+        const note = String(body?.note || '').trim().slice(0, 4000);
+        if (!tradeId || !note) return jsonResCors({ ok: false, error: 'tradeId and note required' }, 400, cors);
+        const trades = await getAllTrades(env);
+        const t = trades.find((x) => x.id === tradeId);
+        if (!t) return jsonResCors({ ok: false, error: 'Trade not found' }, 404, cors);
+        if (kind === 'entry') t.aiEntryNote = note;
+        else t.aiPostMortem = note;
+        await upsertTrade(env, t);
+        return jsonResCors({ ok: true, trade: t }, 200, cors);
       }
 
       if (path === '/api/settings' && request.method === 'POST') {

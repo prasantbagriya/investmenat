@@ -30,7 +30,8 @@ function esc(s) {
     .replace(/"/g, '&quot;');
 }
 
-function decForPrice(px) {
+function decForPrice(px, symbol = '') {
+  if (/JPY/i.test(String(symbol || ''))) return 3;
   const n = Math.abs(Number(px) || 0);
   if (n >= 1000) return 2;
   if (n >= 10) return 2;
@@ -145,10 +146,10 @@ export function buildMwsChartSvg(phase, trade = {}, bars = [], { istTime = '' } 
 
   const lastBar = slice.length ? slice[slice.length - 1] : null;
   const prevBar = slice.length >= 2 ? slice[slice.length - 2] : lastBar;
-  const dec = decForPrice(trade.entry || lastBar?.c || 1);
+  const dec = decForPrice(trade.entry || lastBar?.c || 1, trade.display || trade.symbol || '');
   const tf = String(trade.tf || '15m');
   const display = String(trade.display || trade.symbol || 'CHART');
-  const isDaily = /D|W|M/i.test(tf) && !/m/i.test(tf);
+  const isDaily = /D|W|M/.test(tf) && !/^\d+m$/.test(tf);
 
   let lo = Infinity;
   let hi = -Infinity;

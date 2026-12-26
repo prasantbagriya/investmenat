@@ -1309,7 +1309,7 @@ export default {
       let key = '';
       let adminTok = '';
       try { key = (localStorage.getItem('custom_gemini_api_key') || '').trim(); } catch (_) {}
-      try { adminTok = (sessionStorage.getItem('investmant_autodemo_admin_token') || '').trim(); } catch (_) {}
+      try { adminTok = (sessionStorage.getItem('investmant_autodemo_admin_token') || localStorage.getItem('investmant_autodemo_admin_token') || '').trim(); } catch (_) {}
       const prompt = `Decisive chart analysis (BUY / SELL / WAIT, Top 3 reasons, Risk/Trap, Exact Action). Simple Hinglish if asked in Hinglish, short bullets.\n\n${context}\n\nUser Question: ${question}`;
       const payload = { contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2 } };
       if (!key) {

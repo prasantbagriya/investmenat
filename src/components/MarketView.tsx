@@ -568,9 +568,8 @@ export default function MarketView() {
                 <div className="py-6 text-center text-[12.5px] text-[#6a6d78]">Loading live quote...</div>
               ) : quoteData ? (
                 <>
-                  <div className="flex items-center justify-between gap-2 text-[11.5px] text-[#6a6d78]">
-                    <span className="truncate">{selected.exch} · {quoteData.instrument_token}</span>
-                    <span>{quoteData.source}</span>
+                  <div className="text-[11.5px] text-[#6a6d78] truncate">
+                    {quoteData.instrument_token}
                   </div>
                   <div className="flex flex-wrap items-baseline gap-2 mt-1">
                     <span className="text-[26px] leading-tight font-semibold tabular-nums text-[#131722]">

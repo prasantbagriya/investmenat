@@ -1,1 +1,12 @@
-{"name":"investmant-autodemo-worker","private":true,"type":"module","dependencies":{"@resvg/resvg-wasm":"^2.6.2"}}
+{
+  "name": "investmant-autodemo-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:mt5-bundle": "npx esbuild ../cloudflare-autodemo/quantEngine.js --bundle --platform=node --format=esm --outfile=../mt5_multi_bridge/quantBundle.mjs",
+    "deploy": "npx -y wrangler@latest deploy"
+  },
+  "dependencies": {
+    "@resvg/resvg-wasm": "^2.6.2"
+  }
+}

@@ -286,9 +286,9 @@ export async function loadMwsBars(
   // 2.5 Forex / MT5: fast single-probe local bridge (with 90s negative circuit breaker), then MetaApi SDK, then BiQuote MT5
   if (isForexSymbol(symbol)) {
     const cleanFx = symbol.includes(':') ? symbol.split(':')[1] : symbol;
-    if (Date.now() >= _mt5DownUntil) {
-      const bridgeBases = isLocalOrigin() ? ['', 'http://localhost:3000'] : ['http://localhost:3000'];
-      const probeMs = isLocalOrigin() ? 1600 : 700;
+    if (Date.now() >= _mt5DownUntil && isLocalOrigin()) {
+      const bridgeBases = ['', 'http://localhost:3001'];
+      const probeMs = 1600;
       for (const base of bridgeBases) {
         try {
           const ctrl = new AbortController();

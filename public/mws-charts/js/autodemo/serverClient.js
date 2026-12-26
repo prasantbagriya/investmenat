@@ -106,8 +106,8 @@ async function reqJson(path, opts = {}, retried = false) {
   return data;
 }
 
-export async function srvAlertsReq(path, { method = 'GET', body = undefined } = {}) {
-  const tok = await getAutoAuthToken(false);
+export async function srvAlertsReq(path, { method = 'GET', body = undefined } = {}, retried = false) {
+  const tok = await getAutoAuthToken(retried);
   if (!tok) return { ok: false, fallback: true, status: 401, error: 'Not signed in' };
   const sep = path.includes('?') ? '&' : '?';
   const url = `${SERVER_DEMO_URL}${path}${method === 'GET' ? `${sep}_t=${Date.now()}` : ''}`;
@@ -118,6 +118,10 @@ export async function srvAlertsReq(path, { method = 'GET', body = undefined } = 
     init.body = JSON.stringify(body);
   }
   const res = await fetch(url, init);
+  if (res.status === 401 && !retried && _fbTokCache.tok) {
+    _fbTokCache = { tok: '', expMs: 0 };
+    return srvAlertsReq(path, { method, body }, true);
+  }
   const data = await res.json().catch(() => null);
   if (res.status === 401 || res.status === 503) return { ok: false, fallback: true, status: res.status, error: data?.error || `HTTP ${res.status}` };
   if (!res.ok) return { ok: false, fallback: false, status: res.status, error: data?.error || `HTTP ${res.status}` };
@@ -133,6 +137,7 @@ export const srvTakeRec = (recId) => reqJson('/api/take', { method: 'POST', body
 export const srvArmRec = (recId) => reqJson('/api/arm', { method: 'POST', body: JSON.stringify({ recId }) });
 export const srvCloseTrade = (tradeId) => reqJson('/api/close', { method: 'POST', body: JSON.stringify({ tradeId }) });
 export const srvUpdateSettings = (patch) => reqJson('/api/settings', { method: 'POST', body: JSON.stringify(patch) });
+export const srvSaveAiNote = (tradeId, kind, note) => reqJson('/api/ai-note', { method: 'POST', body: JSON.stringify({ tradeId, kind, note }) });
 export const srvReset = (balance = 100000) => reqJson('/api/reset', { method: 'POST', body: JSON.stringify({ balance, freshStart: true, resetSettings: true }) });
 export const srvShotUrl = (shotId) => `${SERVER_DEMO_URL}/api/shot/${encodeURIComponent(shotId)}`;
 

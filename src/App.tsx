@@ -252,6 +252,8 @@ export default function App() {
       setCurrentWorkspace('quicko');
     } else if (p.startsWith('/propfirm-')) {
       setCurrentWorkspace('propfirm');
+    } else if (['/dashboard', '/transactions', '/pending', '/ledger', '/savings', '/budgets', '/tasks', '/analytics', '/bank-profiles', '/credit-cards', '/assets', '/contacts', '/settings', '/workspace', '/recurring-bills'].some((r) => p.startsWith(r))) {
+      setCurrentWorkspace('ledger');
     }
   }, [location.pathname]);
   const [selectedMonth, setSelectedMonth] = useState<string>(
@@ -1916,7 +1918,7 @@ export default function App() {
               <Route path="/contact" element={<ContactUs />} />
             </Route>
           )}
-          <Route path="/market" element={<div className="h-screen w-screen overflow-hidden"><ResearchTerminal livePrices={livePrices} holdings={holdings} userSettings={userSettings} onUpdateSettings={handleUpdateSmartApiSettings} /></div>} />
+          <Route path="/market" element={<div className="h-screen w-screen overflow-hidden"><ResearchTerminal livePrices={livePrices} holdings={unifiedHoldings} userSettings={userSettings} onUpdateSettings={handleUpdateSmartApiSettings} /></div>} />
           <Route path="/terminal" element={<div className="h-[100dvh] w-screen overflow-hidden bg-[#0f0f0f]"><StockTerminal /></div>} />
           <Route path="/login" element={
             <LoginScreen
@@ -2072,7 +2074,7 @@ export default function App() {
                   </React.Suspense>
                 } />
 
-                <Route path="/" element={<Navigate to={currentWorkspace === 'ledger' ? '/dashboard' : currentWorkspace === 'research' ? '/market-data' : currentWorkspace === 'crypto' ? '/crypto-wallet' : currentWorkspace === 'quicko' ? '/quicko-kyc' : '/portfolio'} replace />} />
+                <Route path="/" element={<Navigate to={currentWorkspace === 'ledger' ? '/dashboard' : currentWorkspace === 'research' ? '/market-data' : currentWorkspace === 'crypto' ? '/crypto-wallet' : currentWorkspace === 'quicko' ? '/quicko-kyc' : currentWorkspace === 'propfirm' ? '/propfirm-dashboard' : '/portfolio'} replace />} />
                 <Route path="/crypto-wallet" element={<CryptoWalletView activeTab="dashboard" />} />
                 <Route path="/crypto-send" element={<CryptoWalletView activeTab="send" />} />
                 <Route path="/crypto-receive" element={<CryptoWalletView activeTab="receive" />} />
@@ -2158,7 +2160,7 @@ export default function App() {
                 />} />
 
                 <Route path="/market-data" element={<MarketView />} />
-                <Route path="/market" element={<ResearchTerminal livePrices={livePrices} holdings={holdings} userSettings={userSettings} onUpdateSettings={handleUpdateSmartApiSettings} />} />
+                <Route path="/market" element={<ResearchTerminal livePrices={livePrices} holdings={unifiedHoldings} userSettings={userSettings} onUpdateSettings={handleUpdateSmartApiSettings} />} />
                 <Route path="/terminal" element={<StockTerminal />} />
 
                 <Route path="/sips" element={<SipTracker

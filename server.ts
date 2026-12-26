@@ -795,7 +795,7 @@ Output ONLY a strict JSON object without markdown formatting or code blocks:
 Only use IDs that literally appear inside the tags above. For Trading deposits/withdrawals, use category 'Investment/Trading'.`;
 
       const response = await ai.models.generateContent({
-        model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+        model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
         contents: prompt,
         config: {
           temperature: 0.1,
@@ -1547,7 +1547,7 @@ ${csvText}
 </csv_data>`;
 
       const result = await ai.models.generateContent({
-        model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+        model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
         contents: prompt,
         config: {
           responseMimeType: "application/json",
@@ -1597,7 +1597,7 @@ ${message}
 Provide a concise, analytical response using markdown. Do not fabricate prices or execute trades.`;
 
       const response = await ai.models.generateContent({
-        model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+        model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
         contents: prompt,
         config: { temperature: 0.1 }
       });
@@ -1638,7 +1638,7 @@ Provide a concise, analytical response using markdown. Do not fabricate prices o
 }`;
 
       const response = await ai.models.generateContent({
-        model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+        model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
         contents: [
           { inlineData: { data: base64Image, mimeType: safeMime } },
           prompt
@@ -1690,7 +1690,7 @@ Output ONLY a JSON array of objects:
 }]`;
 
       const response = await ai.models.generateContent({
-        model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+        model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
         contents: prompt,
         config: { responseMimeType: "application/json", temperature: 0.1 }
       });

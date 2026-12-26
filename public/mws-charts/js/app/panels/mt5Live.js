@@ -36,7 +36,7 @@ export default {
   area: 'bottom',
   mount(el, app) {
     const st = {
-      hubUrl: (localStorage.getItem('mws_local_mt5_url') || 'http://127.0.0.1:3000').replace(/\/$/, ''),
+      hubUrl: (localStorage.getItem('mws_local_mt5_url') || 'http://127.0.0.1:3001').replace(/\/$/, ''),
       adminToken: (sessionStorage.getItem('mws_mt5_admin_token') || '').trim(),
       tab: 'signals',
       accounts: [],
@@ -77,7 +77,7 @@ export default {
     });
     const refreshBtn = iconBtn(TI.refresh, 'Refresh MT5 Hub', () => refresh());
     const body = h('div', { class: 'tvp-body broker-body', style: 'padding:8px 10px' });
-    const head = panelHead({ title: 'MT5 Live (Multi-Account · v32 Bot)', left: [accSelect, h('span', { class: 'tvp-vsep' }), statusInfo], right: [killBtn, refreshBtn] });
+    const head = panelHead({ title: 'MT5 Live (Multi-Account · V34 Bot)', left: [accSelect, h('span', { class: 'tvp-vsep' }), statusInfo], right: [killBtn, refreshBtn] });
     el.append(head, tabs, body);
 
     async function api(path, opts = {}) {
@@ -140,11 +140,11 @@ export default {
       const a = st.detail?.account;
       const scanBtn = h('button', {
         class: 'btn sm primary',
-        text: 'Scan Now (v32)',
+        text: 'Scan Now (V34)',
         onclick: async () => {
           try {
-            app.toast?.('Scanning all 7 FX/Metals pairs with v32 brain…', 'ok');
-            await api('/api/mt5-hub/scan-now', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tf: '1H' }) });
+            app.toast?.('Scanning MT5 Gold (1m/3m/5m/15m) with V34 brain…', 'ok');
+            await api('/api/mt5-hub/scan-now', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
             refresh();
           } catch (e) { app.toast?.(e.message, 'err'); }
         },

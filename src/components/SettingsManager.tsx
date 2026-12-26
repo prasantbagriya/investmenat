@@ -194,6 +194,7 @@ export default function SettingsManager({
       case 'docs': return 'Google Docs';
       case 'slides': return 'Google Slides';
       case 'photos': return 'Google Photos';
+      case 'classroom': return 'Google Classroom';
     }
   };
 
@@ -211,6 +212,7 @@ export default function SettingsManager({
       case 'docs': return isDocsLinked;
       case 'slides': return isSlidesLinked;
       case 'photos': return isPhotosLinked;
+      case 'classroom': return isClassroomLinked;
     }
   };
 
@@ -228,6 +230,7 @@ export default function SettingsManager({
       case 'docs': setIsDocsLinked(state); break;
       case 'slides': setIsSlidesLinked(state); break;
       case 'photos': setIsPhotosLinked(state); break;
+      case 'classroom': setIsClassroomLinked(state); break;
     }
   };
 

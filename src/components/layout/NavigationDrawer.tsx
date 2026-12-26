@@ -274,7 +274,7 @@ function NavButton({ active, onClick, icon, label, isSuite = false, to }: { acti
       <span className="truncate">{label}</span>
       {isSuite && (
         <span className="ml-auto bg-slate-200 text-slate-900 text-[10px] font-medium px-1.5 py-0.2 rounded-full">
-          11 Apps
+          12 Apps
         </span>
       )}
     </button>

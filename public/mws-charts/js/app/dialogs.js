@@ -443,17 +443,21 @@ export function makeDialogs(app) {
 
   // ---------------------------------------------------------------- account
   D.account = async () => {
-    const me = await get('/api/auth/me'); const sessions = await get('/api/auth/sessions').catch(() => []); const br = await get('/api/broker/status').catch(() => ({}));
+    const me = await get('/api/auth/me').catch(() => ({ user: {} }));
+    const rawSessions = await get('/api/auth/sessions').catch(() => []);
+    const sessions = Array.isArray(rawSessions) ? rawSessions : (Array.isArray(rawSessions?.items) ? rawSessions.items : []);
+    const br = await get('/api/broker/status').catch(() => ({}));
+    const user = me?.user || {};
     const fx = await get('/api/data/fx').catch(() => ({ oanda: {} }));
     const fxNow = { mt5: `MetaTrader 5 (${fx.mt5_server || 'broker'}) · real time`, oanda: 'OANDA · real time', yahoo: 'Yahoo Finance · delayed, history only (gold/silver = COMEX futures)' }[fx.active] || '—';
     const box = document.createElement('div');
     box.innerHTML = `<div class="tabs"><button class="tab on" data-t="p">Profile</button><button class="tab" data-t="b">Broker</button><button class="tab" data-t="s">Sessions</button></div>
-    <div data-p="p" style="padding-top:12px"><div class="field"><label>Email</label><div>${esc(me.user.email)} ${me.user.verified ? '<span class="chip up">verified</span>' : '<span class="chip warn">not verified</span>'}</div></div>
-      <div class="field"><label>Name</label><div class="row"><input class="input grow" id="ac-name" value="${esc(me.user.name)}"><button class="btn sm" id="ac-save">Save</button></div></div>
-      <div class="field"><label>Role / plan</label><div>${esc(me.user.role)} · ${esc(me.user.plan || 'free')}</div></div>
+    <div data-p="p" style="padding-top:12px"><div class="field"><label>Email</label><div>${esc(user.email || '—')} ${user.verified ? '<span class="chip up">verified</span>' : '<span class="chip warn">not verified</span>'}</div></div>
+      <div class="field"><label>Name</label><div class="row"><input class="input grow" id="ac-name" value="${esc(user.name || '')}"><button class="btn sm" id="ac-save">Save</button></div></div>
+      <div class="field"><label>Role / plan</label><div>${esc(user.role || 'owner')} · ${esc(user.plan || 'free')}</div></div>
       <div class="field"><label>Change password</label><div class="row"><input class="input grow" type="password" id="ac-old" placeholder="Current"><input class="input grow" type="password" id="ac-new" placeholder="New (8+)"><button class="btn sm" id="ac-pw">Change</button></div></div></div>
     <div data-p="b" class="hidden" style="padding-top:12px">
-      <p>Market data source: <b>${br.own ? 'your own Angel One account' : me.platform_feed ? 'platform Angel One feed (owner account)' : 'none — connect your account'}</b></p>
+      <p>Market data source: <b>${br.own ? 'your connected broker account' : me?.platform_feed ? 'platform feed (owner account)' : 'Cloudflare live proxy / link a broker in Broker Accounts'}</b></p>
       <p class="muted" style="font-size:12px">Your SmartAPI keys are encrypted on the server and used only for your requests. Other users can never see or use them. Live order routing: <b>${br.live_trading_enabled ? 'enabled by operator (each order needs confirmation)' : 'disabled (paper trading only)'}</b>.</p>
       ${br.own ? `<p><span class="chip up">Angel One connected</span> <button class="btn sm danger" id="ac-disc">Disconnect</button></p>` : `
       <div class="field"><label>API key</label><input class="input" id="b-api" autocomplete="off"></div><div class="field"><label>Client code</label><input class="input" id="b-cc" autocomplete="off"></div>

@@ -308,8 +308,9 @@ export async function analyzePairFullQuant({
       ? (scoreArmOk && chkArmOk && conv.grade !== 'NONE' && (conv.autoMode === 'LIVE' || conv.autoMode === 'ARM') && mtfAlign.aligned && newsRisk !== 'HIGH' && costOk)
       : (conv.autoMode === 'ARM' && newsRisk !== 'HIGH' && costOk));
 
+  const closedChip = (mkt.open && mkt.label) ? mkt.label : 'MKT CLOSED';
   const statusLabel = !mkt.canEnter
-    ? 'MKT CLOSED'
+    ? closedChip
     : newsRisk === 'HIGH'
       ? 'NEWS BLOCK'
       : !sz.ok
@@ -328,7 +329,7 @@ export async function analyzePairFullQuant({
       : 'WAIT';
 
   const smtBonus = (snap.smt?.signals?.length || 0) > 0 && snap.smt?.bias === (side === 'LONG' ? 'bull' : 'bear') ? 40 : 0;
-  const priority = (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : statusLabel === 'MKT CLOSED' ? 10 : statusLabel === 'SIZE BLOCK' ? 80 : statusLabel === 'NEWS BLOCK' ? 100 : statusLabel === 'COST BLOCK' ? 120 : 200)
+  const priority = (statusLabel === 'LIVE READY' ? 1000 : statusLabel === 'ARM PLAN' ? 600 : (statusLabel === 'MKT CLOSED' || statusLabel === closedChip) ? 10 : statusLabel === 'SIZE BLOCK' ? 80 : statusLabel === 'NEWS BLOCK' ? 100 : statusLabel === 'COST BLOCK' ? 120 : 200)
     + conv.convictionPts * 2 + checklistPassed * 8 + smtBonus;
 
   const pillars = (snap.conf?.pillars || []).map((p) => ({

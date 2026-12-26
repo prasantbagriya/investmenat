@@ -321,7 +321,10 @@ export default {
     async function versions() {
       if (!doc) return app.toast('Save the script first; versions are kept on every save', 'info');
       let list;
-      try { list = await app.api.get(`/api/docs/script/${doc.id}/versions`); } catch (e) { return app.toast('Could not load versions: ' + e.message, 'error'); }
+      try {
+        const res = await app.api.get(`/api/docs/script/${doc.id}/versions`);
+        list = Array.isArray(res) ? res : (Array.isArray(res?.items) ? res.items : []);
+      } catch (e) { return app.toast('Could not load versions: ' + e.message, 'error'); }
       if (!list.length) return app.toast('No earlier versions yet', 'info');
       const parsed = list.map((v) => { let d = v.data; try { d = typeof d === 'string' ? JSON.parse(d) : d; } catch { d = {}; } return { ...v, source: d?.source || '' }; });
       const preview = h('pre', { class: 'script-vprev' });
@@ -333,7 +336,10 @@ export default {
     }
     async function library() {
       let rows;
-      try { rows = await app.api.get('/api/library/scripts'); } catch (e) { return app.toast('Library unavailable: ' + e.message, 'error'); }
+      try {
+        const res = await app.api.get('/api/library/scripts');
+        rows = Array.isArray(res) ? res : (Array.isArray(res?.items) ? res.items : []);
+      } catch (e) { return app.toast('Library unavailable: ' + e.message, 'error'); }
       const list = h('div', { class: 'script-lib' });
       const body = h('div', { class: 'col' }, h('div', { class: 'muted', text: 'Public and protected scripts shared by MWS Charts users. Protected scripts can be added to a chart but their source stays hidden.' }), list);
       let close = null;

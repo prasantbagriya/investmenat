@@ -1,7 +1,7 @@
 // Pure, unit-testable 24x7 alerts evaluator, URL/chat-ID validator, and symbol resolver.
 // Shared by cloudflare-autodemo/worker.js and node:test regression tests.
 
-export const VALID_ALERT_KINDS = ['price', 'percent', 'volume', 'line', 'indicator', 'watchlist', 'portfolio'];
+export const VALID_ALERT_KINDS = ['price', 'percent', 'volume', 'line', 'indicator', 'portfolio'];
 export const VALID_ALERT_STATUSES = ['active', 'paused', 'triggered'];
 export const VALID_ALERT_OPS = ['cross', 'cross_up', 'cross_down', 'above', 'below'];
 export const VALID_CHANNELS = ['app', 'browser', 'sound', 'telegram', 'webhook'];

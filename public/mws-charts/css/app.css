@@ -355,6 +355,17 @@ input[type=color].swatch { background: none; } input[type=color]::-webkit-color-
 #bottom .bt-body { border-top: 1px solid var(--border); }
 /* right panel header like TradingView widget headers */
 #right .panel-head { height: 44px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600; padding: 0 8px 0 12px; }
+@media (max-width: 760px) {
+  #right .panel-head { height: 40px; font-size: 13.5px; }
+  #bottom .bt-tabs { height: 36px; overflow-x: auto; scrollbar-width: none; }
+  #bottom .bt-tabs::-webkit-scrollbar { display: none; }
+  #bottom .bt-tabs .tab { padding: 0 10px; height: 34px; font-size: 12.5px; flex-shrink: 0; }
+  #bottom .bt-body { height: min(var(--bottomh, 280px), 46dvh); padding-bottom: env(safe-area-inset-bottom, 0px); overflow-x: auto; }
+  .broker-grid, .tvp-grid { grid-template-columns: 1fr !important; }
+  .broker-scroll, .ad-table-wrap, .pa-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .tvp-head { flex-wrap: wrap; gap: 6px; }
+  .tvp-head .tvp-note { width: 100%; order: 3; }
+}
 /* menus */
 .pop { background: var(--bg2); border: 0; border-radius: 6px; box-shadow: var(--shadow); padding: 6px 0; min-width: 220px; font-size: 14px; }
 :root[data-theme="light"] .pop { border: 1px solid var(--border); }

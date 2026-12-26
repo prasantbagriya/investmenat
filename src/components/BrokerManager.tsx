@@ -634,8 +634,14 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
       ]);
       const fCt = fundsRes.headers.get('content-type') || '';
       const hCt = holdingsRes.headers.get('content-type') || '';
-      if (fundsRes.ok && fCt.includes('application/json')) setDhanFunds((await fundsRes.json()).data);
-      if (holdingsRes.ok && hCt.includes('application/json')) setDhanHoldings((await holdingsRes.json()).data || []);
+      if (fundsRes.ok && fCt.includes('application/json')) {
+        const fj = await fundsRes.json();
+        setDhanFunds(fj?.data ?? fj ?? null);
+      }
+      if (holdingsRes.ok && hCt.includes('application/json')) {
+        const hj = await holdingsRes.json();
+        setDhanHoldings(Array.isArray(hj?.data) ? hj.data : (Array.isArray(hj) ? hj : []));
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -1187,13 +1193,10 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
           </div>
           <div className="min-w-0">
             <h1 className="text-base font-semibold text-slate-900 tracking-tight leading-tight">Broker API Center</h1>
-            <p className="text-xs text-slate-600 truncate">Indian equities, F&amp;O, Forex &amp; Crypto connections with AES-256-GCM vault sync.</p>
+            <p className="text-xs text-slate-600 truncate">Indian equities, F&amp;O, Forex &amp; Crypto API connections.</p>
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-xs font-medium font-mono tabular-nums text-slate-900 px-2.5 py-1 bg-slate-50 border border-slate-200/80 rounded-lg">
-            {connectedBrokersCount}/6 Connected
-          </span>
           <Link
             to="/terminal"
             className="text-xs font-medium px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded-lg transition-colors whitespace-nowrap"

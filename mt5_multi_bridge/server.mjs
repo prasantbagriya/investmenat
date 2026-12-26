@@ -9,12 +9,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runAutoCycle, buildHudPayload } from './autoExec.mjs';
+import { ALIGNED_ENGINE_VERSION } from './quantBundle.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = process.env.MT5_HUB_DATA_DIR || path.join(__dirname, 'data');
 const ACC_FILE = path.join(DATA_DIR, 'accounts.json');
 const HOST = process.env.MT5_HUB_HOST || '127.0.0.1';
-const PORT = Number(process.env.MT5_HUB_PORT || 3000);
+const PORT = Number(process.env.MT5_HUB_PORT || 3001);
 const FILE_BRIDGE_DIR = process.env.MT5_FILE_BRIDGE_DIR || '';
 const STALE_MS = 20_000;
 const ALLOWED_ORIGINS = (process.env.MT5_HUB_ALLOWED_ORIGINS || '')
@@ -290,7 +291,7 @@ async function pollFileBridge() {
           const raw = await fs.readFile(fp, 'utf8');
           const snap = JSON.parse(raw);
           if (snap && snap.accountId === accId) {
-            if (snap.pairToken && !timingSafeStrEq(String(snap.pairToken), rec.token)) continue;
+            if (!snap.pairToken || !timingSafeStrEq(String(snap.pairToken), rec.token)) continue;
             liveState.set(accId, { ...snap, lastSeenMs: Date.now() });
             const cmdPath = path.join(FILE_BRIDGE_DIR, `im_cmd_${accId}.json`);
             const q = cmdQueues.get(accId) || [];
@@ -312,14 +313,14 @@ async function pollFileBridge() {
         } else if (fn.startsWith('im_bars_') && fn.endsWith('.json')) {
           const b = JSON.parse(await fs.readFile(fp, 'utf8'));
           const rec = b?.accountId ? registry.get(String(b.accountId)) : null;
-          if (rec && (!b.pairToken || timingSafeStrEq(String(b.pairToken), rec.token)) && Array.isArray(b.bars) && b.bars.length) {
+          if (rec && b.pairToken && timingSafeStrEq(String(b.pairToken), rec.token) && Array.isArray(b.bars) && b.bars.length) {
             setBoundedBars(`${rec.accountId}|${cleanSym(b.symbol || b.raw)}|${String(b.tf || '1H')}`, b.bars);
           }
           await fs.unlink(fp).catch(() => {});
         } else if (fn.startsWith('im_ack_') && fn.endsWith('.json')) {
           const b = JSON.parse(await fs.readFile(fp, 'utf8'));
           const rec = b?.accountId ? registry.get(String(b.accountId)) : null;
-          if (rec && (!b.pairToken || timingSafeStrEq(String(b.pairToken), rec.token))) {
+          if (rec && b.pairToken && timingSafeStrEq(String(b.pairToken), rec.token)) {
             auditLog.push({
               accountId: rec.accountId,
               cmdId: String(b.cmdId || ''),
@@ -357,7 +358,7 @@ const server = http.createServer(async (req, res) => {
       const accs = [...registry.values()].map(publicAccountView);
       return sendJson(res, 200, {
         ok: true,
-        engine: 'QUANT_FULL_V32_MT5',
+        engine: ALIGNED_ENGINE_VERSION,
         accounts: accs.length,
         online: accs.filter((a) => a.online).length,
         autoEnabled: accs.filter((a) => a.autoTrade && a.allowLiveOrders).length,

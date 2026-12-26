@@ -30,7 +30,7 @@ export default function QuickoCallback() {
         setStatus('success');
         
         setTimeout(() => {
-          navigate('/?workspace=quicko');
+          navigate('/quicko-kyc');
         }, 1500);
 
       } catch (err: any) {
@@ -76,7 +76,7 @@ export default function QuickoCallback() {
             <p className="text-slate-900 font-semibold text-sm">Authentication Failed</p>
             <p className="text-xs text-rose-600">{errorMsg}</p>
             <button 
-              onClick={() => navigate('/?workspace=quicko')}
+              onClick={() => navigate('/quicko-kyc')}
               className="mt-4 px-5 py-2.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-medium rounded-xl text-sm transition-colors cursor-pointer shadow-xs"
             >
               Back to Dashboard

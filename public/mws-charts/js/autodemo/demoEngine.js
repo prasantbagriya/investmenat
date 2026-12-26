@@ -171,6 +171,10 @@ export function extractFeatureTags(snap) {
   if ((snap?.ob?.active?.length || 0) > 0 && (snap?.fvg?.active?.length || 0) > 0) tags.push('OB_FVG_Confluence');
   if ((snap?.liq?.sweeps?.length || 0) > 0) tags.push('Liquidity_Sweep');
   if ((snap?.smt?.signals?.length || 0) > 0) tags.push('SMT_Confirmed');
+  if (snap?.ifvg?.active?.length || snap?.bpr?.active?.length) tags.push('IFVG_BPR_Active');
+  if (snap?.breaker?.active?.length) tags.push('Breaker_Block');
+  if (snap?.indSig?.rsiDiv || snap?.rsiDiv?.active) tags.push('RSI_Divergence');
+  if (snap?.killzone?.active || snap?.inKillzone) tags.push('In_Killzone');
   return tags;
 }
 
@@ -806,6 +810,7 @@ export async function checkLivePriceUpdates(priceObj = {}) {
         const res = await openTradeFromRec(armed.recSnapshot || armed, num, {
           account,
           trades,
+          excludeTradeId: armed.id,
           triggerNote: 'PRICE HIT ENTRY TRIGGER',
         });
         if (res.ok) changed = true;
@@ -1158,7 +1163,7 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
         }
       } catch {}
       done++;
-      if (onProgress) onProgress(done, pairs.length);
+      if (onProgress) onProgress(done, activePairs.length);
     }));
   }
 
@@ -1171,7 +1176,7 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
   const checked = await checkLivePriceUpdates(priceUpdates);
   await addEventLog({
     kind: 'scan',
-    message: `Scanned ${recs.length}/${pairs.length} pairs (${tf}) · LIVE: ${recs.filter((r) => r.statusLabel === 'LIVE READY').length} · ARM: ${recs.filter((r) => r.statusLabel === 'ARM PLAN').length}`,
+    message: `Scanned ${recs.length}/${activePairs.length} pairs (${tf}) · LIVE: ${recs.filter((r) => r.statusLabel === 'LIVE READY').length} · ARM: ${recs.filter((r) => r.statusLabel === 'ARM PLAN').length}`,
   });
 
   return {

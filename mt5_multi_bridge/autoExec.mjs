@@ -10,6 +10,7 @@ import {
   getMarketStatus,
   analyzePairFullQuant,
   checkPortfolioGuard,
+  getHtfForTf,
   ALIGNED_ENGINE_VERSION,
   ALIGNED_DEFAULTS,
   getAlignedThresholds,
@@ -199,13 +200,14 @@ function tfBarMs(tf) {
   return map[tf] || 900_000;
 }
 
+function parseTsMs(v) {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  const p = Date.parse(String(v || ''));
+  return Number.isFinite(p) ? p : Date.now();
+}
+
 function getHtfTf(tf) {
-  if (tf === '4H') return '1D';
-  if (tf === '1H') return '1D';
-  if (tf === '15m') return '1H';
-  if (tf === '5m' || tf === '3m') return '15m';
-  if (tf === '1m') return '5m';
-  return '1D';
+  return getHtfForTf(tf);
 }
 
 function toObjBars(arr) {
@@ -326,7 +328,7 @@ export async function runAutoCycle({ registry, liveState, barCache, cmdQueues = 
         dailyLossUsd: refDailyLossUsd,
         learnedSummary: null,
         quoteToUsdFn: (p, px) => defaultQuoteToUsd(p, px, usdJpy),
-        fmtIstFn: (ms) => new Date((Number(ms) || Date.now()) + 19800_000).toISOString().slice(11, 16),
+        fmtIstFn: (ms) => new Date(parseTsMs(ms) + 19800_000).toISOString().slice(11, 16),
       });
       if (!rec) continue;
       rec.barSource = brokerBars ? `MT5 Broker (${activeAccountId})` : 'Yahoo Fallback (SIGNAL ONLY)';

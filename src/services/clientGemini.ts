@@ -74,7 +74,7 @@ async function callWorkerGeminiProxy(payload: any): Promise<string> {
     if (auth.currentUser) tok = await auth.currentUser.getIdToken();
   } catch {}
   if (!tok && typeof window !== 'undefined') {
-    try { tok = (sessionStorage.getItem('investmant_autodemo_admin_token') || '').trim(); } catch {}
+    try { tok = (sessionStorage.getItem('investmant_autodemo_admin_token') || localStorage.getItem('investmant_autodemo_admin_token') || '').trim(); } catch {}
   }
   if (!tok) {
     throw new Error('AI proxy ke liye owner Google login karein ya Settings ➔ Gemini AI mein apni key add karein.');

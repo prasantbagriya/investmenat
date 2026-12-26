@@ -73,6 +73,9 @@ export async function handleBinanceRequest(request, url, env) {
   }
 
   const endpoint = url.pathname.slice('/api/binance'.length) || '/';
+  if (endpoint === '/status' && request.method === 'GET') {
+    return bnJson({ ok: true, proxyLive: true, spotAllowed: true, futuresAllowed: true }, 200, cors);
+  }
   if (!isAllowedBinancePath(endpoint)) {
     return bnJson({ code: -1000, msg: 'Binance endpoint not permitted via proxy' }, 403, cors);
   }

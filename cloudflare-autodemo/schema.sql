@@ -58,6 +58,8 @@ CREATE TABLE IF NOT EXISTS screenshots (
   symbol TEXT NOT NULL,
   display TEXT NOT NULL,
   phase TEXT NOT NULL,
+  tf TEXT DEFAULT '',
+  side TEXT DEFAULT '',
   captured_at TEXT NOT NULL,
   captured_ist TEXT NOT NULL,
   pnl_usd REAL,

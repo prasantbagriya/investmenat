@@ -30,7 +30,7 @@ import {
   manualCloseTrade,
   priceFmt,
   usdFmt,
-} from './demoEngine.js?v=38';
+} from './demoEngine.js?v=58';
 import {
   fmtIstFull,
   syncShotToCloud,
@@ -51,6 +51,7 @@ import {
   srvArmRec,
   srvCloseTrade,
   srvUpdateSettings,
+  srvSaveAiNote,
   srvReset,
   srvAlertsTest,
   srvAlertsCheck,
@@ -59,7 +60,7 @@ import {
   getServerDemoToken,
   setServerDemoToken,
   getNewAlertEvents,
-} from './serverClient.js?v=44';
+} from './serverClient.js?v=58';
 
 const SERVER_POLL_MS = 20_000;
 const LOCAL_LEARN_TTL_MS = 60_000;
@@ -324,8 +325,8 @@ export default {
                 tradeId: s.trade_id,
                 symbol: s.symbol,
                 display: s.display,
-                tf: '1H',
-                side: '',
+                tf: s.tf || '',
+                side: s.side || '',
                 phase: s.phase,
                 capturedAt: s.captured_at,
                 capturedIst: s.captured_ist,
@@ -489,8 +490,13 @@ export default {
         const reply = await askParentGemini(q, ctx);
         if (kind === 'postmortem') trade.aiPostMortem = reply;
         else trade.aiEntryNote = `${trade.aiEntryNote || ''}\n\nGemini: ${reply}`.trim();
-        await saveTrade(trade);
-        await addAiLog({ symbol: trade.symbol, tf: trade.tf, tradeId: trade.id, kind, prompt: q, reply });
+        if (mode === 'server') {
+          const saved = await srvSaveAiNote(trade.id, kind, kind === 'postmortem' ? trade.aiPostMortem : trade.aiEntryNote);
+          if (!saved?.ok) throw new Error(saved?.error || 'Could not persist AI note on server');
+        } else {
+          await saveTrade(trade);
+          await addAiLog({ symbol: trade.symbol, tf: trade.tf, tradeId: trade.id, kind, prompt: q, reply });
+        }
         app.toast?.('AI response saved.', 'ok');
         await refresh(true);
       } catch (e) {
@@ -583,8 +589,10 @@ export default {
             text: autoOn ? 'Pause' : 'Resume',
             onclick: async () => {
               if (!acc) return;
-              if (mode === 'server') await srvUpdateSettings({ autoTrade: !autoOn });
-              else { acc.settings.autoTrade = !autoOn; await saveAccount(acc); }
+              if (mode === 'server') {
+                const r = await srvUpdateSettings({ autoTrade: !autoOn });
+                if (!r?.ok) { app.toast?.(r?.error || r?.reason || 'Settings update failed', 'warn'); return; }
+              } else { acc.settings.autoTrade = !autoOn; await saveAccount(acc); }
               await refresh(true);
             },
           }),
@@ -616,8 +624,10 @@ export default {
             text: 'Reset',
             onclick: async () => {
               if (!window.confirm(`Reset ${mode === 'server' ? '24×7 server' : 'local'} AI Demo to $100,000.00? All demo trades and learned stats will be cleared.`)) return;
-              if (mode === 'server') await srvReset(100000);
-              else await resetDemoAccount(100000);
+              if (mode === 'server') {
+                const r = await srvReset(100000);
+                if (!r?.ok) { app.toast?.(r?.error || r?.reason || 'Reset failed', 'warn'); return; }
+              } else await resetDemoAccount(100000);
               expandedRecs.clear();
               expandedTrades.clear();
               app.toast?.('Account reset to $100,000.00.', 'ok');
@@ -1121,8 +1131,10 @@ export default {
               class: 'btn sm ad-btn-ghost ad-btn-danger',
               text: isArmed ? 'Cancel' : 'Close',
               onclick: async () => {
-                if (mode === 'server') await srvCloseTrade(t.id);
-                else await manualCloseTrade(t.id, isArmed ? undefined : px);
+                if (mode === 'server') {
+                  const r = await srvCloseTrade(t.id);
+                  if (!r?.ok) { app.toast?.(r?.error || r?.reason || 'Close failed', 'warn'); return; }
+                } else await manualCloseTrade(t.id, isArmed ? undefined : px);
                 await refresh(true);
               },
             }),
@@ -1151,8 +1163,10 @@ export default {
                 class: 'btn sm',
                 text: isArmed ? 'Cancel armed order' : 'Close now (+shot)',
                 onclick: async () => {
-                  if (mode === 'server') await srvCloseTrade(t.id);
-                  else await manualCloseTrade(t.id, isArmed ? undefined : px);
+                  if (mode === 'server') {
+                    const r = await srvCloseTrade(t.id);
+                    if (!r?.ok) { app.toast?.(r?.error || r?.reason || 'Close failed', 'warn'); return; }
+                  } else await manualCloseTrade(t.id, isArmed ? undefined : px);
                   await refresh(true);
                 },
               }),
@@ -1336,7 +1350,7 @@ export default {
       );
 
       const flowCard = h('div', { class: 'ad-section' },
-        h('b', { text: 'Execution pipeline (V33 aligned)' }),
+        h('b', { text: 'Execution pipeline (V34 aligned)' }),
         h('div', { class: 'ad-flow' },
           ...['Scan FX (5m/15m/1H)', '→', '6-pillar + SMC + SMT', '→', 'News & 1% daily cap', '→', 'All-in lot sizing', '→', 'Win% vs BE & EV', '→', 'Open / Arm + shot', '→', 'TP1 (50% + SL→BE)', '→', 'Close + learn'].map((txt) =>
             txt === '→' ? h('span', { class: 'ad-arrow', text: '→' }) : h('span', { class: 'ad-step', text: txt })),

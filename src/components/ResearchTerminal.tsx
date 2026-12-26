@@ -69,75 +69,6 @@ const POPULAR_STOCKS = [
   { label: 'ASX 200', key: 'GLOBAL:^AXJO', group: 'global', exch: 'ASX' },
 ];
 
-const INTERVALS = ['1minute', '5minute', '15minute', '30minute', '1hour', 'day', 'week', 'month'];
-
-// ─── Mock Data Generators ──────────────────────────────────────────
-function generateMockCandlesticks() {
-  const data: any[] = [];
-  let base = 2900;
-  let time = new Date('2024-03-01T09:15:00').getTime();
-  for (let i = 0; i < 120; i++) {
-    const open = base + (Math.random() - 0.5) * 15;
-    const close = open + (Math.random() - 0.5) * 25;
-    const high = Math.max(open, close) + Math.random() * 8;
-    const low = Math.min(open, close) - Math.random() * 8;
-    data.push([new Date(time).toISOString(), +open.toFixed(2), +high.toFixed(2), +low.toFixed(2), +close.toFixed(2), Math.floor(Math.random() * 200000), 0]);
-    time += 60000;
-    base = close;
-  }
-  return data;
-}
-
-function generateMockOptionChain() {
-  const data: any[] = [];
-  let strike = 2800;
-  for (let i = 0; i < 20; i++) {
-    data.push({
-      strike_price: strike,
-      call_options: { market_data: { oi: Math.floor(Math.random() * 200000 + 10000), ltp: +(Math.random() * 150 + 5).toFixed(2) } },
-      put_options: { market_data: { oi: Math.floor(Math.random() * 200000 + 10000), ltp: +(Math.random() * 150 + 5).toFixed(2) } }
-    });
-    strike += 20;
-  }
-  return data;
-}
-
-function generateMockHeatmapData() {
-  return [
-    { name: 'Reliance', change: 2.4, value: 80 }, { name: 'TCS', change: -0.8, value: 70 },
-    { name: 'HDFC Bank', change: 1.2, value: 65 }, { name: 'Infosys', change: -2.1, value: 60 },
-    { name: 'ICICI Bank', change: 3.1, value: 55 }, { name: 'SBI', change: -0.3, value: 50 },
-    { name: 'Wipro', change: 0.9, value: 40 }, { name: 'Bajaj Finance', change: -3.5, value: 45 },
-    { name: 'Maruti', change: 1.8, value: 35 }, { name: 'ONGC', change: -1.2, value: 30 },
-    { name: 'Sun Pharma', change: 2.7, value: 38 }, { name: 'Adani Ports', change: -0.5, value: 28 },
-    { name: 'HUL', change: 0.4, value: 42 }, { name: 'Nestle', change: -1.9, value: 25 },
-    { name: 'Titan', change: 4.2, value: 32 }, { name: 'LTI', change: -2.8, value: 22 },
-    { name: 'M&M', change: 1.5, value: 36 }, { name: 'UltraTech', change: -0.7, value: 29 },
-  ];
-}
-
-function generateMockPLData() {
-  const months = ['Oct 23', 'Nov 23', 'Dec 23', 'Jan 24', 'Feb 24', 'Mar 24', 'Apr 24', 'May 24', 'Jun 24'];
-  return months.map(m => ({
-    date: m,
-    realized: (Math.random() - 0.35) * 20000,
-    unrealized: (Math.random() - 0.4) * 10000
-  }));
-}
-
-function generateMockPortfolio() {
-  return [
-    { name: 'Reliance Industries', currentValue: 85000, type: 'Large Cap' },
-    { name: 'HDFC Bank', currentValue: 72000, type: 'Large Cap' },
-    { name: 'TCS', currentValue: 65000, type: 'Large Cap' },
-    { name: 'SBI Small Cap Fund', currentValue: 48000, type: 'Mutual Fund' },
-    { name: 'Nifty 50 ETF', currentValue: 55000, type: 'ETF' },
-    { name: 'Infosys', currentValue: 38000, type: 'Large Cap' },
-    { name: 'Axis Small Cap', currentValue: 29000, type: 'Mutual Fund' },
-    { name: 'ICICI Bank', currentValue: 41000, type: 'Large Cap' },
-  ];
-}
-
 interface PriceAlert {
   id: string;
   symbol: string;
@@ -493,8 +424,9 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
       
       if (triggered) {
         alertsTriggered = true;
-        // Trigger browser notification or custom toast
-        toast.error(`PRICE ALERT: ${alertItem.symbol} has crossed your target of ₹${alertItem.targetPrice}! (Current: ₹${currentPrice})`);
+        const isInr = /^(NSE|BSE)/i.test(alertItem.symbol) || !alertItem.symbol.includes(':');
+        const curSym = isInr ? '₹' : '';
+        toast.error(`PRICE ALERT: ${alertItem.symbol} crossed ${curSym}${alertItem.targetPrice} (Current: ${curSym}${currentPrice})`);
         return { ...alertItem, active: false };
       }
       return alertItem;
@@ -910,34 +842,22 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
 
                 <div className="flex items-center gap-1.5 shrink-0">
                   {activeTab === 'heatmap' && (
-                    <>
-                      <div className="inline-flex rounded-[6px] border border-[#e0e3eb] bg-[#f0f3fa] p-0.5">
-                        <button
-                          type="button"
-                          onClick={() => setHeatmapView('matrix')}
-                          className={`px-2 py-1 rounded-[4px] text-[12px] font-medium transition-colors cursor-pointer ${heatmapView === 'matrix' ? 'bg-white text-[#131722]' : 'text-[#6a6d78] hover:text-[#131722]'}`}
-                        >
-                          Multi-Param
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setHeatmapView('overview')}
-                          className={`px-2 py-1 rounded-[4px] text-[12px] font-medium transition-colors cursor-pointer ${heatmapView === 'overview' ? 'bg-white text-[#131722]' : 'text-[#6a6d78] hover:text-[#131722]'}`}
-                        >
-                          Overview
-                        </button>
-                      </div>
-                      {heatmapView === 'overview' && (
-                        <button
-                          type="button"
-                          onClick={fetchData}
-                          className="p-1.5 bg-white border border-[#e0e3eb] rounded-[6px] text-[#131722] hover:bg-[#f0f3fa] cursor-pointer"
-                          title="Refresh Live Heatmap"
-                        >
-                          <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
-                        </button>
-                      )}
-                    </>
+                    <div className="inline-flex rounded-[6px] border border-[#e0e3eb] bg-[#f0f3fa] p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setHeatmapView('matrix')}
+                        className={`px-2 py-1 rounded-[4px] text-[12px] font-medium transition-colors cursor-pointer ${heatmapView === 'matrix' ? 'bg-white text-[#131722]' : 'text-[#6a6d78] hover:text-[#131722]'}`}
+                      >
+                        Multi-Param
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setHeatmapView('overview')}
+                        className={`px-2 py-1 rounded-[4px] text-[12px] font-medium transition-colors cursor-pointer ${heatmapView === 'overview' ? 'bg-white text-[#131722]' : 'text-[#6a6d78] hover:text-[#131722]'}`}
+                      >
+                        Overview
+                      </button>
+                    </div>
                   )}
 
                   {activeTab === 'news' && (
@@ -1051,7 +971,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 {/* Exact MWS Charts App */}
                 <div className="flex-1 flex flex-col h-full bg-[#0f0f0f] overflow-hidden relative">
                   <iframe
-                    src="/mws-charts/index.html?v=57"
+                    src="/mws-charts/index.html?v=58"
                     title="MWS Charts"
                     className="w-full h-full border-0 block"
                     allow="fullscreen"
@@ -1065,7 +985,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-white/50 m-4 rounded-xl border border-red-100">
                   <AlertTriangle size={32} className="text-red-400 mb-3" />
                   <p className="text-sm font-semibold text-slate-950">{errorMsg}</p>
-                  <p className="text-xs text-slate-900 mt-2 max-w-md">Try checking if the selected Expiry Date is a valid F&O expiry (like Thursday), or try clicking 'Disconnect Upstox' to reconnect.</p>
+                  <p className="text-xs text-slate-900 mt-2 max-w-md">Try checking if the selected Expiry Date is a valid F&O expiry (like Thursday), or click 'Disconnect' to reconnect your broker.</p>
                 </div>
               ) : optionChainData.length === 0 && !isLoading ? (
                 <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-white/50 m-4 rounded-xl border border-slate-200">
@@ -1100,7 +1020,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             heatmapView === 'matrix' ? (
               <div className="w-full h-[calc(100dvh-112px)] min-h-[480px] bg-white overflow-hidden">
                 <iframe
-                  src="/mws-charts/index.html?v=57&panel=heatmap"
+                  src="/mws-charts/index.html?v=58&panel=heatmap"
                   title="Multi-Param Heatmap"
                   className="w-full h-full border-0 block"
                 />
@@ -1167,22 +1087,6 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
           </div>
         )}
       </div>
-
-      {/* Heatmap Stats */}
-        {activeTab === 'heatmap' && heatmapView === 'overview' && heatmapData.length > 0 && (
-          <div className="grid grid-cols-3 gap-3 mt-4">
-            {[
-              { label: 'Gainers', value: heatmapData.filter(s => s.change > 0).length, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-              { label: 'Losers', value: heatmapData.filter(s => s.change < 0).length, color: 'text-rose-600', bg: 'bg-rose-50' },
-              { label: 'Unchanged', value: heatmapData.filter(s => s.change === 0).length, color: 'text-slate-900', bg: 'bg-slate-50' },
-            ].map(stat => (
-              <div key={stat.label} className={`${stat.bg} rounded-xl p-4 text-center border border-slate-100`}>
-                <div className={`text-2xl font-semibold ${stat.color}`}>{stat.value}</div>
-                <div className="text-xs font-medium text-slate-900 mt-1">{stat.label}</div>
-              </div>
-            ))}
-          </div>
-        )}
         </div>
       </div>
       </>

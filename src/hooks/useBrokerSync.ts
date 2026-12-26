@@ -57,7 +57,7 @@ export function useBrokerSync(userId: string | undefined) {
           proxyFetch('/api/upstox/funds', { headers: { 'Authorization': `Bearer ${upstoxToken}` } }),
           proxyFetch('/api/upstox/holdings', { headers: { 'Authorization': `Bearer ${upstoxToken}` } }),
           proxyFetch('/api/upstox/mutual-funds', { headers: { 'Authorization': `Bearer ${upstoxToken}` } }),
-          proxyFetch('/api/upstox/trade-pnl?segment=EQ&financial_year=2425&page_number=1&page_size=1000', { headers: { 'Authorization': `Bearer ${upstoxToken}` } }),
+          proxyFetch(`/api/upstox/trade-pnl?segment=EQ&financial_year=${(() => { const d = new Date(); const y = d.getFullYear() % 100; return d.getMonth() >= 3 ? `${y}${y + 1}` : `${y - 1}${y}`; })()}&page_number=1&page_size=1000`, { headers: { 'Authorization': `Bearer ${upstoxToken}` } }),
           proxyFetch('/api/upstox/short-term-positions', { headers: { 'Authorization': `Bearer ${upstoxToken}` } }),
           proxyFetch('/api/upstox/orders', { headers: { 'Authorization': `Bearer ${upstoxToken}` } })
         ]);
@@ -330,7 +330,8 @@ export function useBrokerSync(userId: string | undefined) {
       }
     }
 
-    fundsState.totalAvailable = fundsState.upstox.available + fundsState.dhan.available + fundsState.angel.available + fundsState.zerodha.available + fundsState.binance.available;
+    const binanceInr = fundsState.binance.available * 88;
+    fundsState.totalAvailable = fundsState.upstox.available + fundsState.dhan.available + fundsState.angel.available + fundsState.zerodha.available + binanceInr;
 
     setBrokerHoldings(allHoldings);
     setBrokerRealizedTrades(allRealizedTrades); // Set once, fresh — avoids accumulation bug

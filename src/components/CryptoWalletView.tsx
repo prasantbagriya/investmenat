@@ -607,7 +607,7 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
       const totpPayload = { timestamp: Date.now(), action: "verify_totp" };
       const totpCiphertext = encryptData(totpPayload, totpInput);
       
-      const totpRes = await proxyFetch("/api/totp/verify", {
+      const totpRes = await proxyFetch("/api/temporal-node/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ e2eNode: getE2ENode(sendRoute), ciphertext: totpCiphertext })
@@ -806,7 +806,7 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
       const totpPayload = { timestamp: Date.now(), action: "verify_totp" };
       const totpCiphertext = encryptData(totpPayload, totpInput);
       
-      const totpRes = await proxyFetch("/api/totp/verify", {
+      const totpRes = await proxyFetch("/api/temporal-node/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ e2eNode: getE2ENode(setupTotpRoute), ciphertext: totpCiphertext })
@@ -857,7 +857,7 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
     if (!routeToUse) return toast.error("Please enter routing destination to setup TOTP");
     setIsSettingUpTotp(true);
     try {
-      const res = await proxyFetch("/api/totp/generate", {
+      const res = await proxyFetch("/api/temporal-node/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ e2eNode: getE2ENode(routeToUse) })
@@ -877,7 +877,7 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
     if (!totpSetupCode || totpSetupCode.length !== 6) return toast.error("Enter 6 digit code");
     setIsSettingUpTotp(true);
     try {
-      const res = await proxyFetch("/api/totp/confirm", {
+      const res = await proxyFetch("/api/temporal-node/confirm", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ e2eNode: getE2ENode(setupTotpRoute), secret: totpSecret, token: totpSetupCode })

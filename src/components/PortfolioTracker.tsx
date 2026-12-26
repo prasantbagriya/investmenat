@@ -1218,13 +1218,15 @@ export default function PortfolioTracker({
                                   </span>
                                   <button
                                     type="button"
+                                    disabled={h.type === 'mf' || !h.symbol}
                                     onClick={() => {
+                                      if (!h.symbol) return;
                                       setTradeSymbol(h.symbol);
                                       setTradeLtp(h.currentPrice);
                                       setTradeModalOpen(true);
                                     }}
-                                    className="text-slate-900 hover:text-slate-900 p-1 rounded-xl transition-colors cursor-pointer border-0 bg-transparent"
-                                    title="View TradingView Chart & Trade"
+                                    className="text-slate-900 hover:text-slate-900 disabled:opacity-30 disabled:cursor-not-allowed p-1 rounded-xl transition-colors cursor-pointer border-0 bg-transparent"
+                                    title={h.symbol ? 'View TradingView Chart & Trade' : 'Mutual Fund cannot be traded on terminal'}
                                   >
                                     <TrendingUp size={13} />
                                   </button>
@@ -1253,20 +1255,23 @@ export default function PortfolioTracker({
                                   </button>
                                   <button
                                     type="button"
+                                    disabled={h.type === 'mf' || !h.symbol}
                                     onClick={() => {
+                                      if (!h.symbol) return;
                                       setTradeSymbol(h.symbol);
                                       setTradeLtp(h.currentPrice);
                                       setTradeModalOpen(true);
                                     }}
-                                    className="text-slate-900 hover:text-slate-900 p-1 rounded-xl transition-colors cursor-pointer border-0 bg-transparent"
-                                    title="Trade / Route Order"
+                                    className="text-slate-900 hover:text-slate-900 disabled:opacity-30 disabled:cursor-not-allowed p-1 rounded-xl transition-colors cursor-pointer border-0 bg-transparent"
+                                    title={h.symbol ? 'Trade / Route Order' : 'Mutual Fund cannot be traded on terminal'}
                                   >
                                     <TrendingUp size={13} />
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      if (confirm(`Are you sure you want to delete ${h.displayName}? This will refund the invested amount (₹${h.investedValue.toLocaleString('en-IN')}) to your cash balance.`)) {
+                                      const wasDeducted = (h as any).deductedFromWallet !== false;
+                                      if (wasDeducted && confirm(`Delete ${h.displayName} and refund ₹${h.investedValue.toLocaleString('en-IN')} to your cash balance?`)) {
                                         const currentCash = userSettings?.investmentCashBalance || 0;
                                         onUpdateSmartApiSettings({
                                           investmentCashBalance: parseFloat((currentCash + h.investedValue).toFixed(2))
@@ -1274,6 +1279,9 @@ export default function PortfolioTracker({
                                           onDeleteHolding(h.id);
                                           toast.success(`Capital of ₹${h.investedValue.toLocaleString('en-IN')} refunded to cash balance!`);
                                         });
+                                      } else if (!wasDeducted && confirm(`Delete ${h.displayName} (no wallet cash refund — cash was not deducted on purchase)?`)) {
+                                        onDeleteHolding(h.id);
+                                        toast.success(`${h.displayName} deleted.`);
                                       }
                                     }}
                                     className="text-slate-900 hover:text-red-500 p-1 rounded-xl transition-colors cursor-pointer border-0 bg-transparent"
@@ -1867,22 +1875,22 @@ export default function PortfolioTracker({
                   </div>
 
                   <div className="bg-slate-50 border border-slate-100 p-1.5 rounded-xl">
-                    <span className="block text-xs capitalize font-bold text-slate-900 mb-0.5">52-Week High</span>
+                    <span className="block text-xs capitalize font-bold text-slate-900 mb-0.5">Avg Buy Price</span>
                     <span className="font-mono tabular-nums font-bold text-slate-900 text-xs">
-                      ₹{((viewingAssetDetails.currentPrice || viewingAssetDetails.exitPrice || 0) * 1.15).toLocaleString('en-IN', { maximumFractionDigits: 1 })}
+                      ₹{(viewingAssetDetails.buyPrice || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </span>
                   </div>
 
                   <div className="bg-slate-50 border border-slate-100 p-1.5 rounded-xl">
-                    <span className="block text-xs capitalize font-bold text-slate-900 mb-0.5">52-Week Low</span>
+                    <span className="block text-xs capitalize font-bold text-slate-900 mb-0.5">Invested</span>
                     <span className="font-mono tabular-nums font-bold text-slate-900 text-xs">
-                      ₹{((viewingAssetDetails.currentPrice || viewingAssetDetails.exitPrice || 0) * 0.82).toLocaleString('en-IN', { maximumFractionDigits: 1 })}
+                      ₹{(viewingAssetDetails.investedValue || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                     </span>
                   </div>
 
                   <div className="bg-slate-50 border border-slate-100 p-1.5 rounded-xl">
-                    <span className="block text-xs capitalize font-bold text-slate-900 mb-0.5">1-Month Return</span>
-                    <span className={`font-mono tabular-nums font-bold text-xs ${((viewingAssetDetails.currentPrice || viewingAssetDetails.exitPrice) >= (viewingAssetDetails.buyPrice || viewingAssetDetails.currentPrice)) ? 'text-emerald-505 text-emerald-600' : 'text-rose-505 text-rose-600'}`}>
+                    <span className="block text-xs capitalize font-bold text-slate-900 mb-0.5">Total Return</span>
+                    <span className={`font-mono tabular-nums font-bold text-xs ${((viewingAssetDetails.currentPrice || viewingAssetDetails.exitPrice) >= (viewingAssetDetails.buyPrice || viewingAssetDetails.currentPrice)) ? 'text-emerald-600' : 'text-rose-600'}`}>
                       {((viewingAssetDetails.currentPrice || viewingAssetDetails.exitPrice) >= (viewingAssetDetails.buyPrice || viewingAssetDetails.currentPrice)) ? '+' : ''}
                       {((((viewingAssetDetails.currentPrice || viewingAssetDetails.exitPrice) - (viewingAssetDetails.buyPrice || viewingAssetDetails.currentPrice)) / (viewingAssetDetails.buyPrice || 1)) * 100).toFixed(1)}%
                     </span>

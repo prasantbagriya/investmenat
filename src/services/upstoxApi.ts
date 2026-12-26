@@ -3,8 +3,8 @@ import { proxyFetch } from '../utils/proxyFetch';
 // proxyFetch will route `/api/upstox/...` correctly on web and native
 const BASE_URL = `/api/upstox`;
 
-function headers(token: string) {
-  return { 'Authorization': `Bearer ${token}` };
+function headers(token: string): Record<string, string> {
+  return token && token.trim() ? { 'Authorization': `Bearer ${token.trim()}` } : {};
 }
 
 async function get(url: string, token: string) {

@@ -1,5 +1,5 @@
 // MWS Charts application shell.
-import { api, get, post, put, del, live, log, logLine, ApiError } from './api.js?v=45';
+import { api, get, post, put, del, live, log, logLine, ApiError } from './api.js?v=46';
 import { ICON, toast, menu, modal, promptText, confirm, download, closePop } from './ui.js';
 import { Cell } from './cell.js';
 import { makeDialogs } from './dialogs.js?v=44';

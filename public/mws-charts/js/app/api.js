@@ -768,7 +768,8 @@ function aggregateUpstoxBars(bars, bucketSec) {
 async function fetchUpstoxBars(key, tf, opts = {}) {
   const token = localStorage.getItem('upstox_access_token') || '';
   const uKey = toUpstoxKey(key);
-  if (!token || !uKey) return null;
+  if (!uKey) return null;
+  const useProxy = !token;
 
   let interval = 'day';
   let daysBack = 730;
@@ -787,14 +788,20 @@ async function fetchUpstoxBars(key, tf, opts = {}) {
   const startMs = opts.startSec ? opts.startSec * 1000 : (endMs - daysBack * 86400 * 1000);
   const toDate = new Date(endMs).toISOString().slice(0, 10);
   const fromDate = new Date(startMs).toISOString().slice(0, 10);
-  const headers = { 'Api-Version': '2.0', Authorization: `Bearer ${token}`, Accept: 'application/json' };
+  const headers = useProxy
+    ? { Accept: 'application/json' }
+    : { 'Api-Version': '2.0', Authorization: `Bearer ${token}`, Accept: 'application/json' };
 
   try {
-    const histUrl = `https://api.upstox.com/v2/historical-candle/${encodeURIComponent(uKey)}/${interval}/${toDate}/${fromDate}`;
-    const reqs = [fetch(histUrl, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null)];
+    const histUrl = useProxy
+      ? `${CF_MARKET_PROXY}/api/upstox/historical-data?instrument_key=${encodeURIComponent(uKey)}&interval=${encodeURIComponent(interval)}&to_date=${toDate}&from_date=${fromDate}`
+      : `https://api.upstox.com/v2/historical-candle/${encodeURIComponent(uKey)}/${interval}/${toDate}/${fromDate}`;
+    const reqs = [fetch(histUrl, { headers, signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null)];
     if (!opts.endSec && (interval === '1minute' || interval === '30minute')) {
-      const intraUrl = `https://api.upstox.com/v2/historical-candle/intraday/${encodeURIComponent(uKey)}/${interval}`;
-      reqs.push(fetch(intraUrl, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+      const intraUrl = useProxy
+        ? `${CF_MARKET_PROXY}/api/upstox/historical-data?instrument_key=${encodeURIComponent(uKey)}&interval=${encodeURIComponent(interval)}`
+        : `https://api.upstox.com/v2/historical-candle/intraday/${encodeURIComponent(uKey)}/${interval}`;
+      reqs.push(fetch(intraUrl, { headers, signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
     }
     const [histData, intraData] = await Promise.all(reqs);
     const mapCandles = (arr) =>
@@ -812,7 +819,7 @@ async function fetchUpstoxBars(key, tf, opts = {}) {
 
     const finalBars = aggSec ? aggregateUpstoxBars(deduped, aggSec) : deduped;
     if (finalBars.length > 0) {
-      return { bars: finalBars, source: 'Upstox Live', src: 'upstox', native: tf, aggregated: !!aggSec };
+      return { bars: finalBars, source: useProxy ? 'Upstox Analytics Live' : 'Upstox Live', src: 'upstox', native: tf, aggregated: !!aggSec };
     }
   } catch {
     // ignore and fall back
@@ -823,11 +830,16 @@ async function fetchUpstoxBars(key, tf, opts = {}) {
 async function fetchUpstoxQuote(key) {
   const token = localStorage.getItem('upstox_access_token') || '';
   const uKey = toUpstoxKey(key);
-  if (!token || !uKey) return null;
+  if (!uKey) return null;
+  const useProxy = !token;
   try {
-    const r = await fetch(`https://api.upstox.com/v2/market-quote/quotes?instrument_key=${encodeURIComponent(uKey)}`, {
-      headers: { 'Api-Version': '2.0', Authorization: `Bearer ${token}`, Accept: 'application/json' },
-    });
+    const qUrl = useProxy
+      ? `${CF_MARKET_PROXY}/api/upstox/market-quote?symbol=${encodeURIComponent(uKey)}`
+      : `https://api.upstox.com/v2/market-quote/quotes?instrument_key=${encodeURIComponent(uKey)}`;
+    const qHdr = useProxy
+      ? { Accept: 'application/json' }
+      : { 'Api-Version': '2.0', Authorization: `Bearer ${token}`, Accept: 'application/json' };
+    const r = await fetch(qUrl, { headers: qHdr, signal: AbortSignal.timeout(6000) });
     if (!r.ok) return null;
     const d = await r.json();
     const firstKey = d?.data ? Object.keys(d.data)[0] : null;
@@ -1952,9 +1964,9 @@ class Live extends Emitter {
           let q = null;
           if (angelJwt && angelKey) {
             q = await fetchAngelQuote(k);
-          } else if (localStorage.getItem('upstox_access_token') && toUpstoxKey(k)) {
+          } else if (toUpstoxKey(k) && (localStorage.getItem('upstox_access_token') || tickCount % 2 === 0)) {
             q = await fetchUpstoxQuote(k);
-          } else if (tickCount % 2 === 0) {
+          } else if (!toUpstoxKey(k) && tickCount % 2 === 0) {
             q = await fetchYahooQuote(k);
           }
           tickCount++;

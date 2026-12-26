@@ -434,15 +434,14 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
     setMarketQuote(null);
 
     try {
-      if (isConnected) {
-        try {
-          const resQuote = await upstoxApi.getMarketQuote(instrumentKey, token);
-          if (resQuote?.data && resQuote.data[instrumentKey]) {
-            setMarketQuote(resQuote.data[instrumentKey]);
-          }
-        } catch (err) {
-          console.error('Market Quote Error', err);
-        }
+      // Try live market quote (uses personal token if set, else Worker 1-year read-only Analytics token)
+      try {
+        const resQuote = await upstoxApi.getMarketQuote(instrumentKey, token);
+        const qData = resQuote?.data;
+        const matchedQ = qData ? (qData[instrumentKey] || Object.values(qData)[0]) : null;
+        if (matchedQ) setMarketQuote(matchedQ);
+      } catch (err) {
+        if (isConnected) console.error('Market Quote Error', err);
       }
 
       if (activeTab === 'candlestick') {
@@ -451,34 +450,41 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
       }
 
       else if (activeTab === 'options') {
-        if (!isConnected) {
-          // Fetch real live spot price so the reference strikes match the real market level
-          let spot = 0;
-          try {
-            const ySym = upstoxKeyToYahoo(instrumentKey);
-            const r = await fetch(`${CF_PROXY}/api/stock-price?symbol=${encodeURIComponent(ySym)}`, { signal: AbortSignal.timeout(6000) });
-            if (r.ok) {
-              const j = await r.json();
-              spot = Number(j?.currentPrice || 0);
-            }
-          } catch {}
-          if (spot > 0) {
-            setOptionChainData(generateIllustrativeChain(spot));
-            setDataBadge(`Live Spot ${spot.toLocaleString('en-IN')} · Connect Upstox for Live OI`);
-            setIsMock(true);
-          } else {
-            setOptionChainData([]);
-            setDataBadge('Connect Upstox for Live Option Chain');
-            setIsMock(false);
-          }
-        } else {
-          try {
-            const res = await upstoxApi.getOptionChain(instrumentKey, expiryDate, token);
-            const chainData = res?.data;
-            setOptionChainData(Array.isArray(chainData) ? chainData : []);
+        try {
+          const res = await upstoxApi.getOptionChain(instrumentKey, expiryDate, token);
+          const chainData = res?.data;
+          if (Array.isArray(chainData) && chainData.length > 0) {
+            setOptionChainData(chainData);
             setDataBadge('Live · Upstox Option Chain');
             setIsMock(false);
-          } catch (err: any) {
+          } else if (!isConnected) {
+            throw new Error('No live option chain for selected expiry');
+          } else {
+            setOptionChainData([]);
+            setDataBadge('Live · Upstox Option Chain (Empty)');
+            setIsMock(false);
+          }
+        } catch (err: any) {
+          if (!isConnected) {
+            let spot = 0;
+            try {
+              const ySym = upstoxKeyToYahoo(instrumentKey);
+              const r = await fetch(`${CF_PROXY}/api/stock-price?symbol=${encodeURIComponent(ySym)}`, { signal: AbortSignal.timeout(6000) });
+              if (r.ok) {
+                const j = await r.json();
+                spot = Number(j?.currentPrice || 0);
+              }
+            } catch {}
+            if (spot > 0) {
+              setOptionChainData(generateIllustrativeChain(spot));
+              setDataBadge(`Live Spot ${spot.toLocaleString('en-IN')} · Connect Upstox or pick expiry`);
+              setIsMock(true);
+            } else {
+              setOptionChainData([]);
+              setDataBadge('Select valid expiry date');
+              setIsMock(false);
+            }
+          } else {
             setOptionChainData([]);
             setIsMock(false);
             setErrorMsg(`Option Chain Error: ${err.message}`);
@@ -992,7 +998,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 {/* Exact MWS Charts App */}
                 <div className="flex-1 flex flex-col h-full bg-[#0f0f0f] overflow-hidden relative">
                   <iframe
-                    src="/mws-charts/index.html?v=45"
+                    src="/mws-charts/index.html?v=46"
                     title="MWS Charts"
                     className="w-full h-full border-0 block"
                     allow="fullscreen"
@@ -1041,7 +1047,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             heatmapView === 'matrix' ? (
               <div className="w-full h-[calc(100dvh-140px)] min-h-[540px] bg-[#0f0f0f] overflow-hidden">
                 <iframe
-                  src="/mws-charts/index.html?v=45&panel=heatmap"
+                  src="/mws-charts/index.html?v=46&panel=heatmap"
                   title="Multi-Param Heatmap"
                   className="w-full h-full border-0 block"
                 />

@@ -76,9 +76,13 @@ const FX_PAIRS = new Set([
   'EURUSD', 'GBPUSD', 'USDJPY', 'GBPJPY', 'AUDUSD', 'NZDUSD', 'USDCAD', 'USDCHF', 'EURJPY', 'EURGBP', 'AUDJPY', 'USDINR', 'EURINR', 'GBPINR',
 ]);
 
+const GLOBAL_EQUITIES = new Set([
+  'AAPL', 'MSFT', 'NVDA', 'TSLA', 'GOOGL', 'GOOG', 'AMZN', 'META', 'NFLX', 'AMD', 'INTC', 'AVGO', 'SPY', 'QQQ', 'DIA', 'IWM', 'GLD', 'SLV', 'BABA', 'TSM',
+]);
+
 function resolveYahoo(rawKey: string) {
   const up = (rawKey || '').trim().toUpperCase();
-  const bare = up.replace(/^(BINANCE|CRYPTO|MUDREX|MT5|OANDA|FX|TVC|NSE|BSE):/, '').replace(/[\/\-_ ]/g, '').replace(/\|.*$/, '').replace(/\.P$/, '');
+  const bare = up.replace(/^(BINANCE|CRYPTO|MUDREX|MT5|OANDA|FX|TVC|NSE|BSE|US|GLOBAL):/, '').replace(/[\/\-_ ]/g, '').replace(/\|.*$/, '').replace(/\.P$/, '');
   if (up.startsWith('BINANCE:') || up.startsWith('CRYPTO:') || up.startsWith('MUDREX:') || bare.endsWith('USDT') || bare.endsWith('BUSD') || bare.endsWith('USDC')) {
     const clean = bare.replace(/USD$/, 'USDT');
     const isMetal = clean.startsWith('XAU') || clean.startsWith('XAG');
@@ -96,6 +100,10 @@ function resolveYahoo(rawKey: string) {
   if (up.includes('XAU') || up.includes('GOLD')) return { yahoo: 'GC=F', label: 'Gold Futures (XAU/USD)', exch: 'COMEX', currency: '$', isCrypto: false, isIndex: true };
   if (up.includes('XAG') || up.includes('SILVER')) return { yahoo: 'SI=F', label: 'Silver Futures (XAG/USD)', exch: 'COMEX', currency: '$', isCrypto: false, isIndex: true };
   if (up.includes('USOIL') || up.includes('CRUDE') || up.includes('WTI')) return { yahoo: 'CL=F', label: 'WTI Crude Oil Futures', exch: 'NYMEX', currency: '$', isCrypto: false, isIndex: true };
+  if (up.startsWith('US:') || up.startsWith('GLOBAL:') || GLOBAL_EQUITIES.has(bare)) {
+    const sym = up.replace(/^(US|GLOBAL):/, '').trim();
+    return { yahoo: sym, label: sym, exch: sym.startsWith('^') ? 'INDEX' : 'US', currency: '$', isCrypto: false, isIndex: sym.startsWith('^') || sym === 'SPY' || sym === 'QQQ' || sym === 'DIA' || sym === 'IWM' };
+  }
   if (FX_PAIRS.has(bare)) {
     const label = `${bare.slice(0, 3)} / ${bare.slice(3, 6)}`;
     const cur = bare.endsWith('INR') ? '₹' : '';
@@ -103,7 +111,8 @@ function resolveYahoo(rawKey: string) {
   }
   const clean = up.replace(/^NSE:/, '').replace(/^BSE:/, '').replace(/^MT5:/, '').replace(/\|.*$/, '').trim();
   if (clean.includes('.') || clean.includes('=') || clean.startsWith('^')) {
-    return { yahoo: clean, label: clean, exch: clean.endsWith('.NS') ? 'NSE' : clean.endsWith('.BO') ? 'BSE' : 'MKT', currency: clean.endsWith('.NS') || clean.endsWith('.BO') ? '₹' : clean.includes('=X') ? '' : '$', isCrypto: false, isIndex: clean.startsWith('^') || clean.includes('=') };
+    const cur = clean.endsWith('.NS') || clean.endsWith('.BO') ? '₹' : clean.includes('=X') ? '' : clean === '^N225' ? '¥' : clean === '^HSI' ? 'HK$' : clean === '^FTSE' ? '£' : clean === '^GDAXI' ? '€' : clean === '^AXJO' ? 'A$' : '$';
+    return { yahoo: clean, label: clean, exch: clean.endsWith('.NS') ? 'NSE' : clean.endsWith('.BO') ? 'BSE' : clean.startsWith('^') ? 'INDEX' : 'MKT', currency: cur, isCrypto: false, isIndex: clean.startsWith('^') || clean.includes('=') };
   }
   return { yahoo: `${clean}.NS`, label: clean, exch: 'NSE', currency: '₹', isCrypto: false, isIndex: false };
 }

@@ -29,14 +29,44 @@ const TABS = [
 ];
 
 const POPULAR_STOCKS = [
-  { label: 'NIFTY 50', key: 'NSE_INDEX|Nifty 50' },
-  { label: 'Reliance', key: 'NSE_EQ|INE002A01018' },
-  { label: 'TCS', key: 'NSE_EQ|INE467B01029' },
-  { label: 'Infosys', key: 'NSE_EQ|INE009A01021' },
-  { label: 'HDFC Bank', key: 'NSE_EQ|INE040A01034' },
-  { label: 'ICICI Bank', key: 'NSE_EQ|INE090A01021' },
-  { label: 'Wipro', key: 'NSE_EQ|INE075A01022' },
-  { label: 'SBI', key: 'NSE_EQ|INE062A01020' },
+  // India (NSE / BSE)
+  { label: 'NIFTY 50', key: 'NSE_INDEX|Nifty 50', group: 'india', exch: 'NSE IDX' },
+  { label: 'BANKNIFTY', key: 'NSE_INDEX|Nifty Bank', group: 'india', exch: 'NSE IDX' },
+  { label: 'Reliance', key: 'NSE_EQ|INE002A01018', group: 'india', exch: 'NSE' },
+  { label: 'TCS', key: 'NSE_EQ|INE467B01029', group: 'india', exch: 'NSE' },
+  { label: 'Infosys', key: 'NSE_EQ|INE009A01021', group: 'india', exch: 'NSE' },
+  { label: 'HDFC Bank', key: 'NSE_EQ|INE040A01034', group: 'india', exch: 'NSE' },
+  { label: 'ICICI Bank', key: 'NSE_EQ|INE090A01021', group: 'india', exch: 'NSE' },
+  { label: 'SBI', key: 'NSE_EQ|INE062A01020', group: 'india', exch: 'NSE' },
+  // Forex / Gold / Oil
+  { label: 'XAUUSD (Gold)', key: 'MT5:XAUUSD', group: 'forex', exch: 'COMEX' },
+  { label: 'XAGUSD (Silver)', key: 'MT5:XAGUSD', group: 'forex', exch: 'COMEX' },
+  { label: 'EURUSD', key: 'MT5:EURUSD', group: 'forex', exch: 'FX' },
+  { label: 'GBPUSD', key: 'MT5:GBPUSD', group: 'forex', exch: 'FX' },
+  { label: 'USDJPY', key: 'MT5:USDJPY', group: 'forex', exch: 'FX' },
+  { label: 'GBPJPY', key: 'MT5:GBPJPY', group: 'forex', exch: 'FX' },
+  { label: 'AUDUSD', key: 'MT5:AUDUSD', group: 'forex', exch: 'FX' },
+  { label: 'USDINR', key: 'MT5:USDINR', group: 'forex', exch: 'FX' },
+  { label: 'USOIL (Crude)', key: 'MT5:USOIL', group: 'forex', exch: 'NYMEX' },
+  // Crypto (Binance)
+  { label: 'BTCUSDT', key: 'BINANCE:BTCUSDT', group: 'crypto', exch: 'CRYPTO' },
+  { label: 'ETHUSDT', key: 'BINANCE:ETHUSDT', group: 'crypto', exch: 'CRYPTO' },
+  { label: 'SOLUSDT', key: 'BINANCE:SOLUSDT', group: 'crypto', exch: 'CRYPTO' },
+  { label: 'BNBUSDT', key: 'BINANCE:BNBUSDT', group: 'crypto', exch: 'CRYPTO' },
+  { label: 'XRPUSDT', key: 'BINANCE:XRPUSDT', group: 'crypto', exch: 'CRYPTO' },
+  // US / Global Stocks & Indices
+  { label: 'AAPL', key: 'US:AAPL', group: 'global', exch: 'NASDAQ' },
+  { label: 'NVDA', key: 'US:NVDA', group: 'global', exch: 'NASDAQ' },
+  { label: 'MSFT', key: 'US:MSFT', group: 'global', exch: 'NASDAQ' },
+  { label: 'TSLA', key: 'US:TSLA', group: 'global', exch: 'NASDAQ' },
+  { label: 'GOOGL', key: 'US:GOOGL', group: 'global', exch: 'NASDAQ' },
+  { label: 'SPY (S&P 500)', key: 'US:SPY', group: 'global', exch: 'NYSE' },
+  { label: 'QQQ (Nasdaq)', key: 'US:QQQ', group: 'global', exch: 'NASDAQ' },
+  { label: 'Nikkei 225', key: 'GLOBAL:^N225', group: 'global', exch: 'JPX' },
+  { label: 'Hang Seng', key: 'GLOBAL:^HSI', group: 'global', exch: 'HKEX' },
+  { label: 'FTSE 100', key: 'GLOBAL:^FTSE', group: 'global', exch: 'LSE' },
+  { label: 'DAX', key: 'GLOBAL:^GDAXI', group: 'global', exch: 'XETRA' },
+  { label: 'ASX 200', key: 'GLOBAL:^AXJO', group: 'global', exch: 'ASX' },
 ];
 
 const INTERVALS = ['1minute', '5minute', '15minute', '30minute', '1hour', 'day', 'week', 'month'];
@@ -245,6 +275,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
   const [symbolSearchQuery, setSymbolSearchQuery] = useState('');
+  const [symbolSearchGroup, setSymbolSearchGroup] = useState<'all' | 'india' | 'forex' | 'crypto' | 'global'>('all');
   const [symbolSearchResults, setSymbolSearchResults] = useState<Array<{ symbol: string; rawSymbol: string; name: string; exch: string }>>([]);
   const [symbolSearchLoading, setSymbolSearchLoading] = useState(false);
   const [showNewsSidebar, setShowNewsSidebar] = useState(false);
@@ -1188,11 +1219,33 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
               ESC
             </button>
           </div>
+          <div className="flex gap-0 px-2 overflow-x-auto border-b border-[#e0e3eb] scrollbar-hide">
+            {([
+              ['all', 'All'],
+              ['india', 'India'],
+              ['forex', 'Forex/Gold'],
+              ['crypto', 'Crypto'],
+              ['global', 'US/Global'],
+            ] as const).map(([id, lbl]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setSymbolSearchGroup(id)}
+                className={`shrink-0 whitespace-nowrap h-8 px-2.5 text-[12px] -mb-px border-b-2 cursor-pointer ${
+                  symbolSearchGroup === id ? 'border-[#131722] text-[#131722] font-semibold' : 'border-transparent text-[#6a6d78] hover:text-[#131722]'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
           <div className="max-h-80 overflow-y-auto divide-y divide-[#e0e3eb]">
             {POPULAR_STOCKS.filter(s =>
-              !symbolSearchQuery.trim() ||
-              s.label.toLowerCase().includes(symbolSearchQuery.toLowerCase()) ||
-              s.key.toLowerCase().includes(symbolSearchQuery.toLowerCase())
+              (symbolSearchGroup === 'all' || s.group === symbolSearchGroup) &&
+              (!symbolSearchQuery.trim() ||
+                s.label.toLowerCase().includes(symbolSearchQuery.toLowerCase()) ||
+                s.key.toLowerCase().includes(symbolSearchQuery.toLowerCase()) ||
+                s.exch.toLowerCase().includes(symbolSearchQuery.toLowerCase()))
             ).map(s => (
               <button
                 key={s.key}
@@ -1208,7 +1261,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-[#f0f3fa] transition-colors cursor-pointer"
               >
                 <span className="text-[13.5px] font-medium text-[#131722]">{s.label}</span>
-                <span className="text-[11px] text-[#6a6d78] px-1.5 py-0.5 rounded bg-[#f0f3fa]">{s.key.split('|')[0]}</span>
+                <span className="text-[11px] text-[#6a6d78] px-1.5 py-0.5 rounded bg-[#f0f3fa]">{s.exch}</span>
               </button>
             ))}
             {symbolSearchLoading && (
@@ -1219,7 +1272,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 key={r.rawSymbol}
                 type="button"
                 onClick={() => {
-                  const cleanKey = r.rawSymbol.endsWith('.NS') ? `NSE:${r.symbol}` : r.rawSymbol.endsWith('.BO') ? `BSE:${r.symbol}` : r.rawSymbol;
+                  const cleanKey = r.rawSymbol.endsWith('.NS') ? `NSE:${r.symbol}` : r.rawSymbol.endsWith('.BO') ? `BSE:${r.symbol}` : `US:${r.rawSymbol}`;
                   setInputKey(r.symbol);
                   setInstrumentKey(cleanKey);
                   const newCharts = [...chartSymbols];

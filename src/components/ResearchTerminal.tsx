@@ -271,6 +271,8 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
   const [activeSidebar, setActiveSidebar] = useState<'watchlist' | 'alerts' | 'layout' | null>('watchlist');
   const [heatmapView, setHeatmapView] = useState<'matrix' | 'overview'>('matrix');
 
+  const [mwsRightOpen, setMwsRightOpen] = useState(false);
+
   useEffect(() => {
     const syncVaultAndNotify = async () => {
       const res = await syncAllBrokerVaultsToLocal();
@@ -296,6 +298,8 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
         navigate(valid.includes(b) ? `/brokers?tab=${b}` : '/brokers');
       } else if (ev.data?.type === 'INVESTMANT_SYNC_BROKER_VAULT') {
         syncVaultAndNotify();
+      } else if (ev.data?.type === 'INVESTMANT_OVERLAY_STATE') {
+        setMwsRightOpen(Boolean(ev.data?.rightOpen));
       }
     };
     window.addEventListener('message', onMsg);
@@ -974,7 +978,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 <button 
                   onClick={() => setActiveTab('dashboard')} 
                   style={{ bottom: '104px' }}
-                  className="fixed right-2 sm:bottom-4 sm:right-auto sm:left-2 z-[110] p-1.5 sm:p-2 bg-white/90 hover:bg-white rounded-xl shadow-xs border border-slate-200 text-slate-900 transition-all flex items-center justify-center cursor-pointer"
+                  className={`fixed right-2 sm:bottom-4 sm:right-auto sm:left-2 z-[110] p-1.5 sm:p-2 bg-white/90 hover:bg-white rounded-xl shadow-xs border border-slate-200 text-slate-900 transition-all items-center justify-center cursor-pointer ${mwsRightOpen ? 'hidden sm:flex' : 'flex'}`}
                   title="Back to Dashboard"
                 >
                   <ArrowLeft size={16} />
@@ -982,7 +986,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 {/* Exact MWS Charts App */}
                 <div className="flex-1 flex flex-col h-full bg-[#0f0f0f] overflow-hidden relative">
                   <iframe
-                    src="/mws-charts/index.html?v=60"
+                    src="/mws-charts/index.html?v=61"
                     title="MWS Charts"
                     className="w-full h-full border-0 block"
                     allow="fullscreen"
@@ -1036,7 +1040,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             heatmapView === 'matrix' ? (
               <div className="w-full h-[calc(100dvh-112px)] min-h-[480px] bg-white overflow-hidden">
                 <iframe
-                  src="/mws-charts/index.html?v=60&panel=heatmap"
+                  src="/mws-charts/index.html?v=61&panel=heatmap"
                   title="Multi-Param Heatmap"
                   className="w-full h-full border-0 block"
                 />

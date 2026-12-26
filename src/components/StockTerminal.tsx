@@ -42,6 +42,7 @@ export default function StockTerminal() {
   const [searchGroup, setSearchGroup] = useState<SearchGroup>('all');
   const [searchResults, setSearchResults] = useState<Array<{ symbol: string; rawSymbol: string; name: string; exch: string }>>([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [mwsRightOpen, setMwsRightOpen] = useState(false);
 
   useEffect(() => {
     const syncVaultAndNotify = async () => {
@@ -66,6 +67,8 @@ export default function StockTerminal() {
         navigate(valid.includes(b) ? `/brokers?tab=${b}` : '/brokers');
       } else if (ev.data?.type === 'INVESTMANT_SYNC_BROKER_VAULT') {
         syncVaultAndNotify();
+      } else if (ev.data?.type === 'INVESTMANT_OVERLAY_STATE') {
+        setMwsRightOpen(Boolean(ev.data?.rightOpen));
       }
     };
     window.addEventListener('message', onMsg);
@@ -114,14 +117,14 @@ export default function StockTerminal() {
       {/* Live MWS Charts Trading Terminal */}
       <div className="flex-1 h-full min-w-0 relative bg-[#0f0f0f]">
         <iframe
-          src="/mws-charts/index.html?v=60"
+          src="/mws-charts/index.html?v=61"
           title="Stock Terminal — Live Trading Charts"
           className="w-full h-full border-0 block"
           allow="fullscreen"
         />
 
-        {/* Quiet corner controls: Back + Fundamentals drawer toggle */}
-        <div className="fixed right-2 bottom-[104px] sm:bottom-4 sm:right-auto sm:left-2 z-[110] flex flex-col sm:flex-row items-center gap-1.5">
+        {/* Quiet corner controls: Back + Fundamentals drawer toggle (hidden on mobile while a chart right panel is open) */}
+        <div className={`fixed right-2 bottom-[104px] sm:bottom-4 sm:right-auto sm:left-2 z-[110] flex-col sm:flex-row items-center gap-1.5 ${mwsRightOpen ? 'hidden sm:flex' : 'flex'}`}>
           <button
             type="button"
             onClick={() => navigate('/')}

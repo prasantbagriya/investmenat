@@ -12,7 +12,7 @@ export const PANELS = [
   P('depth', 'Market depth', 'right', ICON.depth, () => import('./depth.js')),
   P('trade', 'Order panel (paper)', 'right', ICON.trade, () => import('./trade.js')),
   P('calendar', 'Economic calendar', 'right', ICON.calendar, () => import('./calendar.js')),
-  P('news', 'News', 'right', ICON.news, () => import('./news.js?v=54')),
+  P('news', 'News', 'right', ICON.news, () => import('./news.js?v=61')),
   P('screener', 'Screener', 'bottom', ICON.search, () => import('./screener.js')),
   P('builder', 'Strategy builder', 'bottom', ICON.indicators, () => import('./builder.js')),
   P('tester', 'Strategy tester', 'bottom', ICON.indicators, () => import('./tester.js')),

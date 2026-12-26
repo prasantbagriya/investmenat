@@ -55,7 +55,7 @@ export default {
   title: 'News',
   area: 'right',
   icon: ICON,
-  mount(el) {
+  mount(el, app) {
     el.classList.add('news', 'live-news-root');
     let region = 'all';
     const cache = new Map();
@@ -64,9 +64,28 @@ export default {
 
     const tabs = h('div', { class: 'ln-tabs' });
     const list = h('div', { class: 'ln-list' });
-    const statusText = h('span', { class: 'muted', text: 'Global & Country Headlines' });
-    const refreshBtn = h('button', { class: 'btn sm', text: 'Refresh', onclick: () => load(region, true) });
-    const head = h('div', { class: 'ln-head' }, statusText, refreshBtn);
+    const titleText = h('span', { class: 'ln-head-title', text: 'News' });
+    const statusText = h('span', { class: 'ln-head-meta muted', text: 'Live' });
+    const refreshBtn = h('button', {
+      class: 'btn sm ln-refresh',
+      type: 'button',
+      text: 'Refresh',
+      onclick: () => load(region, true),
+    });
+    const closeBtn = h('button', {
+      class: 'icon-btn ln-close',
+      type: 'button',
+      title: 'Close',
+      'aria-label': 'Close News',
+      onclick: () => app?.openRight?.(null),
+    });
+    closeBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9"/></svg>';
+    const head = h(
+      'div',
+      { class: 'ln-head' },
+      h('div', { class: 'ln-head-left' }, titleText, statusText),
+      h('div', { class: 'ln-head-actions' }, refreshBtn, closeBtn),
+    );
 
     el.append(head, tabs, list);
 
@@ -90,8 +109,8 @@ export default {
       const items = entry?.articles || [];
       const okSources = (entry?.sources || []).filter((s) => s.ok);
       statusText.textContent = okSources.length
-        ? `${REGION_LABEL[region]} · ${items.length} stories · ${okSources.length} live sources`
-        : `${REGION_LABEL[region]} Headlines`;
+        ? `${items.length} · ${okSources.length} sources`
+        : REGION_LABEL[region];
       refreshBtn.disabled = isLoading;
 
       if (isLoading && !items.length) {

@@ -1052,7 +1052,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
           )}
           {activeTab === 'heatmap' && (
             heatmapView === 'matrix' ? (
-              <div className="w-full h-[calc(100dvh-112px)] min-h-[480px] bg-[#0f0f0f] overflow-hidden">
+              <div className="w-full h-[calc(100dvh-112px)] min-h-[480px] bg-white overflow-hidden">
                 <iframe
                   src="/mws-charts/index.html?v=53&panel=heatmap"
                   title="Multi-Param Heatmap"

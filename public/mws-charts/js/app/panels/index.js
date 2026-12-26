@@ -21,7 +21,7 @@ export const PANELS = [
   P('mt5live', 'MT5 Live Accounts', 'bottom', ICON.trade, () => import('./mt5Live.js?v=33')),
   P('broker', 'Broker account', 'bottom', ICON.trade, () => import('./broker.js?v=53')),
   P('options', 'Options', 'bottom', ICON.candles, () => import('./options.js')),
-  P('heatmap', 'Heatmap', 'bottom', ICON.layout, () => import('./heatmap.js?v=52')),
+  P('heatmap', 'Heatmap', 'bottom', ICON.layout, () => import('./heatmap.js?v=56')),
   P('calc', 'Risk & Size Calc', 'bottom', ICON.calc, () => import('./calculator.js')),
   P('script', 'Script editor', 'bottom', ICON.console, () => import('./script.js')),
   P('journal', 'Journal', 'bottom', ICON.paper, () => import('./journal.js')),

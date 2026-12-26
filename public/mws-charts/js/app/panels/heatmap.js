@@ -3,7 +3,7 @@
 // across 8 quant parameters (Chg%, PA/SMC, EMA Trend, RSI 14, MACD Mom, BB Squeeze, Range Zone, ATR%)
 // and highlights Top Opportunities ("Abhi Kis Me Kaam Karein?"). Works everywhere (Web, Amplify, APK).
 
-import { panelHead, iconBtn, textBtn, menu, TI } from '../../quant/ui.js';
+import { iconBtn, textBtn, menu, TI } from '../../quant/ui.js';
 import { rowsToBars } from '../../quant/mtf.js';
 import { analyzeSingleTf } from '../../quant/mtfBrain.js';
 import { indicatorSignals } from '../../quant/smc.js?v=32';
@@ -204,12 +204,10 @@ export default {
     ]), { caret: true, title: 'Switch view' });
 
     const refresh = iconBtn(TI.refresh, 'Refresh multi-market scan', () => load(true));
+    const titleBtn = h('button', { class: 'tvp-title static', type: 'button' }, h('span', { class: 'tvp-title-text', text: 'Heatmap' }));
+    const controlsRow = h('div', { class: 'hm-ctrl-row' }, titleBtn, grpBtn, tfBtn, sortBtn, viewBtn, refresh);
     const stats = h('div', { class: 'row heatmap-stats' });
-    const head = panelHead({
-      title: 'Multi-Param Heatmap',
-      left: [grpBtn, tfBtn, sortBtn, viewBtn, refresh],
-      right: [stats],
-    });
+    const head = h('div', { class: 'hm-head' }, controlsRow, stats);
 
     const picksBar = h('div', { class: 'hm-picks' });
     const body = h('div', { class: 'hm-body' });

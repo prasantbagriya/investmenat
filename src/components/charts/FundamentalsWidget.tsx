@@ -579,17 +579,20 @@ const FundamentalsWidget = ({ instrumentKey }: FundamentalsWidgetProps) => {
           <span className="font-medium text-slate-800">{metrics.pos52.toFixed(0)}% of 52W range · RSI(14): <b className="font-mono">{metrics.rsi14?.toFixed(1) ?? '—'}</b></span>
           <span>52W High <b className="text-slate-900 font-mono">{fmtP(metrics.hi52)}</b></span>
         </div>
-        <div className="relative h-1.5 bg-slate-200 rounded-full overflow-hidden">
-          <div className="absolute inset-0 bg-slate-300" />
+        <div className="relative h-1.5 bg-slate-200 rounded-full">
           <div
             className="absolute top-0 bottom-0 left-0 bg-slate-800 rounded-full"
-            style={{ width: `${Math.max(2, Math.min(100, metrics.pos52))}%` }}
+            style={{ width: `${Math.max(0, Math.min(100, metrics.pos52))}%` }}
+          />
+          <div
+            className="absolute top-1/2 -translate-y-1/2 w-3 h-3 -ml-1.5 rounded-full bg-slate-950 border-2 border-white shadow-xs"
+            style={{ left: `${Math.max(0, Math.min(100, metrics.pos52))}%` }}
           />
         </div>
       </div>
 
       {/* Aligned Sub-Navigation Tabs */}
-      <div className="flex gap-1 overflow-x-auto border-b border-slate-200 pb-0.5 no-scrollbar">
+      <div className="flex gap-1 overflow-x-auto border-b border-slate-200 pb-0.5 scrollbar-hide">
         {([
           ['overview', 'Overview'],
           ['pnl', 'P&L & Growth'],

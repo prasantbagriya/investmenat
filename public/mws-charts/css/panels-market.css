@@ -342,9 +342,12 @@
 .heatmap-lab iframe { display: block; width: 100%; border: 0; background: #fff; }
 .heatmap-lab-note { font-size: 11px; padding: 4px 12px 8px; }
 /* Multi-Parameter Cross-Market Opportunity Heatmap */
-.heatmap .tvp-head { flex-wrap: wrap; height: auto; min-height: 38px; padding: 6px 8px; gap: 4px 6px; overflow: visible; }
-.heatmap .tvp-head .tvp-title { padding-left: 2px; font-size: 13px; }
-.heatmap-stats { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.hm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; padding: 4px 8px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.hm-ctrl-row { display: flex; align-items: center; gap: 2px; min-width: 0; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.hm-ctrl-row::-webkit-scrollbar { display: none; }
+.hm-ctrl-row .tvp-title { padding: 0 6px 0 2px; font-size: 13px; height: 26px; flex: none; }
+.hm-ctrl-row .tvp-tb, .hm-ctrl-row .tvp-ib { height: 26px; padding: 0 6px; font-size: 12px; flex: none; }
+.heatmap-stats { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 8px; font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
 .hm-picks { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; flex-shrink: 0; }
 .hm-picks::-webkit-scrollbar { display: none; }
 .hm-pk-lbl { font-size: 11px; font-weight: 500; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
@@ -384,10 +387,10 @@
 .hm-t-meta { font-size: 10px; opacity: .72; }
 .hm-foot { padding: 6px 10px; font-size: 11px; border-top: 1px solid var(--border); flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) {
-  .heatmap .tvp-vsep { display: none; }
-  .heatmap .tvp-sp { display: none; }
-  .heatmap .tvp-tb, .heatmap .tvp-ib { height: 26px; font-size: 12px; padding: 0 6px; }
-  .heatmap-stats { width: 100%; padding: 2px 2px 0; }
+  .hm-head { flex-direction: column; align-items: stretch; gap: 2px; padding: 4px 8px; min-height: 0; }
+  .hm-ctrl-row { width: 100%; }
+  .hm-ctrl-row .tvp-tb, .hm-ctrl-row .tvp-ib { height: 24px; font-size: 11.5px; padding: 0 5px; }
+  .heatmap-stats { width: 100%; justify-content: flex-start; gap: 10px; font-size: 11px; padding: 1px 2px 2px; overflow: hidden; }
   .hm-foot { white-space: normal; line-height: 1.35; }
 }
 body.panel-only #topbar, body.panel-only #leftbar, body.panel-only #strip, body.panel-only #right, body.panel-only #status, body.panel-only #mobnav, body.panel-only #main, body.panel-only .left-toggle, body.panel-only #bottom .bt-tabs, body.panel-only #bottom .bt-resize { display: none !important; }

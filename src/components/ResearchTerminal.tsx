@@ -244,7 +244,34 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
   const [dataBadge, setDataBadge] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
+  const [symbolSearchQuery, setSymbolSearchQuery] = useState('');
+  const [symbolSearchResults, setSymbolSearchResults] = useState<Array<{ symbol: string; rawSymbol: string; name: string; exch: string }>>([]);
+  const [symbolSearchLoading, setSymbolSearchLoading] = useState(false);
   const [showNewsSidebar, setShowNewsSidebar] = useState(false);
+
+  useEffect(() => {
+    if (!showSearchDropdown) return;
+    const q = symbolSearchQuery.trim();
+    if (q.length < 2) {
+      setSymbolSearchResults([]);
+      setSymbolSearchLoading(false);
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(async () => {
+      setSymbolSearchLoading(true);
+      try {
+        const res = await fetch(`${CF_PROXY}/api/stock-search?q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(6000) });
+        const data = res.ok ? await res.json() : [];
+        if (active && Array.isArray(data)) setSymbolSearchResults(data);
+      } catch {
+        if (active) setSymbolSearchResults([]);
+      } finally {
+        if (active) setSymbolSearchLoading(false);
+      }
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [showSearchDropdown, symbolSearchQuery]);
 
   // New States for Multi-Chart & Watchlist
   const [chartLayout, setChartLayout] = useState<'1' | 'split-v' | 'split-h' | 'grid-4' | 'grid-8'>('1');
@@ -721,7 +748,11 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
   };
 
   const activeTabDef = TABS.find(t => t.id === activeTab) || TABS[0];
-  const stockLabel = POPULAR_STOCKS.find(s => s.key === instrumentKey)?.label || instrumentKey.split('|')[1];
+  const stockLabel =
+    POPULAR_STOCKS.find(s => s.key === instrumentKey)?.label ||
+    instrumentKey.split('|')[1] ||
+    instrumentKey.split(':')[1] ||
+    instrumentKey;
   const shortTabLabel: Record<TabId, string> = {
     dashboard: 'Hub',
     candlestick: 'Chart',
@@ -781,32 +812,6 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 <span className="text-xs sm:text-sm font-medium text-slate-900 truncate">{shortTabLabel[tab.id]}</span>
               </button>
             ))}
-          </div>
-
-          {/* Direct quick jump to live chart & symbol */}
-          <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              <span className="text-[11px] font-medium text-slate-500 pr-1 shrink-0">Quick:</span>
-              {POPULAR_STOCKS.slice(0, 6).map(s => (
-                <button
-                  key={s.key}
-                  onClick={() => {
-                    setInputKey(s.label);
-                    setInstrumentKey(s.key);
-                    setActiveTab('fundamentals');
-                  }}
-                  className="shrink-0 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={() => setActiveTab('candlestick')}
-              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium cursor-pointer"
-            >
-              <LineChart size={13} /> Live Chart
-            </button>
           </div>
         </div>
       ) : (
@@ -896,94 +901,36 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
               </div>
 
             {(activeTab === 'options' || activeTab === 'fundamentals') && (
-              <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full lg:w-auto">
-                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full sm:max-w-[320px] md:max-w-[380px]">
-                  {POPULAR_STOCKS.slice(0, 6).map(s => (
-                    <button
-                      key={s.key}
-                      type="button"
-                      onClick={() => {
-                        setInputKey(s.label);
-                        setInstrumentKey(s.key);
-                        const newCharts = [...chartSymbols];
-                        newCharts[activeChartIndex] = s.key;
-                        setChartSymbols(newCharts);
-                      }}
-                      className={`shrink-0 px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                        instrumentKey === s.key
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-                <form onSubmit={(e) => {
-                  handleLoad(e);
-                  const input = inputKey.trim();
-                  const match = POPULAR_STOCKS.find(s => s.label.toLowerCase() === input.toLowerCase() || s.key === input || s.label.toLowerCase().includes(input.toLowerCase()));
-                  const finalKey = match ? match.key : input;
-                  const newCharts = [...chartSymbols];
-                  newCharts[activeChartIndex] = finalKey;
-                  setChartSymbols(newCharts);
-                }} className="flex items-center bg-slate-50 p-0.5 border border-slate-200 rounded-lg w-full sm:w-[270px]">
-                  <div className="relative flex-1 flex items-center min-w-0">
-                    <Search size={13} className="absolute left-2 text-slate-500" />
-                    <input
-                      type="text"
-                      value={inputKey}
-                      onChange={e => {
-                        setInputKey(e.target.value);
-                        setShowSearchDropdown(true);
-                      }}
-                      onFocus={() => setShowSearchDropdown(true)}
-                      onBlur={() => setTimeout(() => setShowSearchDropdown(false), 200)}
-                      placeholder="NIFTY, Reliance, TCS..."
-                      className="pl-7 pr-2 py-1 bg-transparent text-xs w-full focus:outline-none text-slate-900 placeholder-slate-500"
-                    />
-                    {showSearchDropdown && (
-                      <div className="absolute top-full left-0 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg z-50 overflow-hidden max-h-56 overflow-y-auto">
-                        {POPULAR_STOCKS.filter(s => s.label.toLowerCase().includes(inputKey.toLowerCase()) || s.key.toLowerCase().includes(inputKey.toLowerCase())).length > 0 ? (
-                          POPULAR_STOCKS.filter(s => s.label.toLowerCase().includes(inputKey.toLowerCase()) || s.key.toLowerCase().includes(inputKey.toLowerCase())).map(s => (
-                            <div
-                              key={s.key}
-                              className="px-3 py-1.5 cursor-pointer hover:bg-slate-50 border-b border-slate-100 last:border-0 flex items-center justify-between"
-                              onMouseDown={() => {
-                                setInputKey(s.label);
-                                setInstrumentKey(s.key);
-                                const newCharts = [...chartSymbols];
-                                newCharts[activeChartIndex] = s.key;
-                                setChartSymbols(newCharts);
-                                setShowSearchDropdown(false);
-                              }}
-                            >
-                              <span className="text-xs font-medium text-slate-900">{s.label}</span>
-                              <span className="text-[10px] text-slate-500 font-mono">{s.key.split('|')[0]}</span>
-                            </div>
-                          ))
-                        ) : (
-                          <div className="px-3 py-2 text-xs text-slate-500 text-center">No results</div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  {activeTab === 'options' && (
-                    <input
-                      type="date"
-                      value={expiryDate}
-                      onChange={e => setExpiryDate(e.target.value)}
-                      className="px-1 py-0.5 bg-transparent text-[11px] focus:outline-none text-slate-800 font-mono w-[100px] border-l border-slate-200 hidden sm:block cursor-pointer"
-                      title="Expiry Date"
-                    />
-                  )}
-                  <button type="submit" className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded-md text-xs font-medium cursor-pointer shrink-0">
-                    Go
-                  </button>
-                  <button type="button" onClick={fetchData} className="p-1 text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 rounded-md cursor-pointer shrink-0" title="Refresh">
-                    <RefreshCw size={12} className={isLoading ? 'animate-spin' : ''} />
-                  </button>
-                </form>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSymbolSearchQuery('');
+                    setShowSearchDropdown(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-xs font-medium text-slate-800 cursor-pointer"
+                  title="Search stock or index"
+                >
+                  <Search size={13} className="text-slate-600" />
+                  <span className="font-mono">{stockLabel}</span>
+                </button>
+                {activeTab === 'options' && (
+                  <input
+                    type="date"
+                    value={expiryDate}
+                    onChange={e => setExpiryDate(e.target.value)}
+                    className="px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] focus:outline-none text-slate-800 font-mono w-[112px] cursor-pointer"
+                    title="Expiry Date"
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={fetchData}
+                  className="p-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg text-slate-700 cursor-pointer shrink-0"
+                  title="Refresh"
+                >
+                  <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
+                </button>
               </div>
             )}
           </div>
@@ -1005,7 +952,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 {/* Exact MWS Charts App */}
                 <div className="flex-1 flex flex-col h-full bg-[#0f0f0f] overflow-hidden relative">
                   <iframe
-                    src="/mws-charts/index.html?v=55"
+                    src="/mws-charts/index.html?v=56"
                     title="MWS Charts"
                     className="w-full h-full border-0 block"
                     allow="fullscreen"
@@ -1054,7 +1001,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             heatmapView === 'matrix' ? (
               <div className="w-full h-[calc(100dvh-112px)] min-h-[480px] bg-white overflow-hidden">
                 <iframe
-                  src="/mws-charts/index.html?v=55&panel=heatmap"
+                  src="/mws-charts/index.html?v=56&panel=heatmap"
                   title="Multi-Param Heatmap"
                   className="w-full h-full border-0 block"
                 />
@@ -1135,11 +1082,97 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
       </>
     )}
 
+    {/* Chart-style Symbol Search Modal */}
+    {showSearchDropdown && (activeTab === 'options' || activeTab === 'fundamentals') && (
+      <div
+        className="fixed inset-0 z-[120] bg-slate-950/40 flex items-start justify-center pt-16 px-3"
+        onClick={() => setShowSearchDropdown(false)}
+      >
+        <div
+          className="w-full max-w-md bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden"
+          onClick={e => e.stopPropagation()}
+        >
+          <div className="flex items-center gap-2 px-3 py-2.5 border-b border-slate-200">
+            <Search size={15} className="text-slate-500 shrink-0" />
+            <input
+              type="text"
+              autoFocus
+              value={symbolSearchQuery}
+              onChange={e => setSymbolSearchQuery(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Escape') setShowSearchDropdown(false); }}
+              placeholder="Search NSE, BSE or global stock (e.g. TCS, INFY, AAPL)..."
+              className="flex-1 text-sm text-slate-900 placeholder-slate-400 focus:outline-none bg-transparent"
+            />
+            <button
+              type="button"
+              onClick={() => setShowSearchDropdown(false)}
+              className="px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-md cursor-pointer"
+            >
+              Esc
+            </button>
+          </div>
+          <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+            {POPULAR_STOCKS.filter(s =>
+              !symbolSearchQuery.trim() ||
+              s.label.toLowerCase().includes(symbolSearchQuery.toLowerCase()) ||
+              s.key.toLowerCase().includes(symbolSearchQuery.toLowerCase())
+            ).map(s => (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => {
+                  setInputKey(s.label);
+                  setInstrumentKey(s.key);
+                  const newCharts = [...chartSymbols];
+                  newCharts[activeChartIndex] = s.key;
+                  setChartSymbols(newCharts);
+                  setShowSearchDropdown(false);
+                }}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 cursor-pointer"
+              >
+                <span className="text-sm font-medium text-slate-900">{s.label}</span>
+                <span className="text-[11px] font-mono text-slate-500">{s.key.split('|')[0]}</span>
+              </button>
+            ))}
+            {symbolSearchLoading && (
+              <div className="px-3.5 py-3 text-xs text-slate-500 text-center">Searching live markets...</div>
+            )}
+            {symbolSearchResults.map(r => (
+              <button
+                key={r.rawSymbol}
+                type="button"
+                onClick={() => {
+                  const cleanKey = r.rawSymbol.endsWith('.NS') ? `NSE:${r.symbol}` : r.rawSymbol.endsWith('.BO') ? `BSE:${r.symbol}` : r.rawSymbol;
+                  setInputKey(r.symbol);
+                  setInstrumentKey(cleanKey);
+                  const newCharts = [...chartSymbols];
+                  newCharts[activeChartIndex] = cleanKey;
+                  setChartSymbols(newCharts);
+                  setShowSearchDropdown(false);
+                }}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-slate-900 truncate">{r.symbol}</div>
+                  <div className="text-[11px] text-slate-500 truncate">{r.name}</div>
+                </div>
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">{r.exch}</span>
+              </button>
+            ))}
+            {symbolSearchQuery.trim().length >= 2 && !symbolSearchLoading && symbolSearchResults.length === 0 &&
+              POPULAR_STOCKS.filter(s => s.label.toLowerCase().includes(symbolSearchQuery.toLowerCase())).length === 0 && (
+              <div className="px-3.5 py-4 text-xs text-slate-500 text-center">No matching symbols found.</div>
+            )}
+          </div>
+        </div>
+      </div>
+    )}
+
     {/* Clean Live-Chart-Style Sticky Footer Tab Bar (1-tap jump across all tools) */}
     {activeTab !== 'candlestick' && (
       <nav
         aria-label="Research workspace tabs"
-        className="fixed bottom-0 left-0 right-0 z-40 h-11 bg-white border-t border-slate-200 px-2 flex items-center gap-1 overflow-x-auto no-scrollbar"
+        className="fixed bottom-0 left-0 right-0 z-40 h-11 bg-white border-t border-slate-200 px-2 flex items-center gap-1 overflow-x-auto scrollbar-hide"
       >
         <button
           type="button"

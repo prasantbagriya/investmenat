@@ -521,6 +521,23 @@ async function notifyTelegramTradeEvent(env, kind, symbol, message) {
 }
 async function fetchLiveSpotTicker(pair, budget = null) {
   if (!pair) return null;
+  if (pair.group === 'forex' || String(pair.key || '').startsWith('MT5:') || String(pair.key || '').startsWith('FX:')) {
+    const sym = String(pair.label || pair.key || '').replace(/^(MT5|FX):/i, '').toUpperCase();
+    if (sym && (!budget || budget.used < budget.max)) {
+      try {
+        if (budget) budget.used++;
+        const r = await fetch(`https://biquote.io/api/${encodeURIComponent(sym)}`, {
+          signal: AbortSignal.timeout(3500),
+          headers: { Accept: 'application/json' },
+        });
+        if (r.ok) {
+          const d = await r.json();
+          const px = Number(d?.bid || d?.mid || d?.ask || 0);
+          if (Number.isFinite(px) && px > 0) return { price: px, source: 'biquote-spot' };
+        }
+      } catch {}
+    }
+  }
   if (pair.binance) {
     for (const host of ['https://data-api.binance.vision', 'https://api.binance.com']) {
       if (budget && budget.used >= budget.max) break;
@@ -587,7 +604,7 @@ async function runAlertsEvaluation(env, memMap = new Map(), budget = { used: 0, 
     const tf = ['5m', '15m', '1H', '1D'].includes(params.tf) ? params.tf : (row.kind === 'indicator' ? '15m' : '5m');
     const pair = resolveDynamicAlertPair(row.key_id, PAIR_MAP);
     if (!pair) continue;
-    if (pair.binance && row.kind === 'price' && !tickerCache.has(pair.key) && extraFetches < 8) {
+    if ((pair.binance || pair.group === 'forex' || String(pair.key || '').startsWith('MT5:')) && row.kind === 'price' && !tickerCache.has(pair.key) && extraFetches < 8) {
       tickerCache.set(pair.key, 'pending');
       extraFetches++;
     }
@@ -823,19 +840,52 @@ async function fetchBarsForPair(pair, tf = '1H', budget = null) {
       const endSec = Math.floor(Date.now() / 1000);
       const startSec = endSec - (tf === '1D' ? 300 * 86400 : tf === '5m' ? 2 * 86400 : tf === '15m' ? 5 * 86400 : 12 * 86400);
       const url = `https://trade.mudrex.com/fapi/v1/price/kline?assets=${encodeURIComponent(pair.mudrex)}&aggregation=${agg}&start_time=${startSec}&end_time=${endSec}`;
-      const r = await fetch(url, { signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0' } });
+      const r = await fetch(url, { signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json' } });
       if (r.ok) {
         const d = await r.json();
-        const rows = Array.isArray(d?.data) ? d.data : Array.isArray(d?.data?.candles) ? d.data.candles : Array.isArray(d) ? d : [];
-        const parsed = rows.slice(-180).map((x) => ({
-          t: Number(x.timestamp ?? x.t ?? x.start_time ?? 0),
-          o: Number(x.open ?? x.o),
-          h: Number(x.high ?? x.h),
-          l: Number(x.low ?? x.l),
-          c: Number(x.close ?? x.c),
-          v: Number(x.volume ?? x.v ?? 0),
-        })).filter((b) => Number.isFinite(b.c) && b.c > 0);
+        const pairKey = String(pair.mudrex).toLowerCase();
+        const tickRows = d?.data?.asset_ticks?.[pairKey];
+        let parsed = [];
+        if (Array.isArray(tickRows) && tickRows.length) {
+          parsed = tickRows.slice(-180).map((x) => {
+            const ts = Number(x[0] || 0);
+            return { t: ts > 1e11 ? ts : ts * 1000, o: Number(x[1]), h: Number(x[2]), l: Number(x[3]), c: Number(x[4]), v: Number(x[5] || 0) };
+          }).filter((b) => Number.isFinite(b.c) && b.c > 0);
+        } else {
+          const rows = Array.isArray(d?.data) ? d.data : Array.isArray(d?.data?.candles) ? d.data.candles : Array.isArray(d) ? d : [];
+          parsed = rows.slice(-180).map((x) => ({
+            t: Number(x.timestamp ?? x.t ?? x.start_time ?? 0),
+            o: Number(x.open ?? x.o),
+            h: Number(x.high ?? x.h),
+            l: Number(x.low ?? x.l),
+            c: Number(x.close ?? x.c),
+            v: Number(x.volume ?? x.v ?? 0),
+          })).filter((b) => Number.isFinite(b.c) && b.c > 0);
+        }
         if (parsed.length >= 25) return parsed;
+      }
+    } catch {}
+  }
+  // MT5 / FX live spot via BiQuote first (matches MWS Charts spot XAUUSD/XAGUSD/FX instead of GC=F/SI=F futures lag)
+  if ((pair.group === 'forex' || String(pair.key || '').startsWith('MT5:') || String(pair.key || '').startsWith('FX:')) && (!budget || budget.used < budget.max)) {
+    try {
+      const sym = String(pair.label || pair.key || '').replace(/^(MT5|FX):/i, '').replace(/\.P$/i, '').toUpperCase();
+      if (sym) {
+        if (budget) budget.used++;
+        const bqIv = tf === '5m' ? '5m' : tf === '15m' ? '15m' : tf === '1D' ? '1d' : '1h';
+        const r = await fetch(`https://biquote.io/api/${encodeURIComponent(sym)}/ohlc?interval=${bqIv}&limit=180`, {
+          signal: AbortSignal.timeout(4500),
+          headers: { Accept: 'application/json' },
+        });
+        if (r.ok) {
+          const d = await r.json();
+          const rows = Array.isArray(d?.bars) ? d.bars : [];
+          const parsed = rows
+            .map((b) => ({ t: Date.parse(b.openTime) || 0, o: Number(b.open), h: Number(b.high), l: Number(b.low), c: Number(b.close), v: Number(b.tickVolume || b.volume || 0) }))
+            .filter((b) => b.t > 0 && Number.isFinite(b.c) && b.c > 0)
+            .sort((a, b) => a.t - b.t);
+          if (parsed.length >= 25) return parsed.slice(-180);
+        }
       }
     } catch {}
   }
@@ -867,6 +917,25 @@ async function fetchBarsForPair(pair, tf = '1H', budget = null) {
           const rows = Array.isArray(d?.data) ? d.data.slice().reverse() : [];
           if (rows.length >= 25) {
             return rows.map((k) => ({ t: Number(k[0]), o: Number(k[1]), h: Number(k[2]), l: Number(k[3]), c: Number(k[4]), v: Number(k[5]) }));
+          }
+        }
+      } catch {}
+    }
+    // Kraken USDT spot OHLC fallback (works cleanly from CF edge & matches live USDT ticker)
+    if (okxMatch && (!budget || budget.used < budget.max)) {
+      try {
+        if (budget) budget.used++;
+        const krIv = tf === '5m' ? 5 : tf === '15m' ? 15 : tf === '1D' ? 1440 : 60;
+        const r = await fetch(`https://api.kraken.com/0/public/OHLC?pair=${okxMatch[1]}USDT&interval=${krIv}`, {
+          signal: AbortSignal.timeout(4500),
+          headers: { Accept: 'application/json' },
+        });
+        if (r.ok) {
+          const d = await r.json();
+          const key0 = Object.keys(d?.result || {}).find((k) => k !== 'last');
+          const rows = key0 && Array.isArray(d.result[key0]) ? d.result[key0] : [];
+          if (rows.length >= 25) {
+            return rows.slice(-180).map((k) => ({ t: Number(k[0]) * 1000, o: Number(k[1]), h: Number(k[2]), l: Number(k[3]), c: Number(k[4]), v: Number(k[6] || 0) }));
           }
         }
       } catch {}
@@ -1850,7 +1919,7 @@ export default {
           let initLastVal = null;
           if (kind === 'price') {
             const pObj = resolveDynamicAlertPair(keyId, PAIR_MAP);
-            if (pObj?.binance) {
+            if (pObj && (pObj.binance || pObj.group === 'forex' || String(pObj.key || '').startsWith('MT5:'))) {
               const tk = await fetchLiveSpotTicker(pObj, { used: 0, max: 6 });
               if (tk?.price) initLastVal = tk.price;
             }

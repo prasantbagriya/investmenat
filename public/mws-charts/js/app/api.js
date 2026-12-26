@@ -1274,7 +1274,7 @@ const _barsInflight = new Map();
 const _BARS_CACHE_MAX = 80;
 
 function barsCacheTtlMs(tf) {
-  return ['1D', 'D', '1W', 'W', '1M', 'M'].includes(tf) ? 60_000 : 20_000;
+  return ['1D', 'D', '1W', 'W', '1M', 'M'].includes(tf) ? 30_000 : 8_000;
 }
 
 async function fetchLiveBars(key, tf, opts = {}) {
@@ -1323,6 +1323,7 @@ async function fetchLiveBars(key, tf, opts = {}) {
     if (startSec != null) qs.set('startTime', String(startSec * 1000));
     if (endSec != null) qs.set('endTime', String(endSec * 1000));
     const urls = [
+      `https://data-api.binance.vision/api/v3/klines?${qs.toString()}`,
       `https://api.binance.com/api/v3/klines?${qs.toString()}`,
       `https://api1.binance.com/api/v3/klines?${qs.toString()}`,
     ];
@@ -1480,28 +1481,30 @@ async function fetchLiveQuotes(keysCsv) {
     const ins = findInstrument(k);
     if (ins.exch === 'MUDREX') return;
     if (ins.exch === 'BINANCE') {
-      try {
-        const r = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${ins.symbol}`, { signal: AbortSignal.timeout(4500) });
-        if (r.ok) {
-          const t = await r.json();
-          const ltp = parseFloat(t.lastPrice);
-          const chg = parseFloat(t.priceChange);
-          const chgp = parseFloat(t.priceChangePercent);
-          quotes[k] = {
-            ltp,
-            open: parseFloat(t.openPrice),
-            high: parseFloat(t.highPrice),
-            low: parseFloat(t.lowPrice),
-            close: parseFloat(t.prevClosePrice),
-            chg,
-            chgp,
-            vol: parseFloat(t.volume),
-            t: Math.floor(Date.now() / 1000),
-          };
-          return;
+      for (const host of ['https://data-api.binance.vision', 'https://api.binance.com']) {
+        try {
+          const r = await fetch(`${host}/api/v3/ticker/24hr?symbol=${ins.symbol}`, { signal: AbortSignal.timeout(4500) });
+          if (r.ok) {
+            const t = await r.json();
+            const ltp = parseFloat(t.lastPrice);
+            const chg = parseFloat(t.priceChange);
+            const chgp = parseFloat(t.priceChangePercent);
+            quotes[k] = {
+              ltp,
+              open: parseFloat(t.openPrice),
+              high: parseFloat(t.highPrice),
+              low: parseFloat(t.lowPrice),
+              close: parseFloat(t.prevClosePrice),
+              chg,
+              chgp,
+              vol: parseFloat(t.volume),
+              t: Math.floor(Date.now() / 1000),
+            };
+            return;
+          }
+        } catch {
+          // try next
         }
-      } catch {
-        // ignore
       }
     }
     if (ins.exch === 'MT5' || ins.exch === 'FX') {

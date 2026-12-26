@@ -207,7 +207,7 @@ export default {
     const stats = h('div', { class: 'row heatmap-stats' });
     const head = panelHead({
       title: 'Multi-Param Heatmap',
-      left: [h('span', { class: 'tvp-vsep' }), grpBtn, tfBtn, sortBtn, viewBtn, refresh],
+      left: [grpBtn, tfBtn, sortBtn, viewBtn, refresh],
       right: [stats],
     });
 
@@ -288,6 +288,10 @@ export default {
     }
 
     function openSym(key) {
+      if (document.body.classList.contains('panel-only') && window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'INVESTMANT_OPEN_CHART_SYMBOL', key, tf: st.tf }, window.location.origin);
+        return;
+      }
       app.openSymbol?.(key);
       if (window.innerWidth <= 760) app.openBottom?.(null);
     }
@@ -311,21 +315,21 @@ export default {
           pickFor('crypto', 'CR'),
         ].filter(Boolean);
         picksBar.replaceChildren(
-          h('b', { class: 'hm-pk-lbl', text: 'Top Pick Per Market:' }),
-          ...(cards.length ? cards : [h('span', { class: 'muted', style: 'font-size:11px', text: 'No strong outlier yet — wait for clearer alignment.' })]),
+          h('b', { class: 'hm-pk-lbl', text: 'Top pick per market' }),
+          ...(cards.length ? cards : [h('span', { class: 'muted', style: 'font-size:11px', text: 'No strong setup yet — waiting for clearer alignment.' })]),
         );
         return;
       }
       const top = rows.filter((r) => r.ok && (r.action === 'BUY' || r.action === 'SELL' || r.action === 'SQUEEZE')).sort((a, b) => b.conviction - a.conviction).slice(0, 3);
       if (!top.length) {
         picksBar.replaceChildren(
-          h('b', { class: 'hm-pk-lbl', text: 'Best Picks:' }),
-          h('span', { class: 'muted', style: 'font-size:11px', text: 'No strong outlier yet — wait for clearer alignment.' }),
+          h('b', { class: 'hm-pk-lbl', text: 'Best picks' }),
+          h('span', { class: 'muted', style: 'font-size:11px', text: 'No strong setup yet — waiting for clearer alignment.' }),
         );
         return;
       }
       picksBar.replaceChildren(
-        h('b', { class: 'hm-pk-lbl', text: 'Abhi Kis Me Kaam Karein?' }),
+        h('b', { class: 'hm-pk-lbl', text: 'Top setups' }),
         ...top.map((r, i) => h('button', { class: `hm-pick ${r.actCls}`, onclick: () => openSym(r.key), title: r.why },
           h('span', { class: 'n', text: `#${i + 1}` }),
           h('b', { text: r.label }),

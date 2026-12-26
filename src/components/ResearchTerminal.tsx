@@ -264,6 +264,18 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
   });
   const [activeChartIndex, setActiveChartIndex] = useState<number>(0);
   const [activeSidebar, setActiveSidebar] = useState<'watchlist' | 'alerts' | 'layout' | null>('watchlist');
+  const [heatmapView, setHeatmapView] = useState<'matrix' | 'overview'>('matrix');
+
+  useEffect(() => {
+    const onMsg = (ev: MessageEvent) => {
+      if (ev.origin !== window.location.origin) return;
+      if (ev.data?.type === 'INVESTMANT_OPEN_CHART_SYMBOL' && ev.data?.key) {
+        setActiveTab('candlestick');
+      }
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, []);
   const [sidebarWidth, setSidebarWidth] = useState(256); // Default 64px * 4 = 256px
   const isDraggingSidebar = useRef(false);
 
@@ -806,53 +818,76 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
               ))}
             </div>
           )}
-        <div className={`bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden ${activeTab === 'candlestick' ? 'h-full flex flex-col !border-none !ring-0 !rounded-none !bg-transparent !shadow-none' : ''}`}>
+        <div className={activeTab === 'candlestick' ? 'h-full flex flex-col bg-transparent overflow-hidden' : 'bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden'}>
           {activeTab !== 'candlestick' && (
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 bg-slate-50/50 border-b border-slate-200/80">
-            <div className="flex items-center gap-3">
-              <button 
-                onClick={() => window.dispatchEvent(new Event('open-nav-drawer'))}
-                className="p-2 bg-white rounded-xl shadow-sm border border-slate-200 text-slate-900 hover:text-slate-900 hover:bg-slate-50 transition-all cursor-pointer"
-                title="Global Navigation"
-              >
-                <List size={16} />
-              </button>
-              <button
-                onClick={() => setActiveTab('dashboard')}
-                className="p-2 bg-white rounded-xl shadow-sm border border-slate-200 text-slate-900 hover:text-slate-900 hover:bg-slate-50 transition-all"
-                title="Back to Dashboard"
-              >
-                <ArrowLeft size={16} />
-              </button>
-              <div className="p-2 rounded-xl bg-slate-100 text-slate-900 border border-slate-200/60">
-                <activeTabDef.icon size={16} />
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 px-4 py-3 bg-white border-b border-slate-200">
+            <div className="flex items-center justify-between lg:justify-start gap-2.5 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  onClick={() => window.dispatchEvent(new Event('open-nav-drawer'))}
+                  className="p-2 bg-white rounded-lg border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer shrink-0"
+                  title="Global Navigation"
+                >
+                  <List size={16} />
+                </button>
+                <button
+                  onClick={() => setActiveTab('dashboard')}
+                  className="p-2 bg-white rounded-lg border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer shrink-0"
+                  title="Back to Dashboard"
+                >
+                  <ArrowLeft size={16} />
+                </button>
+                <div className="min-w-0 pl-0.5">
+                  <h3 className="font-semibold text-slate-900 text-sm sm:text-base leading-tight flex items-center gap-2 truncate">
+                    <span className="truncate">{activeTabDef.label}</span>
+                    {(activeTab === 'options' || activeTab === 'fundamentals') && (
+                      <span className="text-xs text-slate-600 font-mono tabular-nums font-medium">{stockLabel}</span>
+                    )}
+                    {activeTab !== 'heatmap' && activeTab !== 'calendar' && (
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 hidden sm:inline">
+                        {dataBadge || 'Ready'}
+                      </span>
+                    )}
+                  </h3>
+                </div>
               </div>
-              <div className="flex items-center gap-3">
-                <h3 className="font-semibold text-slate-900 text-sm leading-tight flex items-center gap-2">
-                  {activeTabDef.label}
-                  {(activeTab === 'options' || activeTab === 'fundamentals') && (
-                    <span className="text-xs text-slate-900 font-mono tabular-nums font-medium">{stockLabel}</span>
-                  )}
-                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 hidden sm:inline">
-                    {dataBadge || 'Ready'}
-                  </span>
-                </h3>
+              <div className="flex items-center gap-1.5 shrink-0">
                 {activeTab === 'heatmap' && (
-                  <button
-                    type="button"
-                    onClick={fetchData}
-                    className="p-1.5 bg-white border border-slate-200 rounded-lg text-slate-900 hover:bg-slate-100 cursor-pointer"
-                    title="Refresh Live Heatmap"
-                  >
-                    <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
-                  </button>
+                  <>
+                    <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setHeatmapView('matrix')}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${heatmapView === 'matrix' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                      >
+                        Multi-Param
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setHeatmapView('overview')}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${heatmapView === 'overview' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                      >
+                        Overview
+                      </button>
+                    </div>
+                    {heatmapView === 'overview' && (
+                      <button
+                        type="button"
+                        onClick={fetchData}
+                        className="p-2 bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        title="Refresh Live Heatmap"
+                      >
+                        <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+                      </button>
+                    )}
+                  </>
                 )}
                 {isConnected && (
-                  <button 
-                    onClick={() => { localStorage.removeItem('upstox_access_token'); window.location.reload(); }} 
-                    className="ml-2 text-xs font-medium bg-slate-100 text-slate-900 px-2 py-1 rounded-xl border border-red-200 hover:bg-red-100 transition-colors shadow-sm"
+                  <button
+                    onClick={() => { localStorage.removeItem('upstox_access_token'); window.location.reload(); }}
+                    className="text-xs font-medium bg-white text-rose-700 px-2.5 py-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 transition-colors cursor-pointer"
                   >
-                    Disconnect Upstox
+                    Disconnect
                   </button>
                 )}
               </div>
@@ -957,7 +992,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 {/* Exact MWS Charts App */}
                 <div className="flex-1 flex flex-col h-full bg-[#0f0f0f] overflow-hidden relative">
                   <iframe
-                    src="/mws-charts/index.html?v=44"
+                    src="/mws-charts/index.html?v=45"
                     title="MWS Charts"
                     className="w-full h-full border-0 block"
                     allow="fullscreen"
@@ -1003,7 +1038,15 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             <PortfolioDonutChart holdings={portfolioData} theme="light" />
           )}
           {activeTab === 'heatmap' && (
-            isLoading && heatmapData.length === 0 ? (
+            heatmapView === 'matrix' ? (
+              <div className="w-full h-[calc(100dvh-140px)] min-h-[540px] bg-[#0f0f0f] overflow-hidden">
+                <iframe
+                  src="/mws-charts/index.html?v=45&panel=heatmap"
+                  title="Multi-Param Heatmap"
+                  className="w-full h-full border-0 block"
+                />
+              </div>
+            ) : isLoading && heatmapData.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-64 gap-2 text-slate-700 text-xs">
                 <RefreshCw size={22} className="animate-spin" />
                 Loading live market quotes across 30 assets (India · Forex · Mudrex Futures · Crypto)...
@@ -1013,7 +1056,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 stocks={heatmapData}
                 title="Global & Indian Multi-Market Heatmap"
                 theme="light"
-                onOpenChartHeatmap={() => setActiveTab('candlestick')}
+                onOpenChartHeatmap={() => setHeatmapView('matrix')}
                 onRefresh={fetchData}
                 isLoading={isLoading}
               />
@@ -1060,7 +1103,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
       </div>
 
       {/* Heatmap Stats */}
-        {activeTab === 'heatmap' && heatmapData.length > 0 && (
+        {activeTab === 'heatmap' && heatmapView === 'overview' && heatmapData.length > 0 && (
           <div className="grid grid-cols-3 gap-3 mt-4">
             {[
               { label: 'Gainers', value: heatmapData.filter(s => s.change > 0).length, color: 'text-emerald-600', bg: 'bg-emerald-50' },

@@ -140,17 +140,15 @@ const EconomicCalendarWidget = ({ theme = 'light' }: { theme?: 'light' | 'dark' 
   }
 
   return (
-    <div className="w-full flex flex-col bg-white rounded-xl p-2.5 sm:p-4">
-      <div className="pb-3 border-b border-slate-100 flex flex-col gap-2.5">
+    <div className="w-full flex flex-col bg-white p-3 sm:p-4">
+      <div className="pb-3 border-b border-slate-200 flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap min-w-0">
-            <Calendar size={17} className="text-slate-900 shrink-0" />
-            <h3 className="text-sm font-semibold text-slate-900">Economic Calendar</h3>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-900 font-medium">
-              {filteredEvents.length}
+            <span className="text-xs font-medium px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 tabular-nums">
+              {filteredEvents.length} events
             </span>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
-              {highCount} High
+            <span className="text-xs font-medium px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200 tabular-nums">
+              {highCount} high impact
             </span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">

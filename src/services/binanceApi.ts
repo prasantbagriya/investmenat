@@ -42,17 +42,30 @@ const fetchBinanceEndpoint = async (
 ): Promise<Response> => {
   const proxyRes = await proxyFetch(`/api/binance${endpointWithQuery}`, options);
   const ct = proxyRes.headers.get('content-type') || '';
-  // If Cloudflare edge is geo-blocked (451/403) or static host served HTML, retry directly against Binance API
-  if (!ct.includes('application/json') || proxyRes.status === 451 || proxyRes.status === 403) {
+  const inHdr = new Headers(options.headers || {});
+  const hasApiKey = Boolean(inHdr.get('X-MBX-APIKEY'));
+
+  // For public endpoints, direct browser fetch works via Binance CORS '*'.
+  // For private signed endpoints (X-MBX-APIKEY), only retry direct if proxy returned HTML;
+  // otherwise surface the proxy's readable JSON error instead of raw browser CORS "Failed to fetch".
+  if (!ct.includes('application/json') || (!hasApiKey && (proxyRes.status === 451 || proxyRes.status === 403))) {
     const baseUrl = isFutures ? FUTURES_API_URL : SPOT_API_URL;
     const cleanHeaders: Record<string, string> = {};
-    const inHdr = new Headers(options.headers || {});
     const key = inHdr.get('X-MBX-APIKEY');
     if (key) cleanHeaders['X-MBX-APIKEY'] = key;
-    return fetch(`${baseUrl}${endpointWithQuery}`, {
-      method,
-      headers: cleanHeaders,
-    });
+    try {
+      return await fetch(`${baseUrl}${endpointWithQuery}`, {
+        method,
+        headers: cleanHeaders,
+      });
+    } catch {
+      if (ct.includes('application/json')) return proxyRes;
+      throw new Error(
+        hasApiKey
+          ? 'Binance browser CORS se signed API (X-MBX-APIKEY) block karta hai. Local server (npm run dev / VITE_BACKEND_URL) se connect karein.'
+          : 'Binance API unreachable from browser.'
+      );
+    }
   }
   return proxyRes;
 };

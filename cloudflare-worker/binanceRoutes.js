@@ -83,10 +83,28 @@ export async function handleBinanceRequest(request, url, env) {
   const bases = isFutures
     ? ['https://fapi.binance.com']
     : (!apiKey && request.method === 'GET' && PUBLIC_SPOT_PREFIXES.some((p) => endpoint.startsWith(p)))
-      ? ['https://data-api.binance.vision', 'https://api.binance.com']
-      : ['https://api.binance.com', 'https://api1.binance.com'];
+      ? [
+          'https://data-api.binance.vision',
+          'https://api-gcp.binance.com',
+          'https://api1.binance.com',
+          'https://api2.binance.com',
+          'https://api3.binance.com',
+          'https://api4.binance.com',
+          'https://api.binance.com',
+        ]
+      : [
+          'https://api-gcp.binance.com',
+          'https://api1.binance.com',
+          'https://api2.binance.com',
+          'https://api3.binance.com',
+          'https://api4.binance.com',
+          'https://api.binance.com',
+        ];
 
-  const headers = { Accept: 'application/json' };
+  const headers = {
+    Accept: 'application/json',
+    'User-Agent': 'Mozilla/5.0 (compatible; InvestMant/1.0)',
+  };
   if (apiKey) headers['X-MBX-APIKEY'] = apiKey;
 
   let body = undefined;
@@ -115,7 +133,13 @@ export async function handleBinanceRequest(request, url, env) {
       try {
         parsed = JSON.parse(txt);
       } catch {
-        parsed = { code: -1001, msg: `Upstream returned non-JSON (${res.status})` };
+        const snippet = txt.toLowerCase().includes('restricted location') ? 'restricted location' : `HTTP ${res.status}`;
+        parsed = {
+          code: -1001,
+          msg: `Binance blocked Cloudflare edge (${snippet}). Private balance/order API ke liye local backend (npm run dev / VITE_BACKEND_URL) use karein.`,
+          upstreamHost: new URL(base).hostname,
+          upstreamStatus: res.status,
+        };
       }
       if (res.status !== 451 && res.status !== 403 && res.status < 500) {
         return bnJson(parsed, res.status, cors);

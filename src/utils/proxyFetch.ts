@@ -65,7 +65,8 @@ export async function proxyFetch(url: string | URL | Request, options: RequestIn
     const isCfMarketRoute =
       urlStr.startsWith('/api/stock-price') ||
       urlStr.startsWith('/api/yahoo/history') ||
-      urlStr.startsWith('/api/stock-search');
+      urlStr.startsWith('/api/stock-search') ||
+      urlStr.startsWith('/api/upstox/');
     const CF_MARKET_PROXY = 'https://investmant-market-proxy.prashantbagriya7877.workers.dev';
 
     if (Capacitor.isNativePlatform() && !backendUrl) {

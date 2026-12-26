@@ -78,13 +78,25 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   const authProcessed = useRef(false);
 
   useEffect(() => {
-    // Check if we just returned from Upstox OAuth
-    const urlParams = new URLSearchParams(window.location.search);
-    const code = urlParams.get('code');
-    const kiteTokenParam = urlParams.get('request_token');
-    
+    // Support HashRouter callback where main.tsx moves ?code=&state= into window.location.hash
+    const hashQs = window.location.hash.includes('?')
+      ? window.location.hash.slice(window.location.hash.indexOf('?') + 1)
+      : '';
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(hashQs);
+    const code = searchParams.get('code') || hashParams.get('code');
+    const state = searchParams.get('state') || hashParams.get('state');
+    const kiteTokenParam = searchParams.get('request_token') || hashParams.get('request_token');
+
     if (code && upstoxApiKey && upstoxApiSecret && activeTab === 'upstox' && !authProcessed.current) {
       authProcessed.current = true;
+      const expectedState = sessionStorage.getItem('upstox_oauth_state') || '';
+      sessionStorage.removeItem('upstox_oauth_state');
+      if (!expectedState || state !== expectedState) {
+        toast.error('Upstox login state mismatch (CSRF check). Dubara login karein.');
+        window.history.replaceState({}, document.title, '/#/brokers');
+        return;
+      }
       handleUpstoxAuthCallback(code);
     }
     if (kiteTokenParam && kiteApiKey && kiteApiSecret) {
@@ -152,7 +164,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
         setUpstoxToken(data.access_token);
         // Clean URL
         // Avoid stripping the HashRouter hash
-        window.history.replaceState({}, document.title, window.location.pathname + (window.location.hash || '#/brokers'));
+        window.history.replaceState({}, document.title, '/#/brokers');
         toast.success('Upstox connected successfully!');
       }
     } catch (err: any) {
@@ -168,8 +180,11 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     }
     localStorage.setItem('upstox_api_key', upstoxApiKey.trim());
     localStorage.setItem('upstox_api_secret', upstoxApiSecret.trim());
-    
-    const upstoxAuthUrl = `https://api.upstox.com/v2/login/authorization/dialog?response_type=code&client_id=${upstoxApiKey.trim()}&redirect_uri=${encodeURIComponent(redirectUri)}`;
+    const state = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : Math.random().toString(36).slice(2) + Date.now().toString(36);
+    try { sessionStorage.setItem('upstox_oauth_state', state); } catch {}
+    const upstoxAuthUrl = `https://api.upstox.com/v2/login/authorization/dialog?response_type=code&client_id=${encodeURIComponent(upstoxApiKey.trim())}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}`;
     window.location.href = upstoxAuthUrl;
   };
 
@@ -337,7 +352,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
         localStorage.setItem('kite_access_token', data.data.access_token);
         setKiteToken(data.data.access_token);
         // Avoid stripping the HashRouter hash
-        window.history.replaceState({}, document.title, window.location.pathname + (window.location.hash || '#/brokers'));
+        window.history.replaceState({}, document.title, '/#/brokers');
         toast.success('Zerodha connected successfully!');
       }
     } catch (err: any) {

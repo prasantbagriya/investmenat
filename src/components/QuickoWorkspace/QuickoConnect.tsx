@@ -199,7 +199,7 @@ export default function QuickoConnect() {
           </div>
 
           {/* Tax Computation */}
-          <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl shadow-xs sm:col-span-2 text-white">
+          <div className="bg-slate-900 card-grid-br border border-slate-800 p-5 rounded-2xl shadow-xs sm:col-span-2 text-white">
             <div className="flex items-center gap-2 border-b border-slate-800 pb-3 mb-4">
               <Calculator size={16} className="text-emerald-400" />
               <h3 className="font-semibold text-white text-sm">Official Tax Computation</h3>

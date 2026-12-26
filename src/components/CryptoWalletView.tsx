@@ -1067,7 +1067,7 @@ export default function CryptoWalletView({ activeTab = 'dashboard' }: { activeTa
                 </div>
               </div>
             </div>
-            <div className="bg-slate-950 rounded-xl p-4 sm:p-6 text-white shadow-md border border-slate-800 relative overflow-hidden">
+            <div className="bg-slate-950 card-grid-br rounded-xl p-4 sm:p-6 text-white shadow-md border border-slate-800 relative overflow-hidden">
 
               <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
                 <div>

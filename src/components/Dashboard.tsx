@@ -277,7 +277,7 @@ export default function Dashboard({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         
         {/* Net Worth Card (Assets - Liabilities) */}
-        <div className="bg-slate-900 text-white rounded-xl p-5 border border-slate-800 flex flex-col justify-between space-y-4">
+        <div className="bg-slate-900 card-grid-br text-white rounded-xl p-5 border border-slate-800 flex flex-col justify-between space-y-4">
           <div>
             <span className="text-xs font-medium text-slate-400">Total Net Worth</span>
             <p className="text-3xl font-semibold tracking-tight text-white mt-1 font-mono tabular-nums">

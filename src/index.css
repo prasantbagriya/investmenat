@@ -21,6 +21,28 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Subtle bottom-right architectural grid overlay for dark highlight cards */
+.card-grid-br {
+  position: relative;
+  overflow: hidden;
+}
+.card-grid-br::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
+  -webkit-mask-image: radial-gradient(ellipse 75% 85% at 100% 100%, #000 0%, rgba(0, 0, 0, 0.45) 42%, transparent 78%);
+  mask-image: radial-gradient(ellipse 75% 85% at 100% 100%, #000 0%, rgba(0, 0, 0, 0.45) 42%, transparent 78%);
+}
+.card-grid-br > * {
+  position: relative;
+  z-index: 1;
+}
+
 @media (min-width: 1024px) {
   html {
     font-size: 90%;

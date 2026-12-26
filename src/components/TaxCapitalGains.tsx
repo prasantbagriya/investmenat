@@ -433,7 +433,7 @@ export default function TaxCapitalGains({ holdings, livePrices = {}, userSetting
                   </div>
                 </div>
 
-                <div className="bg-slate-900 text-white rounded-xl p-3.5 flex justify-between items-center shadow-xs">
+                <div className="bg-slate-900 card-grid-br text-white rounded-xl p-3.5 flex justify-between items-center shadow-xs">
                   <div>
                     <h5 className="font-semibold text-xs text-slate-300">Aggregate Estimated Gains Tax Liability</h5>
                     <p className="text-xs text-slate-400 mt-0.5">Indicative tax payable based on total profit declarations.</p>

@@ -591,7 +591,7 @@ export default function PortfolioTracker({
       {subTab !== 'watchlist' && (
       <>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div className="bg-slate-900 text-white rounded-xl p-4 border border-slate-800">
+        <div className="bg-slate-900 card-grid-br text-white rounded-xl p-4 border border-slate-800">
           <p className="text-xs text-slate-400 font-medium">Total Portfolio Value</p>
           <p className="text-2xl font-semibold mt-1 font-mono tabular-nums text-white">₹{aggregate.totalCurrent.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</p>
           <div className="flex items-center gap-1.5 mt-1.5">
@@ -681,7 +681,7 @@ export default function PortfolioTracker({
         </div>
 
         {/* Total Net Worth Card */}
-        <div className="bg-slate-900 rounded-xl p-4 border border-slate-800 text-white flex flex-col justify-between space-y-3">
+        <div className="bg-slate-900 card-grid-br rounded-xl p-4 border border-slate-800 text-white flex flex-col justify-between space-y-3">
           <div className="space-y-1">
             <p className="text-xs text-slate-400 font-medium">Total Portfolio Net Worth</p>
             <p className="text-xs text-slate-400">Combined sum of active securities and liquid cash.</p>

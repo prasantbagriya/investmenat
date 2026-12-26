@@ -3,6 +3,8 @@ import { handleAngelRequest } from './angelRoutes.js';
 import { handleBinanceRequest } from './binanceRoutes.js';
 import { handleBinanceWeb3Request } from './binanceWeb3Routes.js';
 import { handleGrowwRequest } from './growwRoutes.js';
+import { handleDhanRequest } from './dhanRoutes.js';
+import { handleKiteRequest } from './kiteRoutes.js';
 import { handleNewsRequest } from './newsRoutes.js';
 
 const CORS_HEADERS = {
@@ -64,6 +66,12 @@ export default {
     }
     if (path.startsWith('/api/groww/')) {
       return handleGrowwRequest(request, url, env);
+    }
+    if (path.startsWith('/api/dhan/')) {
+      return handleDhanRequest(request, url, env);
+    }
+    if (path.startsWith('/api/kite/')) {
+      return handleKiteRequest(request, url, env);
     }
     if (path === '/api/news') {
       return handleNewsRequest(request, url, env);

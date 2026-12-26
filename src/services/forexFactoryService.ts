@@ -58,7 +58,32 @@ export async function fetchForexFactoryCalendar(): Promise<ForexFactoryEvent[]> 
     // backend not reachable, proceed to static fallback
   }
 
-  // 3. Fallback: load static public bundle
+  // 3b. Direct BiQuote upcoming calendar fallback if Worker & Express are temporarily unreachable
+  try {
+    const bqRes = await fetch('https://biquote.io/api/calendar/upcoming?limit=40', {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (bqRes.ok) {
+      const arr = await bqRes.json();
+      if (Array.isArray(arr) && arr.length > 0) {
+        const mapped: ForexFactoryEvent[] = arr.map((e: any) => ({
+          title: e.name || e.title || 'Economic Event',
+          country: String(e.currency || e.countryCode || 'GLB').toUpperCase(),
+          date: e.time || e.date || new Date().toISOString(),
+          impact: String(e.importance || e.impact || 'Low'),
+          forecast: e.forecast ?? e.consensus ?? '',
+          previous: e.previous ?? '',
+          actual: e.actual ?? '',
+        }));
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ data: mapped, timestamp: Date.now() }));
+        return mapped;
+      }
+    }
+  } catch (e) {
+    // proceed to static fallback
+  }
+
+  // 4. Fallback: load static public bundle
   try {
     const staticRes = await fetch('/data/forexfactory_calendar.json');
     if (staticRes.ok) {

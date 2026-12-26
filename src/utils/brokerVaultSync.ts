@@ -54,13 +54,20 @@ export async function syncAllBrokerVaultsToLocal(): Promise<{ ok: boolean; meta:
         if (broker === 'upstox' && d.token && !localStorage.getItem('upstox_access_token')) {
           localStorage.setItem('upstox_access_token', String(d.token).trim());
           restored.push('upstox');
+        }
+        if (broker === 'upstox' && d.apiSecret) {
+          try { sessionStorage.setItem('upstox_api_secret', String(d.apiSecret).trim()); } catch {}
+          localStorage.removeItem('upstox_api_secret');
         } else if (broker === 'groww') {
           if (d.accessToken && !localStorage.getItem('groww_access_token')) {
             localStorage.setItem('groww_access_token', String(d.accessToken).trim());
             restored.push('groww');
           }
           if (d.apiKey && !localStorage.getItem('groww_api_key')) localStorage.setItem('groww_api_key', String(d.apiKey).trim());
-          if (d.apiSecret && !localStorage.getItem('groww_api_secret')) localStorage.setItem('groww_api_secret', String(d.apiSecret).trim());
+          if (d.apiSecret) {
+            try { sessionStorage.setItem('groww_api_secret', String(d.apiSecret).trim()); } catch {}
+            localStorage.removeItem('groww_api_secret');
+          }
         } else if (broker === 'angel') {
           if (d.jwtToken && !localStorage.getItem('angel_access_token')) {
             localStorage.setItem('angel_access_token', String(d.jwtToken).trim());
@@ -80,7 +87,10 @@ export async function syncAllBrokerVaultsToLocal(): Promise<{ ok: boolean; meta:
             restored.push('zerodha');
           }
           if (d.apiKey && !localStorage.getItem('kite_api_key')) localStorage.setItem('kite_api_key', String(d.apiKey).trim());
-          if (d.apiSecret && !localStorage.getItem('kite_api_secret')) localStorage.setItem('kite_api_secret', String(d.apiSecret).trim());
+          if (d.apiSecret) {
+            try { sessionStorage.setItem('kite_api_secret', String(d.apiSecret).trim()); } catch {}
+            localStorage.removeItem('kite_api_secret');
+          }
         } else if (broker === 'binance') {
           if (d.apiKey && !localStorage.getItem('binance_api_key')) {
             localStorage.setItem('binance_api_key', String(d.apiKey).trim());

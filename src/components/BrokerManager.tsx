@@ -22,9 +22,30 @@ interface BrokerManagerProps {
 }
 
 export default function BrokerManager({ user }: BrokerManagerProps) {
+  const readSessionSecret = (k: string) => {
+    try {
+      const s = sessionStorage.getItem(k);
+      if (s) return s;
+      const legacy = localStorage.getItem(k);
+      if (legacy) {
+        sessionStorage.setItem(k, legacy);
+        localStorage.removeItem(k);
+        return legacy;
+      }
+    } catch {}
+    return '';
+  };
+  const writeSessionSecret = (k: string, val: string) => {
+    try {
+      if (val) sessionStorage.setItem(k, val);
+      else sessionStorage.removeItem(k);
+      localStorage.removeItem(k);
+    } catch {}
+  };
+
   // Upstox State
   const [upstoxApiKey, setUpstoxApiKey] = useState(localStorage.getItem('upstox_api_key') || '');
-  const [upstoxApiSecret, setUpstoxApiSecret] = useState(localStorage.getItem('upstox_api_secret') || '');
+  const [upstoxApiSecret, setUpstoxApiSecret] = useState(() => readSessionSecret('upstox_api_secret'));
   const [showUpstoxKey, setShowUpstoxKey] = useState(false);
   const [showUpstoxSecret, setShowUpstoxSecret] = useState(false);
   const [upstoxToken, setUpstoxToken] = useState(localStorage.getItem('upstox_access_token') || '');
@@ -62,7 +83,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
 
   // Zerodha Kite State
   const [kiteApiKey, setKiteApiKey] = useState(localStorage.getItem('kite_api_key') || '');
-  const [kiteApiSecret, setKiteApiSecret] = useState(localStorage.getItem('kite_api_secret') || '');
+  const [kiteApiSecret, setKiteApiSecret] = useState(() => readSessionSecret('kite_api_secret'));
   const [kiteRequestToken, setKiteRequestToken] = useState('');
   const [kiteToken, setKiteToken] = useState(localStorage.getItem('kite_access_token') || '');
   const [kiteFunds, setKiteFunds] = useState<any>(null);
@@ -103,7 +124,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
 
   // Groww Trade API State
   const [growwApiKey, setGrowwApiKey] = useState(localStorage.getItem('groww_api_key') || '');
-  const [growwApiSecret, setGrowwApiSecret] = useState(localStorage.getItem('groww_api_secret') || '');
+  const [growwApiSecret, setGrowwApiSecret] = useState(() => readSessionSecret('groww_api_secret'));
   const [growwTotp, setGrowwTotp] = useState('');
   const [growwToken, setGrowwToken] = useState(localStorage.getItem('groww_access_token') || '');
   const [growwProfile, setGrowwProfile] = useState<any>(null);
@@ -113,6 +134,8 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   const [growwOrders, setGrowwOrders] = useState<any[]>([]);
   const [growwLoading, setGrowwLoading] = useState(false);
   const [growwProxyLive, setGrowwProxyLive] = useState<boolean | null>(null);
+  const [dhanProxyLive, setDhanProxyLive] = useState<boolean | null>(null);
+  const [kiteProxyLive, setKiteProxyLive] = useState<boolean | null>(null);
   const [growwSessionOk, setGrowwSessionOk] = useState<boolean | null>(null);
   const [growwError, setGrowwError] = useState('');
 
@@ -357,7 +380,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
       return;
     }
     localStorage.setItem('upstox_api_key', upstoxApiKey.trim());
-    localStorage.setItem('upstox_api_secret', upstoxApiSecret.trim());
+    writeSessionSecret('upstox_api_secret', upstoxApiSecret.trim());
     const state = (typeof crypto !== 'undefined' && crypto.randomUUID)
       ? crypto.randomUUID()
       : Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -447,7 +470,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
       // Clear local even if network fails
     } finally {
       for (const k of localKeys) {
-        try { localStorage.removeItem(k); } catch {}
+        try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch {}
       }
       resetLocal();
       if (serverCleared) setVaultMeta((prev) => ({ ...prev, [broker]: null }));
@@ -489,8 +512,8 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
               localStorage.setItem('kite_api_key', d.apiKey);
               setKiteApiKey(d.apiKey);
             }
-            if (!localStorage.getItem('kite_api_secret') && d.apiSecret) {
-              localStorage.setItem('kite_api_secret', d.apiSecret);
+            if (!readSessionSecret('kite_api_secret') && d.apiSecret) {
+              writeSessionSecret('kite_api_secret', d.apiSecret);
               setKiteApiSecret(d.apiSecret);
             }
             if (!localStorage.getItem('kite_access_token') && d.accessToken) {
@@ -528,8 +551,8 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
               localStorage.setItem('groww_api_key', d.apiKey);
               setGrowwApiKey(d.apiKey);
             }
-            if (!localStorage.getItem('groww_api_secret') && d.apiSecret) {
-              localStorage.setItem('groww_api_secret', d.apiSecret);
+            if (!readSessionSecret('groww_api_secret') && d.apiSecret) {
+              writeSessionSecret('groww_api_secret', d.apiSecret);
               setGrowwApiSecret(d.apiSecret);
             }
             if (!localStorage.getItem('groww_access_token') && d.accessToken) {
@@ -608,13 +631,21 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     }
   };
 
-  // Check Groww cloud proxy capability
+  // Check Groww, Dhan & Kite cloud proxy capabilities
   useEffect(() => {
     let cancelled = false;
     fetch(`${MARKET_PROXY_URL}/api/groww/status`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (!cancelled) setGrowwProxyLive(Boolean(d?.proxyLive)); })
       .catch(() => { if (!cancelled) setGrowwProxyLive(false); });
+    fetch(`${MARKET_PROXY_URL}/api/dhan/status`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled) setDhanProxyLive(Boolean(d?.proxyLive)); })
+      .catch(() => { if (!cancelled) setDhanProxyLive(false); });
+    fetch(`${MARKET_PROXY_URL}/api/kite/status`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled) setKiteProxyLive(Boolean(d?.proxyLive)); })
+      .catch(() => { if (!cancelled) setKiteProxyLive(false); });
     return () => { cancelled = true; };
   }, []);
 
@@ -728,7 +759,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     }
     localStorage.setItem('groww_access_token', tok);
     if (growwApiKey.trim()) localStorage.setItem('groww_api_key', growwApiKey.trim());
-    if (growwApiSecret.trim()) localStorage.setItem('groww_api_secret', growwApiSecret.trim());
+    if (growwApiSecret.trim()) writeSessionSecret('groww_api_secret', growwApiSecret.trim());
     setGrowwToken(tok);
     const synced = await saveBrokerVault('groww', {
       accessToken: tok,
@@ -760,7 +791,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
       setGrowwTotp('');
       localStorage.setItem('groww_access_token', newTok);
       localStorage.setItem('groww_api_key', key);
-      if (growwApiSecret.trim()) localStorage.setItem('groww_api_secret', growwApiSecret.trim());
+      if (growwApiSecret.trim()) writeSessionSecret('groww_api_secret', growwApiSecret.trim());
       const synced = await saveBrokerVault('groww', {
         accessToken: newTok,
         apiKey: key,
@@ -1083,7 +1114,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
       return;
     }
     localStorage.setItem('kite_api_key', kiteApiKey);
-    localStorage.setItem('kite_api_secret', kiteApiSecret);
+    writeSessionSecret('kite_api_secret', kiteApiSecret);
     
     // Using default version 3 login. Note: Kite tokens expire daily.
     const kiteAuthUrl = `https://kite.zerodha.com/connect/login?v=3&api_key=${kiteApiKey}`;
@@ -1180,7 +1211,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   ];
   const connectedBrokersCount = brokerItems.filter((b) => b.connected).length;
   const vaultedBrokersCount = brokerItems.filter((b) => b.vaulted).length;
-  const liveProxiesCount = [upstoxAnalyticsLive, growwProxyLive, angelProxyLive, web3ProxyLive].filter(Boolean).length;
+  const liveProxiesCount = [upstoxAnalyticsLive, growwProxyLive, dhanProxyLive, kiteProxyLive, angelProxyLive, web3ProxyLive].filter(Boolean).length;
 
   return (
     <div className="space-y-4">
@@ -1218,8 +1249,8 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
 
         <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">
           <span className="text-xs font-medium text-slate-600">Cloud Proxies Live</span>
-          <div className="text-2xl font-semibold text-slate-900 font-mono tabular-nums mt-1">{liveProxiesCount} / 4</div>
-          <span className="text-[11px] text-slate-500 mt-2">Upstox · Groww · Angel · Binance</span>
+          <div className="text-2xl font-semibold text-slate-900 font-mono tabular-nums mt-1">{liveProxiesCount} / 6</div>
+          <span className="text-[11px] text-slate-500 mt-2">Upstox · Groww · Dhan · Kite · Angel · Binance</span>
         </div>
 
         <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">

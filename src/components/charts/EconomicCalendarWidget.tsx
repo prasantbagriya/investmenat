@@ -24,25 +24,6 @@ const EconomicCalendarWidget = ({ theme = 'light' }: { theme?: 'light' | 'dark' 
     try {
       const data = await fetchForexFactoryCalendar();
       if (!data || data.length === 0) {
-        // Direct BiQuote fallback if proxy temporarily unreachable
-        const bqRes = await fetch('https://biquote.io/api/calendar/upcoming?limit=40');
-        if (bqRes.ok) {
-          const arr = await bqRes.json();
-          if (Array.isArray(arr) && arr.length > 0) {
-            setEvents(
-              arr.map((e: any) => ({
-                title: e.name || e.title || 'Economic Event',
-                country: String(e.currency || e.countryCode || 'GLB').toUpperCase(),
-                date: e.time || e.date || new Date().toISOString(),
-                impact: String(e.importance || e.impact || 'Low'),
-                forecast: e.forecast ?? e.consensus ?? '',
-                previous: e.previous ?? '',
-                actual: e.actual ?? '',
-              }))
-            );
-            return;
-          }
-        }
         setError('No economic events currently available.');
       } else {
         setEvents(data);

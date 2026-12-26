@@ -573,6 +573,23 @@ export default function PortfolioTracker({
   return (
     <div className="space-y-4">
       {/* Portfolio Header Cards */}
+      {subTab === 'watchlist' && (
+        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Eye size={18} className="text-slate-900" />
+            <div>
+              <h1 className="text-base font-semibold text-slate-900 leading-tight">Watchlist</h1>
+              <p className="text-xs text-slate-600">{watchlist.length} tracked symbol{watchlist.length === 1 ? '' : 's'}</p>
+            </div>
+          </div>
+          <Link to="/portfolio" className="text-xs font-medium px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg transition-colors">
+            Full Portfolio
+          </Link>
+        </div>
+      )}
+
+      {subTab !== 'watchlist' && (
+      <>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="bg-slate-900 text-white rounded-xl p-4 border border-slate-800">
           <p className="text-xs text-slate-400 font-medium">Total Portfolio Value</p>
@@ -679,11 +696,13 @@ export default function PortfolioTracker({
           </div>
         </div>
       </div>
-
+      </>
+      )}
 
       {/* Main Grid: Entries on Left, Chart/Watchlist on Right */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+      <div className={`grid grid-cols-1 ${subTab === 'watchlist' ? 'max-w-3xl' : 'lg:grid-cols-3'} gap-3`}>
         {/* Holdings List */}
+        {subTab !== 'watchlist' && (
         <div className="lg:col-span-2 space-y-3">
           <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
             <div className="p-2 sm:p-2.5 flex flex-wrap sm:flex-nowrap justify-between items-center bg-slate-50/50 border-b border-slate-200 gap-2">
@@ -1305,10 +1324,12 @@ export default function PortfolioTracker({
             )}
           </div>
         </div>
+        )}
 
         {/* Dynamic Side Allocation & Watchlist */}
         <div className="space-y-3">
           {/* Asset Allocation Pie Chart */}
+          {subTab !== 'watchlist' && (
           <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-sm space-y-2">
             <div className="flex items-center gap-1.5 border-b border-slate-100 pb-1.5">
               <PieIcon size={16} className="text-slate-900" />
@@ -1361,6 +1382,7 @@ export default function PortfolioTracker({
               </div>
             )}
           </div>
+          )}
 
           {/* Watchlist Section */}
           <div className="bg-white border border-slate-200 rounded-lg p-2 shadow-sm space-y-2">
@@ -1493,6 +1515,7 @@ export default function PortfolioTracker({
           </div>
 
           {/* Forex Factory Live Market News & Calendar */}
+          {subTab !== 'watchlist' && (
           <div className="bg-white border border-slate-150 rounded-lg p-2.5 shadow-sm space-y-2 mt-3">
             <div className="flex justify-between items-center border-b border-slate-100 pb-1.5">
               <div className="flex items-center gap-1.5">
@@ -1552,6 +1575,7 @@ export default function PortfolioTracker({
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
 

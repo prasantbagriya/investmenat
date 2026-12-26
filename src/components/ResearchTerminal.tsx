@@ -722,163 +722,139 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
 
   const activeTabDef = TABS.find(t => t.id === activeTab) || TABS[0];
   const stockLabel = POPULAR_STOCKS.find(s => s.key === instrumentKey)?.label || instrumentKey.split('|')[1];
+  const shortTabLabel: Record<TabId, string> = {
+    dashboard: 'Hub',
+    candlestick: 'Chart',
+    fundamentals: 'Fundamentals',
+    calendar: 'Calendar',
+    news: 'News',
+    options: 'Options',
+    order: 'Order',
+    portfolio: 'Portfolio',
+    heatmap: 'Heatmap',
+    pnl: 'P&L',
+  };
 
   return (
-    <div className={activeTab === 'candlestick' ? 'h-[100dvh] w-full bg-[#0f0f0f] overflow-hidden' : 'min-h-screen bg-slate-50'}>
-
-      {/* ─── BANNERS (Only visible on Dashboard) ───────────────────────────────── */}
-      {activeTab === 'dashboard' && !isConnected && (
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-amber-800">
-            <AlertTriangle size={15} className="shrink-0 text-amber-500" />
-            <span className="text-xs font-semibold">
-              Not connected to Upstox — Using free live market data &amp; saved holdings. Connect for live broker OI/orders.
-            </span>
-          </div>
-          <a
-            href="#/brokers"
-            className="shrink-0 flex items-center gap-1 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white text-xs font-medium px-3 py-1.5 rounded-xl transition-all shadow-xs"
-          >
-            <ExternalLink size={11} /> Connect Upstox
-          </a>
-        </div>
-      )}
-
-      {activeTab === 'dashboard' && isConnected && (
-        <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-2 flex items-center gap-2">
-          <CheckCircle size={14} className="text-emerald-600 shrink-0" />
-          <span className="text-xs font-semibold text-emerald-800">
-            Upstox Connected — Live Market Data
-          </span>
-        </div>
-      )}
-
-
-
+    <div className={activeTab === 'candlestick' ? 'h-[100dvh] w-full bg-[#0f0f0f] overflow-hidden' : 'min-h-screen bg-slate-50 flex flex-col pb-12'}>
 
       {activeTab === 'dashboard' ? (
-        <div className="w-full mx-auto px-4 py-8 relative">
-          <div className="absolute top-2 left-4 sm:top-8 sm:left-4 flex items-center gap-2">
-            <button 
-              onClick={() => window.dispatchEvent(new Event('open-nav-drawer'))}
-              className="flex items-center justify-center p-2 bg-white text-slate-900 rounded-xl shadow-xs border border-slate-200 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
+        <div className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                onClick={() => window.dispatchEvent(new Event('open-nav-drawer'))}
+                className="p-2 bg-white text-slate-800 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer shrink-0"
+                title="Navigation"
+              >
+                <List size={16} />
+              </button>
+              <button
+                onClick={() => navigate('/')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-2 bg-white text-slate-800 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium cursor-pointer shrink-0"
+              >
+                <Home size={14} />
+                <span className="hidden sm:inline">Home</span>
+              </button>
+              <h2 className="text-base sm:text-lg font-semibold text-slate-900 pl-1 truncate">Research</h2>
+            </div>
+            <a
+              href="#/brokers"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-800 shrink-0"
             >
-              <List size={20} />
-            </button>
-            <button 
-              onClick={() => navigate('/')}
-              className="flex items-center gap-2 px-3 py-2 bg-white text-slate-900 rounded-xl shadow-xs border border-slate-200 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
-            >
-              <Home size={16} />
-              <span className="text-sm font-medium hidden sm:inline">Main App</span>
-            </button>
+              <span className={`w-1.5 h-1.5 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+              <span>{isConnected ? 'Upstox Live' : 'Brokers'}</span>
+            </a>
           </div>
-          <div className="text-center mb-8 mt-12 sm:mt-0">
-            <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900 mb-1 tracking-tight">Research Dashboard</h2>
-            <p className="text-xs sm:text-sm text-slate-900 font-medium">Select a tool below to analyze the market and your portfolio.</p>
-          </div>
-          
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+
+          {/* Clean compact launcher grid — no fluffy description paragraphs */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
             {TABS.map(tab => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs hover:border-slate-300 hover:shadow-sm transition-all flex flex-col items-start text-left group cursor-pointer"
+                className="bg-white px-3.5 py-3.5 rounded-xl border border-slate-200 hover:border-slate-400 hover:bg-slate-50/70 transition-colors flex items-center gap-2.5 text-left group cursor-pointer"
               >
-                <div className="p-3 rounded-xl bg-slate-100 text-slate-900 group-hover:bg-slate-900 group-hover:text-white transition-all mb-4">
-                  <tab.icon size={28} />
-                </div>
-                <h3 className="text-base sm:text-lg font-semibold text-slate-900 mb-1">{tab.label}</h3>
-                <p className="text-xs text-slate-900 font-medium leading-relaxed">{tab.desc}</p>
+                <span className="p-2 rounded-lg bg-slate-100 text-slate-800 group-hover:bg-slate-900 group-hover:text-white transition-colors shrink-0">
+                  <tab.icon size={16} />
+                </span>
+                <span className="text-xs sm:text-sm font-medium text-slate-900 truncate">{shortTabLabel[tab.id]}</span>
               </button>
             ))}
           </div>
-        </div>
-      ) : (
-        <>
-        {/* ✨ LIVE MARKET QUOTE STRIP (only on single-symbol trading/options views) ✨ */}
-        {marketQuote && (activeTab === 'options' || activeTab === 'order') && (
-          <div className="mx-2 sm:mx-4 mt-3 bg-white px-4 py-3 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap gap-6 items-center">
-            <div>
-              <p className="text-xs font-medium text-slate-900">LTP</p>
-              <p className="text-lg font-semibold text-slate-900 font-mono tabular-nums">₹{marketQuote.last_price}</p>
-            </div>
-            <div className={marketQuote.net_change > 0 ? 'text-emerald-600' : 'text-rose-600'}>
-              <p className="text-xs font-medium text-slate-900">CHANGE</p>
-              <p className="text-sm font-semibold font-mono tabular-nums">
-                {marketQuote.net_change > 0 ? '+' : ''}{marketQuote.net_change} ({marketQuote.net_change > 0 ? '+' : ''}{((marketQuote.net_change / (marketQuote.last_price - marketQuote.net_change)) * 100).toFixed(2)}%)
-              </p>
-            </div>
-            <div className="hidden sm:block">
-              <p className="text-xs font-medium text-slate-900">VOLUME</p>
-              <p className="text-sm font-semibold font-mono tabular-nums text-slate-950">{marketQuote.volume?.toLocaleString() || 0}</p>
-            </div>
-            <div className="hidden md:block">
-              <p className="text-xs font-medium text-slate-900">OPEN INTEREST</p>
-              <p className="text-sm font-semibold font-mono tabular-nums text-slate-950">{marketQuote.oi?.toLocaleString() || 0}</p>
-            </div>
-          </div>
-        )}
 
-        <div className={activeTab === 'candlestick' ? 'fixed inset-0 z-[100] bg-[#0f0f0f] w-full h-[100dvh] flex flex-col overflow-hidden' : 'w-full mx-auto px-2 sm:px-2 lg:px-2 mt-2 mb-8'}>
-          {/* Quick Stock Chips + Interval Selector (Only when inside relevant tool) */}
-          {(activeTab === 'options' || activeTab === 'fundamentals') && (
-            <div className="flex gap-1.5 overflow-x-auto pb-3 mb-2 scrollbar-hide px-4 lg:px-0">
-              {POPULAR_STOCKS.map(s => (
+          {/* Direct quick jump to live chart & symbol */}
+          <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <span className="text-[11px] font-medium text-slate-500 pr-1 shrink-0">Quick:</span>
+              {POPULAR_STOCKS.slice(0, 6).map(s => (
                 <button
                   key={s.key}
-                  onClick={() => { 
-                    setInputKey(s.key); 
-                    setInstrumentKey(s.key); 
-                    const newCharts = [...chartSymbols];
-                    newCharts[activeChartIndex] = s.key;
-                    setChartSymbols(newCharts);
+                  onClick={() => {
+                    setInputKey(s.label);
+                    setInstrumentKey(s.key);
+                    setActiveTab('fundamentals');
                   }}
-                  className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium transition-all border shadow-sm ${
-                    instrumentKey === s.key
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-900 border-slate-200 hover:border-slate-300 hover:text-slate-900'
-                  }`}
+                  className="shrink-0 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
                 >
                   {s.label}
                 </button>
               ))}
             </div>
-          )}
-        <div className={activeTab === 'candlestick' ? 'h-full flex flex-col bg-transparent overflow-hidden' : 'bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden'}>
+            <button
+              onClick={() => setActiveTab('candlestick')}
+              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium cursor-pointer"
+            >
+              <LineChart size={13} /> Live Chart
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+        {/* Slim single-symbol quote strip (only on Options / Order Execution) */}
+        {marketQuote && (activeTab === 'options' || activeTab === 'order') && (
+          <div className="mx-2 mt-2 bg-white px-3.5 py-2 rounded-xl border border-slate-200 flex flex-wrap gap-5 items-center text-xs">
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-slate-500 font-medium">LTP</span>
+              <span className="text-sm font-semibold text-slate-900 font-mono tabular-nums">₹{marketQuote.last_price}</span>
+            </div>
+            <div className={`flex items-baseline gap-1.5 ${marketQuote.net_change > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+              <span className="text-slate-500 font-medium">CHG</span>
+              <span className="font-semibold font-mono tabular-nums">
+                {marketQuote.net_change > 0 ? '+' : ''}{marketQuote.net_change} ({marketQuote.net_change > 0 ? '+' : ''}{((marketQuote.net_change / (marketQuote.last_price - marketQuote.net_change)) * 100).toFixed(2)}%)
+              </span>
+            </div>
+            <div className="hidden sm:flex items-baseline gap-1.5">
+              <span className="text-slate-500 font-medium">VOL</span>
+              <span className="font-semibold font-mono tabular-nums text-slate-900">{marketQuote.volume?.toLocaleString() || 0}</span>
+            </div>
+            <div className="hidden md:flex items-baseline gap-1.5">
+              <span className="text-slate-500 font-medium">OI</span>
+              <span className="font-semibold font-mono tabular-nums text-slate-900">{marketQuote.oi?.toLocaleString() || 0}</span>
+            </div>
+          </div>
+        )}
+
+        <div className={activeTab === 'candlestick' ? 'fixed inset-0 z-[100] bg-[#0f0f0f] w-full h-[100dvh] flex flex-col overflow-hidden' : 'flex-1 w-full px-1.5 sm:px-2 mt-1.5 mb-2 flex flex-col'}>
+        <div className={activeTab === 'candlestick' ? 'h-full flex flex-col bg-transparent overflow-hidden' : 'flex-1 bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col'}>
           {activeTab !== 'candlestick' && (
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 px-4 py-3 bg-white border-b border-slate-200">
-            <div className="flex items-center justify-between lg:justify-start gap-2.5 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-white border-b border-slate-200">
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   onClick={() => window.dispatchEvent(new Event('open-nav-drawer'))}
-                  className="p-2 bg-white rounded-lg border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer shrink-0"
+                  className="p-1.5 bg-white rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
                   title="Global Navigation"
                 >
-                  <List size={16} />
+                  <List size={15} />
                 </button>
-                <button
-                  onClick={() => setActiveTab('dashboard')}
-                  className="p-2 bg-white rounded-lg border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer shrink-0"
-                  title="Back to Dashboard"
-                >
-                  <ArrowLeft size={16} />
-                </button>
-                <div className="min-w-0 pl-0.5">
-                  <h3 className="font-semibold text-slate-900 text-sm sm:text-base leading-tight flex items-center gap-2 truncate">
-                    <span className="truncate">{activeTabDef.label}</span>
-                    {(activeTab === 'options' || activeTab === 'fundamentals') && (
-                      <span className="text-xs text-slate-600 font-mono tabular-nums font-medium">{stockLabel}</span>
-                    )}
-                    {activeTab !== 'heatmap' && activeTab !== 'calendar' && (
-                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 hidden sm:inline">
-                        {dataBadge || 'Ready'}
-                      </span>
-                    )}
-                  </h3>
-                </div>
+                <h3 className="font-semibold text-slate-900 text-sm leading-tight flex items-center gap-1.5 truncate">
+                  <span className="truncate">{shortTabLabel[activeTab]}</span>
+                  {(activeTab === 'options' || activeTab === 'fundamentals') && (
+                    <span className="text-xs text-slate-500 font-mono tabular-nums font-medium">{stockLabel}</span>
+                  )}
+                </h3>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 {activeTab === 'heatmap' && (
                   <>
                     <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
@@ -901,10 +877,10 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                       <button
                         type="button"
                         onClick={fetchData}
-                        className="p-2 bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        className="p-1.5 bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 cursor-pointer"
                         title="Refresh Live Heatmap"
                       >
-                        <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+                        <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
                       </button>
                     )}
                   </>
@@ -912,16 +888,37 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                 {isConnected && (activeTab === 'options' || activeTab === 'order') && (
                   <button
                     onClick={() => { localStorage.removeItem('upstox_access_token'); window.location.reload(); }}
-                    className="text-xs font-medium bg-white text-rose-700 px-2.5 py-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 transition-colors cursor-pointer"
+                    className="text-xs font-medium bg-white text-rose-700 px-2.5 py-1 rounded-lg border border-rose-200 hover:bg-rose-50 cursor-pointer"
                   >
                     Disconnect
                   </button>
                 )}
               </div>
-            </div>
 
-            <div className="flex items-center gap-3 w-full lg:w-auto">
-              {(activeTab === 'options' || activeTab === 'fundamentals') && (
+            {(activeTab === 'options' || activeTab === 'fundamentals') && (
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full lg:w-auto">
+                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full sm:max-w-[320px] md:max-w-[380px]">
+                  {POPULAR_STOCKS.slice(0, 6).map(s => (
+                    <button
+                      key={s.key}
+                      type="button"
+                      onClick={() => {
+                        setInputKey(s.label);
+                        setInstrumentKey(s.key);
+                        const newCharts = [...chartSymbols];
+                        newCharts[activeChartIndex] = s.key;
+                        setChartSymbols(newCharts);
+                      }}
+                      className={`shrink-0 px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                        instrumentKey === s.key
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
                 <form onSubmit={(e) => {
                   handleLoad(e);
                   const input = inputKey.trim();
@@ -930,9 +927,9 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                   const newCharts = [...chartSymbols];
                   newCharts[activeChartIndex] = finalKey;
                   setChartSymbols(newCharts);
-                }} className="flex items-center bg-white p-1 border border-slate-200 rounded-xl shadow-xs w-full lg:w-[500px]">
-                  <div className="relative flex-1 flex items-center min-w-[200px]">
-                    <Search size={14} className="absolute left-3 text-slate-900" />
+                }} className="flex items-center bg-slate-50 p-0.5 border border-slate-200 rounded-lg w-full sm:w-[270px]">
+                  <div className="relative flex-1 flex items-center min-w-0">
+                    <Search size={13} className="absolute left-2 text-slate-500" />
                     <input
                       type="text"
                       value={inputKey}
@@ -942,18 +939,16 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                       }}
                       onFocus={() => setShowSearchDropdown(true)}
                       onBlur={() => setTimeout(() => setShowSearchDropdown(false), 200)}
-                      placeholder="Search NIFTY, Reliance..."
-                      className="pl-8 pr-2 py-1.5 bg-transparent text-xs w-full focus:outline-none text-slate-950 placeholder-slate-800 font-medium"
+                      placeholder="NIFTY, Reliance, TCS..."
+                      className="pl-7 pr-2 py-1 bg-transparent text-xs w-full focus:outline-none text-slate-900 placeholder-slate-500"
                     />
-                    
-                    {/* Custom Autocomplete Dropdown */}
                     {showSearchDropdown && (
-                      <div className="absolute top-full left-0 mt-2 w-full bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden max-h-60 overflow-y-auto">
+                      <div className="absolute top-full left-0 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg z-50 overflow-hidden max-h-56 overflow-y-auto">
                         {POPULAR_STOCKS.filter(s => s.label.toLowerCase().includes(inputKey.toLowerCase()) || s.key.toLowerCase().includes(inputKey.toLowerCase())).length > 0 ? (
                           POPULAR_STOCKS.filter(s => s.label.toLowerCase().includes(inputKey.toLowerCase()) || s.key.toLowerCase().includes(inputKey.toLowerCase())).map(s => (
-                            <div 
+                            <div
                               key={s.key}
-                              className="px-3 py-2 cursor-pointer hover:bg-slate-50 border-b border-slate-100 last:border-0 flex items-center justify-between transition-colors"
+                              className="px-3 py-1.5 cursor-pointer hover:bg-slate-50 border-b border-slate-100 last:border-0 flex items-center justify-between"
                               onMouseDown={() => {
                                 setInputKey(s.label);
                                 setInstrumentKey(s.key);
@@ -964,42 +959,33 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
                               }}
                             >
                               <span className="text-xs font-medium text-slate-900">{s.label}</span>
-                              <span className="text-xs text-slate-900 font-mono tabular-nums px-1.5 py-0.5 bg-slate-100 rounded-xl">{s.key.split('|')[0]}</span>
+                              <span className="text-[10px] text-slate-500 font-mono">{s.key.split('|')[0]}</span>
                             </div>
                           ))
                         ) : (
-                          <div className="px-3 py-3 text-xs text-slate-900 text-center">No related results found</div>
+                          <div className="px-3 py-2 text-xs text-slate-500 text-center">No results</div>
                         )}
                       </div>
                     )}
                   </div>
-
                   {activeTab === 'options' && (
-                    <div className="border-l border-slate-200 pl-2 pr-1 hidden sm:block">
-                      <input 
-                        type="date"
-                        value={expiryDate}
-                        onChange={e => setExpiryDate(e.target.value)}
-                        className="px-1 py-1 bg-transparent text-xs focus:outline-none text-slate-900 font-medium font-mono tabular-nums w-[110px] cursor-pointer"
-                        title="Expiry Date"
-                      />
-                    </div>
+                    <input
+                      type="date"
+                      value={expiryDate}
+                      onChange={e => setExpiryDate(e.target.value)}
+                      className="px-1 py-0.5 bg-transparent text-[11px] focus:outline-none text-slate-800 font-mono w-[100px] border-l border-slate-200 hidden sm:block cursor-pointer"
+                      title="Expiry Date"
+                    />
                   )}
-
-                  <div className="flex items-center gap-1 pl-2 border-l border-slate-200 ml-1 pr-1 py-1">
-                    <button type="submit" className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white rounded-xl transition-all text-xs font-medium shadow-xs cursor-pointer">
-                      Search
-                    </button>
-                    <button type="button" onClick={() => setShowNewsSidebar(!showNewsSidebar)} className={`p-1.5 rounded-xl transition-all cursor-pointer ${showNewsSidebar ? 'bg-slate-900 text-white' : 'text-slate-900 hover:text-slate-900 hover:bg-slate-100'}`} title="Toggle News Sidebar">
-                      <Newspaper size={14} />
-                    </button>
-                    <button type="button" onClick={fetchData} className="p-1.5 text-slate-900 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-all" title="Refresh">
-                      <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
-                    </button>
-                  </div>
+                  <button type="submit" className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded-md text-xs font-medium cursor-pointer shrink-0">
+                    Go
+                  </button>
+                  <button type="button" onClick={fetchData} className="p-1 text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 rounded-md cursor-pointer shrink-0" title="Refresh">
+                    <RefreshCw size={12} className={isLoading ? 'animate-spin' : ''} />
+                  </button>
                 </form>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1066,7 +1052,7 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
           )}
           {activeTab === 'heatmap' && (
             heatmapView === 'matrix' ? (
-              <div className="w-full h-[calc(100dvh-140px)] min-h-[540px] bg-[#0f0f0f] overflow-hidden">
+              <div className="w-full h-[calc(100dvh-112px)] min-h-[480px] bg-[#0f0f0f] overflow-hidden">
                 <iframe
                   src="/mws-charts/index.html?v=52&panel=heatmap"
                   title="Multi-Param Heatmap"
@@ -1147,6 +1133,49 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
         </div>
       </div>
       </>
+    )}
+
+    {/* Clean Live-Chart-Style Sticky Footer Tab Bar (1-tap jump across all tools) */}
+    {activeTab !== 'candlestick' && (
+      <nav
+        aria-label="Research workspace tabs"
+        className="fixed bottom-0 left-0 right-0 z-40 h-11 bg-white border-t border-slate-200 px-2 flex items-center gap-1 overflow-x-auto no-scrollbar"
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab('dashboard')}
+          className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+            activeTab === 'dashboard' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          <LayoutGrid size={13} />
+          <span>Hub</span>
+        </button>
+        <div className="h-4 w-px bg-slate-200 shrink-0 mx-0.5" />
+        {TABS.map(tab => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              activeTab === tab.id
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <tab.icon size={13} />
+            <span>{shortTabLabel[tab.id]}</span>
+          </button>
+        ))}
+        <div className="flex-1" />
+        <a
+          href="#/brokers"
+          className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+        >
+          <span className={`w-1.5 h-1.5 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+          <span>Brokers</span>
+        </a>
+      </nav>
     )}
     </div>
   );

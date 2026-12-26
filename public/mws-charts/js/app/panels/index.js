@@ -24,7 +24,7 @@ export const PANELS = [
   P('heatmap', 'Heatmap', 'bottom', ICON.layout, () => import('./heatmap.js?v=56')),
   P('calc', 'Risk & Size Calc', 'bottom', ICON.calc, () => import('./calculator.js')),
   P('script', 'Script editor', 'bottom', ICON.console, () => import('./script.js')),
-  P('journal', 'Journal', 'bottom', ICON.paper, () => import('./journal.js')),
+  P('journal', 'Journal', 'bottom', ICON.paper, () => import('./journal.js?v=57')),
   P('portfolio', 'Portfolio', 'bottom', ICON.paper, () => import('./portfolio.js')),
   P('console', 'Logs', 'bottom', ICON.console, () => import('./console.js')),
 ];

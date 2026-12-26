@@ -127,9 +127,14 @@ export default {
       sSel.value = st.filter.strategy;
       const srcSel = h('select', { class: 'select', onchange: () => { st.filter.source = srcSel.value; render(); } }, h('option', { value: '', text: 'Paper + manual' }), h('option', { value: 'paper', text: 'Paper only' }), h('option', { value: 'manual', text: 'Manual only' }));
       srcSel.value = st.filter.source;
-      filt.replaceChildren(h('span', { class: 'muted', text: 'From' }), inp('from', 'date'), h('span', { class: 'muted', text: 'to' }), inp('to', 'date'), sSel, srcSel,
-        h('button', { class: 'btn sm', text: 'Clear', onclick: () => { st.filter = { from: '', to: '', strategy: '', source: '' }; render(); } }),
-        st.errors?.length ? h('span', { class: 'warn', text: `Unavailable: ${st.errors.join('; ')}` }) : '');
+      const fromWrap = h('label', { class: 'jf-date' }, h('span', { class: 'muted', text: 'From' }), inp('from', 'date'));
+      const toWrap = h('label', { class: 'jf-date' }, h('span', { class: 'muted', text: 'To' }), inp('to', 'date'));
+      const clearBtn = h('button', { class: 'btn sm jf-clear', text: 'Clear', onclick: () => { st.filter = { from: '', to: '', strategy: '', source: '' }; render(); } });
+      filt.replaceChildren(
+        h('div', { class: 'jf-dates' }, fromWrap, toWrap),
+        h('div', { class: 'jf-ctrls' }, sSel, srcSel, clearBtn),
+        st.errors?.length ? h('span', { class: 'warn jf-err', text: `Unavailable: ${st.errors.join('; ')}` }) : ''
+      );
     }
 
     function render() {

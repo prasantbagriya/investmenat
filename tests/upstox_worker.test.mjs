@@ -4,8 +4,37 @@ import {
   buildUpstoxCors,
   isAllowedRedirectUri,
   isValidInstrumentKey,
+  isReadOnlyMarketPath,
   handleUpstoxRequest,
 } from '../cloudflare-worker/upstoxRoutes.js';
+
+test('UPSTOX_ANALYTICS_TOKEN fallback is strictly restricted to read-only market routes and never private/order routes', async () => {
+  assert.equal(isReadOnlyMarketPath('/api/upstox/market-quote'), true);
+  assert.equal(isReadOnlyMarketPath('/api/upstox/option-chain'), true);
+  assert.equal(isReadOnlyMarketPath('/api/upstox/historical-data'), true);
+  assert.equal(isReadOnlyMarketPath('/api/upstox/profile'), false);
+  assert.equal(isReadOnlyMarketPath('/api/upstox/holdings'), false);
+  assert.equal(isReadOnlyMarketPath('/api/upstox/orders'), false);
+  assert.equal(isReadOnlyMarketPath('/api/upstox/order/place'), false);
+
+  const envWithAnalytics = { UPSTOX_ANALYTICS_TOKEN: 'dummy_analytics_tok_for_test' };
+  const rPriv = await handleUpstoxRequest(
+    new Request('https://x.workers.dev/api/upstox/holdings', { headers: { Origin: 'https://investstment.web.app' } }),
+    new URL('https://x.workers.dev/api/upstox/holdings'),
+    envWithAnalytics,
+  );
+  assert.equal(rPriv.status, 401);
+
+  const rStat = await handleUpstoxRequest(
+    new Request('https://x.workers.dev/api/upstox/status', { headers: { Origin: 'https://investstment.web.app' } }),
+    new URL('https://x.workers.dev/api/upstox/status'),
+    envWithAnalytics,
+  );
+  assert.equal(rStat.status, 200);
+  const stJson = await rStat.json();
+  assert.equal(stJson.analyticsConfigured, true);
+  assert.equal(JSON.stringify(stJson).includes('dummy_analytics_tok_for_test'), false);
+});
 
 test('Upstox Worker CORS allows investstment.web.app and blocks unknown origins', () => {
   const okReq = new Request('https://x.workers.dev/api/upstox/profile', {

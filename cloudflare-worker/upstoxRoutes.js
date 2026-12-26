@@ -94,6 +94,19 @@ async function forwardUpstox(targetUrl, { method = 'GET', token = '', body = und
   }
 }
 
+const READ_ONLY_MARKET_PATHS = new Set([
+  '/api/upstox/market-quote',
+  '/api/upstox/ltp',
+  '/api/upstox/option-chain',
+  '/api/upstox/option-expiry',
+  '/api/upstox/historical-data',
+  '/api/upstox/fundamentals',
+]);
+
+export function isReadOnlyMarketPath(path) {
+  return READ_ONLY_MARKET_PATHS.has(path) || path.startsWith('/api/upstox/fundamentals/');
+}
+
 export async function handleUpstoxRequest(request, url, env) {
   const cors = buildUpstoxCors(request, env);
   if (request.method === 'OPTIONS') {
@@ -102,7 +115,12 @@ export async function handleUpstoxRequest(request, url, env) {
 
   const path = url.pathname;
   const q = url.searchParams;
-  const token = (request.headers.get('Authorization') || '').trim();
+  let token = (request.headers.get('Authorization') || '').trim();
+
+  // Lightweight capability check (never exposes any secret value)
+  if (path === '/api/upstox/status' && request.method === 'GET') {
+    return upJson({ ok: true, analyticsConfigured: Boolean(String(env?.UPSTOX_ANALYTICS_TOKEN || '').trim()) }, 200, cors);
+  }
 
   // 1. OAuth Token Exchange (does not require prior Bearer token)
   if (path === '/api/upstox/token' && request.method === 'POST') {
@@ -139,6 +157,16 @@ export async function handleUpstoxRequest(request, url, env) {
       return upJson(data, 200, cors);
     } catch {
       return upJson({ error: 'Failed to reach Upstox token endpoint' }, 502, cors);
+    }
+  }
+
+  // Optional read-only Analytics token fallback strictly for market-data GET routes from allowed origins.
+  // Never used for private account/portfolio routes or order endpoints.
+  if ((!token || !/^Bearer\s+\S+/i.test(token)) && request.method === 'GET' && isReadOnlyMarketPath(path)) {
+    const serverAnalytics = String(env?.UPSTOX_ANALYTICS_TOKEN || '').trim();
+    const originAllowed = Boolean(cors['Access-Control-Allow-Origin']);
+    if (serverAnalytics && originAllowed) {
+      token = `Bearer ${serverAnalytics}`;
     }
   }
 

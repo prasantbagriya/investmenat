@@ -175,17 +175,62 @@ export default {
       }
     }
 
-    // 5. Official Forex Factory Weekly Calendar Proxy (Red Folder High-Impact events, open CORS)
+    // 5. Official Forex Factory Weekly Calendar Proxy (30-min edge cache + 24h stale fallback for HTTP 429)
     if (path === '/api/forexfactory') {
+      const freshKey = new Request('https://internal-cache.investmant/ff_calendar_fresh_v1');
+      const staleKey = new Request('https://internal-cache.investmant/ff_calendar_stale_v1');
+      const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null;
       try {
+        if (cache) {
+          const hit = await cache.match(freshKey);
+          if (hit) {
+            const body = await hit.text();
+            return new Response(body, {
+              status: 200,
+              headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'X-FF-Cache': 'HIT' },
+            });
+          }
+        }
         const res = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', {
-          headers: { 'User-Agent': 'InvestMantCalendarProxy/1.0', Accept: 'application/json' },
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; InvestMantCalendar/1.0)', Accept: 'application/json' },
           signal: AbortSignal.timeout(8000),
         });
-        if (!res.ok) return jsonResponse({ error: `FF HTTP ${res.status}`, events: [] }, res.status);
-        const data = await res.json();
-        return jsonResponse(Array.isArray(data) ? data : [], 200, 300);
+        if (res.ok) {
+          const data = await res.json();
+          const payload = JSON.stringify(Array.isArray(data) ? data : []);
+          if (cache && Array.isArray(data) && data.length > 0) {
+            await Promise.allSettled([
+              cache.put(freshKey, new Response(payload, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=1800' } })),
+              cache.put(staleKey, new Response(payload, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=86400' } })),
+            ]);
+          }
+          return new Response(payload, {
+            status: 200,
+            headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'X-FF-Cache': 'MISS' },
+          });
+        }
+        if (cache) {
+          const staleHit = await cache.match(staleKey);
+          if (staleHit) {
+            const body = await staleHit.text();
+            return new Response(body, {
+              status: 200,
+              headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=120', 'X-FF-Cache': 'STALE' },
+            });
+          }
+        }
+        return jsonResponse({ error: `FF HTTP ${res.status}`, events: [] }, res.status);
       } catch {
+        if (cache) {
+          const staleHit = await cache.match(staleKey).catch(() => null);
+          if (staleHit) {
+            const body = await staleHit.text();
+            return new Response(body, {
+              status: 200,
+              headers: { ...CORS_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=120', 'X-FF-Cache': 'STALE' },
+            });
+          }
+        }
         return jsonResponse({ error: 'Forex Factory proxy failed', events: [] }, 502);
       }
     }

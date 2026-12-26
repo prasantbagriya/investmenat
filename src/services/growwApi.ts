@@ -13,10 +13,20 @@ function authHeaders(accessToken: string): Record<string, string> {
 
 async function gwRequest(url: string, init: RequestInit = {}) {
   const res = await proxyFetch(url, init);
-  const ct = res.headers.get('content-type') || '';
-  const data = ct.includes('application/json') ? await res.json().catch(() => null) : null;
+  const txt = await res.text().catch(() => '');
+  let data: any = null;
+  try { data = txt ? JSON.parse(txt) : null; } catch { data = null; }
   if (!res.ok || data?.status === 'FAILURE') {
-    const msg = data?.error?.message || data?.message || `Groww API error (HTTP ${res.status})`;
+    const msg =
+      data?.error?.message ||
+      data?.errorMessage?.message ||
+      (typeof data?.errorMessage === 'string' ? data.errorMessage : '') ||
+      (typeof data?.error === 'string' ? data.error : '') ||
+      data?.error_description ||
+      data?.message ||
+      data?.errors?.[0]?.message ||
+      (txt && !txt.trim().startsWith('<') ? txt.slice(0, 200) : '') ||
+      `Groww API error (HTTP ${res.status})`;
     throw new Error(msg);
   }
   return data;

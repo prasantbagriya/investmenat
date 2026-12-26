@@ -92,6 +92,10 @@ test('worker.js generalized vault covers all 6 brokers with checkAdminAuth and s
     assert.match(src, new RegExp(`'${b}'`));
   }
   assert.match(src, /ALLOWED_FIELDS/);
+  const gw = fs.readFileSync('cloudflare-worker/growwRoutes.js', 'utf8');
+  assert.match(gw, /\/v1\/margins\/detail\/user/);
+  const gwClient = fs.readFileSync('src/services/growwApi.ts', 'utf8');
+  assert.match(gwClient, /errorMessage\?\.message/);
   const bm = fs.readFileSync('src/components/BrokerManager.tsx', 'utf8');
   assert.match(bm, /growwApi/);
   assert.match(bm, /saveBrokerVault\('dhan'/);

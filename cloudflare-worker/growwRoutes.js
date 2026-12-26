@@ -71,12 +71,12 @@ async function readCappedJson(request, maxBytes = 16384) {
   }
 }
 
-async function forwardGroww(targetPath, { method = 'GET', token = '', body = undefined }, cors) {
+async function forwardGroww(targetPath, { method = 'GET', token = '', body = undefined, includeVersion = true }, cors) {
   try {
     const headers = {
       Accept: 'application/json',
-      'X-API-VERSION': GROWW_API_VERSION,
     };
+    if (includeVersion) headers['X-API-VERSION'] = GROWW_API_VERSION;
     if (token) headers.Authorization = token.startsWith('Bearer ') ? token : `Bearer ${token}`;
     const init = { method, headers, signal: AbortSignal.timeout(12000) };
     if (body !== undefined && method !== 'GET') {
@@ -138,6 +138,7 @@ export async function handleGrowwRequest(request, url, env) {
       return forwardGroww('/v1/token/api/access', {
         method: 'POST',
         token: apiKey,
+        includeVersion: false,
         body: { key_type: 'totp', totp },
       }, cors);
     }
@@ -155,6 +156,7 @@ export async function handleGrowwRequest(request, url, env) {
       return forwardGroww('/v1/token/api/access', {
         method: 'POST',
         token: apiKey,
+        includeVersion: false,
         body: { key_type: 'approval', checksum, timestamp },
       }, cors);
     }
@@ -187,7 +189,7 @@ export async function handleGrowwRequest(request, url, env) {
 
   // Margins
   if (path === '/api/groww/margins' && request.method === 'GET') {
-    return forwardGroww('/v1/margins/detail', { token }, cors);
+    return forwardGroww('/v1/margins/detail/user', { token }, cors);
   }
   if (path === '/api/groww/margins/orders' && request.method === 'POST') {
     const seg = safeSegment(q.get('segment'), 'FNO');

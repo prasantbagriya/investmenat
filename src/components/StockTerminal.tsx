@@ -117,7 +117,7 @@ export default function StockTerminal() {
       {/* Live MWS Charts Trading Terminal */}
       <div className="flex-1 h-full min-w-0 relative bg-[#0f0f0f]">
         <iframe
-          src="/mws-charts/index.html?v=61"
+          src="/mws-charts/index.html?v=62"
           title="Stock Terminal — Live Trading Charts"
           className="w-full h-full border-0 block"
           allow="fullscreen"

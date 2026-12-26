@@ -1,8 +1,11 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
 :root {
   --frame: #2a2a2a; --bg: #0f0f0f; --bg2: #1e1e1e; --bg3: #2a2a2a; --bg4: #363a45; --border: #2a2e39; --text: #dbdbdb; --muted: #8a8a8a;
   --accent: #2962ff; --accent2: #5b8cff; --up: #089981; --down: #f23645; --warn: #f59e0b; --info: #2962ff; --contrast: #ffffff; --contrast-text: #000;
   --shadow: 0 4px 24px rgba(0,0,0,.55); --r: 6px; --top: 38px; --left: 52px; --strip: 45px;
-  font-family: -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif; font-size: 14px; color-scheme: dark;
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-ui); font-size: 14px; color-scheme: dark;
 }
 :root[data-theme="light"] {
   --frame: #e0e3eb; --bg: #ffffff; --bg2: #ffffff; --bg3: #f0f3fa; --bg4: #e0e3eb; --border: #e0e3eb; --text: #131722; --muted: #6a6d78;

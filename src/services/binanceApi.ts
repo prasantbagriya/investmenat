@@ -17,19 +17,44 @@ let hasSyncedTime = false;
 const syncBinanceTime = async (isFutures = false) => {
   try {
     const endpoint = isFutures ? '/fapi/v1/time' : '/api/v3/time';
-    const response = await proxyFetch(`/api/binance${endpoint}`, {
+    const response = await fetchBinanceEndpoint(endpoint, 'GET', {
       headers: isFutures ? { 'X-Binance-Futures': 'true' } as any : undefined
-    });
+    }, isFutures);
     if (response.ok) {
-      const data = await response.json();
-      const serverTime = data.serverTime;
-      const localTime = Date.now();
-      timeOffset = serverTime - localTime;
-      hasSyncedTime = true;
+      const ct = response.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) return;
+      const data = await response.json().catch(() => null);
+      if (data?.serverTime) {
+        timeOffset = data.serverTime - Date.now();
+        hasSyncedTime = true;
+      }
     }
   } catch (e) {
     console.warn('Failed to sync Binance time:', e);
   }
+};
+
+const fetchBinanceEndpoint = async (
+  endpointWithQuery: string,
+  method: string,
+  options: RequestInit,
+  isFutures = false
+): Promise<Response> => {
+  const proxyRes = await proxyFetch(`/api/binance${endpointWithQuery}`, options);
+  const ct = proxyRes.headers.get('content-type') || '';
+  // If Cloudflare edge is geo-blocked (451/403) or static host served HTML, retry directly against Binance API
+  if (!ct.includes('application/json') || proxyRes.status === 451 || proxyRes.status === 403) {
+    const baseUrl = isFutures ? FUTURES_API_URL : SPOT_API_URL;
+    const cleanHeaders: Record<string, string> = {};
+    const inHdr = new Headers(options.headers || {});
+    const key = inHdr.get('X-MBX-APIKEY');
+    if (key) cleanHeaders['X-MBX-APIKEY'] = key;
+    return fetch(`${baseUrl}${endpointWithQuery}`, {
+      method,
+      headers: cleanHeaders,
+    });
+  }
+  return proxyRes;
 };
 
 const makeSignedRequest = async (
@@ -60,7 +85,7 @@ const makeSignedRequest = async (
   const queryString = queryParams.toString();
   const signature = signRequest(queryString, apiSecret);
   
-  const proxyUrl = `/api/binance${endpoint}?${queryString}&signature=${signature}`;
+  const endpointWithQuery = `${endpoint}?${queryString}&signature=${signature}`;
 
   const headers: any = {
     'X-MBX-APIKEY': apiKey,
@@ -69,17 +94,23 @@ const makeSignedRequest = async (
     headers['X-Binance-Futures'] = 'true';
   }
 
-  const response = await proxyFetch(proxyUrl, {
+  const response = await fetchBinanceEndpoint(endpointWithQuery, method, {
     method,
     headers,
-  });
+  }, isFutures);
+
+  const ct = response.headers.get('content-type') || '';
+  const data = ct.includes('application/json') ? await response.json().catch(() => null) : null;
 
   if (!response.ok) {
-    const errorData = await response.json();
-    throw new Error(`Binance API Error: ${errorData.msg || response.statusText}`);
+    const errMsg = data?.msg || (ct.includes('text/html') ? 'Binance proxy unavailable (received HTML response)' : response.statusText);
+    throw new Error(`Binance API Error: ${errMsg}`);
+  }
+  if (!data) {
+    throw new Error('Binance API returned empty or non-JSON response');
   }
 
-  return response.json();
+  return data;
 };
 
 // -------------------------------------------------------------

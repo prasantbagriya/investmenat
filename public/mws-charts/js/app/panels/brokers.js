@@ -80,6 +80,7 @@ export default {
 
     function render() {
       const upxTok = readToken('upstox_access_token');
+      const gwTok = readToken('groww_access_token');
       const angTok = readToken('angel_access_token');
       const dhanTok = readToken('dhan_access_token');
       const kiteTok = readToken('kite_access_token');
@@ -142,6 +143,16 @@ export default {
             },
           }),
         ) : null,
+        brokerRow({
+          id: 'groww',
+          name: 'Groww Trade API',
+          sub: gwTok ? 'Access token saved (expires 6:00 AM IST)' : 'Connect Groww API key/secret, TOTP, or daily token',
+          ok: Boolean(gwTok),
+          statusTxt: gwTok ? 'Connected' : 'Off',
+          actions: [
+            h('button', { class: 'btn sm', type: 'button', text: gwTok ? 'Manage' : 'Link Groww', onclick: () => openBrokerManager('groww') }),
+          ],
+        }),
         brokerRow({
           id: 'angel',
           name: 'Angel One',

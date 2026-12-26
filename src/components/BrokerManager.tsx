@@ -9,6 +9,7 @@ import { proxyFetch } from '../utils/proxyFetch';
 import { Link } from 'react-router-dom';
 import { upstoxApi } from '../services/upstoxApi';
 import { getBinanceAccountBalances } from '../services/binanceApi';
+import { growwApi } from '../services/growwApi';
 import { auth } from '../firebase';
 import toast from 'react-hot-toast';
 
@@ -81,8 +82,28 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   const [binanceApiSecret, setBinanceApiSecret] = useState(localStorage.getItem('binance_api_secret') || '');
   const [binanceLoading, setBinanceLoading] = useState(false);
   const [binanceFunds, setBinanceFunds] = useState<any[]>([]);
+  const [binanceError, setBinanceError] = useState('');
 
-  const [activeTab, setActiveTab] = useState<'upstox' | 'dhan' | 'angel' | 'zerodha' | 'binance'>('upstox');
+  // Groww Trade API State
+  const [growwApiKey, setGrowwApiKey] = useState(localStorage.getItem('groww_api_key') || '');
+  const [growwApiSecret, setGrowwApiSecret] = useState(localStorage.getItem('groww_api_secret') || '');
+  const [growwTotp, setGrowwTotp] = useState('');
+  const [growwToken, setGrowwToken] = useState(localStorage.getItem('groww_access_token') || '');
+  const [growwProfile, setGrowwProfile] = useState<any>(null);
+  const [growwMargins, setGrowwMargins] = useState<any>(null);
+  const [growwHoldings, setGrowwHoldings] = useState<any[]>([]);
+  const [growwPositions, setGrowwPositions] = useState<any[]>([]);
+  const [growwOrders, setGrowwOrders] = useState<any[]>([]);
+  const [growwLoading, setGrowwLoading] = useState(false);
+  const [growwProxyLive, setGrowwProxyLive] = useState<boolean | null>(null);
+  const [growwSessionOk, setGrowwSessionOk] = useState<boolean | null>(null);
+  const [growwError, setGrowwError] = useState('');
+
+  // Shared server vault timestamps across all 6 brokers
+  const [vaultMeta, setVaultMeta] = useState<Record<string, number | null>>({});
+  const [vaultBusyBroker, setVaultBusyBroker] = useState<string>('');
+
+  const [activeTab, setActiveTab] = useState<'upstox' | 'groww' | 'dhan' | 'angel' | 'zerodha' | 'binance'>('upstox');
 
   // URL for OAuth Redirect
   const redirectUri = window.location.origin + '/brokers';
@@ -361,6 +382,136 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     }
   };
 
+  const saveBrokerVault = async (broker: string, payload: Record<string, string>): Promise<boolean> => {
+    const headers = await getOwnerVaultHeaders();
+    if (!headers) return false;
+    setVaultBusyBroker(broker);
+    try {
+      const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/vault/${broker}`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.saved) {
+        setVaultMeta((prev) => ({ ...prev, [broker]: Number(data.updatedAt) || Date.now() }));
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      setVaultBusyBroker('');
+    }
+  };
+
+  const clearBrokerVault = async (broker: string, localKeys: string[], resetLocal: () => void, label: string) => {
+    setVaultBusyBroker(broker);
+    let serverCleared = false;
+    try {
+      const headers = await getOwnerVaultHeaders();
+      if (headers) {
+        const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/vault/${broker}`, {
+          method: 'DELETE',
+          headers,
+        });
+        serverCleared = res.ok;
+      }
+    } catch {
+      // Clear local even if network fails
+    } finally {
+      for (const k of localKeys) {
+        try { localStorage.removeItem(k); } catch {}
+      }
+      resetLocal();
+      if (serverCleared) setVaultMeta((prev) => ({ ...prev, [broker]: null }));
+      setVaultBusyBroker('');
+      toast.success(
+        serverCleared
+          ? `${label} credentials browser aur encrypted server vault dono se hata diye gaye.`
+          : `${label} is browser se clear hua (server vault clear karne ke liye owner login check karein).`
+      );
+    }
+  };
+
+  // Restore Dhan, Zerodha, Binance, and Groww credentials from encrypted server vault
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const headers = await getOwnerVaultHeaders();
+      if (!headers || cancelled) return;
+      const list = ['dhan', 'zerodha', 'binance', 'groww'] as const;
+      await Promise.all(list.map(async (b) => {
+        try {
+          const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/vault/${b}`, { method: 'GET', headers, cache: 'no-store' });
+          if (!res.ok || cancelled) return;
+          const json = await res.json().catch(() => null);
+          if (!json?.ok || !json?.hasToken || !json?.data || cancelled) return;
+          setVaultMeta((prev) => ({ ...prev, [b]: Number(json.updatedAt) || null }));
+          const d = json.data;
+          if (b === 'dhan') {
+            if (!localStorage.getItem('dhan_access_token') && d.accessToken) {
+              localStorage.setItem('dhan_access_token', d.accessToken);
+              setDhanAccessToken(d.accessToken);
+            }
+            if (!localStorage.getItem('dhan_client_id') && d.clientId) {
+              localStorage.setItem('dhan_client_id', d.clientId);
+              setDhanClientId(d.clientId);
+            }
+          } else if (b === 'zerodha') {
+            if (!localStorage.getItem('kite_api_key') && d.apiKey) {
+              localStorage.setItem('kite_api_key', d.apiKey);
+              setKiteApiKey(d.apiKey);
+            }
+            if (!localStorage.getItem('kite_api_secret') && d.apiSecret) {
+              localStorage.setItem('kite_api_secret', d.apiSecret);
+              setKiteApiSecret(d.apiSecret);
+            }
+            if (!localStorage.getItem('kite_access_token') && d.accessToken) {
+              localStorage.setItem('kite_access_token', d.accessToken);
+              setKiteToken(d.accessToken);
+            }
+          } else if (b === 'binance') {
+            if (!localStorage.getItem('binance_api_key') && d.apiKey) {
+              localStorage.setItem('binance_api_key', d.apiKey);
+              setBinanceApiKey(d.apiKey);
+            }
+            if (!localStorage.getItem('binance_api_secret') && d.apiSecret) {
+              localStorage.setItem('binance_api_secret', d.apiSecret);
+              setBinanceApiSecret(d.apiSecret);
+            }
+          } else if (b === 'groww') {
+            if (!localStorage.getItem('groww_api_key') && d.apiKey) {
+              localStorage.setItem('groww_api_key', d.apiKey);
+              setGrowwApiKey(d.apiKey);
+            }
+            if (!localStorage.getItem('groww_api_secret') && d.apiSecret) {
+              localStorage.setItem('groww_api_secret', d.apiSecret);
+              setGrowwApiSecret(d.apiSecret);
+            }
+            if (!localStorage.getItem('groww_access_token') && d.accessToken) {
+              localStorage.setItem('groww_access_token', d.accessToken);
+              setGrowwToken(d.accessToken);
+            }
+          }
+        } catch {
+          // ignore transient vault restore error
+        }
+      }));
+    })();
+    return () => { cancelled = true; };
+  }, [user?.uid, user?.email]);
+
+  // Check Groww cloud proxy capability
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${MARKET_PROXY_URL}/api/groww/status`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled) setGrowwProxyLive(Boolean(d?.proxyLive)); })
+      .catch(() => { if (!cancelled) setGrowwProxyLive(false); });
+    return () => { cancelled = true; };
+  }, []);
+
   // -- DHAN DATA FETCHING --
   useEffect(() => {
     if (dhanAccessToken && dhanClientId) {
@@ -375,8 +526,10 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
         proxyFetch('/api/dhan/funds', { headers: { 'access-token': dhanAccessToken, 'client-id': dhanClientId } }),
         proxyFetch('/api/dhan/holdings', { headers: { 'access-token': dhanAccessToken, 'client-id': dhanClientId } })
       ]);
-      if (fundsRes.ok) setDhanFunds((await fundsRes.json()).data);
-      if (holdingsRes.ok) setDhanHoldings((await holdingsRes.json()).data || []);
+      const fCt = fundsRes.headers.get('content-type') || '';
+      const hCt = holdingsRes.headers.get('content-type') || '';
+      if (fundsRes.ok && fCt.includes('application/json')) setDhanFunds((await fundsRes.json()).data);
+      if (holdingsRes.ok && hCt.includes('application/json')) setDhanHoldings((await holdingsRes.json()).data || []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -384,11 +537,147 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     }
   };
 
-  const saveDhanConfig = () => {
-    localStorage.setItem('dhan_client_id', dhanClientId);
-    localStorage.setItem('dhan_access_token', dhanAccessToken);
-    toast.success('Dhan credentials saved!');
-    // Data will re-fetch automatically via useEffect
+  const saveDhanConfig = async () => {
+    const cid = dhanClientId.trim();
+    const tok = dhanAccessToken.trim();
+    if (!cid || !tok) {
+      toast.error('Dhan Client ID aur Access Token dono enter karein.');
+      return;
+    }
+    localStorage.setItem('dhan_client_id', cid);
+    localStorage.setItem('dhan_access_token', tok);
+    setDhanClientId(cid);
+    setDhanAccessToken(tok);
+    const synced = await saveBrokerVault('dhan', { clientId: cid, accessToken: tok });
+    toast.success(
+      synced
+        ? 'Dhan credentials encrypted server vault mein save ho gaye (PC + phone sync)!'
+        : 'Dhan credentials locally saved (server vault sync ke liye owner Google login karein).'
+    );
+  };
+
+  // -- GROWW TRADE API HANDLERS --
+  useEffect(() => {
+    if (growwToken.trim().length >= 20) {
+      fetchGrowwData(growwToken.trim());
+    }
+  }, [growwToken]);
+
+  const fetchGrowwData = async (tok = growwToken) => {
+    const clean = tok.trim();
+    if (!clean) return;
+    setGrowwLoading(true);
+    setGrowwError('');
+    try {
+      const results = await Promise.allSettled([
+        growwApi.getUserDetail(clean),
+        growwApi.getMargins(clean),
+        growwApi.getHoldings(clean),
+        growwApi.getPositions(clean),
+        growwApi.getOrders(clean),
+      ]);
+      const [uRes, mRes, hRes, pRes, oRes] = results;
+      let anyOk = false;
+      if (uRes.status === 'fulfilled') { setGrowwProfile(uRes.value?.payload || uRes.value); anyOk = true; }
+      if (mRes.status === 'fulfilled') { setGrowwMargins(mRes.value?.payload || mRes.value); anyOk = true; }
+      if (hRes.status === 'fulfilled') {
+        const hp = hRes.value?.payload?.holdings || hRes.value?.payload || [];
+        setGrowwHoldings(Array.isArray(hp) ? hp : []);
+        anyOk = true;
+      }
+      if (pRes.status === 'fulfilled') {
+        const pp = pRes.value?.payload?.positions || pRes.value?.payload || [];
+        setGrowwPositions(Array.isArray(pp) ? pp : []);
+        anyOk = true;
+      }
+      if (oRes.status === 'fulfilled') {
+        const op = oRes.value?.payload?.orders || oRes.value?.payload || [];
+        setGrowwOrders(Array.isArray(op) ? op : []);
+        anyOk = true;
+      }
+      setGrowwSessionOk(anyOk);
+      if (!anyOk) {
+        const firstErr = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
+        setGrowwError(firstErr?.reason?.message || 'Groww session expired ya invalid token (6:00 AM IST daily expiry).');
+      }
+    } catch (err: any) {
+      setGrowwSessionOk(false);
+      setGrowwError(err?.message || 'Groww fetch failed');
+    } finally {
+      setGrowwLoading(false);
+    }
+  };
+
+  const handleSaveGrowwToken = async () => {
+    const tok = growwToken.trim();
+    if (!tok || tok.length < 20) {
+      toast.error('Valid Groww Access Token paste karein.');
+      return;
+    }
+    localStorage.setItem('groww_access_token', tok);
+    if (growwApiKey.trim()) localStorage.setItem('groww_api_key', growwApiKey.trim());
+    if (growwApiSecret.trim()) localStorage.setItem('groww_api_secret', growwApiSecret.trim());
+    setGrowwToken(tok);
+    const synced = await saveBrokerVault('groww', {
+      accessToken: tok,
+      apiKey: growwApiKey.trim(),
+      apiSecret: growwApiSecret.trim(),
+    });
+    toast.success(
+      synced
+        ? 'Groww Access Token encrypted server vault mein save ho gaya (PC + phone sync)!'
+        : 'Groww token browser mein save hua (server vault sync ke liye owner Google login karein).'
+    );
+    fetchGrowwData(tok);
+  };
+
+  const handleGrowwGenerateToken = async (mode: 'approval' | 'totp') => {
+    const key = growwApiKey.trim();
+    if (!key) { toast.error('Groww API Key enter karein.'); return; }
+    if (mode === 'approval' && !growwApiSecret.trim()) { toast.error('API Secret enter karein.'); return; }
+    if (mode === 'totp' && !/^\d{6}$/.test(growwTotp.trim())) { toast.error('6-digit TOTP enter karein.'); return; }
+    setGrowwLoading(true);
+    setGrowwError('');
+    try {
+      const resp = mode === 'approval'
+        ? await growwApi.exchangeApprovalToken(key, growwApiSecret.trim())
+        : await growwApi.exchangeTotpToken(key, growwTotp.trim());
+      const newTok = String(resp?.token || resp?.payload?.token || resp?.access_token || '').trim();
+      if (!newTok) throw new Error(resp?.error?.message || 'Groww token response missing token field');
+      setGrowwToken(newTok);
+      setGrowwTotp('');
+      localStorage.setItem('groww_access_token', newTok);
+      localStorage.setItem('groww_api_key', key);
+      if (growwApiSecret.trim()) localStorage.setItem('groww_api_secret', growwApiSecret.trim());
+      const synced = await saveBrokerVault('groww', {
+        accessToken: newTok,
+        apiKey: key,
+        apiSecret: growwApiSecret.trim(),
+      });
+      toast.success(
+        synced
+          ? 'Groww token generate & encrypted server vault mein save ho gaya!'
+          : 'Groww token generated locally!'
+      );
+      await fetchGrowwData(newTok);
+    } catch (err: any) {
+      setGrowwSessionOk(false);
+      setGrowwError(err?.message || 'Groww token exchange failed');
+      toast.error(err?.message || 'Groww token exchange failed');
+    } finally {
+      setGrowwLoading(false);
+    }
+  };
+
+  const handleCancelGrowwOrder = async (orderId: string, segment: 'CASH' | 'FNO' | 'COMMODITY' = 'CASH') => {
+    if (!confirm('Are you sure you want to cancel this Groww order?')) return;
+    try {
+      await growwApi.cancelOrder(growwToken, orderId, segment);
+      toast.success('Groww order cancelled');
+      fetchGrowwData();
+    } catch (err: any) {
+      toast.error(err?.message || 'Cancel failed');
+    }
   };
 
   // -- ANGEL ONE DATA FETCHING & ENCRYPTED VAULT --
@@ -555,28 +844,41 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     }
   }, [binanceApiKey, binanceApiSecret]);
 
-  const fetchBinanceData = async () => {
+  const fetchBinanceData = async (key = binanceApiKey, secret = binanceApiSecret) => {
+    if (!key.trim() || !secret.trim()) return;
     setBinanceLoading(true);
+    setBinanceError('');
     try {
-      const balances = await getBinanceAccountBalances(binanceApiKey, binanceApiSecret);
+      const balances = await getBinanceAccountBalances(key.trim(), secret.trim());
       setBinanceFunds(balances);
     } catch (err: any) {
       console.error(err);
-      toast.error(err.message || 'Error fetching Binance data');
+      const msg = err?.message || 'Error fetching Binance data';
+      setBinanceError(msg);
+      toast.error(msg);
     } finally {
       setBinanceLoading(false);
     }
   };
 
-  const handleSaveBinanceKeys = () => {
-    if (!binanceApiKey || !binanceApiSecret) {
+  const handleSaveBinanceKeys = async () => {
+    const key = binanceApiKey.trim();
+    const secret = binanceApiSecret.trim();
+    if (!key || !secret) {
       toast.error('Please enter both Binance API Key and Secret');
       return;
     }
-    localStorage.setItem('binance_api_key', binanceApiKey.trim());
-    localStorage.setItem('binance_api_secret', binanceApiSecret.trim());
-    toast.success('Binance credentials saved!');
-    fetchBinanceData();
+    localStorage.setItem('binance_api_key', key);
+    localStorage.setItem('binance_api_secret', secret);
+    setBinanceApiKey(key);
+    setBinanceApiSecret(secret);
+    const synced = await saveBrokerVault('binance', { apiKey: key, apiSecret: secret });
+    toast.success(
+      synced
+        ? 'Binance keys encrypted server vault mein save ho gaye (PC + phone sync)!'
+        : 'Binance keys browser mein save hui (server vault sync ke liye owner Google login karein).'
+    );
+    fetchBinanceData(key, secret);
   };
 
   // -- ZERODHA DATA FETCHING --
@@ -623,11 +925,21 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
       const data = await res.json();
       
       if (data.data?.access_token) {
-        localStorage.setItem('kite_access_token', data.data.access_token);
-        setKiteToken(data.data.access_token);
+        const tok = String(data.data.access_token).trim();
+        localStorage.setItem('kite_access_token', tok);
+        setKiteToken(tok);
+        const synced = await saveBrokerVault('zerodha', {
+          apiKey: kiteApiKey.trim(),
+          apiSecret: kiteApiSecret.trim(),
+          accessToken: tok,
+        });
         // Avoid stripping the HashRouter hash
         window.history.replaceState({}, document.title, '/#/brokers');
-        toast.success('Zerodha connected successfully!');
+        toast.success(
+          synced
+            ? 'Zerodha connected & encrypted server vault mein save ho gaya!'
+            : 'Zerodha connected locally!'
+        );
       }
     } catch (err: any) {
       console.error(err);
@@ -750,6 +1062,26 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
             Upstox API
           </button>
           
+          <button
+            onClick={() => setActiveTab('groww')}
+            className={`flex items-center gap-2 p-3 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${
+              activeTab === 'groww' ? 'bg-teal-50 text-teal-800' : 'text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <div className="w-6 h-6 rounded-xl bg-teal-600 text-white flex items-center justify-center font-semibold text-xs">G</div>
+            Groww API
+          </button>
+
+          <button
+            onClick={() => setActiveTab('zerodha')}
+            className={`flex items-center gap-2 p-3 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${
+              activeTab === 'zerodha' ? 'bg-rose-50 text-rose-800' : 'text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <div className="w-6 h-6 rounded-xl bg-rose-600 text-white flex items-center justify-center font-semibold text-xs">Z</div>
+            Zerodha Kite
+          </button>
+
           <button
             onClick={() => setActiveTab('dhan')}
             className={`flex items-center gap-2 p-3 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${
@@ -1035,6 +1367,179 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
             </div>
           )}
 
+          {/* GROWW TRADE API */}
+          {activeTab === 'groww' && (
+            <div className="space-y-4 animate-fadeIn">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
+                <div>
+                  <h3 className="text-lg font-semibold text-teal-900 flex items-center gap-2">
+                    Groww Trade API (v1.0)
+                  </h3>
+                  <p className="text-xs text-slate-700 leading-relaxed">
+                    Official Groww endpoints linked: Token Exchange (Approval SHA-256 & TOTP), User Detail, Holdings, Positions, Margins, Orders, Smart Orders (GTT/OCO), Live LTP/Quote/OHLC, Historical Candles, Expiries, Contracts & Option Chain Greeks. Sab credentials encrypted server vault mein save hote hain (daily expiry: 6:00 AM IST).
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {growwProxyLive && (
+                    <span className="bg-slate-100 text-slate-800 text-xs font-medium px-2.5 py-1 rounded-lg flex items-center gap-1 border border-slate-200 whitespace-nowrap">
+                      <ShieldCheck size={12} className="text-emerald-600" /> Cloud REST Proxy Live
+                    </span>
+                  )}
+                  {growwSessionOk === true ? (
+                    <span className="bg-emerald-50 text-emerald-700 text-xs font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1 border border-emerald-200 whitespace-nowrap">
+                      <CheckCircle2 size={12} /> Connected
+                    </span>
+                  ) : (
+                    <span className="bg-amber-50 text-amber-700 text-xs font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1 border border-amber-200 whitespace-nowrap">
+                      <AlertCircle size={12} /> {growwSessionOk === false ? 'Expired / Error' : 'Not Connected'}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-slate-900 block mb-1">Groww API Key</label>
+                    <input
+                      type="password"
+                      value={growwApiKey}
+                      onChange={(e) => setGrowwApiKey(e.target.value)}
+                      placeholder="Paste Groww API Key"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-teal-500 font-mono tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-slate-900 block mb-1">API Secret (Approval Flow)</label>
+                    <input
+                      type="password"
+                      value={growwApiSecret}
+                      onChange={(e) => setGrowwApiSecret(e.target.value)}
+                      placeholder="SHA-256 checksum auto-computed"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-teal-500 font-mono tabular-nums"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleGrowwGenerateToken('approval')}
+                    disabled={growwLoading || vaultBusyBroker === 'groww'}
+                    className="px-3 py-2 bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white font-medium text-xs rounded-xl transition-colors cursor-pointer"
+                  >
+                    Generate via Key + Secret
+                  </button>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    value={growwTotp}
+                    onChange={(e) => setGrowwTotp(e.target.value.replace(/\D/g, ''))}
+                    placeholder="6-digit TOTP"
+                    className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-teal-500 font-mono tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleGrowwGenerateToken('totp')}
+                    disabled={growwLoading || vaultBusyBroker === 'groww'}
+                    className="px-3 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-medium text-xs rounded-xl transition-colors cursor-pointer"
+                  >
+                    Generate via TOTP
+                  </button>
+                </div>
+
+                <div className="pt-2 border-t border-slate-200">
+                  <label className="text-xs font-bold text-slate-900 block mb-1">OR: Paste Daily Access Token</label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="password"
+                      value={growwToken}
+                      onChange={(e) => setGrowwToken(e.target.value)}
+                      placeholder="Bearer access token (expires 6:00 AM IST)"
+                      className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-teal-500 font-mono tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveGrowwToken}
+                      disabled={growwLoading || vaultBusyBroker === 'groww'}
+                      className="px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-medium text-sm rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      Save Token
+                    </button>
+                    {(growwToken || growwApiKey || vaultMeta.groww) && (
+                      <button
+                        type="button"
+                        onClick={() => clearBrokerVault(
+                          'groww',
+                          ['groww_access_token', 'groww_api_key', 'groww_api_secret'],
+                          () => {
+                            setGrowwToken(''); setGrowwApiKey(''); setGrowwApiSecret(''); setGrowwTotp('');
+                            setGrowwProfile(null); setGrowwMargins(null); setGrowwHoldings([]);
+                            setGrowwPositions([]); setGrowwOrders([]); setGrowwSessionOk(null); setGrowwError('');
+                          },
+                          'Groww'
+                        )}
+                        disabled={vaultBusyBroker === 'groww'}
+                        className="px-4 py-2 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-medium text-sm rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        Disconnect
+                      </button>
+                    )}
+                  </div>
+                  {vaultMeta.groww && (
+                    <p className="mt-2 text-[11px] text-emerald-700 flex items-center gap-1 tabular-nums">
+                      <ShieldCheck size={12} /> Server vault mein saved (AES-256-GCM): {new Date(vaultMeta.groww).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+                    </p>
+                  )}
+                  {growwError && (
+                    <p className="mt-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                      {growwError}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {(growwProfile || growwMargins || growwHoldings.length > 0 || growwOrders.length > 0 || growwPositions.length > 0) && (
+                <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="bg-white p-3 rounded-xl border border-slate-200">
+                      <label className="text-xs font-bold text-slate-700 block mb-1">UCC / Segments</label>
+                      <div className="text-sm font-semibold text-slate-950 font-mono tabular-nums">{growwProfile?.ucc || 'N/A'}</div>
+                      <div className="text-xs text-slate-600">{Array.isArray(growwProfile?.active_segments) ? growwProfile.active_segments.join(', ') : '-'}</div>
+                    </div>
+                    <div className="bg-white p-3 rounded-xl border border-slate-200">
+                      <label className="text-xs font-bold text-slate-700 block mb-1">Available Cash</label>
+                      <div className="text-lg font-semibold text-teal-700 tabular-nums">
+                        ₹{Number(growwMargins?.clear_cash ?? growwMargins?.net_margin_used ?? 0).toLocaleString('en-IN')}
+                      </div>
+                    </div>
+                    <div className="bg-white p-3 rounded-xl border border-slate-200">
+                      <label className="text-xs font-bold text-slate-700 block mb-1">Summary</label>
+                      <div className="text-xs text-slate-900 tabular-nums">Holdings: {growwHoldings.length} · Positions: {growwPositions.length} · Orders: {growwOrders.length}</div>
+                    </div>
+                  </div>
+                  {growwOrders.length > 0 && (
+                    <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-1 max-h-40 overflow-y-auto">
+                      {growwOrders.map((o: any, i: number) => (
+                        <div key={i} className="flex justify-between items-center text-xs p-1.5 bg-slate-50 rounded-lg">
+                          <div>
+                            <span className="font-bold">{o.transaction_type}</span> {o.trading_symbol} · Qty {o.quantity} · <span className="text-slate-600">{o.order_status || o.status}</span>
+                          </div>
+                          {/^(OPEN|PENDING|NEW)$/i.test(String(o.order_status || o.status || '')) && o.groww_order_id && (
+                            <button
+                              type="button"
+                              onClick={() => handleCancelGrowwOrder(o.groww_order_id, o.segment || 'CASH')}
+                              className="px-2 py-1 text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg font-medium cursor-pointer"
+                            >Cancel</button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* DHAN */}
           {activeTab === 'dhan' && (
             <div className="space-y-4 animate-fadeIn">
@@ -1069,14 +1574,35 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   />
                 </div>
 
-                <div className="pt-2">
+                <div className="pt-2 flex flex-col sm:flex-row gap-2">
                   <button
                     onClick={saveDhanConfig}
-                    className="w-full bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-medium font-medium text-sm py-3 rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+                    disabled={vaultBusyBroker === 'dhan'}
+                    className="flex-1 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 disabled:opacity-60 text-white font-medium text-sm py-3 rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <ShieldCheck size={18} /> Save & Connect Dhan
                   </button>
+                  {(dhanAccessToken || dhanClientId || vaultMeta.dhan) && (
+                    <button
+                      type="button"
+                      onClick={() => clearBrokerVault(
+                        'dhan',
+                        ['dhan_client_id', 'dhan_access_token'],
+                        () => { setDhanClientId(''); setDhanAccessToken(''); setDhanFunds(null); setDhanHoldings([]); },
+                        'Dhan'
+                      )}
+                      disabled={vaultBusyBroker === 'dhan'}
+                      className="px-4 py-3 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-medium text-sm rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      Disconnect
+                    </button>
+                  )}
                 </div>
+                {vaultMeta.dhan && (
+                  <p className="text-[11px] text-emerald-700 flex items-center gap-1 tabular-nums">
+                    <ShieldCheck size={12} /> Server vault mein saved (AES-256-GCM): {new Date(vaultMeta.dhan).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+                  </p>
+                )}
               </div>
 
               {(dhanFunds || dhanHoldings.length > 0) && (
@@ -1546,15 +2072,35 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   </code>
                 </div>
 
-                <div className="pt-2">
+                <div className="pt-2 flex flex-col sm:flex-row gap-2">
                   <button
                     onClick={initiateKiteLogin}
-                    className="w-full bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-medium text-sm py-3 px-4 rounded-xl transition-colors shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+                    className="flex-1 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-medium text-sm py-3 px-4 rounded-xl transition-colors shadow-xs flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {kiteToken ? <RefreshCw size={18} /> : <LinkIcon size={18} />}
                     {kiteToken ? 'Reconnect Zerodha Account' : 'Connect to Kite API'}
                   </button>
+                  {(kiteToken || kiteApiKey || vaultMeta.zerodha) && (
+                    <button
+                      type="button"
+                      onClick={() => clearBrokerVault(
+                        'zerodha',
+                        ['kite_api_key', 'kite_api_secret', 'kite_access_token'],
+                        () => { setKiteApiKey(''); setKiteApiSecret(''); setKiteToken(''); setKiteFunds(null); setKiteHoldings([]); },
+                        'Zerodha Kite'
+                      )}
+                      disabled={vaultBusyBroker === 'zerodha'}
+                      className="px-4 py-3 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-medium text-sm rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      Disconnect
+                    </button>
+                  )}
                 </div>
+                {vaultMeta.zerodha && (
+                  <p className="text-[11px] text-emerald-700 flex items-center gap-1 tabular-nums">
+                    <ShieldCheck size={12} /> Server vault mein saved (AES-256-GCM): {new Date(vaultMeta.zerodha).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+                  </p>
+                )}
               </div>
 
               {kiteToken && (
@@ -1674,14 +2220,40 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   />
                 </div>
 
-                <div className="pt-2">
+                <div className="pt-2 flex flex-col sm:flex-row gap-2">
                   <button
                     onClick={handleSaveBinanceKeys}
-                    className="w-full bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-medium text-sm py-3 rounded-xl shadow-xs transition-colors shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+                    disabled={binanceLoading || vaultBusyBroker === 'binance'}
+                    className="flex-1 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 disabled:opacity-60 text-white font-medium text-sm py-3 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <ShieldCheck size={18} /> Save & Connect Binance
                   </button>
+                  {(binanceApiKey || binanceApiSecret || vaultMeta.binance) && (
+                    <button
+                      type="button"
+                      onClick={() => clearBrokerVault(
+                        'binance',
+                        ['binance_api_key', 'binance_api_secret'],
+                        () => { setBinanceApiKey(''); setBinanceApiSecret(''); setBinanceFunds([]); setBinanceError(''); },
+                        'Binance'
+                      )}
+                      disabled={vaultBusyBroker === 'binance'}
+                      className="px-4 py-3 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-medium text-sm rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      Disconnect
+                    </button>
+                  )}
                 </div>
+                {vaultMeta.binance && (
+                  <p className="text-[11px] text-emerald-700 flex items-center gap-1 tabular-nums">
+                    <ShieldCheck size={12} /> Server vault mein saved (AES-256-GCM): {new Date(vaultMeta.binance).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+                  </p>
+                )}
+                {binanceError && (
+                  <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                    {binanceError}
+                  </p>
+                )}
               </div>
 
               {(binanceFunds.length > 0) && (

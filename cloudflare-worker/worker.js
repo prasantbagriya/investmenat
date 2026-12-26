@@ -1,5 +1,7 @@
 import { handleUpstoxRequest } from './upstoxRoutes.js';
 import { handleAngelRequest } from './angelRoutes.js';
+import { handleBinanceRequest } from './binanceRoutes.js';
+import { handleGrowwRequest } from './growwRoutes.js';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -51,6 +53,12 @@ export default {
     }
     if (path.startsWith('/api/angel/')) {
       return handleAngelRequest(request, url, env);
+    }
+    if (path.startsWith('/api/binance/')) {
+      return handleBinanceRequest(request, url, env);
+    }
+    if (path.startsWith('/api/groww/')) {
+      return handleGrowwRequest(request, url, env);
     }
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });

@@ -1915,6 +1915,89 @@ export default {
         return jsonResCors({ ok: false, error: 'Method not allowed' }, 405, cors);
       }
 
+      if (path === '/api/broker/vault' && request.method === 'GET') {
+        const auth = await checkAdminAuth(request, env);
+        if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
+        await ensureBrokerVaultSchema(env);
+        const rows = await env.DB.prepare('SELECT broker, updated_at FROM broker_tokens').all();
+        const brokers = {};
+        for (const row of rows?.results || []) {
+          brokers[row.broker] = { saved: true, updatedAt: Number(row.updated_at) || null };
+        }
+        return jsonResCors({ ok: true, brokers }, 200, cors);
+      }
+
+      if (path.startsWith('/api/broker/vault/')) {
+        const auth = await checkAdminAuth(request, env);
+        if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
+        if (!String(env?.ADMIN_TOKEN || '').trim()) {
+          return jsonResCors({ ok: false, error: 'Vault secret not configured on Worker' }, 503, cors);
+        }
+        const broker = path.slice('/api/broker/vault/'.length).trim().toLowerCase();
+        const ALLOWED_VAULT_BROKERS = new Set(['upstox', 'angel', 'dhan', 'zerodha', 'binance', 'groww']);
+        if (!ALLOWED_VAULT_BROKERS.has(broker)) {
+          return jsonResCors({ ok: false, error: 'Unsupported broker vault key' }, 400, cors);
+        }
+        await ensureBrokerVaultSchema(env);
+        if (request.method === 'GET') {
+          const row = await env.DB.prepare('SELECT enc_token, iv, updated_at FROM broker_tokens WHERE broker = ?').bind(broker).first();
+          if (!row?.enc_token || !row?.iv) {
+            return jsonResCors({ ok: true, broker, hasToken: false, data: null, updatedAt: null }, 200, cors);
+          }
+          try {
+            const raw = await decryptVaultToken(env, row.enc_token, row.iv);
+            let data;
+            try { data = JSON.parse(raw); } catch { data = broker === 'upstox' ? { token: raw } : null; }
+            return jsonResCors({ ok: true, broker, hasToken: Boolean(data), data, updatedAt: Number(row.updated_at) || null }, 200, cors);
+          } catch {
+            return jsonResCors({ ok: false, error: 'Failed to decrypt stored broker credentials — re-save' }, 500, cors);
+          }
+        }
+        if (request.method === 'POST') {
+          const rawText = await request.text();
+          if (rawText.length > 4096) return jsonResCors({ ok: false, error: 'Payload too large' }, 413, cors);
+          let body = null;
+          try { body = JSON.parse(rawText); } catch { return jsonResCors({ ok: false, error: 'Invalid JSON' }, 400, cors); }
+          if (!body || typeof body !== 'object' || Array.isArray(body)) {
+            return jsonResCors({ ok: false, error: 'Invalid credentials object' }, 400, cors);
+          }
+          // Strictly strip forbidden sensitive ephemeral fields (MPIN, password, TOTP)
+          const ALLOWED_FIELDS = {
+            upstox: ['token', 'apiKey', 'apiSecret'],
+            angel: ['jwtToken', 'apiKey', 'clientCode'],
+            dhan: ['clientId', 'accessToken'],
+            zerodha: ['apiKey', 'apiSecret', 'accessToken'],
+            binance: ['apiKey', 'apiSecret'],
+            groww: ['accessToken', 'apiKey', 'apiSecret'],
+          };
+          const clean = {};
+          for (const f of ALLOWED_FIELDS[broker]) {
+            const v = String(body[f] ?? '').trim();
+            if (v) {
+              if (v.length > 2048 || /[\r\n]/.test(v)) {
+                return jsonResCors({ ok: false, error: `Invalid field format: ${f}` }, 400, cors);
+              }
+              clean[f] = v;
+            }
+          }
+          if (!Object.keys(clean).length) {
+            return jsonResCors({ ok: false, error: 'No valid credential fields provided' }, 400, cors);
+          }
+          const { encToken, iv } = await encryptVaultToken(env, JSON.stringify(clean));
+          const nowMs = Date.now();
+          await env.DB.prepare(
+            `INSERT INTO broker_tokens (broker, enc_token, iv, updated_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT(broker) DO UPDATE SET enc_token=excluded.enc_token, iv=excluded.iv, updated_at=excluded.updated_at`
+          ).bind(broker, encToken, iv, nowMs).run();
+          return jsonResCors({ ok: true, broker, saved: true, updatedAt: nowMs }, 200, cors);
+        }
+        if (request.method === 'DELETE') {
+          await env.DB.prepare('DELETE FROM broker_tokens WHERE broker = ?').bind(broker).run();
+          return jsonResCors({ ok: true, broker, cleared: true }, 200, cors);
+        }
+        return jsonResCors({ ok: false, error: 'Method not allowed' }, 405, cors);
+      }
+
       if (path.startsWith('/api/alerts')) {
         const auth = await checkAdminAuth(request, env);
         if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);

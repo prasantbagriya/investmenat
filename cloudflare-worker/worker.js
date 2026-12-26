@@ -1,4 +1,5 @@
 import { handleUpstoxRequest } from './upstoxRoutes.js';
+import { handleAngelRequest } from './angelRoutes.js';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -47,6 +48,9 @@ export default {
     const path = url.pathname;
     if (path.startsWith('/api/upstox/')) {
       return handleUpstoxRequest(request, url, env);
+    }
+    if (path.startsWith('/api/angel/')) {
+      return handleAngelRequest(request, url, env);
     }
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });

@@ -47,12 +47,16 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   // Angel One State
   const [angelApiKey, setAngelApiKey] = useState(localStorage.getItem('angel_api_key') || '');
   const [angelClientCode, setAngelClientCode] = useState(localStorage.getItem('angel_client_code') || '');
-  const [angelPin, setAngelPin] = useState(localStorage.getItem('angel_pin') || '');
+  const [angelPin, setAngelPin] = useState('');
   const [angelTotp, setAngelTotp] = useState('');
   const [angelToken, setAngelToken] = useState(localStorage.getItem('angel_access_token') || '');
   const [angelFunds, setAngelFunds] = useState<any>(null);
   const [angelHoldings, setAngelHoldings] = useState<any[]>([]);
   const [angelLoading, setAngelLoading] = useState(false);
+  const [angelProxyLive, setAngelProxyLive] = useState<boolean | null>(null);
+  const [angelSessionOk, setAngelSessionOk] = useState<boolean | null>(null);
+  const [angelVaultSavedAt, setAngelVaultSavedAt] = useState<number | null>(null);
+  const [angelVaultBusy, setAngelVaultBusy] = useState(false);
 
   // Zerodha Kite State
   const [kiteApiKey, setKiteApiKey] = useState(localStorage.getItem('kite_api_key') || '');
@@ -63,13 +67,12 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   const [kiteHoldings, setKiteHoldings] = useState<any[]>([]);
   const [kiteLoading, setKiteLoading] = useState(false);
 
-  // SmartAPI App / Feed States
-  const [smartAppName, setSmartAppName] = useState(localStorage.getItem('smartAppName') || 'prasant bagriya');
-  const [smartRedirectUrl, setSmartRedirectUrl] = useState(localStorage.getItem('smartRedirectUrl') || 'https://prasantbagriya.online/');
+  // SmartAPI App Registry States (defaults are intentionally blank — no fake placeholders)
+  const [smartAppName, setSmartAppName] = useState(localStorage.getItem('smartAppName') || '');
+  const [smartRedirectUrl, setSmartRedirectUrl] = useState(localStorage.getItem('smartRedirectUrl') || (typeof window !== 'undefined' ? `${window.location.origin}/` : ''));
   const [smartPostbackUrl, setSmartPostbackUrl] = useState(localStorage.getItem('smartPostbackUrl') || '-');
-  const [smartPrimaryIp, setSmartPrimaryIp] = useState(localStorage.getItem('smartPrimaryIp') || '47.15.92.237');
+  const [smartPrimaryIp, setSmartPrimaryIp] = useState(localStorage.getItem('smartPrimaryIp') || '');
   const [smartSecondaryIp, setSmartSecondaryIp] = useState(localStorage.getItem('smartSecondaryIp') || '-');
-  const [smartIsActive, setSmartIsActive] = useState(false);
   const [feedLogs, setFeedLogs] = useState<string[]>([]);
   const [isSavingApi, setIsSavingApi] = useState(false);
   const [isFormExpanded, setIsFormExpanded] = useState(false);
@@ -388,7 +391,113 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     // Data will re-fetch automatically via useEffect
   };
 
-  // -- ANGEL ONE DATA FETCHING --
+  // -- ANGEL ONE DATA FETCHING & ENCRYPTED VAULT --
+  useEffect(() => {
+    // Scrub any legacy plaintext MPIN previously stored in browser localStorage
+    try { localStorage.removeItem('angel_pin'); } catch {}
+    let cancelled = false;
+    fetch(`${MARKET_PROXY_URL}/api/angel/status`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled) setAngelProxyLive(Boolean(d?.proxyLive));
+      })
+      .catch(() => {
+        if (!cancelled) setAngelProxyLive(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const headers = await getOwnerVaultHeaders();
+      if (!headers || cancelled) return;
+      try {
+        const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/angel-token`, {
+          method: 'GET',
+          headers,
+          cache: 'no-store',
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json().catch(() => null);
+        if (!data?.ok || !data?.hasToken || cancelled) return;
+        setAngelVaultSavedAt(Number(data.updatedAt) || null);
+        const existingLocal = (localStorage.getItem('angel_access_token') || '').trim();
+        if (!existingLocal && typeof data.jwtToken === 'string' && data.jwtToken.trim().length >= 20) {
+          const jt = data.jwtToken.trim();
+          const ak = String(data.apiKey || '').trim();
+          const cc = String(data.clientCode || '').trim();
+          localStorage.setItem('angel_access_token', jt);
+          setAngelToken(jt);
+          if (ak) { localStorage.setItem('angel_api_key', ak); setAngelApiKey(ak); }
+          if (cc) { localStorage.setItem('angel_client_code', cc); setAngelClientCode(cc); }
+        }
+      } catch {
+        // Ignore transient vault fetch failures
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user?.uid, user?.email]);
+
+  const syncAngelSessionToServer = async (jwtToken: string, apiKey: string, clientCode: string): Promise<boolean> => {
+    const headers = await getOwnerVaultHeaders();
+    if (!headers) return false;
+    setAngelVaultBusy(true);
+    try {
+      const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/angel-token`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jwtToken, apiKey, clientCode }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.saved) {
+        setAngelVaultSavedAt(Number(data.updatedAt) || Date.now());
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      setAngelVaultBusy(false);
+    }
+  };
+
+  const clearAngelSessionEverywhere = async () => {
+    setAngelVaultBusy(true);
+    let serverCleared = false;
+    try {
+      const headers = await getOwnerVaultHeaders();
+      if (headers) {
+        const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/angel-token`, {
+          method: 'DELETE',
+          headers,
+        });
+        serverCleared = res.ok;
+      }
+    } catch {
+      // Always clear local browser state even if network fails
+    } finally {
+      try {
+        localStorage.removeItem('angel_access_token');
+        localStorage.removeItem('angel_pin');
+      } catch {}
+      setAngelToken('');
+      setAngelPin('');
+      setAngelTotp('');
+      setAngelFunds(null);
+      setAngelHoldings([]);
+      setAngelSessionOk(null);
+      if (serverCleared) setAngelVaultSavedAt(null);
+      setFeedLogs([`[${new Date().toLocaleTimeString()}] Disconnected. Browser${serverCleared ? ' aur server vault' : ''} se session hata diya gaya.`]);
+      setAngelVaultBusy(false);
+      toast.success(
+        serverCleared
+          ? 'Angel One session browser aur server vault dono se hata diya gaya.'
+          : 'Angel One session is browser se hata diya gaya (server vault clear karne ke liye owner login check karein).'
+      );
+    }
+  };
+
   useEffect(() => {
     if (angelToken && angelApiKey) {
       fetchAngelData();
@@ -396,16 +505,44 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   }, [angelToken, angelApiKey]);
 
   const fetchAngelData = async () => {
+    if (!angelToken || !angelApiKey) {
+      setAngelSessionOk(false);
+      setFeedLogs([`[${new Date().toLocaleTimeString()}] Not logged in. API Key, Client Code, MPIN aur fresh TOTP se login karein.`]);
+      return;
+    }
     setAngelLoading(true);
+    const ts = () => new Date().toLocaleTimeString();
     try {
       const [fundsRes, holdingsRes] = await Promise.all([
         proxyFetch('/api/angel/funds', { headers: { 'Authorization': `Bearer ${angelToken}`, 'X-PrivateKey': angelApiKey } }),
         proxyFetch('/api/angel/holdings', { headers: { 'Authorization': `Bearer ${angelToken}`, 'X-PrivateKey': angelApiKey } })
       ]);
-      if (fundsRes.ok) setAngelFunds((await fundsRes.json()).data);
-      if (holdingsRes.ok) setAngelHoldings((await holdingsRes.json()).data || []);
-    } catch (err) {
-      console.error(err);
+      const fundsJson = await fundsRes.json().catch(() => ({}));
+      const holdingsJson = await holdingsRes.json().catch(() => ({}));
+      const fundsOk = fundsRes.ok && fundsJson?.status !== false;
+      const holdingsOk = holdingsRes.ok && holdingsJson?.status !== false;
+      if (fundsOk) setAngelFunds(fundsJson.data || null);
+      if (holdingsOk) setAngelHoldings(Array.isArray(holdingsJson.data) ? holdingsJson.data : []);
+      const ok = fundsOk || holdingsOk;
+      setAngelSessionOk(ok);
+      if (ok) {
+        setFeedLogs([
+          `[${ts()}] Cloud REST check OK`,
+          `[${ts()}] Funds HTTP ${fundsRes.status}${fundsOk ? ' (ok)' : `: ${fundsJson?.message || 'error'}`}`,
+          `[${ts()}] Holdings HTTP ${holdingsRes.status}${holdingsOk ? ` (${Array.isArray(holdingsJson.data) ? holdingsJson.data.length : 0} items)` : `: ${holdingsJson?.message || 'error'}`}`,
+        ]);
+      } else {
+        setAngelFunds(null);
+        setAngelHoldings([]);
+        const errMsg = fundsJson?.message || holdingsJson?.message || `HTTP ${fundsRes.status}`;
+        setFeedLogs([
+          `[${ts()}] Session invalid/expired: ${errMsg}`,
+          `[${ts()}] Fresh 6-digit TOTP ke saath dubara Login karein.`,
+        ]);
+      }
+    } catch (err: any) {
+      setAngelSessionOk(false);
+      setFeedLogs([`[${ts()}] Request failed: ${err?.message || 'Network error'}`]);
     } finally {
       setAngelLoading(false);
     }
@@ -529,81 +666,55 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     }
   };
 
-  useEffect(() => {
-    if (!smartIsActive) {
-      setFeedLogs([]);
-      return;
-    }
-    setFeedLogs([
-      `[${new Date().toLocaleTimeString()}] 🚀 Initiating Angel One SmartAPI connection...`,
-      `[${new Date().toLocaleTimeString()}] 🔒 Validating Client ID: ${angelClientCode || 'Not Configured'}`,
-      `[${new Date().toLocaleTimeString()}] 🔑 API Key configured: ${angelApiKey ? `${angelApiKey.slice(0, 4)}••••` : 'Not Configured'} on authorized IP: ${smartPrimaryIp}`,
-      `[${new Date().toLocaleTimeString()}] ✅ Connected. Live prices are now syncing.`
-    ]);
-  }, [smartIsActive, angelClientCode, smartPrimaryIp, angelApiKey]);
-
   const handleAngelLogin = async () => {
-    if (!angelApiKey || !angelClientCode || !angelPin || !angelTotp) {
+    const cleanKey = angelApiKey.trim();
+    const cleanCode = angelClientCode.trim();
+    const cleanTotp = angelTotp.trim();
+    if (!cleanKey || !cleanCode || !angelPin || !cleanTotp) {
       toast.error("Please fill all Angel One fields including TOTP.");
       return;
     }
     setAngelLoading(true);
     try {
-      let data: any = null;
-      let ok = false;
-      try {
-        const res = await proxyFetch('/api/angel/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            clientcode: angelClientCode,
-            password: angelPin,
-            totp: angelTotp,
-            api_key: angelApiKey
-          })
-        });
-        ok = res.ok;
-        data = await res.json();
-      } catch {
-        // fall back to direct browser CORS login on Firebase Hosting
+      const res = await proxyFetch('/api/angel/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientcode: cleanCode,
+          password: angelPin,
+          totp: cleanTotp,
+          api_key: cleanKey
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.status === false || !data?.data?.jwtToken) {
+        throw new Error(data?.message || data?.error || `Angel One login failed (HTTP ${res.status})`);
       }
 
-      if (!ok || !data?.data?.jwtToken) {
-        const directRes = await fetch('https://apiconnect.angelbroking.com/rest/auth/angelbroking/user/v1/loginByPassword', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-PrivateKey': angelApiKey,
-            'X-UserType': 'USER',
-            'X-SourceID': 'WEB',
-            'X-ClientLocalIP': '127.0.0.1',
-            'X-ClientPublicIP': '127.0.0.1',
-            'X-MACAddress': '00-00-00-00-00-00',
-          },
-          body: JSON.stringify({
-            clientcode: angelClientCode,
-            password: angelPin,
-            totp: angelTotp,
-          })
-        });
-        ok = directRes.ok;
-        data = await directRes.json();
-      }
+      const jwt = String(data.data.jwtToken).trim();
+      setAngelToken(jwt);
+      setAngelApiKey(cleanKey);
+      setAngelClientCode(cleanCode);
+      setAngelPin('');
+      setAngelTotp('');
+      localStorage.setItem('angel_access_token', jwt);
+      localStorage.setItem('angel_api_key', cleanKey);
+      localStorage.setItem('angel_client_code', cleanCode);
+      localStorage.removeItem('angel_pin'); // Never persist MPIN in plaintext localStorage
 
-      if (!ok || data.status === false || !data.data?.jwtToken) {
-        throw new Error(data?.message || data?.error || 'Angel One login failed');
-      }
-      
-      if (data.data?.jwtToken) {
-        setAngelToken(data.data.jwtToken);
-        localStorage.setItem('angel_access_token', data.data.jwtToken);
-        localStorage.setItem('angel_api_key', angelApiKey);
-        localStorage.setItem('angel_client_code', angelClientCode);
-        localStorage.setItem('angel_pin', angelPin); // Usually insecure to save PIN, but ok for demo
-        toast.success('Angel One connected!');
-      }
+      const synced = await syncAngelSessionToServer(jwt, cleanKey, cleanCode);
+      setFeedLogs([
+        `[${new Date().toLocaleTimeString()}] Login successful via cloud REST proxy.`,
+        `[${new Date().toLocaleTimeString()}] ${synced ? 'Session encrypted server vault (AES-256-GCM) mein save ho gaya.' : 'Session is browser mein saved (server vault sync ke liye Google login karein).'}`,
+      ]);
+      toast.success(
+        synced
+          ? 'Angel One connected & encrypted server vault mein save ho gaya (MPIN save nahi hota).'
+          : 'Angel One connected locally (server vault sync ke liye owner Google login karein).'
+      );
     } catch (err: any) {
+      setAngelSessionOk(false);
+      setFeedLogs([`[${new Date().toLocaleTimeString()}] Login failed: ${err?.message || 'Unknown error'}`]);
       toast.error(err.message || 'Angel One login failed');
     } finally {
       setAngelLoading(false);
@@ -1021,12 +1132,34 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
           {/* ANGEL ONE */}
           {activeTab === 'angel' && (
             <div className="space-y-4 animate-fadeIn">
-              <div className="flex justify-between items-start">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
                 <div>
                   <h3 className="text-lg font-semibold text-orange-900 flex items-center gap-2">
                     Angel SmartAPI
                   </h3>
-                  <p className="text-xs text-slate-900">Requires API Key, Client Code, and TOTP. Note: Token expires daily for security. Reconnect if data stops.</p>
+                  <p className="text-xs text-slate-700 leading-relaxed">
+                    Cloud REST proxy se login, funds aur holdings sync hote hain. Login ke baad session JWT encrypted server vault mein save hota hai (PC + phone sync). MPIN kabhi save nahi hota. Note: JWT daily expire hota hai (fresh TOTP required) aur order APIs ke liye SmartAPI portal par real Static IP whitelist chahiye.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {angelProxyLive && (
+                    <span className="bg-slate-100 text-slate-800 text-xs font-medium px-2.5 py-1 rounded-lg flex items-center gap-1 border border-slate-200 whitespace-nowrap">
+                      <ShieldCheck size={12} className="text-emerald-600" /> Cloud REST Proxy Live
+                    </span>
+                  )}
+                  {angelSessionOk === true ? (
+                    <span className="bg-emerald-50 text-emerald-700 text-xs font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1 border border-emerald-200 whitespace-nowrap">
+                      <CheckCircle2 size={12} /> Session Active
+                    </span>
+                  ) : angelSessionOk === false ? (
+                    <span className="bg-rose-50 text-rose-700 text-xs font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1 border border-rose-200 whitespace-nowrap">
+                      <AlertCircle size={12} /> Session Expired
+                    </span>
+                  ) : (
+                    <span className="bg-amber-50 text-amber-700 text-xs font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1 border border-amber-200 whitespace-nowrap">
+                      <AlertCircle size={12} /> Not Logged In
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1074,16 +1207,31 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                   />
                 </div>
 
-                <div className="pt-2">
+                <div className="pt-2 flex flex-col sm:flex-row gap-2">
                   <button
                     onClick={handleAngelLogin}
-                    disabled={angelLoading}
-                    className="w-full bg-orange-600 hover:bg-orange-700 text-white font-medium text-sm py-3 rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    disabled={angelLoading || angelVaultBusy}
+                    className="flex-1 bg-orange-600 hover:bg-orange-700 text-white font-medium text-sm py-3 rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     {angelLoading ? <RefreshCw size={18} className="animate-spin" /> : <ShieldCheck size={18} />} 
                     {angelToken ? 'Reconnect Angel One' : 'Login to Angel One'}
                   </button>
+                  {(angelToken || angelVaultSavedAt) && (
+                    <button
+                      type="button"
+                      onClick={clearAngelSessionEverywhere}
+                      disabled={angelVaultBusy}
+                      className="px-4 py-3 bg-white hover:bg-rose-50 disabled:opacity-60 text-rose-700 border border-rose-200 font-medium text-sm rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      Disconnect
+                    </button>
+                  )}
                 </div>
+                {angelVaultSavedAt && (
+                  <p className="text-[11px] text-emerald-700 flex items-center gap-1 tabular-nums">
+                    <ShieldCheck size={12} /> Server vault mein saved (AES-256-GCM, no MPIN): {new Date(angelVaultSavedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+                  </p>
+                )}
               </div>
 
               {angelToken && (
@@ -1144,32 +1292,31 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                 </div>
               )}
 
-              {/* Angel One SmartAPI Real-time Connection Panel Moved from PortfolioTracker */}
-              <div className="bg-white rounded-lg border border-slate-200 p-2 shadow-sm space-y-2 mt-4">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-100 pb-1 gap-1">
+              {/* Honest Angel One SmartAPI Status & Optional App Registry */}
+              <div className="bg-white rounded-lg border border-slate-200 p-3 shadow-sm space-y-3 mt-4">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-100 pb-2 gap-2">
                   <div>
-                    <div className="flex items-center gap-1">
-                      <span className={`w-2.5 h-2.5 rounded-full ${smartIsActive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-350'}`} />
-                      <h3 className="font-bold text-sm text-slate-950 font-display">My Smart API & Apps (Angel One)</h3>
+                    <div className="flex items-center gap-2">
+                      <span className={`w-2 h-2 rounded-full ${angelSessionOk === true ? 'bg-emerald-500' : angelSessionOk === false ? 'bg-rose-500' : 'bg-slate-400'}`} />
+                      <h3 className="font-semibold text-sm text-slate-950 font-display">SmartAPI Status & App Notes (Angel One)</h3>
                     </div>
-                    <p className="text-xs text-slate-900 mt-0.5">Algo trading feeds & real-time tick integration. Static IP can be updated once a week.</p>
+                    <p className="text-xs text-slate-600 mt-0.5">Browser WebSocket tick stream connected nahi hai. Charts ke liye Upstox 1-Yr Analytics proxy live hai; Angel One REST APIs (funds/holdings/orders) yahan se verify hoti hain.</p>
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
+                      type="button"
                       onClick={() => setIsFormExpanded(!isFormExpanded)}
-                      className="px-1 py-1.5 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-900 rounded-xl transition-colors cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-900 rounded-xl transition-colors cursor-pointer"
                     >
-                      {isFormExpanded ? 'Close Form' : 'Configure Credentials'}
+                      {isFormExpanded ? 'Close Notes' : 'App Registry Notes'}
                     </button>
                     <button
-                      onClick={() => setSmartIsActive(!smartIsActive)}
-                      className={`px-1.5 py-1.5 text-xs font-medium rounded-xl transition-all cursor-pointer ${
-                        smartIsActive 
-                          ? 'bg-slate-800 hover:bg-slate-700 text-white' 
-                          : 'bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-medium'
-                      }`}
+                      type="button"
+                      onClick={fetchAngelData}
+                      disabled={angelLoading}
+                      className="px-3 py-1.5 text-xs font-medium rounded-xl transition-colors cursor-pointer bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white"
                     >
-                      {smartIsActive ? 'Stop Stream' : 'Live WebSocket Stream'}
+                      {angelLoading ? 'Checking...' : 'Check Account Status'}
                     </button>
                   </div>
                 </div>
@@ -1284,14 +1431,18 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                         </thead>
                         <tbody className="divide-y divide-slate-100 ">
                           <tr className="hover:bg-slate-50/30 text-slate-900">
-                            <td className="p-1 font-bold text-slate-950">{smartAppName || 'prasant bagriya'}</td>
-                            <td className="p-1 max-w-[120px] truncate" title={smartRedirectUrl || 'https://prasantbagriya.online/'}>
-                              <a href={smartRedirectUrl || 'https://prasantbagriya.online/'} target="_blank" rel="noreferrer" className="text-blue-500 hover:underline font-mono tabular-nums truncate block">
-                                {smartRedirectUrl || 'https://prasantbagriya.online/'}
-                              </a>
+                            <td className="p-1 font-bold text-slate-950">{smartAppName || 'Not set'}</td>
+                            <td className="p-1 max-w-[120px] truncate" title={smartRedirectUrl || ''}>
+                              {smartRedirectUrl ? (
+                                <a href={smartRedirectUrl} target="_blank" rel="noreferrer" className="text-blue-500 hover:underline font-mono tabular-nums truncate block">
+                                  {smartRedirectUrl}
+                                </a>
+                              ) : (
+                                <span className="text-slate-500">Not set</span>
+                              )}
                             </td>
                             <td className="p-1 font-mono tabular-nums text-slate-900">{smartPostbackUrl || '-'}</td>
-                            <td className="p-1 font-mono tabular-nums text-slate-900">{smartPrimaryIp || '47.15.92.237'}</td>
+                            <td className="p-1 font-mono tabular-nums text-slate-900">{smartPrimaryIp || 'Not set'}</td>
                             <td className="p-1 font-mono tabular-nums text-slate-900">{smartSecondaryIp || '-'}</td>
                             <td className="p-1 text-right font-bold">
                               <div className="flex justify-end gap-1 text-indigo-650">
@@ -1320,21 +1471,23 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                     </div>
                   </div>
 
-                  <div className="bg-slate-950 text-zinc-300 font-mono tabular-nums rounded-xl p-1 text-xs flex flex-col justify-between max-h-[140px] overflow-hidden h-[180px] lg:h-auto min-h-[140px]">
-                    <div className="flex justify-between items-center border-b border-zinc-800 pb-1.5 text-zinc-500 ">
+                  <div className="bg-slate-950 text-zinc-300 font-mono tabular-nums rounded-xl p-2.5 text-xs flex flex-col justify-between max-h-[160px] overflow-hidden min-h-[140px]">
+                    <div className="flex justify-between items-center border-b border-zinc-800 pb-1.5 text-zinc-400">
                       <span className="flex items-center gap-1.5">
-                        <span className={`w-1.5 h-1.5 rounded-full ${smartIsActive ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-700'}`} />
-                        SMARTAPI TICK CONSOLE
+                        <span className={`w-1.5 h-1.5 rounded-full ${angelSessionOk === true ? 'bg-emerald-500' : angelSessionOk === false ? 'bg-rose-500' : 'bg-zinc-600'}`} />
+                        REST API STATUS LOG
                       </span>
-                      <span className="text-xs font-mono tabular-nums">{smartIsActive ? 'CONNECTED' : 'STANDBY'}</span>
+                      <span className="text-xs font-mono tabular-nums">
+                        {angelSessionOk === true ? 'SESSION OK' : angelSessionOk === false ? 'EXPIRED / ERROR' : 'NOT LOGGED IN'}
+                      </span>
                     </div>
                     
-                    <div className="flex-1 overflow-y-auto space-y-1 py-1 scrollbar-thin select-none">
+                    <div className="flex-1 overflow-y-auto space-y-1 py-1.5 scrollbar-thin">
                       {feedLogs.length === 0 ? (
-                        <p className="text-zinc-500 italic text-center pt-1 ">No stream active. Turn on raw feed connection above to view live quote packets.</p>
+                        <p className="text-zinc-500 italic text-center pt-3">No REST check yet. Login karein ya "Check Account Status" dabayein.</p>
                       ) : (
                         feedLogs.map((log, idx) => (
-                          <p key={idx} className="truncate select-all leading-tight">{log}</p>
+                          <p key={idx} className="break-words select-all leading-tight">{log}</p>
                         ))
                       )}
                     </div>

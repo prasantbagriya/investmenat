@@ -1857,6 +1857,64 @@ export default {
         return jsonResCors({ ok: false, error: 'Method not allowed' }, 405, cors);
       }
 
+      if (path === '/api/broker/angel-token') {
+        const auth = await checkAdminAuth(request, env);
+        if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
+        if (!String(env?.ADMIN_TOKEN || '').trim()) {
+          return jsonResCors({ ok: false, error: 'Vault secret not configured on Worker' }, 503, cors);
+        }
+        await ensureBrokerVaultSchema(env);
+        if (request.method === 'GET') {
+          const row = await env.DB.prepare('SELECT enc_token, iv, updated_at FROM broker_tokens WHERE broker = ?').bind('angel').first();
+          if (!row?.enc_token || !row?.iv) {
+            return jsonResCors({ ok: true, hasToken: false, jwtToken: '', apiKey: '', clientCode: '', updatedAt: null }, 200, cors);
+          }
+          try {
+            const raw = await decryptVaultToken(env, row.enc_token, row.iv);
+            const parsed = JSON.parse(raw);
+            return jsonResCors({
+              ok: true,
+              hasToken: Boolean(parsed?.jwtToken),
+              jwtToken: String(parsed?.jwtToken || ''),
+              apiKey: String(parsed?.apiKey || ''),
+              clientCode: String(parsed?.clientCode || ''),
+              updatedAt: Number(row.updated_at) || null,
+            }, 200, cors);
+          } catch {
+            return jsonResCors({ ok: false, error: 'Failed to decrypt stored Angel session — reconnect with TOTP' }, 500, cors);
+          }
+        }
+        if (request.method === 'POST') {
+          const rawText = await request.text();
+          if (rawText.length > 4096) return jsonResCors({ ok: false, error: 'Payload too large' }, 413, cors);
+          let body = null;
+          try { body = JSON.parse(rawText); } catch { return jsonResCors({ ok: false, error: 'Invalid JSON' }, 400, cors); }
+          const jwtToken = String(body?.jwtToken || '').trim();
+          const apiKey = String(body?.apiKey || '').trim();
+          const clientCode = String(body?.clientCode || '').trim();
+          if (!jwtToken || jwtToken.length < 20 || jwtToken.length > 2048 || /\s/.test(jwtToken)) {
+            return jsonResCors({ ok: false, error: 'Invalid Angel One JWT token format' }, 400, cors);
+          }
+          if (!apiKey || apiKey.length < 4 || apiKey.length > 64 || /\s/.test(apiKey) || clientCode.length > 32) {
+            return jsonResCors({ ok: false, error: 'Invalid Angel One API key or client code format' }, 400, cors);
+          }
+          // Explicitly never store MPIN/password or TOTP in vault
+          const payload = JSON.stringify({ jwtToken, apiKey, clientCode });
+          const { encToken, iv } = await encryptVaultToken(env, payload);
+          const nowMs = Date.now();
+          await env.DB.prepare(
+            `INSERT INTO broker_tokens (broker, enc_token, iv, updated_at) VALUES ('angel', ?, ?, ?)
+             ON CONFLICT(broker) DO UPDATE SET enc_token=excluded.enc_token, iv=excluded.iv, updated_at=excluded.updated_at`
+          ).bind(encToken, iv, nowMs).run();
+          return jsonResCors({ ok: true, saved: true, updatedAt: nowMs }, 200, cors);
+        }
+        if (request.method === 'DELETE') {
+          await env.DB.prepare("DELETE FROM broker_tokens WHERE broker = 'angel'").run();
+          return jsonResCors({ ok: true, cleared: true }, 200, cors);
+        }
+        return jsonResCors({ ok: false, error: 'Method not allowed' }, 405, cors);
+      }
+
       if (path.startsWith('/api/alerts')) {
         const auth = await checkAdminAuth(request, env);
         if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);

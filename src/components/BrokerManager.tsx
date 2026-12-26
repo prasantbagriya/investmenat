@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Building2, Key, Link as LinkIcon, CheckCircle2, AlertCircle, 
-  RefreshCw, TrendingUp, BarChart3, ShieldCheck
+  RefreshCw, TrendingUp, BarChart3, ShieldCheck, Eye, EyeOff, Copy
 } from 'lucide-react';
 import InfoTooltip from './InfoTooltip';
 import { proxyFetch } from '../utils/proxyFetch';
@@ -19,6 +19,8 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   // Upstox State
   const [upstoxApiKey, setUpstoxApiKey] = useState(localStorage.getItem('upstox_api_key') || '');
   const [upstoxApiSecret, setUpstoxApiSecret] = useState(localStorage.getItem('upstox_api_secret') || '');
+  const [showUpstoxKey, setShowUpstoxKey] = useState(false);
+  const [showUpstoxSecret, setShowUpstoxSecret] = useState(false);
   const [upstoxToken, setUpstoxToken] = useState(localStorage.getItem('upstox_access_token') || '');
   const [upstoxProfile, setUpstoxProfile] = useState<any>(null);
   const [upstoxFunds, setUpstoxFunds] = useState<any>(null);
@@ -560,29 +562,65 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
               <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
                 <div>
                   <label className="text-xs font-bold text-slate-900 block mb-1">API Key (Client ID)</label>
-                  <input
-                    type="password"
-                    value={upstoxApiKey}
-                    onChange={(e) => setUpstoxApiKey(e.target.value)}
-                    placeholder="Enter Upstox API Key"
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-indigo-400 font-mono tabular-nums"
-                  />
+                  <div className="relative flex items-center">
+                    <input
+                      type={showUpstoxKey ? 'text' : 'password'}
+                      value={upstoxApiKey}
+                      onChange={(e) => setUpstoxApiKey(e.target.value)}
+                      placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                      className="w-full pl-3 pr-10 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowUpstoxKey((v) => !v)}
+                      className="absolute right-2 p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
+                      title={showUpstoxKey ? 'Hide API Key' : 'Show API Key'}
+                    >
+                      {showUpstoxKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
+                  {upstoxApiKey.trim().length > 0 && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(upstoxApiKey.trim()) && (
+                    <p className="mt-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
+                      Ye 36-char Upstox API Key UUID nahi lag raha — check karein kahin API Secret, Client Code, Access Token ya extra space to paste nahi hua.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="text-xs font-bold text-slate-900 block mb-1">API Secret</label>
-                  <input
-                    type="password"
-                    value={upstoxApiSecret}
-                    onChange={(e) => setUpstoxApiSecret(e.target.value)}
-                    placeholder="Enter Upstox API Secret"
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-indigo-400 font-mono tabular-nums"
-                  />
+                  <div className="relative flex items-center">
+                    <input
+                      type={showUpstoxSecret ? 'text' : 'password'}
+                      value={upstoxApiSecret}
+                      onChange={(e) => setUpstoxApiSecret(e.target.value)}
+                      placeholder="Enter Upstox API Secret"
+                      className="w-full pl-3 pr-10 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-slate-400 font-mono tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowUpstoxSecret((v) => !v)}
+                      className="absolute right-2 p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
+                      title={showUpstoxSecret ? 'Hide API Secret' : 'Show API Secret'}
+                    >
+                      {showUpstoxSecret ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-900 block mb-1">Redirect URI (Configure in Upstox Portal)</label>
-                  <code className="block w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-xs text-slate-900 font-mono tabular-nums select-all">
-                    {redirectUri}
-                  </code>
+                  <label className="text-xs font-bold text-slate-900 block mb-1">Redirect URI (Configure exact in Upstox Portal)</label>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 min-w-0 truncate px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-xs text-slate-900 font-mono tabular-nums select-all">
+                      {redirectUri}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(redirectUri).then(() => toast.success('Redirect URI copied!')).catch(() => toast.error('Copy failed'));
+                      }}
+                      className="shrink-0 inline-flex items-center gap-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Copy size={13} /> Copy
+                    </button>
+                  </div>
                 </div>
 
                 <div className="pt-2 flex flex-col sm:flex-row gap-3 border-b border-slate-200 pb-4">

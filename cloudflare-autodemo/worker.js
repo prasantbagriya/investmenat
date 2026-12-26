@@ -1934,7 +1934,7 @@ export default {
           return jsonResCors({ ok: false, error: 'Vault secret not configured on Worker' }, 503, cors);
         }
         const broker = path.slice('/api/broker/vault/'.length).trim().toLowerCase();
-        const ALLOWED_VAULT_BROKERS = new Set(['upstox', 'angel', 'dhan', 'zerodha', 'binance', 'groww']);
+        const ALLOWED_VAULT_BROKERS = new Set(['upstox', 'angel', 'dhan', 'zerodha', 'binance', 'binance_web3', 'groww']);
         if (!ALLOWED_VAULT_BROKERS.has(broker)) {
           return jsonResCors({ ok: false, error: 'Unsupported broker vault key' }, 400, cors);
         }
@@ -1968,6 +1968,7 @@ export default {
             dhan: ['clientId', 'accessToken'],
             zerodha: ['apiKey', 'apiSecret', 'accessToken'],
             binance: ['apiKey', 'apiSecret'],
+            binance_web3: ['apiKey', 'apiSecret', 'walletAddress', 'chainId'],
             groww: ['accessToken', 'apiKey', 'apiSecret'],
           };
           const clean = {};

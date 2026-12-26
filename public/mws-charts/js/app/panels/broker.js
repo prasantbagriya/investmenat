@@ -23,7 +23,7 @@ const BROKERS = [
   { id: 'upstox', name: 'Upstox', tokenKey: 'upstox_access_token', note: '1-Yr Analytics market data live · Trading token expires 3:30 AM IST' },
   { id: 'groww', name: 'Groww Trade API', tokenKey: 'groww_access_token', note: 'Cloud REST proxy v1.0 · Token expires 6:00 AM IST' },
   { id: 'angel', name: 'Angel One', tokenKey: 'angel_access_token', note: 'Cloud REST proxy live · JWT expires daily (TOTP required)' },
-  { id: 'binance', name: 'Binance Spot', tokenKey: 'binance_api_key', note: 'Public charts & signed spot balances via cloud proxy' },
+  { id: 'binance', name: 'Binance (Spot / Web3)', tokenKey: 'binance_api_key', altTokenKey: 'binance_web3_api_key', note: 'Spot CEX + Web3 On-Chain API (web3.binance.com/build)' },
   { id: 'dhan', name: 'Dhan HQ', tokenKey: 'dhan_access_token', note: 'Vault synced · Manage funds/holdings on Broker API Center' },
   { id: 'zerodha', name: 'Zerodha Kite', tokenKey: 'kite_access_token', note: 'Vault synced · Manage funds/holdings on Broker API Center' },
 ];
@@ -163,8 +163,8 @@ export default {
 
     function updateInfoLine() {
       const meta = readVaultMeta();
-      const connectedCount = BROKERS.filter((b) => Boolean(readLs(b.tokenKey) || (b.id === 'upstox' && st.proxyStatus.upstox))).length;
-      const vaultCount = BROKERS.filter((b) => Boolean(meta[b.id])).length;
+      const connectedCount = BROKERS.filter((b) => Boolean(readLs(b.tokenKey) || (b.altTokenKey && readLs(b.altTokenKey)) || (b.id === 'upstox' && st.proxyStatus.upstox))).length;
+      const vaultCount = BROKERS.filter((b) => Boolean(meta[b.id] || (b.id === 'binance' && meta.binance_web3))).length;
       info.textContent = `${connectedCount}/6 active · ${vaultCount} synced in server vault`;
     }
 
@@ -190,8 +190,8 @@ export default {
       const meta = readVaultMeta();
       const grid = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;' });
       for (const b of BROKERS) {
-        const hasLocal = Boolean(readLs(b.tokenKey));
-        const hasVault = Boolean(meta[b.id]);
+        const hasLocal = Boolean(readLs(b.tokenKey) || (b.altTokenKey && readLs(b.altTokenKey)));
+        const hasVault = Boolean(meta[b.id] || (b.id === 'binance' && meta.binance_web3));
         const proxyOk = b.id === 'upstox' ? st.proxyStatus.upstox : b.id === 'groww' ? st.proxyStatus.groww : b.id === 'angel' ? st.proxyStatus.angel : null;
         const isLive = hasLocal || (b.id === 'upstox' && Boolean(proxyOk));
         const statusTxt = hasLocal ? 'Connected' : (b.id === 'upstox' && proxyOk) ? '1-Yr Data Live' : hasVault ? 'Vault Saved' : 'Not Connected';
@@ -370,10 +370,44 @@ export default {
     }
 
     async function renderBinance() {
+      const w3Key = readLs('binance_web3_api_key');
+      const w3Sec = readLs('binance_web3_api_secret');
       const apiKey = readLs('binance_api_key');
       const apiSecret = readLs('binance_api_secret');
+      if (w3Key && w3Sec) {
+        body.replaceChildren(h('div', { class: 'muted', text: 'Verifying Binance Web3 API...' }));
+        try {
+          const ep = '/api/v1/dex/balance/supported/chain';
+          const ts = new Date().toISOString();
+          const pre = `${ts}GET/build${ep}`;
+          const enc = new TextEncoder();
+          const k = await crypto.subtle.importKey('raw', enc.encode(w3Sec), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+          const sigBytes = new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(pre)));
+          let bin = ''; for (let i = 0; i < sigBytes.length; i++) bin += String.fromCharCode(sigBytes[i]);
+          const sign = btoa(bin);
+          const r = await safeFetchJson(`${CF_MARKET_PROXY}/api/binance-web3${ep}`, {
+            headers: { Accept: 'application/json', 'X-OC-APIKEY': w3Key, 'X-OC-TIMESTAMP': ts, 'X-OC-SIGN': sign, 'X-OC-RECV-WINDOW': '10000' },
+          });
+          if (!r.ok || (r.data && typeof r.data.code === 'number' && r.data.code !== 0)) {
+            body.replaceChildren(missingBox('binance', 'Binance Web3 Error', extractErr(r, `HTTP ${r.status}`)));
+            return;
+          }
+          const chains = Array.isArray(r.data?.data) ? r.data.data : [];
+          body.replaceChildren(
+            h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;' },
+              statCard('Mode', 'Web3 On-Chain', 'web3.binance.com/build'),
+              statCard('Supported Chains', String(chains.length)),
+            ),
+            missingBox('binance', 'Binance Web3 Connected', 'Wallet balances, swap quotes, candles aur DeFi routes active hain. Manage tab Broker Manager mein open karein.'),
+          );
+          return;
+        } catch (e) {
+          body.replaceChildren(missingBox('binance', 'Binance Web3 Error', e?.message || 'Network error'));
+          return;
+        }
+      }
       if (!apiKey || !apiSecret) {
-        body.replaceChildren(missingBox('binance', 'Binance API Keys Not Connected', 'Broker Manager → Binance API mein 64-char System-generated (HMAC) Read-Only API Key aur Secret verify karke save karein.'));
+        body.replaceChildren(missingBox('binance', 'Binance Not Connected', 'Broker Manager → Binance API mein Web3 API (web3.binance.com) ya 64-char Spot CEX API connect karein.'));
         return;
       }
       body.replaceChildren(h('div', { class: 'muted', text: 'Loading Binance Spot balances...' }));

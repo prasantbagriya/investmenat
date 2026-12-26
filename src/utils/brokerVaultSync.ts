@@ -1,7 +1,7 @@
 import { auth } from '../firebase';
 
 const AUTODEMO_WORKER_URL = 'https://investmant-autodemo-cron.prashantbagriya7877.workers.dev';
-const VAULT_BROKERS = ['upstox', 'groww', 'angel', 'dhan', 'zerodha', 'binance'] as const;
+const VAULT_BROKERS = ['upstox', 'groww', 'angel', 'dhan', 'zerodha', 'binance', 'binance_web3'] as const;
 
 export type VaultBrokerId = (typeof VAULT_BROKERS)[number];
 export type BrokerVaultMeta = Partial<Record<VaultBrokerId, number | null>>;
@@ -87,6 +87,14 @@ export async function syncAllBrokerVaultsToLocal(): Promise<{ ok: boolean; meta:
             restored.push('binance');
           }
           if (d.apiSecret && !localStorage.getItem('binance_api_secret')) localStorage.setItem('binance_api_secret', String(d.apiSecret).trim());
+        } else if (broker === 'binance_web3') {
+          if (d.apiKey && !localStorage.getItem('binance_web3_api_key')) {
+            localStorage.setItem('binance_web3_api_key', String(d.apiKey).trim());
+            restored.push('binance_web3');
+          }
+          if (d.apiSecret && !localStorage.getItem('binance_web3_api_secret')) localStorage.setItem('binance_web3_api_secret', String(d.apiSecret).trim());
+          if (d.walletAddress && !localStorage.getItem('binance_web3_wallet_address')) localStorage.setItem('binance_web3_wallet_address', String(d.walletAddress).trim());
+          if (d.chainId && !localStorage.getItem('binance_web3_chain_id')) localStorage.setItem('binance_web3_chain_id', String(d.chainId).trim());
         }
       } catch {
         // Ignore transient per-broker sync errors

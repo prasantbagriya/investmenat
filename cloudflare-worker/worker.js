@@ -1,6 +1,7 @@
 import { handleUpstoxRequest } from './upstoxRoutes.js';
 import { handleAngelRequest } from './angelRoutes.js';
 import { handleBinanceRequest } from './binanceRoutes.js';
+import { handleBinanceWeb3Request } from './binanceWeb3Routes.js';
 import { handleGrowwRequest } from './growwRoutes.js';
 
 const CORS_HEADERS = {
@@ -53,6 +54,9 @@ export default {
     }
     if (path.startsWith('/api/angel/')) {
       return handleAngelRequest(request, url, env);
+    }
+    if (path.startsWith('/api/binance-web3/')) {
+      return handleBinanceWeb3Request(request, url, env);
     }
     if (path.startsWith('/api/binance/')) {
       return handleBinanceRequest(request, url, env);

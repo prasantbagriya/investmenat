@@ -9,6 +9,7 @@ import { proxyFetch } from '../utils/proxyFetch';
 import { Link } from 'react-router-dom';
 import { upstoxApi } from '../services/upstoxApi';
 import { getBinanceAccountBalances } from '../services/binanceApi';
+import { binanceWeb3Api, WEB3_CHAIN_OPTIONS } from '../services/binanceWeb3Api';
 import { growwApi } from '../services/growwApi';
 import { auth } from '../firebase';
 import toast from 'react-hot-toast';
@@ -78,6 +79,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   const [isSavingApi, setIsSavingApi] = useState(false);
   const [isFormExpanded, setIsFormExpanded] = useState(false);
 
+  const [binanceMode, setBinanceMode] = useState<'web3' | 'spot'>('web3');
   const [binanceApiKey, setBinanceApiKey] = useState(localStorage.getItem('binance_api_key') || '');
   const [binanceApiSecret, setBinanceApiSecret] = useState(localStorage.getItem('binance_api_secret') || '');
   const [showBinanceKey, setShowBinanceKey] = useState(false);
@@ -85,6 +87,19 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
   const [binanceLoading, setBinanceLoading] = useState(false);
   const [binanceFunds, setBinanceFunds] = useState<any[]>([]);
   const [binanceError, setBinanceError] = useState('');
+
+  // Binance Web3 Developer API State (https://web3.binance.com/en/dev-docs/introduction)
+  const [web3ApiKey, setWeb3ApiKey] = useState(localStorage.getItem('binance_web3_api_key') || '');
+  const [web3ApiSecret, setWeb3ApiSecret] = useState(localStorage.getItem('binance_web3_api_secret') || '');
+  const [web3WalletAddress, setWeb3WalletAddress] = useState(localStorage.getItem('binance_web3_wallet_address') || '');
+  const [web3ChainId, setWeb3ChainId] = useState(localStorage.getItem('binance_web3_chain_id') || '56');
+  const [showWeb3Key, setShowWeb3Key] = useState(false);
+  const [showWeb3Secret, setShowWeb3Secret] = useState(false);
+  const [web3Loading, setWeb3Loading] = useState(false);
+  const [web3ProxyLive, setWeb3ProxyLive] = useState<boolean | null>(null);
+  const [web3ChainsCount, setWeb3ChainsCount] = useState<number | null>(null);
+  const [web3Balances, setWeb3Balances] = useState<any[]>([]);
+  const [web3Error, setWeb3Error] = useState('');
 
   // Groww Trade API State
   const [growwApiKey, setGrowwApiKey] = useState(localStorage.getItem('groww_api_key') || '');
@@ -451,7 +466,7 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     (async () => {
       const headers = await getOwnerVaultHeaders();
       if (!headers || cancelled) return;
-      const list = ['dhan', 'zerodha', 'binance', 'groww'] as const;
+      const list = ['dhan', 'zerodha', 'binance', 'binance_web3', 'groww'] as const;
       await Promise.all(list.map(async (b) => {
         try {
           const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/vault/${b}`, { method: 'GET', headers, cache: 'no-store' });
@@ -491,6 +506,23 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
               localStorage.setItem('binance_api_secret', d.apiSecret);
               setBinanceApiSecret(d.apiSecret);
             }
+          } else if (b === 'binance_web3') {
+            if (!localStorage.getItem('binance_web3_api_key') && d.apiKey) {
+              localStorage.setItem('binance_web3_api_key', d.apiKey);
+              setWeb3ApiKey(d.apiKey);
+            }
+            if (!localStorage.getItem('binance_web3_api_secret') && d.apiSecret) {
+              localStorage.setItem('binance_web3_api_secret', d.apiSecret);
+              setWeb3ApiSecret(d.apiSecret);
+            }
+            if (!localStorage.getItem('binance_web3_wallet_address') && d.walletAddress) {
+              localStorage.setItem('binance_web3_wallet_address', d.walletAddress);
+              setWeb3WalletAddress(d.walletAddress);
+            }
+            if (!localStorage.getItem('binance_web3_chain_id') && d.chainId) {
+              localStorage.setItem('binance_web3_chain_id', d.chainId);
+              setWeb3ChainId(d.chainId);
+            }
           } else if (b === 'groww') {
             if (!localStorage.getItem('groww_api_key') && d.apiKey) {
               localStorage.setItem('groww_api_key', d.apiKey);
@@ -512,6 +544,69 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     })();
     return () => { cancelled = true; };
   }, [user?.uid, user?.email]);
+
+  // Check Binance Web3 cloud proxy capability
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${MARKET_PROXY_URL}/api/binance-web3/status`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled) setWeb3ProxyLive(Boolean(d?.proxyLive)); })
+      .catch(() => { if (!cancelled) setWeb3ProxyLive(false); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const handleSaveBinanceWeb3 = async () => {
+    const key = web3ApiKey.trim();
+    const secret = web3ApiSecret.trim();
+    const addr = web3WalletAddress.trim();
+    const chain = web3ChainId.trim() || '56';
+    if (!key || !secret) {
+      toast.error('Binance Web3 API Key aur Secret Key dono enter karein.');
+      return;
+    }
+    setWeb3Loading(true);
+    setWeb3Error('');
+    try {
+      // Verify exact official signature (/build prefix + ISO-8601 + Base64 HMAC-SHA256) FIRST
+      const chainsRes = await binanceWeb3Api.getWalletSupportedChains(key, secret);
+      const chainsArr = Array.isArray(chainsRes?.data) ? chainsRes.data : [];
+      setWeb3ChainsCount(chainsArr.length);
+
+      let balRows: any[] = [];
+      if (addr) {
+        const balRes = await binanceWeb3Api.getAllTokenBalancesByAddress(key, secret, addr, chain, true, 1, 100);
+        const list = balRes?.data?.tokenAssets || balRes?.data?.list || balRes?.data || [];
+        balRows = Array.isArray(list) ? list : [];
+      }
+      setWeb3Balances(balRows);
+
+      localStorage.setItem('binance_web3_api_key', key);
+      localStorage.setItem('binance_web3_api_secret', secret);
+      if (addr) localStorage.setItem('binance_web3_wallet_address', addr);
+      else localStorage.removeItem('binance_web3_wallet_address');
+      localStorage.setItem('binance_web3_chain_id', chain);
+
+      const synced = await saveBrokerVault('binance_web3', {
+        apiKey: key,
+        apiSecret: secret,
+        walletAddress: addr,
+        chainId: chain,
+      });
+      toast.success(
+        synced
+          ? `Binance Web3 connected (${chainsArr.length} chains${addr ? `, ${balRows.length} tokens` : ''}) & server vault mein save ho gaya!`
+          : `Binance Web3 connected (${chainsArr.length} chains) locally saved.`
+      );
+    } catch (err: any) {
+      const msg = err?.message || 'Binance Web3 verification failed';
+      setWeb3ChainsCount(null);
+      setWeb3Balances([]);
+      setWeb3Error(msg);
+      toast.error(msg);
+    } finally {
+      setWeb3Loading(false);
+    }
+  };
 
   // Check Groww cloud proxy capability
   useEffect(() => {
@@ -2218,123 +2313,170 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
           {/* BINANCE */}
           {activeTab === 'binance' && (
             <div className="space-y-4 animate-fadeIn">
-              <div className="flex justify-between items-start">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
                 <div>
                   <h3 className="text-lg font-semibold text-yellow-900 flex items-center gap-2">
-                    Binance Spot API
+                    {binanceMode === 'web3' ? 'Binance Web3 API (On-Chain)' : 'Binance Spot API (CEX)'}
                   </h3>
-                  <p className="text-xs text-slate-900">Requires Binance API Key and Secret (with Reading permissions).</p>
+                  <p className="text-xs text-slate-700 leading-relaxed">
+                    {binanceMode === 'web3'
+                      ? 'Official web3.binance.com/build API (X-OC-APIKEY, ISO-8601 X-OC-TIMESTAMP, Base64 HMAC-SHA256 X-OC-SIGN with /build prefix). Wallet, Market, Swap, Tx aur DeFi routes linked.'
+                      : 'Official api.binance.com Spot API (64-char System-generated HMAC key via X-MBX-APIKEY). Web3 Portal keys Spot par kaam nahi karti — Web3 mode select karein.'}
+                  </p>
                 </div>
-              </div>
-
-              <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
-                <div>
-                  <label className="text-xs font-bold text-slate-900 block mb-1">API Key</label>
-                  <div className="relative flex items-center">
-                    <input
-                      type={showBinanceKey ? 'text' : 'password'}
-                      value={binanceApiKey}
-                      onChange={(e) => setBinanceApiKey(e.target.value)}
-                      placeholder="64-character Binance API Key"
-                      className="w-full pl-3 pr-10 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-yellow-400 font-mono tabular-nums"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowBinanceKey((v) => !v)}
-                      className="absolute right-2 p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
-                      title={showBinanceKey ? 'Hide API Key' : 'Show API Key'}
-                    >
-                      {showBinanceKey ? <EyeOff size={15} /> : <Eye size={15} />}
-                    </button>
-                  </div>
-                  {binanceApiKey.trim().length > 0 && !/^[A-Za-z0-9]{64}$/.test(binanceApiKey.trim()) && (
-                    <p className="mt-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 tabular-nums">
-                      Binance live API Key usually 64 alphanumeric characters ki hoti hai (abhi: {binanceApiKey.trim().length} chars). Check karein poori key paste hui hai aur Secret ke saath swap nahi hui.
-                    </p>
-                  )}
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-900 block mb-1">API Secret</label>
-                  <div className="relative flex items-center">
-                    <input
-                      type={showBinanceSecret ? 'text' : 'password'}
-                      value={binanceApiSecret}
-                      onChange={(e) => setBinanceApiSecret(e.target.value)}
-                      placeholder="64-character Binance API Secret"
-                      className="w-full pl-3 pr-10 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-yellow-400 font-mono tabular-nums"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowBinanceSecret((v) => !v)}
-                      className="absolute right-2 p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
-                      title={showBinanceSecret ? 'Hide API Secret' : 'Show API Secret'}
-                    >
-                      {showBinanceSecret ? <EyeOff size={15} /> : <Eye size={15} />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="pt-2 flex flex-col sm:flex-row gap-2">
+                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 shrink-0">
                   <button
-                    onClick={handleSaveBinanceKeys}
-                    disabled={binanceLoading || vaultBusyBroker === 'binance'}
-                    className="flex-1 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 disabled:opacity-60 text-white font-medium text-sm py-3 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                    type="button"
+                    onClick={() => setBinanceMode('web3')}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer transition-colors ${binanceMode === 'web3' ? 'bg-slate-900 text-white' : 'text-slate-700 hover:text-slate-950'}`}
                   >
-                    <ShieldCheck size={18} /> Save & Connect Binance
+                    Web3 API
                   </button>
-                  {(binanceApiKey || binanceApiSecret || vaultMeta.binance) && (
-                    <button
-                      type="button"
-                      onClick={() => clearBrokerVault(
-                        'binance',
-                        ['binance_api_key', 'binance_api_secret'],
-                        () => { setBinanceApiKey(''); setBinanceApiSecret(''); setBinanceFunds([]); setBinanceError(''); },
-                        'Binance'
-                      )}
-                      disabled={vaultBusyBroker === 'binance'}
-                      className="px-4 py-3 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-medium text-sm rounded-xl transition-colors whitespace-nowrap cursor-pointer"
-                    >
-                      Disconnect
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setBinanceMode('spot')}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer transition-colors ${binanceMode === 'spot' ? 'bg-slate-900 text-white' : 'text-slate-700 hover:text-slate-950'}`}
+                  >
+                    Spot CEX
+                  </button>
                 </div>
-                {vaultMeta.binance && (
-                  <p className="text-[11px] text-emerald-700 flex items-center gap-1 tabular-nums">
-                    <ShieldCheck size={12} /> Server vault mein saved (AES-256-GCM): {new Date(vaultMeta.binance).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
-                  </p>
-                )}
-                {binanceError && (
-                  <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
-                    {binanceError}
-                  </p>
-                )}
               </div>
 
-              {(binanceFunds.length > 0) && (
-                <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3 mt-4">
-                  <h4 className="text-sm font-bold text-slate-950 border-b border-slate-200 pb-2 flex items-center gap-2">
-                    <CheckCircle2 size={16} className="text-emerald-500" /> Binance Spot Balances
-                  </h4>
-                  
-                  {binanceLoading ? (
-                    <div className="text-xs text-slate-900 font-medium animate-pulse">Fetching Account Data...</div>
-                  ) : (
-                    <div className="mt-2 border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                      <div className="max-h-48 overflow-y-auto">
+              {binanceMode === 'web3' ? (
+                <>
+                  <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
+                    {web3ProxyLive && (
+                      <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1">
+                        <ShieldCheck size={13} className="text-emerald-600" />
+                        Cloud Proxy Live · web3.binance.com/build
+                        {web3ChainsCount !== null && <span className="text-emerald-700">· {web3ChainsCount} chains verified</span>}
+                      </div>
+                    )}
+                    <div>
+                      <label className="text-xs font-bold text-slate-900 block mb-1">Web3 API Key (X-OC-APIKEY)</label>
+                      <div className="relative flex items-center">
+                        <input
+                          type={showWeb3Key ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          value={web3ApiKey}
+                          onChange={(e) => setWeb3ApiKey(e.target.value)}
+                          placeholder="Binance Web3 Developer Portal API Key"
+                          className="w-full pl-3 pr-10 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-yellow-400 font-mono tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowWeb3Key((v) => !v)}
+                          className="absolute right-2 p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
+                          title={showWeb3Key ? 'Hide API Key' : 'Show API Key'}
+                        >
+                          {showWeb3Key ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-slate-900 block mb-1">Web3 Secret Key (HMAC-SHA256 Base64)</label>
+                      <div className="relative flex items-center">
+                        <input
+                          type={showWeb3Secret ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          value={web3ApiSecret}
+                          onChange={(e) => setWeb3ApiSecret(e.target.value)}
+                          placeholder="Binance Web3 Developer Portal Secret Key"
+                          className="w-full pl-3 pr-10 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-yellow-400 font-mono tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowWeb3Secret((v) => !v)}
+                          className="absolute right-2 p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
+                          title={showWeb3Secret ? 'Hide Secret Key' : 'Show Secret Key'}
+                        >
+                          {showWeb3Secret ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="sm:col-span-2">
+                        <label className="text-xs font-bold text-slate-900 block mb-1">Wallet Address (Optional — Token Balances)</label>
+                        <input
+                          type="text"
+                          autoComplete="off"
+                          value={web3WalletAddress}
+                          onChange={(e) => setWeb3WalletAddress(e.target.value)}
+                          placeholder="0x... or Solana wallet address"
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-yellow-400 font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-bold text-slate-900 block mb-1">Chain</label>
+                        <select
+                          value={web3ChainId}
+                          onChange={(e) => setWeb3ChainId(e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-yellow-400"
+                        >
+                          {WEB3_CHAIN_OPTIONS.map((c) => (
+                            <option key={c.id} value={c.id}>{c.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 flex flex-col sm:flex-row gap-2">
+                      <button
+                        type="button"
+                        onClick={handleSaveBinanceWeb3}
+                        disabled={web3Loading || vaultBusyBroker === 'binance_web3'}
+                        className="flex-1 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 disabled:opacity-60 text-white font-medium text-sm py-3 rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <ShieldCheck size={18} /> {web3Loading ? 'Verifying...' : 'Verify & Save Web3 API'}
+                      </button>
+                      {(web3ApiKey || web3ApiSecret || vaultMeta.binance_web3) && (
+                        <button
+                          type="button"
+                          onClick={() => clearBrokerVault(
+                            'binance_web3',
+                            ['binance_web3_api_key', 'binance_web3_api_secret', 'binance_web3_wallet_address', 'binance_web3_chain_id'],
+                            () => { setWeb3ApiKey(''); setWeb3ApiSecret(''); setWeb3WalletAddress(''); setWeb3ChainsCount(null); setWeb3Balances([]); setWeb3Error(''); },
+                            'Binance Web3'
+                          )}
+                          disabled={vaultBusyBroker === 'binance_web3'}
+                          className="px-4 py-3 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-medium text-sm rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          Disconnect
+                        </button>
+                      )}
+                    </div>
+                    {vaultMeta.binance_web3 && (
+                      <p className="text-[11px] text-emerald-700 flex items-center gap-1 tabular-nums">
+                        <ShieldCheck size={12} /> Server vault mein saved (AES-256-GCM): {new Date(vaultMeta.binance_web3).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+                      </p>
+                    )}
+                    {web3Error && (
+                      <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                        {web3Error}
+                      </p>
+                    )}
+                  </div>
+
+                  {web3Balances.length > 0 && (
+                    <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-2 mt-2">
+                      <h4 className="text-sm font-bold text-slate-950 border-b border-slate-200 pb-2 flex items-center gap-2">
+                        <CheckCircle2 size={16} className="text-emerald-500" /> Web3 Token Balances ({web3Balances.length})
+                      </h4>
+                      <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-xl bg-white">
                         <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-50 sticky top-0 z-10">
+                          <thead className="bg-slate-50 sticky top-0">
                             <tr>
-                              <th className="p-2 font-bold text-slate-900">Asset</th>
-                              <th className="p-2 font-bold text-slate-900 text-right">Free</th>
-                              <th className="p-2 font-bold text-slate-900 text-right">Locked</th>
+                              <th className="p-2 font-bold text-slate-900">Token</th>
+                              <th className="p-2 font-bold text-slate-900 text-right">Balance</th>
+                              <th className="p-2 font-bold text-slate-900 text-right">Price (USD)</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
-                            {binanceFunds.map((h, i) => (
+                            {web3Balances.map((t: any, i: number) => (
                               <tr key={i} className="hover:bg-slate-50">
-                                <td className="p-2 font-bold text-slate-950">{h.asset}</td>
-                                <td className="p-2 text-right text-slate-900 font-medium">{parseFloat(h.free).toFixed(4)}</td>
-                                <td className="p-2 text-right text-slate-900 font-medium">{parseFloat(h.locked).toFixed(4)}</td>
+                                <td className="p-2 font-bold text-slate-950">{t.symbol || t.name || t.tokenContractAddress?.slice(0, 8)}</td>
+                                <td className="p-2 text-right font-mono tabular-nums">{t.balance ?? t.amount ?? '0'}</td>
+                                <td className="p-2 text-right font-mono tabular-nums">${Number(t.tokenPrice || t.price || 0).toFixed(4)}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -2342,7 +2484,128 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
                       </div>
                     </div>
                   )}
-                </div>
+                </>
+              ) : (
+                <>
+                  <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3">
+                    <div>
+                      <label className="text-xs font-bold text-slate-900 block mb-1">API Key</label>
+                      <div className="relative flex items-center">
+                        <input
+                          type={showBinanceKey ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          value={binanceApiKey}
+                          onChange={(e) => setBinanceApiKey(e.target.value)}
+                          placeholder="64-character Binance Spot API Key"
+                          className="w-full pl-3 pr-10 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-yellow-400 font-mono tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowBinanceKey((v) => !v)}
+                          className="absolute right-2 p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
+                          title={showBinanceKey ? 'Hide API Key' : 'Show API Key'}
+                        >
+                          {showBinanceKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                      {binanceApiKey.trim().length > 0 && !/^[A-Za-z0-9]{64}$/.test(binanceApiKey.trim()) && (
+                        <p className="mt-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 tabular-nums">
+                          Binance Spot API Key 64 alphanumeric chars ki hoti hai (abhi: {binanceApiKey.trim().length} chars). Agar aapki key Web3 Developer Portal ki hai to upar "Web3 API" tab select karein.
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-slate-900 block mb-1">API Secret</label>
+                      <div className="relative flex items-center">
+                        <input
+                          type={showBinanceSecret ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          value={binanceApiSecret}
+                          onChange={(e) => setBinanceApiSecret(e.target.value)}
+                          placeholder="64-character Binance Spot API Secret"
+                          className="w-full pl-3 pr-10 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-yellow-400 font-mono tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowBinanceSecret((v) => !v)}
+                          className="absolute right-2 p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
+                          title={showBinanceSecret ? 'Hide API Secret' : 'Show API Secret'}
+                        >
+                          {showBinanceSecret ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 flex flex-col sm:flex-row gap-2">
+                      <button
+                        onClick={handleSaveBinanceKeys}
+                        disabled={binanceLoading || vaultBusyBroker === 'binance'}
+                        className="flex-1 bg-slate-900 hover:bg-slate-800 active:bg-slate-950 disabled:opacity-60 text-white font-medium text-sm py-3 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <ShieldCheck size={18} /> Save & Connect Binance Spot
+                      </button>
+                      {(binanceApiKey || binanceApiSecret || vaultMeta.binance) && (
+                        <button
+                          type="button"
+                          onClick={() => clearBrokerVault(
+                            'binance',
+                            ['binance_api_key', 'binance_api_secret'],
+                            () => { setBinanceApiKey(''); setBinanceApiSecret(''); setBinanceFunds([]); setBinanceError(''); },
+                            'Binance'
+                          )}
+                          disabled={vaultBusyBroker === 'binance'}
+                          className="px-4 py-3 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-medium text-sm rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          Disconnect
+                        </button>
+                      )}
+                    </div>
+                    {vaultMeta.binance && (
+                      <p className="text-[11px] text-emerald-700 flex items-center gap-1 tabular-nums">
+                        <ShieldCheck size={12} /> Server vault mein saved (AES-256-GCM): {new Date(vaultMeta.binance).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+                      </p>
+                    )}
+                    {binanceError && (
+                      <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                        {binanceError}
+                      </p>
+                    )}
+                  </div>
+
+                  {(binanceFunds.length > 0) && (
+                    <div className="bg-slate-50 rounded-lg p-4 border border-slate-200 space-y-3 mt-4">
+                      <h4 className="text-sm font-bold text-slate-950 border-b border-slate-200 pb-2 flex items-center gap-2">
+                        <CheckCircle2 size={16} className="text-emerald-500" /> Binance Spot Balances
+                      </h4>
+                      {binanceLoading ? (
+                        <div className="text-xs text-slate-900 font-medium animate-pulse">Fetching Account Data...</div>
+                      ) : (
+                        <div className="mt-2 border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                          <div className="max-h-48 overflow-y-auto">
+                            <table className="w-full text-left text-xs">
+                              <thead className="bg-slate-50 sticky top-0 z-10">
+                                <tr>
+                                  <th className="p-2 font-bold text-slate-900">Asset</th>
+                                  <th className="p-2 font-bold text-slate-900 text-right">Free</th>
+                                  <th className="p-2 font-bold text-slate-900 text-right">Locked</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {binanceFunds.map((h, i) => (
+                                  <tr key={i} className="hover:bg-slate-50">
+                                    <td className="p-2 font-bold text-slate-950">{h.asset}</td>
+                                    <td className="p-2 text-right text-slate-900 font-medium">{parseFloat(h.free).toFixed(4)}</td>
+                                    <td className="p-2 text-right text-slate-900 font-medium">{parseFloat(h.locked).toFixed(4)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}

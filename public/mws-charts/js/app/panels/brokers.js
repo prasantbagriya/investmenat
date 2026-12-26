@@ -95,7 +95,7 @@ export default {
       const angTok = readToken('angel_access_token');
       const dhanTok = readToken('dhan_access_token');
       const kiteTok = readToken('kite_access_token');
-      const binKey = readToken('binance_api_key');
+      const binKey = readToken('binance_api_key') || readToken('binance_web3_api_key');
       const vMeta = readVaultMeta();
       const vTag = (id) => vMeta[id] ? ' · Vault synced' : '';
 
@@ -198,7 +198,11 @@ export default {
         brokerRow({
           id: 'binance',
           name: 'Binance',
-          sub: binKey ? `API key saved${vTag('binance')}` : 'Spot/futures public chart feed already live',
+          sub: readToken('binance_web3_api_key')
+            ? `Web3 API saved (web3.binance.com)${vMeta.binance_web3 ? ' · Vault synced' : ''}`
+            : binKey
+              ? `Spot API key saved${vTag('binance')}`
+              : 'Spot/futures public feed live · Link Spot or Web3 API',
           ok: Boolean(binKey),
           statusTxt: binKey ? 'Linked' : 'Public feed',
           actions: [

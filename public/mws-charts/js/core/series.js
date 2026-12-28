@@ -154,23 +154,38 @@ export function renderSeries(ch, c, p, a, b) {
     let custom = false;
     if (barCol) for (let i = a; i <= b; i++) if (barCol[i]) { custom = true; break; }
     if (!custom && th.borderUp === th.up && th.borderDown === th.down && th.wickUp === th.up && th.wickDown === th.down) {
-      const oddW = thin ? 1 : Math.max(1, (Math.round(bw) | 1));
-      const half = Math.floor(oddW / 2);
+      // Snap candle centers, wicks, and bodies in physical device pixels so charts stay razor-sharp at 1.25x/1.5x/2x/3x DPI
+      const sx = ch._sx || ch.dpr || 1, sy = ch._sy || ch.dpr || 1;
+      const wickPx = Math.max(1, Math.round(sx));
+      const rawDevW = Math.max(wickPx, Math.round(bw * sx));
+      const isOddWick = (wickPx & 1) === 1;
+      const bodyDevW = thin
+        ? wickPx
+        : (isOddWick ? (rawDevW | 1) : Math.max(wickPx, rawDevW & ~1));
+      const leftOff = isOddWick ? Math.floor(bodyDevW / 2) : (bodyDevW / 2);
       const upPath = [], dnPath = [];
       for (let i = a; i <= b; i++) {
-        const x = Math.round(X(i));
-        const yo = Y(d.open[i]), yh = Y(d.high[i]), yl = Y(d.low[i]), yc = Y(d.close[i]);
-        const top = Math.min(yo, yc), hh = Math.max(1, Math.abs(yo - yc));
-        (up(i) ? upPath : dnPath).push(x, yh, yl, top, hh);
+        const cxDev = Math.round(X(i) * sx);
+        const yoDev = Math.round(Y(d.open[i]) * sy);
+        const yhDev = Math.round(Y(d.high[i]) * sy);
+        const ylDev = Math.round(Y(d.low[i]) * sy);
+        const ycDev = Math.round(Y(d.close[i]) * sy);
+        const topDev = Math.min(yoDev, ycDev);
+        const hDev = Math.max(1, Math.abs(yoDev - ycDev));
+        (up(i) ? upPath : dnPath).push(cxDev, yhDev, ylDev, topDev, hDev);
       }
+      c.save();
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      const wickOffset = isOddWick ? 0.5 : 0;
       for (const [arr, col] of [[upPath, th.up], [dnPath, th.down]]) {
         if (!arr.length) continue;
-        c.strokeStyle = col; c.lineWidth = 1; c.beginPath();
-        for (let k = 0; k < arr.length; k += 5) { const x = arr[k] + 0.5; c.moveTo(x, arr[k + 1]); c.lineTo(x, arr[k + 2]); }
+        c.strokeStyle = col; c.lineWidth = wickPx; c.beginPath();
+        for (let k = 0; k < arr.length; k += 5) { const x = arr[k] + wickOffset; c.moveTo(x, arr[k + 1]); c.lineTo(x, arr[k + 2]); }
         c.stroke();
         c.fillStyle = col;
-        for (let k = 0; k < arr.length; k += 5) { c.fillRect(arr[k] - half, arr[k + 3], oddW, arr[k + 4]); }
+        for (let k = 0; k < arr.length; k += 5) { c.fillRect(arr[k] - leftOff, arr[k + 3], bodyDevW, arr[k + 4]); }
       }
+      c.restore();
       return;
     }
   }

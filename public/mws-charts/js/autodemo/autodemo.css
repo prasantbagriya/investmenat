@@ -804,9 +804,9 @@
 .ad-shot-card:hover { border-color: var(--accent); }
 .ad-shot-img {
   width: 100%;
-  aspect-ratio: 760 / 400;
-  object-fit: cover;
-  background: #0c1322;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #0f0f0f;
   display: block;
 }
 .ad-shot-meta {
@@ -829,7 +829,7 @@
   padding: 14px;
 }
 .ad-modal {
-  max-width: 820px;
+  max-width: min(1180px, 95vw);
   width: 100%;
   max-height: 92vh;
   overflow: auto;

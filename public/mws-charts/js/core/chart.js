@@ -144,9 +144,15 @@ export class Chart extends Emitter {
   resize() {
     const r = this.el.getBoundingClientRect();
     this.W = Math.max(50, Math.floor(r.width)); this.H = Math.max(50, Math.floor(r.height));
-    this.dpr = window.devicePixelRatio || 1;
+    const rawDpr = Math.max(1, window.devicePixelRatio || 1);
+    this.dpr = rawDpr;
+    const bw = Math.max(1, Math.round(this.W * rawDpr));
+    const bh = Math.max(1, Math.round(this.H * rawDpr));
+    this._sx = bw / this.W;
+    this._sy = bh / this.H;
     for (const c of [this.cv, this.top]) {
-      c.width = this.W * this.dpr; c.height = this.H * this.dpr;
+      if (c.width !== bw) c.width = bw;
+      if (c.height !== bh) c.height = bh;
       c.style.width = this.W + 'px'; c.style.height = this.H + 'px';
     }
     this.invalidate();
@@ -419,6 +425,8 @@ export class Chart extends Emitter {
 
   render() {
     if (!this.W) return;
+    const liveDpr = Math.max(1, window.devicePixelRatio || 1);
+    if (Math.abs(liveDpr - (this.dpr || 1)) > 0.01) { this.resize(); }
     if (this._needRebuild) { this._needRebuild = false; this._rebuild(); }
     this.layoutPanes();
     for (const inst of this.indicators.values()) if (inst.def.id === 'vp' && inst.inputs.range === 'Visible') {
@@ -426,8 +434,9 @@ export class Chart extends Emitter {
       if (inst._vk !== k) { inst._vk = k; this._calcOne(inst); }
     }
     this._autoscale();
-    const c = this.ctx, th = this.theme, dpr = this.dpr;
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const c = this.ctx, th = this.theme, sx = this._sx || this.dpr, sy = this._sy || this.dpr;
+    c.setTransform(sx, 0, 0, sy, 0, 0);
+    c.imageSmoothingEnabled = true;
     c.fillStyle = th.bg; c.fillRect(0, 0, this.W, this.H);
     c.font = '12px ' + FONT;
     const { from, to } = this.visibleRange();
@@ -445,12 +454,19 @@ export class Chart extends Emitter {
     const th = this.theme, x0 = this.plotX0, w = this.plotW;
     c.save();
     c.beginPath(); c.rect(x0, p.top, w, p.height); c.clip();
-    // grid
+    // grid (snapped to physical device-pixel centers for razor-sharp 1px lines at any DPI)
     if (this.settings.grid) {
-      c.strokeStyle = th.grid; c.lineWidth = 1; c.beginPath();
-      for (const tk of (p._ticks || this._priceTicks(p))) { const y = Math.round(this.yOf(p, tk)) + 0.5; c.moveTo(x0, y); c.lineTo(x0 + w, y); }
-      if (this.settings.gridV) for (const t of this._timeTicks) { const x = Math.round(this.xOf(t.i)) + 0.5; c.moveTo(x, p.top); c.lineTo(x, p.top + p.height); }
+      const pxS = this._sx || this.dpr || 1, pyS = this._sy || this.dpr || 1;
+      const snapX = (v) => (Math.floor(v * pxS) + 0.5) / pxS;
+      const snapY = (v) => (Math.floor(v * pyS) + 0.5) / pyS;
+      c.strokeStyle = th.grid; c.lineWidth = 1 / pyS; c.beginPath();
+      for (const tk of (p._ticks || this._priceTicks(p))) { const y = snapY(this.yOf(p, tk)); c.moveTo(x0, y); c.lineTo(x0 + w, y); }
       c.stroke();
+      if (this.settings.gridV) {
+        c.lineWidth = 1 / pxS; c.beginPath();
+        for (const t of this._timeTicks) { const x = snapX(this.xOf(t.i)); c.moveTo(x, p.top); c.lineTo(x, p.top + p.height); }
+        c.stroke();
+      }
     }
     if (p.id === 'main') {
       // session separators
@@ -746,18 +762,18 @@ export class Chart extends Emitter {
 
   // ------------------------------------------------------------------ crosshair / overlay
   _drawTop() {
-    const c = this.tctx, th = this.theme;
-    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const c = this.tctx, th = this.theme, sx = this._sx || this.dpr || 1, sy = this._sy || this.dpr || 1;
+    c.setTransform(sx, 0, 0, sy, 0, 0);
     c.clearRect(0, 0, this.W, this.H);
     if (this.drawings) this.drawings.renderTop(c);
     const h = this.hover;
     if (!h || this.settings.crosshair === 'none' || (this._drag?.kind === 'pan' && this._drag.moved)) return;
     const x = h.snapX ?? h.x, y = h.snapY ?? h.y;
-    c.strokeStyle = th.cross; c.lineWidth = 1; c.setLineDash(this.settings.crosshair === 'dot' ? [1, 3] : [4, 4]);
-    c.beginPath();
-    if (x >= this.plotX0 && x <= this.plotX0 + this.plotW) { c.moveTo(Math.round(x) + 0.5, 0); c.lineTo(Math.round(x) + 0.5, this.H - TIME_H); }
-    if (h.pane && y < this.H - TIME_H) { c.moveTo(this.plotX0, Math.round(y) + 0.5); c.lineTo(this.plotX0 + this.plotW, Math.round(y) + 0.5); }
-    c.stroke(); c.setLineDash([]);
+    c.strokeStyle = th.cross; c.setLineDash(this.settings.crosshair === 'dot' ? [1, 3] : [4, 4]);
+    const xs = (Math.floor(x * sx) + 0.5) / sx, ys = (Math.floor(y * sy) + 0.5) / sy;
+    if (x >= this.plotX0 && x <= this.plotX0 + this.plotW) { c.lineWidth = 1 / sx; c.beginPath(); c.moveTo(xs, 0); c.lineTo(xs, this.H - TIME_H); c.stroke(); }
+    if (h.pane && y < this.H - TIME_H) { c.lineWidth = 1 / sy; c.beginPath(); c.moveTo(this.plotX0, ys); c.lineTo(this.plotX0 + this.plotW, ys); c.stroke(); }
+    c.setLineDash([]);
     c.font = '12px ' + FONT; c.textBaseline = 'middle';
     if (h.pane && y < this.H - TIME_H) {
       const v = this.priceAt(h.pane, y), txt = this.fmtAxis(h.pane, v), ax = this.plotX0 + this.plotW;
@@ -1087,7 +1103,7 @@ export class Chart extends Emitter {
   snapshotPNG() { return this.snapshotCanvas().toDataURL('image/png'); }
   _paintLegend(x) {
     const S = this.settings, th = this.theme, d = this.disp, n = this.n, ins = this.meta.instrument, dec = this.priceDec, i = n - 1;
-    x.save(); x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); x.textBaseline = 'middle'; x.textAlign = 'left';
+    x.save(); x.setTransform(this._sx || this.dpr, 0, 0, this._sy || this.dpr, 0, 0); x.textBaseline = 'middle'; x.textAlign = 'left';
     const maxX = this.W - AXIS_W - 8;
     let cx = 10, y = 16;
     const put = (t, col, font = `13px ${FONT}`, gap = 0) => { if (!t) return; x.font = font; if (cx + x.measureText(t).width > maxX && cx > 10) { cx = 10; y += 18; } x.fillStyle = col; x.fillText(t, cx, y); cx += x.measureText(t).width + gap; };

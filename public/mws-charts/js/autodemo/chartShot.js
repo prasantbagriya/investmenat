@@ -28,16 +28,18 @@ function fmtPx(n) {
 }
 
 /**
- * Render an institutional 760x400 annotated JPEG trade screenshot from exact OHLCV bars.
+ * Render a crisp 2x HiDPI (1520x856, exact 16:9) lossless PNG trade screenshot from exact OHLCV bars.
  */
 export function renderTradeScreenshot({ phase = 'OPEN', trade, bars = null, extraText = '' }) {
   if (typeof document === 'undefined') return null;
-  const W = 760, H = 400;
+  const W = 760, H = 428;
+  const SCALE = 2; // 1520x856 crisp HiDPI output matching 16:9 server SVG
   const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = W * SCALE;
+  canvas.height = H * SCALE;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
+  ctx.scale(SCALE, SCALE);
 
   const isWin = phase === 'CLOSE' && (trade.totalPnlUsd || 0) > 0.005;
   const isLoss = phase === 'CLOSE' && (trade.totalPnlUsd || 0) < -0.005;
@@ -258,7 +260,8 @@ export function renderTradeScreenshot({ phase = 'OPEN', trade, bars = null, extr
 
   let dataUrl = '';
   try {
-    dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+    dataUrl = canvas.toDataURL('image/png');
+    if (dataUrl.length > 400_000) dataUrl = canvas.toDataURL('image/jpeg', 0.92);
   } catch {
     dataUrl = '';
   }

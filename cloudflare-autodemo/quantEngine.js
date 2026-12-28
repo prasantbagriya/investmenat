@@ -21,6 +21,7 @@ import {
   checkMtfAlignment,
   checkSetupQuality,
   checkEntryChase,
+  evaluateFivePillarAlignment,
   evaluateTrailingSl,
   evaluateConditionFlipProtection,
   evaluateTpExtension,
@@ -37,6 +38,7 @@ export {
   checkMtfAlignment,
   checkSetupQuality,
   checkEntryChase,
+  evaluateFivePillarAlignment,
   evaluateTrailingSl,
   evaluateConditionFlipProtection,
   evaluateTpExtension,
@@ -270,6 +272,12 @@ export async function analyzePairFullQuant({
   const tfReps = [curReport, htfReport].filter((r) => r?.available);
   const sentiment = computeMarketSentiment({ tfReports: tfReps, news: newsArr || [], smt: snap.smt });
   const mtfAlign = checkMtfAlignment({ side, curReport, htfReport, sentiment, smt: snap.smt });
+  const fivePillar = evaluateFivePillarAlignment({
+    side, price, tr: snap.tr, curReport, htfReport, smt: snap.smt,
+    ms: snap.ms, candle: snap.candle, pat: snap.pat,
+    ob: snap.ob, fvg: snap.fvg, ifvgData: snap.ifvgData, brkData: snap.brkData,
+    liq: snap.liq, rng: snap.rng, hasBreakout,
+  });
   const mtfConflicts = mtfAlign.conflicts;
 
   const conv = evaluateConviction({
@@ -340,7 +348,7 @@ export async function analyzePairFullQuant({
   const liveGate = checkLiveExecutionGate({
     score, side, checklistPassed, convictionGrade: conv.grade, newsRisk, mtfAlign, costPctOfRisk: costPctActual, tf,
     tradeType: record.tradeType, adx, candleOpposes, smcDetail: smcMini, slAtrMult: slAtrMultVal,
-    macdMomentum: macdMomStr, rsi14, entry, sl, group: pair.group, settings: effSettings,
+    macdMomentum: macdMomStr, rsi14, entry, sl, group: pair.group, fivePillar, settings: effSettings,
   });
   if (!liveGate.ok && !gateBlockers.includes(liveGate.reason) && !(!costOk && /^Cost drag /i.test(liveGate.reason))) {
     gateBlockers.push(liveGate.reason);
@@ -348,7 +356,7 @@ export async function analyzePairFullQuant({
   const canLive = strictChartAi
     ? (isChartAiSolid && conv.autoMode === 'LIVE' && liveGate.ok)
     : ((isChartAiSolid || conv.autoMode === 'LIVE') && conv.grade !== 'NONE' && mtfAlign.aligned && newsOkForLive && costOk);
-  const canArm = armQuality.ok && !rsiExtreme && !(snap.indSig?.bb?.squeeze && !hasBreakout)
+  const canArm = armQuality.ok && fivePillar.conflicts.length === 0 && !rsiExtreme && !(snap.indSig?.bb?.squeeze && !hasBreakout)
     && (strictChartAi
       ? (scoreArmOk && chkArmOk && (conv.grade === 'A+' || conv.grade === 'A' || conv.grade === 'B') && (conv.autoMode === 'LIVE' || conv.autoMode === 'ARM') && mtfAlign.aligned && newsRisk !== 'HIGH' && costOk)
       : (conv.autoMode === 'ARM' && newsRisk !== 'HIGH' && costOk));
@@ -451,6 +459,7 @@ export async function analyzePairFullQuant({
     tradeType: record.tradeType,
     htfBias,
     mtfAlign,
+    fivePillar,
     newsRisk,
     newsNote: relEvents[0]?.title || newsArr?.[0]?.title || '',
     reasons,
@@ -490,7 +499,7 @@ export async function analyzePairFullQuant({
     scannedAt: nowIso,
     scannedAtIst: fmtIstFn(nowIso),
     entryMeta: {
-      score, checklistPassed, checklistTotal, htfBias, mtfAlign, adx, newsRisk,
+      score, checklistPassed, checklistTotal, htfBias, mtfAlign, fivePillar, adx, newsRisk,
       slAtrMult: Number((riskDist / Math.max(1e-9, atr)).toFixed(2)),
       features: featTags,
       smcDetail,

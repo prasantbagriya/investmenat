@@ -13,6 +13,7 @@ import {
   checkMtfAlignment,
   checkSetupQuality,
   checkEntryChase,
+  evaluateFivePillarAlignment,
   evaluateTrailingSl,
   evaluateConditionFlipProtection,
   evaluateTpExtension,
@@ -339,6 +340,50 @@ test('V36 post-mortem regression guards block EURUSD & USDJPY live losses while 
     },
     mode: 'LIVE',
   }).ok, true);
+});
+
+test('5-Pillar alignment unites Multi-EMA, MTF, SMT, Price Action, and ICT cleanly', () => {
+  const baseArgs = {
+    side: 'LONG',
+    price: 1.0700,
+    tr: { available: true, alignment: 'bullish', ema20: 1.0695, ema50: 1.0685, ema200: 1.0660 },
+    curReport: { available: true, pa: { bias: 'bull', label: 'BULL' }, emaRsi: { bias: 'bull', label: 'BULL' }, matchStatus: 'MATCH' },
+    htfReport: { available: true, pa: { bias: 'bull', label: 'BULL' }, emaRsi: { bias: 'bull', label: 'BULL' } },
+    smt: { available: true, bias: 'neutral', corrLabel: 'GBPUSD' },
+    ms: { bias: 'bull', events: [{ kind: 'BOS', dir: 'up' }] },
+    candle: { bias: 'bull', signal: 'Bullish Engulfing' },
+    pat: { patterns: [] },
+    ob: { active: [{ type: 'bull' }] },
+    fvg: { active: [{ type: 'bull' }] },
+    ifvgData: { ifvgs: [], bprs: [] },
+    brkData: { blocks: [] },
+    liq: { sweeps: [{ kind: 'bull', barsAgo: 3 }] },
+    rng: { available: true, pct: 42 },
+  };
+  // Clean 4/5 (SMT neutral allowed) => allClean true
+  const okRes = evaluateFivePillarAlignment(baseArgs);
+  assert.equal(okRes.allClean, true);
+  assert.equal(okRes.alignedCount, 4);
+
+  // SMT conflict => hard blocked
+  const smtBad = evaluateFivePillarAlignment({ ...baseArgs, smt: { available: true, bias: 'bear', corrLabel: 'GBPUSD' } });
+  assert.equal(smtBad.allClean, false);
+  assert.ok(smtBad.conflicts.some((c) => c.startsWith('SMT')));
+
+  // ICT Premium trap (>72% without breakout) => hard blocked
+  const pdBad = evaluateFivePillarAlignment({ ...baseArgs, rng: { available: true, pct: 84 }, hasBreakout: false });
+  assert.equal(pdBad.allClean, false);
+  assert.ok(pdBad.conflicts.some((c) => c.includes('Premium trap')));
+
+  // Multi-EMA bearish stack => hard blocked
+  const emaBad = evaluateFivePillarAlignment({ ...baseArgs, tr: { available: true, alignment: 'bearish', ema20: 1.0705, ema50: 1.0715, ema200: 1.0740 } });
+  assert.equal(emaBad.allClean, false);
+  assert.ok(emaBad.conflicts.some((c) => c.startsWith('Multi-EMA')));
+
+  // Full 5/5 with confirmed SMT => allClean true & count 5
+  const full5 = evaluateFivePillarAlignment({ ...baseArgs, smt: { available: true, bias: 'bull', corrLabel: 'GBPUSD' } });
+  assert.equal(full5.allClean, true);
+  assert.equal(full5.alignedCount, 5);
 });
 
 test('Step 1 Dynamic Trailing SL locks profit monotonically without widening risk', () => {

@@ -997,6 +997,17 @@ export default {
               ),
               r.winProb ? buildWinProbBar(r.winProb) : null,
               r.costEst ? buildCostBar(r.costEst) : null,
+              r.fivePillar?.pillars?.length
+                ? h('div', { class: 'ad-drawer-line', style: 'font-size:11px;display:flex;flex-wrap:wrap;gap:6px 10px' },
+                  h('span', { class: 'muted', text: 'Alignment:' }),
+                  ...r.fivePillar.pillars.map((p) => h('span', {
+                    class: p.status === 'ALIGNED' ? 'up' : p.status === 'CONFLICT' ? 'down' : 'muted',
+                    title: p.note || '',
+                    text: `${p.key} ${p.status === 'ALIGNED' ? '✓' : p.status === 'CONFLICT' ? '×' : '·'}`,
+                  })),
+                  h('span', { class: 'muted', text: `(${r.fivePillar.alignedCount}/5)` }),
+                )
+                : null,
               r.planReason ? h('div', { class: 'ad-drawer-line' }, h('span', { class: 'muted', text: 'Reason: ' }), r.planReason) : null,
               r.gateBlockers?.length && r.statusLabel !== 'LIVE READY' && !isClosed
                 ? h('div', { class: 'ad-warn-line', text: `Gate: ${r.gateBlockers.join(' · ')}` })

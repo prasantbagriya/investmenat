@@ -10,6 +10,7 @@ import {
   getHtfForTf,
   checkMtfAlignment,
   checkSetupQuality,
+  evaluateFivePillarAlignment,
   evaluateTrailingSl,
   evaluateConditionFlipProtection,
   evaluateTpExtension,
@@ -1102,6 +1103,12 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
         };
         const sentL = computeMarketSentiment({ tfReports: [curReport, htfReport].filter((r) => r?.available), news: news || [], smt: snap.smt });
         const mtfAlign = checkMtfAlignment({ side: sidePlan, curReport, htfReport, sentiment: sentL, smt: snap.smt });
+        const fivePillarL = evaluateFivePillarAlignment({
+          side: sidePlan, price, tr: snap.tr, curReport, htfReport, smt: snap.smt,
+          ms: snap.ms, candle: snap.candle, pat: snap.pat,
+          ob: snap.ob, fvg: snap.fvg, ifvgData: snap.ifvgData, brkData: snap.brkData,
+          liq: snap.liq, rng: snap.rng, hasBreakout: hasBreakoutL,
+        });
         const conv = evaluateConviction({
           score: record.score, side: sidePlan, checklistPassed: record.checklistPassed, checklistTotal: record.checklistTotal,
           htfBias: record.htfBias, adx: snap.tr?.adx ?? null, winProbPct: winProbInit.winProbPct, beWrPct: winProbInit.beWrPct,
@@ -1175,7 +1182,7 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           newsRisk: record.newsRisk, mtfAlign, costPctOfRisk: costPctL, tf,
           tradeType: record.tradeType, adx: snap.tr?.adx ?? null, candleOpposes: candleOpposesL,
           smcDetail: smcMiniL, slAtrMult: slAtrMultL, macdMomentum: macdMomL, rsi14: rsi14L,
-          entry: plan?.entry, sl: plan?.sl, group: pair.group, settings: s,
+          entry: plan?.entry, sl: plan?.sl, group: pair.group, fivePillar: fivePillarL, settings: s,
         });
         const statusLabel = !mkt.canEnter
           ? 'MKT CLOSED'
@@ -1187,7 +1194,7 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
                 ? 'COST BLOCK'
                 : (isChartAiSolidL && conv.autoMode === 'LIVE' && liveGateL.ok)
                   ? 'LIVE READY'
-                  : (armQualL.ok && !rsiExtremeL && !(snap.indSig?.bb?.squeeze && !hasBreakoutL) && (strictChartAi ? (scoreArmOkL && chkArmOkL && conv.grade !== 'NONE' && (conv.autoMode === 'LIVE' || conv.autoMode === 'ARM') && mtfAlign.aligned && record.newsRisk !== 'HIGH' && costOkL) : (conv.autoMode === 'ARM' && record.newsRisk !== 'HIGH' && costOkL)) && plan)
+                  : (armQualL.ok && fivePillarL.conflicts.length === 0 && !rsiExtremeL && !(snap.indSig?.bb?.squeeze && !hasBreakoutL) && (strictChartAi ? (scoreArmOkL && chkArmOkL && conv.grade !== 'NONE' && (conv.autoMode === 'LIVE' || conv.autoMode === 'ARM') && mtfAlign.aligned && record.newsRisk !== 'HIGH' && costOkL) : (conv.autoMode === 'ARM' && record.newsRisk !== 'HIGH' && costOkL)) && plan)
                     ? 'ARM PLAN'
                     : 'HOLD';
 
@@ -1216,6 +1223,7 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           tradeType: record.tradeType,
           htfBias: record.htfBias,
           mtfAlign,
+          fivePillar: fivePillarL,
           emaRsiBias: record.emaRsiBias,
           bbState: record.bbState,
           regime: record.regime,

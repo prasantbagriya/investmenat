@@ -604,6 +604,168 @@ export function evaluateTpExtension({
 }
 
 /**
+ * Unified 5-Pillar Alignment Gate: Multi-EMA (20/50/200) · Multi-Timeframe (MTF) · SMT · Price Action (PA) · ICT.
+ * - SMT is ALIGNED (bonus), NEUTRAL (no divergence — allowed), or CONFLICT (hard block).
+ * - ICT checks aligned OB/FVG/IFVG/BPR/Breaker/Sweep count (>=2 for ALIGNED) + Premium/Discount dealing range trap.
+ * - LIVE requires zero conflicts AND EMA + MTF + PA + ICT all ALIGNED.
+ */
+export function evaluateFivePillarAlignment({
+  side = 'LONG',
+  price = 0,
+  tr = null,
+  curReport = null,
+  htfReport = null,
+  smt = null,
+  ms = null,
+  candle = null,
+  pat = null,
+  ob = null,
+  fvg = null,
+  ifvgData = null,
+  brkData = null,
+  liq = null,
+  rng = null,
+  hasBreakout = false,
+} = {}) {
+  const isLong = String(side || 'LONG').toUpperCase() === 'LONG';
+  const want = isLong ? 'bull' : 'bear';
+  const opp = isLong ? 'bear' : 'bull';
+  const dirWant = isLong ? 'up' : 'down';
+  const dirOpp = isLong ? 'down' : 'up';
+  const pillars = [];
+  const conflicts = [];
+
+  // 1. Multi-EMA (20 / 50 / 200 stack)
+  let emaSt = 'PARTIAL';
+  let emaNote = 'EMA mixed';
+  if (tr?.available) {
+    const al = String(tr.alignment || '').toLowerCase();
+    const px = Number(price || tr.close || 0);
+    const e20 = Number(tr.ema20);
+    const e50 = Number(tr.ema50);
+    const e200 = Number(tr.ema200);
+    const has200 = Number.isFinite(e200) && e200 > 0;
+    const has2050 = Number.isFinite(e20) && Number.isFinite(e50) && px > 0;
+    if (al.startsWith(want)) {
+      emaSt = 'ALIGNED';
+      emaNote = has200 ? (isLong ? 'EMA20>50>200' : 'EMA20<50<200') : (isLong ? 'EMA20>50' : 'EMA20<50');
+    } else if (al.startsWith(opp)) {
+      emaSt = 'CONFLICT';
+      emaNote = `Stack opposes (${al})`;
+    } else if (has2050) {
+      if (isLong && px > e20 && e20 >= e50 && (!has200 || px >= e200)) {
+        emaSt = 'ALIGNED'; emaNote = 'Px>EMA20≥50';
+      } else if (!isLong && px < e20 && e20 <= e50 && (!has200 || px <= e200)) {
+        emaSt = 'ALIGNED'; emaNote = 'Px<EMA20≤50';
+      } else if (isLong && px < e50 && e20 < e50) {
+        emaSt = 'CONFLICT'; emaNote = 'Below EMA20/50';
+      } else if (!isLong && px > e50 && e20 > e50) {
+        emaSt = 'CONFLICT'; emaNote = 'Above EMA20/50';
+      } else {
+        emaSt = 'PARTIAL'; emaNote = 'EMA transition';
+      }
+    }
+  }
+  pillars.push({ key: 'EMA', status: emaSt, note: emaNote });
+  if (emaSt === 'CONFLICT') conflicts.push(`Multi-EMA conflict: ${emaNote}`);
+
+  // 2. Multi-Timeframe (MTF)
+  let mtfSt = 'CONFLICT';
+  let mtfNote = 'HTF missing';
+  if (htfReport?.available) {
+    const htfPa = htfReport.pa?.bias || 'neutral';
+    const htfEr = htfReport.emaRsi?.bias || 'neutral';
+    const curMatch = curReport?.matchStatus || 'PARTIAL';
+    if (htfPa === opp || htfEr === opp) {
+      mtfSt = 'CONFLICT';
+      mtfNote = `HTF ${htfPa === opp ? htfReport.pa?.label : `EMA+RSI ${htfReport.emaRsi?.label}`} opposes`;
+    } else if (curMatch === 'CONFLICT') {
+      mtfSt = 'CONFLICT';
+      mtfNote = 'LTF PA vs EMA+RSI conflict';
+    } else if (htfPa === want || htfEr === want) {
+      mtfSt = 'ALIGNED';
+      mtfNote = `HTF ${htfReport.pa?.label || want.toUpperCase()} aligned`;
+    } else {
+      mtfSt = 'PARTIAL';
+      mtfNote = 'HTF neutral';
+    }
+  }
+  pillars.push({ key: 'MTF', status: mtfSt, note: mtfNote });
+  if (mtfSt === 'CONFLICT') conflicts.push(`MTF conflict: ${mtfNote}`);
+
+  // 3. SMT Divergence (correlated pair)
+  let smtSt = 'NEUTRAL';
+  let smtNote = 'No div';
+  if (smt?.available) {
+    if (smt.bias === want) { smtSt = 'ALIGNED'; smtNote = `SMT confirms vs ${smt.corrLabel || 'peer'}`; }
+    else if (smt.bias === opp) { smtSt = 'CONFLICT'; smtNote = `SMT opposes vs ${smt.corrLabel || 'peer'}`; }
+    else smtNote = `No div vs ${smt.corrLabel || 'peer'}`;
+  } else {
+    smtNote = 'N/A';
+  }
+  pillars.push({ key: 'SMT', status: smtSt, note: smtNote });
+  if (smtSt === 'CONFLICT') conflicts.push(`SMT conflict: ${smtNote}`);
+
+  // 4. Price Action (BOS/CHoCH + Candle + Pattern)
+  const evs = Array.isArray(ms?.events) ? ms.events.slice(-4) : [];
+  const lastMs = evs.length ? evs[evs.length - 1] : null;
+  const msAligned = lastMs?.dir === dirWant || ms?.bias === want;
+  const msOpposes = lastMs?.dir === dirOpp && ms?.bias === opp;
+  const cBias = String(candle?.bias || 'neutral').toLowerCase();
+  const cSig = String(candle?.signal || '');
+  const cOpposes = cBias !== 'neutral' && cBias === opp;
+  const cDoji = /doji|indecision/i.test(cSig);
+  const topPat = pat?.patterns?.[0];
+  const pState = String(topPat?.state || '').toUpperCase();
+  const pBias = String(topPat?.bias || '').toLowerCase();
+  const patOpposes = (pState === 'CONFIRMED' || pState === 'RETEST') && pBias === opp;
+
+  let paSt = 'PARTIAL';
+  let paNote = lastMs ? `${lastMs.kind} ${lastMs.dir}` : 'Neutral PA';
+  if (cOpposes || patOpposes || msOpposes) {
+    paSt = 'CONFLICT';
+    paNote = cOpposes ? cSig : patOpposes ? `Opposing ${topPat?.type}` : `Opposing ${lastMs?.kind} ${lastMs?.dir}`;
+  } else if (msAligned && !cDoji && (curReport?.pa?.bias !== opp)) {
+    paSt = 'ALIGNED';
+    paNote = `${lastMs ? `${lastMs.kind} ${lastMs.dir}` : want.toUpperCase()}${cSig && cSig !== 'None' ? ` · ${cSig}` : ''}`;
+  }
+  pillars.push({ key: 'PA', status: paSt, note: paNote });
+  if (paSt === 'CONFLICT') conflicts.push(`PA conflict: ${paNote}`);
+
+  // 5. ICT / SMC (Order Blocks, FVG, IFVG, BPR, Breaker, Sweep + Dealing Range P/D zone)
+  const hasOb = (ob?.active || []).some((z) => z.type === want);
+  const hasFvg = (fvg?.active || []).some((z) => z.type === want);
+  const hasIfvg = (ifvgData?.ifvgs || []).some((z) => z.type === want);
+  const hasBpr = (ifvgData?.bprs || []).length > 0;
+  const hasBrk = (brkData?.blocks || []).some((z) => z.type === want);
+  const hasSwp = (liq?.sweeps || []).some((z) => z.kind === want && (z.barsAgo ?? 99) <= 20);
+  const ictTags = [hasOb && 'OB', hasFvg && 'FVG', hasIfvg && 'IFVG', hasBpr && 'BPR', hasBrk && 'BRK', hasSwp && 'Sweep'].filter(Boolean);
+  const rngPct = Number(rng?.pct);
+  const pdTrap = rng?.available && Number.isFinite(rngPct) && !hasBreakout && ((isLong && rngPct > 72) || (!isLong && rngPct < 28));
+
+  let ictSt = 'PARTIAL';
+  let ictNote = ictTags.length ? ictTags.join('+') : 'No ICT zone';
+  if (pdTrap) {
+    ictSt = 'CONFLICT';
+    ictNote = isLong ? `Premium trap (${rngPct.toFixed(0)}%)` : `Discount trap (${rngPct.toFixed(0)}%)`;
+  } else if (ictTags.length >= 2) {
+    ictSt = 'ALIGNED';
+    ictNote = `${ictTags.slice(0, 3).join('+')} (${ictTags.length})`;
+  } else if (ictTags.length === 0) {
+    ictSt = 'CONFLICT';
+  }
+  pillars.push({ key: 'ICT', status: ictSt, note: ictNote });
+  if (ictSt === 'CONFLICT') conflicts.push(`ICT conflict: ${ictNote}`);
+
+  const sym = (st) => (st === 'ALIGNED' ? '✓' : st === 'CONFLICT' ? '×' : '·');
+  const alignedCount = pillars.filter((p) => p.status === 'ALIGNED').length;
+  const allClean = conflicts.length === 0 && emaSt === 'ALIGNED' && mtfSt === 'ALIGNED' && paSt === 'ALIGNED' && ictSt === 'ALIGNED';
+  const summary = `${pillars.map((p) => `${p.key}${sym(p.status)}`).join(' ')} (${alignedCount}/5)`;
+
+  return { pillars, alignedCount, conflicts, allClean, summary };
+}
+
+/**
  * Shared LIVE Execution Gate enforced identically by Cloudflare Worker, Demo Engine, and MT5 Hub.
  * Blocks B/C/NONE grades, non-LOW news, HTF/MTF conflicts, chop/contradictory setups, and cost drag.
  */
@@ -626,6 +788,7 @@ export function checkLiveExecutionGate({
   entry = null,
   sl = null,
   group = '',
+  fivePillar = null,
   settings = {},
 }) {
   const th = getAlignedThresholds(settings, tf);
@@ -659,6 +822,10 @@ export function checkLiveExecutionGate({
     }
     if (!mtfAlign || !mtfAlign.aligned) {
       return { ok: false, reason: `MTF/Overview conflict: ${(mtfAlign?.conflicts || [])[0] || 'unaligned'}` };
+    }
+    if (fivePillar && !fivePillar.allClean) {
+      const firstC = (fivePillar.conflicts || [])[0];
+      return { ok: false, reason: firstC || `5-Pillar incomplete: ${fivePillar.summary}` };
     }
   }
   return { ok: true, thresholds: th };

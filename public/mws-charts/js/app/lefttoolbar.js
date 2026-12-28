@@ -126,25 +126,99 @@ export function renderLeftBar(app) {
   renderFavBarEl(app);
 }
 
-/** floating "Favorites" drawing toolbar (TradingView): starred tools, draggable, position + visibility in prefs */
+/** floating "Favorites" drawing toolbar (TradingView): starred tools, draggable anywhere on screen, position + orientation + visibility in prefs */
 export function renderFavBarEl(app) {
-  const host = document.getElementById('main'); if (!host) return;
+  const host = document.getElementById('app') || document.body;
+  const mainEl = document.getElementById('main');
+  if (!host) return;
   let bar = document.getElementById('favbar');
   const favs = (app.prefs.favTools || DEF_FAVS).filter(t => TOOLS[t]);
   if (app.prefs.favBar === false || !favs.length) { bar?.remove(); return; }
   if (!bar) { bar = document.createElement('div'); bar.id = 'favbar'; host.append(bar); }
-  const pos = app.prefs.favBarPos || { x: 60, y: 8 };
-  const place = (x, y) => { const W = host.clientWidth, H = host.clientHeight; bar.style.left = clamp(x, 0, Math.max(0, W - bar.offsetWidth)) + 'px'; bar.style.top = clamp(y, 0, Math.max(0, H - bar.offsetHeight)) + 'px'; };
-  const cur = app.activeCell?.drawings.tool;
-  bar.innerHTML = `<span class="fb-grip" title="Drag">⋮⋮</span>` + favs.map(t => `<button class="fb-btn${cur === t ? ' on' : ''}" data-tool="${t}" title="${esc(TOOLS[t].name)}">${toolIcon(t)}</button>`).join('');
-  place(pos.x, pos.y);
-  bar.onclick = e => { const b = e.target.closest('[data-tool]'); if (b) app.setTool(cur === b.dataset.tool ? 'cursor' : b.dataset.tool); };
-  bar.querySelector('.fb-grip').onpointerdown = e => {
-    e.preventDefault(); const sx = e.clientX - bar.offsetLeft, sy = e.clientY - bar.offsetTop;
-    const mv = ev => place(ev.clientX - sx, ev.clientY - sy);
-    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); app.prefs.favBarPos = { x: bar.offsetLeft, y: bar.offsetTop }; app.savePrefs(); };
-    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  else if (bar.parentElement !== host) host.append(bar);
+
+  const isVert = app.prefs.favBarDir === 'v';
+  bar.classList.toggle('vertical', isVert);
+  const mr = mainEl?.getBoundingClientRect?.() || { left: 52, top: 44 };
+  const rawPos = app.prefs.favBarPos;
+  const pos = !rawPos
+    ? { x: Math.round(mr.left + 12), y: Math.round(mr.top + 8) }
+    : rawPos.v === 2
+      ? { x: Number(rawPos.x) || 0, y: Number(rawPos.y) || 0 }
+      : { x: Math.round(mr.left + (Number(rawPos.x) || 0)), y: Math.round(mr.top + (Number(rawPos.y) || 0)) };
+
+  const place = (x, y) => {
+    const W = window.innerWidth || document.documentElement.clientWidth || 0;
+    const H = window.innerHeight || document.documentElement.clientHeight || 0;
+    const bw = bar.offsetWidth || 0;
+    const bh = bar.offsetHeight || 0;
+    const nx = clamp(Math.round(x), 0, Math.max(0, W - bw));
+    const ny = clamp(Math.round(y), 0, Math.max(0, H - bh));
+    bar.style.left = nx + 'px';
+    bar.style.top = ny + 'px';
+    return { x: nx, y: ny };
   };
+  const cur = app.activeCell?.drawings.tool;
+  const gripChar = isVert ? '⋯' : '⋮⋮';
+  bar.innerHTML = `<span class="fb-grip" title="Drag anywhere (double-click to rotate)">${gripChar}</span>` + favs.map(t => `<button class="fb-btn${cur === t ? ' on' : ''}" data-tool="${t}" title="${esc(TOOLS[t].name)}">${toolIcon(t)}</button>`).join('');
+  place(pos.x, pos.y);
+
+  bar.onclick = e => { const b = e.target.closest('[data-tool]'); if (b) app.setTool(cur === b.dataset.tool ? 'cursor' : b.dataset.tool); };
+  const grip = bar.querySelector('.fb-grip');
+  grip.ondblclick = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    app.prefs.favBarDir = isVert ? 'h' : 'v';
+    const r = bar.getBoundingClientRect();
+    app.prefs.favBarPos = { x: Math.round(r.left), y: Math.round(r.top), v: 2 };
+    app.savePrefs();
+    renderFavBarEl(app);
+  };
+  const startDrag = e => {
+    if (e.button != null && e.button !== 0 && e.pointerType === 'mouse') return;
+    if (e.target.closest('button')) return;
+    e.preventDefault();
+    const r = bar.getBoundingClientRect();
+    const sx = e.clientX - r.left;
+    const sy = e.clientY - r.top;
+    const pid = e.pointerId;
+    const targetEl = e.currentTarget;
+    bar.classList.add('dragging');
+    try { targetEl.setPointerCapture?.(pid); } catch {}
+    const mv = ev => {
+      if (pid != null && ev.pointerId != null && ev.pointerId !== pid) return;
+      place(ev.clientX - sx, ev.clientY - sy);
+    };
+    const stop = ev => {
+      if (pid != null && ev?.pointerId != null && ev.pointerId !== pid) return;
+      bar.classList.remove('dragging');
+      try { targetEl.releasePointerCapture?.(pid); } catch {}
+      removeEventListener('pointermove', mv);
+      removeEventListener('pointerup', stop);
+      removeEventListener('pointercancel', stop);
+      const fr = bar.getBoundingClientRect();
+      app.prefs.favBarPos = { x: Math.round(fr.left), y: Math.round(fr.top), v: 2 };
+      app.savePrefs();
+    };
+    addEventListener('pointermove', mv);
+    addEventListener('pointerup', stop);
+    addEventListener('pointercancel', stop);
+  };
+  grip.onpointerdown = startDrag;
+  bar.onpointerdown = e => { if (e.target === bar) startDrag(e); };
+
+  if (!app._favResizeBound) {
+    app._favResizeBound = true;
+    addEventListener('resize', () => {
+      const b = document.getElementById('favbar');
+      if (!b) return;
+      const r = b.getBoundingClientRect();
+      const W = window.innerWidth || document.documentElement.clientWidth || 0;
+      const H = window.innerHeight || document.documentElement.clientHeight || 0;
+      b.style.left = clamp(Math.round(r.left), 0, Math.max(0, W - b.offsetWidth)) + 'px';
+      b.style.top = clamp(Math.round(r.top), 0, Math.max(0, H - b.offsetHeight)) + 'px';
+    });
+  }
 }
 
 /** hide / show drawings, indicators or positions on every chart (chart context menu, left toolbar) */

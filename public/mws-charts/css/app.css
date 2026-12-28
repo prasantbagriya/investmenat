@@ -607,10 +607,14 @@ input.sw:checked::after { left: 18px; }
 .alert-pop .ap-btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 
 /* floating favorite drawing tools toolbar */
-#favbar { position: absolute; z-index: 29; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 4px; background: var(--bg2); border-radius: 6px; box-shadow: var(--shadow); user-select: none; }
-:root[data-theme="light"] #favbar { border: 1px solid var(--border); }
-#favbar .fb-grip { cursor: grab; color: var(--muted); padding: 0 4px; font-size: 12px; letter-spacing: -2px; }
-#favbar .fb-btn { width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 4px; background: none; color: var(--text); cursor: pointer; }
+#favbar { position: fixed; z-index: 80; display: flex; align-items: center; gap: 2px; height: 36px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); padding: 0 4px; background: var(--bg2); border: 1px solid var(--border); border-radius: 6px; box-shadow: var(--shadow); user-select: none; -webkit-user-select: none; overflow-x: auto; scrollbar-width: none; }
+#favbar::-webkit-scrollbar { display: none; }
+#favbar.vertical { flex-direction: column; width: 38px; height: auto; padding: 4px 0; overflow-x: hidden; overflow-y: auto; }
+#favbar.dragging { opacity: .94; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+#favbar .fb-grip { cursor: grab; color: var(--muted); min-width: 22px; height: 100%; display: grid; place-items: center; padding: 0 4px; font-size: 13px; letter-spacing: -2px; touch-action: none; flex: none; }
+#favbar.vertical .fb-grip { width: 100%; height: 22px; letter-spacing: 0; padding: 2px 0; }
+#favbar.dragging .fb-grip, #favbar .fb-grip:active { cursor: grabbing; color: var(--text); }
+#favbar .fb-btn { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border: 0; border-radius: 4px; background: none; color: var(--text); cursor: pointer; }
 #favbar .fb-btn:hover { background: var(--bg3); }
 #favbar .fb-btn.on { color: var(--accent, #2962ff); background: var(--bg3); }
 #favbar .fb-btn svg { width: 22px; height: 22px; }

@@ -423,7 +423,7 @@
   .heatmap-stats { width: 100%; justify-content: flex-start; gap: 10px; font-size: 11px; padding: 1px 2px 2px; overflow: hidden; }
   .hm-foot { white-space: normal; line-height: 1.35; }
 }
-body.panel-only #topbar, body.panel-only #leftbar, body.panel-only #strip, body.panel-only #right, body.panel-only #status, body.panel-only #mobnav, body.panel-only #main, body.panel-only .left-toggle, body.panel-only #bottom .bt-tabs, body.panel-only #bottom .bt-resize { display: none !important; }
+body.panel-only #topbar, body.panel-only #leftbar, body.panel-only #favbar, body.panel-only #strip, body.panel-only #right, body.panel-only #status, body.panel-only #mobnav, body.panel-only #main, body.panel-only .left-toggle, body.panel-only #bottom .bt-tabs, body.panel-only #bottom .bt-resize { display: none !important; }
 body.panel-only #app { display: flex !important; flex-direction: column; height: 100dvh; background: var(--bg); padding: 0 !important; gap: 0 !important; }
 body.panel-only #bottom { display: flex !important; flex: 1 1 auto; height: 100% !important; border-top: 0 !important; }
 body.panel-only #bottom .bt-body { display: block !important; flex: 1 1 auto; height: auto !important; border-top: 0 !important; }

@@ -2282,6 +2282,9 @@ var isAllowedOrigin = (origin) => {
   return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 };
 var isLoopbackReq = (req) => {
+  if (req.headers["cf-connecting-ip"] || req.headers["cf-ray"] || req.headers["x-forwarded-for"] || req.headers["x-real-ip"] || req.headers["forwarded"]) {
+    return false;
+  }
   const addr = req.socket?.remoteAddress || "";
   return addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
 };

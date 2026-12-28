@@ -64,6 +64,16 @@ const isAllowedOrigin = (origin?: string | null): boolean => {
 };
 
 const isLoopbackReq = (req: express.Request): boolean => {
+  // Reject any request arriving through a tunnel or reverse proxy (e.g. cloudflared, nginx, ngrok)
+  if (
+    req.headers['cf-connecting-ip'] ||
+    req.headers['cf-ray'] ||
+    req.headers['x-forwarded-for'] ||
+    req.headers['x-real-ip'] ||
+    req.headers['forwarded']
+  ) {
+    return false;
+  }
   const addr = req.socket?.remoteAddress || '';
   return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
 };

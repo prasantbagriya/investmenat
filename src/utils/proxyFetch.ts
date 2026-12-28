@@ -77,20 +77,27 @@ export async function proxyFetch(url: string | URL | Request, options: RequestIn
       urlStr.startsWith('/api/fyers/');
     const isWhatsAppRoute = urlStr.startsWith('/api/whatsapp/');
     const CF_MARKET_PROXY = 'https://investmant-market-proxy.prashantbagriya7877.workers.dev';
+    const waBackendUrl = ((import.meta.env.VITE_WHATSAPP_BACKEND_URL || '') as string)
+      .trim()
+      .replace(/\/+$/, '');
 
-    // Never route WhatsApp Puppeteer automation to Cloudflare Workers or static Hosting HTML.
-    if (isWhatsAppRoute && !backendUrl && !import.meta.env.DEV) {
-      return new Response(
-        JSON.stringify({
-          error:
-            'WhatsApp Web automation requires a stateful Node.js backend. Set VITE_BACKEND_URL to your deployed Express server URL (with Chromium + persistent disk).',
-          code: 'BACKEND_UNCONFIGURED',
-        }),
-        {
-          status: 503,
-          headers: { 'Content-Type': 'application/json' },
-        }
-      );
+    // Route WhatsApp automation ONLY to its dedicated stateful Node backend (never Cloudflare Workers).
+    if (isWhatsAppRoute && !import.meta.env.DEV) {
+      const targetWaBase = waBackendUrl || (backendUrl && !backendUrl.includes('your-app-name.onrender.com') ? backendUrl : '');
+      if (!targetWaBase) {
+        return new Response(
+          JSON.stringify({
+            error:
+              'WhatsApp Web automation requires a stateful Node.js backend. Set VITE_WHATSAPP_BACKEND_URL (or VITE_BACKEND_URL) to your Express server URL (with Chromium + persistent disk).',
+            code: 'BACKEND_UNCONFIGURED',
+          }),
+          {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        );
+      }
+      backendUrl = targetWaBase;
     }
 
     if (Capacitor.isNativePlatform() && !backendUrl) {

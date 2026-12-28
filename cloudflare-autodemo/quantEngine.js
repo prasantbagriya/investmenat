@@ -19,6 +19,8 @@ import {
   getHtfForTf,
   enforceMinSlPlan,
   checkMtfAlignment,
+  checkSetupQuality,
+  checkEntryChase,
   checkLiveExecutionGate,
 } from '../public/mws-charts/js/quant/alignedRules.js';
 
@@ -30,6 +32,8 @@ export {
   getHtfForTf,
   enforceMinSlPlan,
   checkMtfAlignment,
+  checkSetupQuality,
+  checkEntryChase,
   checkLiveExecutionGate,
   correlatedPairFor,
   relevantCurrencies,
@@ -230,6 +234,22 @@ export async function analyzePairFullQuant({
   const candleOpposes = !!(snap.candle?.bias && snap.candle.bias !== 'neutral' && snap.candle.bias !== wantType);
   const rsi14 = snap.indSig?.rsi14;
   const rsiExtreme = Number.isFinite(rsi14) && ((side === 'SHORT' && rsi14 < 28) || (side === 'LONG' && rsi14 > 72));
+  const rawDiv = String(snap.div?.length ? snap.div[0].type : '').toLowerCase();
+  const rsiDivOpposes = (side === 'LONG' && rawDiv.includes('bearish') && rawDiv.includes('regular'))
+    || (side === 'SHORT' && rawDiv.includes('bullish') && rawDiv.includes('regular'));
+  const topPat = snap.pat?.patterns?.[0];
+  const patState = String(topPat?.state || '').toUpperCase();
+  const patBias = String(topPat?.bias || '').toLowerCase();
+  const patternOpposes = (patState === 'CONFIRMED' || patState === 'RETEST')
+    && ((side === 'LONG' && patBias === 'bear') || (side === 'SHORT' && patBias === 'bull'));
+  const slAtrMultVal = Number((riskDist / Math.max(1e-9, atr)).toFixed(2));
+  const smcMini = {
+    candle: snap.candle?.signal || 'None',
+    rsiDiv: snap.div?.length ? `${snap.div[0].type}` : 'None',
+    pattern: topPat?.type || 'None',
+    patternState: topPat ? (topPat.state || 'FORMING') : null,
+    patternBias: topPat ? (topPat.bias || 'neutral') : null,
+  };
 
   // Shared Chart AI Overview (MTF Brain) cross-check: PA/SMC vs EMA+RSI + HTF + Sentiment + SMT!
   const tfReps = [curReport, htfReport].filter((r) => r?.available);
@@ -246,6 +266,7 @@ export async function analyzePairFullQuant({
     hasSweep: hasAlignedSweep,
     hasFvg: hasAlignedFvg,
     emaAligned, macdAligned, candleOpposes, rsiExtreme,
+    rsiDivOpposes, patternOpposes, tradeType: record.tradeType,
     recentLossStreak: lossStreak, equityUsd, dailyCapUsd, dailyLossUsd, settings: effSettings,
   });
 
@@ -296,16 +317,21 @@ export async function analyzePairFullQuant({
   if (!newsOkForLive) gateBlockers.push(`LIVE requires LOW news (got ${newsRisk})`);
   if (isChartAiSolid && conv.autoMode !== 'LIVE') gateBlockers.push(`Conviction ${conv.grade} allows ${conv.autoMode} only (not LIVE)`);
 
-  // SINGLE SOURCE OF TRUTH: respect conv.autoMode strictly + require MTF/Overview alignment + LOW news + Chart AI solid verdict!
-  const liveGate = checkLiveExecutionGate({
-    score, checklistPassed, convictionGrade: conv.grade, newsRisk, mtfAlign, costPctOfRisk: costPctActual, tf, settings: effSettings,
+  // SINGLE SOURCE OF TRUTH: respect conv.autoMode strictly + require MTF/Overview alignment + setup quality + LOW news + Chart AI solid verdict!
+  const armQuality = checkSetupQuality({
+    side, tradeType: record.tradeType, adx, candleOpposes, smcDetail: smcMini, slAtrMult: slAtrMultVal, mode: 'ARM',
   });
+  const liveGate = checkLiveExecutionGate({
+    score, checklistPassed, convictionGrade: conv.grade, newsRisk, mtfAlign, costPctOfRisk: costPctActual, tf,
+    tradeType: record.tradeType, adx, candleOpposes, smcDetail: smcMini, slAtrMult: slAtrMultVal, settings: effSettings,
+  });
+  if (!liveGate.ok && !gateBlockers.includes(liveGate.reason)) gateBlockers.push(liveGate.reason);
   const canLive = strictChartAi
     ? (isChartAiSolid && conv.autoMode === 'LIVE' && liveGate.ok)
     : ((isChartAiSolid || conv.autoMode === 'LIVE') && conv.grade !== 'NONE' && mtfAlign.aligned && newsOkForLive && costOk);
-  const canArm = !candleOpposes && !rsiExtreme && !(snap.indSig?.bb?.squeeze && !hasBreakout)
+  const canArm = armQuality.ok && !rsiExtreme && !(snap.indSig?.bb?.squeeze && !hasBreakout)
     && (strictChartAi
-      ? (scoreArmOk && chkArmOk && conv.grade !== 'NONE' && (conv.autoMode === 'LIVE' || conv.autoMode === 'ARM') && mtfAlign.aligned && newsRisk !== 'HIGH' && costOk)
+      ? (scoreArmOk && chkArmOk && (conv.grade === 'A+' || conv.grade === 'A' || conv.grade === 'B') && (conv.autoMode === 'LIVE' || conv.autoMode === 'ARM') && mtfAlign.aligned && newsRisk !== 'HIGH' && costOk)
       : (conv.autoMode === 'ARM' && newsRisk !== 'HIGH' && costOk));
 
   const closedChip = (mkt.open && mkt.label) ? mkt.label : 'MKT CLOSED';

@@ -17,6 +17,8 @@ import {
   ALIGNED_DEFAULTS,
   getAlignedThresholds,
   getHtfForTf,
+  checkSetupQuality,
+  checkEntryChase,
   checkLiveExecutionGate,
 } from './quantEngine.js';
 import {
@@ -1285,7 +1287,7 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
     excludeTradeId: opts.excludeTradeId || '',
     maxActivePerSymbol: rules.maxOpenPerSymbol,
     maxMetalsSameDir: 1,
-    maxUsdSameDir: 2,
+    maxUsdSameDir: 1,
   });
   if (!pf.ok) return { ok: false, blocked: pf.blocked, reason: pf.reason };
   if (isAuto) {
@@ -1297,6 +1299,10 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
       mtfAlign: rec.mtfAlign || null,
       costPctOfRisk: Number(rec.costEst?.costPctOfRisk) || 0,
       tf: recTf,
+      tradeType: rec.tradeType || '',
+      adx: rec.adx ?? rec.entryMeta?.adx ?? null,
+      smcDetail: rec.smcDetail || rec.entryMeta?.smcDetail || null,
+      slAtrMult: rec.slAtrMult ?? rec.entryMeta?.slAtrMult ?? null,
       settings: account.settings,
     });
     if (!gate.ok) return { ok: false, reason: gate.reason };
@@ -1317,6 +1323,16 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
   const riskDist = Math.abs(entry - sl);
   if (riskDist <= 0 || (rec.side === 'LONG' && sl >= entry) || (rec.side === 'SHORT' && sl <= entry)) {
     return { ok: false, reason: 'Invalid SL vs live entry' };
+  }
+  if (isAuto) {
+    const chase = checkEntryChase({
+      side: rec.side,
+      plannedEntry: rec.entry,
+      triggerPrice: entry,
+      riskDist,
+      atr: Number(rec.atr) || 0,
+    });
+    if (!chase.ok) return { ok: false, reason: chase.reason };
   }
   const qUsd = quoteToUsd(pair, entry, account.settings);
   const unitCostEst = estimateMarketCosts(pair, { entry, sl, units: 1, quoteToUsd: qUsd, settings: account.settings });
@@ -1404,7 +1420,7 @@ async function armPlan(env, account, trades, rec, bars = null) {
     side: rec.side,
     maxActivePerSymbol: rules.maxOpenPerSymbol,
     maxMetalsSameDir: 1,
-    maxUsdSameDir: 2,
+    maxUsdSameDir: 1,
   });
   if (!pfArm.ok) return { ok: false, blocked: pfArm.blocked, reason: pfArm.reason };
   const eq = liveEquityOf(account, trades);
@@ -1421,6 +1437,19 @@ async function armPlan(env, account, trades, rec, bars = null) {
     if (chk < rules.minChecklist) return { ok: false, reason: `Strict Chart AI: SMC ${chk}/9 < ${rules.minChecklist}/9` };
     if (rec.mtfAlign && !rec.mtfAlign.aligned) {
       return { ok: false, reason: `MTF/Overview conflict: ${(rec.mtfAlign.conflicts || [])[0] || 'unaligned'}` };
+    }
+    const armQual = checkSetupQuality({
+      side: rec.side,
+      tradeType: rec.tradeType || '',
+      adx: rec.adx ?? rec.entryMeta?.adx ?? null,
+      smcDetail: rec.smcDetail || rec.entryMeta?.smcDetail || null,
+      slAtrMult: rec.slAtrMult ?? rec.entryMeta?.slAtrMult ?? null,
+      mode: 'ARM',
+    });
+    if (!armQual.ok) return { ok: false, reason: armQual.reason };
+    const cg = String(rec.convictionGrade || '').toUpperCase();
+    if (cg && !['A+', 'A', 'B'].includes(cg)) {
+      return { ok: false, reason: `Strict Chart AI: Grade ${cg} not eligible for ARM (requires A+/A/B)` };
     }
   }
   const qUsd = quoteToUsd(typeof pair === 'object' ? pair : { group: rec.group, label: rec.display }, rec.entry, account.settings);

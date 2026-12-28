@@ -367,7 +367,7 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
       }
     }
   }
-  const pf = checkPortfolioGuard(trades, { symbol: rec.symbol, side: rec.side, maxActivePerSymbol: th.maxOpenPerSymbol, maxMetalsSameDir: 1, maxJpySameDir: 1, maxUsdSameDir: 2 });
+  const pf = checkPortfolioGuard(trades, { symbol: rec.symbol, side: rec.side, maxActivePerSymbol: th.maxOpenPerSymbol, maxMetalsSameDir: 1, maxJpySameDir: 1, maxUsdSameDir: 1 });
   if (!pf.ok) return { ok: false, blocked: pf.blocked, reason: pf.reason };
   if (isAuto) {
     const gate = checkLiveExecutionGate({
@@ -378,6 +378,10 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
       mtfAlign: rec.mtfAlign || null,
       costPctOfRisk: Number(rec.costEst?.costPctOfRisk) || 0,
       tf: recTf,
+      tradeType: rec.tradeType || '',
+      adx: rec.adx ?? rec.entryMeta?.adx ?? null,
+      smcDetail: rec.smcDetail || rec.entryMeta?.smcDetail || null,
+      slAtrMult: rec.slAtrMult ?? rec.entryMeta?.slAtrMult ?? null,
       settings: account.settings || {},
     });
     if (!gate.ok) return { ok: false, reason: gate.reason };
@@ -608,7 +612,7 @@ export async function armPendingPlan(rec, { account, trades }) {
   if (!szCheck.ok) return { ok: false, blocked: szCheck.blocked, reason: szCheck.reason };
   const existing = trades.find((t) => t.symbol === rec.symbol && (t.status === 'OPEN' || t.status === 'PARTIAL' || t.status === 'ARMED'));
   if (existing) return { ok: false, reason: `Already ${existing.status}` };
-  const pfArm = checkPortfolioGuard(trades, { symbol: rec.symbol, side: rec.side, maxActivePerSymbol: 1, maxMetalsSameDir: 1, maxUsdSameDir: 2 });
+  const pfArm = checkPortfolioGuard(trades, { symbol: rec.symbol, side: rec.side, maxActivePerSymbol: 1, maxMetalsSameDir: 1, maxUsdSameDir: 1 });
   if (!pfArm.ok) return { ok: false, blocked: pfArm.blocked, reason: pfArm.reason };
   if (rec.newsRisk === 'HIGH') return { ok: false, reason: 'News HIGH block' };
 

@@ -4,15 +4,20 @@
 // Local Demo (demoEngine.js), 24x7 Cloudflare Worker (quantEngine.js / worker.js),
 // and Multi-Account MT5 Hub (autoExec.mjs via quantBundle.mjs).
 
-export const ALIGNED_ENGINE_VERSION = 'QUANT_FULL_V34_ALIGNED';
+export const ALIGNED_ENGINE_VERSION = 'QUANT_FULL_V35_ALIGNED';
 
 export const ALIGNED_DEFAULTS = Object.freeze({
   strictChartAi: true,
-  minScoreBuy: 64,
-  maxScoreSell: 36,
+  minScoreBuy: 66,
+  maxScoreSell: 34,
   minChecklist: 5,
   maxCostPctOfRisk: 18,
-  maxCostPct5m: 15,
+  maxCostPct5m: 12,
+  minAdxArm: 20,
+  minAdxLive: 22,
+  maxChaseRiskFrac: 0.35,
+  maxChaseAtrMult: 0.5,
+  minSlAtrMult: 1.15,
   maxOpenPerSymbol: 1,
   reentryCooldownMin: 60,
   dailyLossCapPct: 1.0,
@@ -112,10 +117,10 @@ export function getAlignedThresholds(settings = {}, tf = '1H') {
   return {
     strictChartAi,
     minScoreBuy: strictChartAi
-      ? Math.max(64, Number(settings?.minScoreBuy) || ALIGNED_DEFAULTS.minScoreBuy)
+      ? Math.max(ALIGNED_DEFAULTS.minScoreBuy, Number(settings?.minScoreBuy) || ALIGNED_DEFAULTS.minScoreBuy)
       : Math.max(55, Number(settings?.minScoreBuy) || 62),
     maxScoreSell: strictChartAi
-      ? Math.min(36, Number(settings?.maxScoreSell) || ALIGNED_DEFAULTS.maxScoreSell)
+      ? Math.min(ALIGNED_DEFAULTS.maxScoreSell, Number(settings?.maxScoreSell) || ALIGNED_DEFAULTS.maxScoreSell)
       : Math.min(45, Number(settings?.maxScoreSell) || 38),
     minChecklist: strictChartAi
       ? Math.max(5, Number(settings?.minChecklist) || ALIGNED_DEFAULTS.minChecklist)
@@ -167,8 +172,86 @@ export function checkMtfAlignment({ side, curReport = null, htfReport = null, se
 }
 
 /**
+ * Rejects low-quality / contradictory setups identified from live D1 trade post-mortems:
+ * - "Range Chop (Wait Expansion)" / "No-Trade (Wait for Confirmation)" labels
+ * - Low ADX chop (<20 ARM, <22 LIVE)
+ * - Opposing entry candle (e.g. SHORT on Bullish Close)
+ * - Opposing regular RSI divergence
+ * - Opposing CONFIRMED/RETEST chart pattern (e.g. SHORT into Double Bottom RETEST)
+ * - Tight stop loss (<1.15x ATR)
+ */
+export function checkSetupQuality({
+  side = 'LONG',
+  tradeType = '',
+  adx = null,
+  candleOpposes = false,
+  smcDetail = null,
+  slAtrMult = null,
+  mode = 'LIVE',
+} = {}) {
+  const isLong = String(side || 'LONG').toUpperCase() === 'LONG';
+  const tt = String(tradeType || '');
+  if (/no-trade|range chop|wait expansion|wait for confirmation/i.test(tt)) {
+    return { ok: false, reason: `Setup paused by regime label: ${tt}` };
+  }
+  const adxFloor = mode === 'LIVE' ? ALIGNED_DEFAULTS.minAdxLive : ALIGNED_DEFAULTS.minAdxArm;
+  if (Number.isFinite(adx) && adx !== null && adx < adxFloor) {
+    return { ok: false, reason: `Chop filter: ADX ${Number(adx).toFixed(1)} < ${adxFloor} (${mode})` };
+  }
+  if (candleOpposes) {
+    return { ok: false, reason: `Opposing entry candle (${smcDetail?.candle || 'counter-trend'})` };
+  }
+  if (smcDetail) {
+    const rDiv = String(smcDetail.rsiDiv || '').toLowerCase();
+    if (isLong && rDiv.includes('bearish') && rDiv.includes('regular')) {
+      return { ok: false, reason: `Opposing RSI divergence (${smcDetail.rsiDiv})` };
+    }
+    if (!isLong && rDiv.includes('bullish') && rDiv.includes('regular')) {
+      return { ok: false, reason: `Opposing RSI divergence (${smcDetail.rsiDiv})` };
+    }
+    const pState = String(smcDetail.patternState || '').toUpperCase();
+    const pBias = String(smcDetail.patternBias || '').toLowerCase();
+    if (
+      (pState === 'CONFIRMED' || pState === 'RETEST') &&
+      ((isLong && pBias === 'bear') || (!isLong && pBias === 'bull'))
+    ) {
+      return { ok: false, reason: `Opposing ${pState} pattern: ${smcDetail.pattern || pBias}` };
+    }
+  }
+  if (Number.isFinite(slAtrMult) && slAtrMult !== null && slAtrMult > 0 && slAtrMult < ALIGNED_DEFAULTS.minSlAtrMult) {
+    return { ok: false, reason: `SL too tight (${Number(slAtrMult).toFixed(2)}x ATR < ${ALIGNED_DEFAULTS.minSlAtrMult}x)` };
+  }
+  return { ok: true };
+}
+
+/**
+ * Prevents chasing far past planned entry toward TP1 (fixes EURUSD #1 +24 pip chase loss).
+ */
+export function checkEntryChase({ side = 'LONG', plannedEntry, triggerPrice, riskDist, atr = 0 }) {
+  const pe = Number(plannedEntry);
+  const tp = Number(triggerPrice);
+  const rd = Number(riskDist);
+  if (!(pe > 0) || !(tp > 0) || !(rd > 0)) return { ok: true, drift: 0 };
+  const isLong = String(side || 'LONG').toUpperCase() === 'LONG';
+  const favorableChase = isLong ? (tp - pe) : (pe - tp);
+  if (favorableChase <= 0) return { ok: true, drift: favorableChase };
+  const maxByRisk = rd * ALIGNED_DEFAULTS.maxChaseRiskFrac;
+  const maxByAtr = Number(atr) > 0 ? Number(atr) * ALIGNED_DEFAULTS.maxChaseAtrMult : Infinity;
+  const cap = Math.min(maxByRisk, maxByAtr);
+  if (favorableChase > cap) {
+    return {
+      ok: false,
+      drift: favorableChase,
+      cap,
+      reason: `Entry chase blocked: price drifted ${favorableChase.toFixed(5)} past plan (max ${cap.toFixed(5)})`,
+    };
+  }
+  return { ok: true, drift: favorableChase };
+}
+
+/**
  * Shared LIVE Execution Gate enforced identically by Cloudflare Worker, Demo Engine, and MT5 Hub.
- * Blocks B/C/NONE grades, non-LOW news, HTF/MTF conflicts, insufficient checklist/score, and cost drag.
+ * Blocks B/C/NONE grades, non-LOW news, HTF/MTF conflicts, chop/contradictory setups, and cost drag.
  */
 export function checkLiveExecutionGate({
   score,
@@ -178,6 +261,11 @@ export function checkLiveExecutionGate({
   mtfAlign = null,
   costPctOfRisk = 0,
   tf = '1H',
+  tradeType = '',
+  adx = null,
+  candleOpposes = false,
+  smcDetail = null,
+  slAtrMult = null,
   settings = {},
 }) {
   const th = getAlignedThresholds(settings, tf);
@@ -193,6 +281,8 @@ export function checkLiveExecutionGate({
   if (cost > th.maxCostPctForTf) {
     return { ok: false, reason: `Cost drag ${cost.toFixed(1)}% > ${th.maxCostPctForTf}% cap (${tf})` };
   }
+  const qual = checkSetupQuality({ side: sc >= 50 ? 'LONG' : 'SHORT', tradeType, adx, candleOpposes, smcDetail, slAtrMult, mode: 'LIVE' });
+  if (!qual.ok) return qual;
   if (th.strictChartAi) {
     if (!Number.isFinite(sc) || !(sc >= th.minScoreBuy || sc <= th.maxScoreSell)) {
       return { ok: false, reason: `Strict Chart AI: score ${sc} outside >=${th.minScoreBuy}/<=${th.maxScoreSell}` };

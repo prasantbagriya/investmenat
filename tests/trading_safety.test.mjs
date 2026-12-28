@@ -11,6 +11,8 @@ import {
   ALIGNED_ENGINE_VERSION,
   sliceClosedBars,
   checkMtfAlignment,
+  checkSetupQuality,
+  checkEntryChase,
   checkLiveExecutionGate,
   getAlignedThresholds,
   getHtfForTf,
@@ -222,11 +224,67 @@ test('aligned MTF and LIVE gates block B-grade, MEDIUM news, HTF conflict, and e
   // Aligned A-grade setup passes
   assert.equal(checkLiveExecutionGate({ score: 70, checklistPassed: 6, convictionGrade: 'A', newsRisk: 'LOW', mtfAlign: mtfGoodLong, costPctOfRisk: 10, tf: '1H' }).ok, true);
 
-  // Thresholds unified across 1m/3m/5m/15m/1H
+  // Thresholds unified across 1m/3m/5m/15m/1H (V35 tightened after D1 audit)
   assert.equal(getAlignedThresholds({}, '5m').minChecklist, 5);
-  assert.equal(getAlignedThresholds({}, '5m').maxCostPctForTf, 15);
+  assert.equal(getAlignedThresholds({}, '5m').maxCostPctForTf, 12);
   assert.equal(getAlignedThresholds({}, '1H').maxCostPctForTf, 18);
-  assert.equal(ALIGNED_ENGINE_VERSION, 'QUANT_FULL_V34_ALIGNED');
+  assert.equal(getAlignedThresholds({}, '1H').minScoreBuy, 66);
+  assert.equal(getAlignedThresholds({}, '1H').maxScoreSell, 34);
+  assert.equal(ALIGNED_ENGINE_VERSION, 'QUANT_FULL_V35_ALIGNED');
+});
+
+test('V35 post-mortem regression guards block every real mistake from D1 trades #1-#13', () => {
+  // 1. Range Chop / No-Trade label (blocked EURUSD #1, GBPJPY #3/#11/#13, XAGUSD #12)
+  assert.equal(checkSetupQuality({ side: 'LONG', tradeType: 'Range Chop (Wait Expansion)', adx: 17.6, mode: 'ARM' }).ok, false);
+  assert.equal(checkSetupQuality({ side: 'SHORT', tradeType: 'No-Trade (Wait for Confirmation)', adx: 27.2, mode: 'ARM' }).ok, false);
+
+  // 2. Low ADX chop (<20 ARM, <22 LIVE)
+  assert.equal(checkSetupQuality({ side: 'LONG', tradeType: 'ICT Sweep + CHoCH Reversal', adx: 18.4, mode: 'ARM' }).ok, false);
+  assert.equal(checkSetupQuality({ side: 'LONG', tradeType: 'ICT Sweep + CHoCH Reversal', adx: 21.4, mode: 'LIVE' }).ok, false);
+  assert.equal(checkSetupQuality({ side: 'LONG', tradeType: 'ICT Sweep + CHoCH Reversal', adx: 26.0, mode: 'LIVE' }).ok, true);
+
+  // 3. Opposing regular RSI divergence + CONFIRMED/RETEST chart pattern (XAGUSD #12, GBPJPY #13)
+  assert.equal(
+    checkSetupQuality({
+      side: 'SHORT',
+      tradeType: 'OB + FVG Pullback Retest',
+      adx: 27.2,
+      smcDetail: { rsiDiv: 'bullish regular', pattern: 'double bottom', patternState: 'RETEST', patternBias: 'bull' },
+      mode: 'ARM',
+    }).ok,
+    false
+  );
+  assert.equal(
+    checkSetupQuality({
+      side: 'LONG',
+      tradeType: 'OB + FVG Pullback Retest',
+      adx: 25.0,
+      smcDetail: { rsiDiv: 'bearish regular' },
+      mode: 'ARM',
+    }).ok,
+    false
+  );
+
+  // 4. Opposing entry candle (AUDUSD #9) & ultra-tight SL (<1.15x ATR, GBPJPY #6)
+  assert.equal(checkSetupQuality({ side: 'SHORT', tradeType: 'ICT Sweep', adx: 29, candleOpposes: true, smcDetail: { candle: 'Bullish Close' }, mode: 'LIVE' }).ok, false);
+  assert.equal(checkSetupQuality({ side: 'LONG', tradeType: 'ICT Sweep', adx: 39, slAtrMult: 0.80, mode: 'LIVE' }).ok, false);
+
+  // 5. Entry chase guard (EURUSD #1 filled +24 pips past planned entry toward TP1)
+  assert.equal(checkEntryChase({ side: 'LONG', plannedEntry: 1.06872, triggerPrice: 1.07112, riskDist: 0.0029, atr: 0.0005 }).ok, false);
+  assert.equal(checkEntryChase({ side: 'LONG', plannedEntry: 1.06872, triggerPrice: 1.06880, riskDist: 0.0029, atr: 0.0005 }).ok, true);
+
+  // 6. Sunday opening gap/spread guard (AUDUSD #9 opened Sun 23:18Z)
+  const sunOpen = getMarketStatus({ key: 'MT5:AUDUSD', group: 'forex' }, Date.parse('2026-12-27T23:18:00Z'));
+  assert.equal(sunOpen.canEnter, false);
+  assert.equal(sunOpen.label, 'SUNDAY OPEN HOLD');
+
+  // 7. USD correlation cap tightened to 1 (EURUSD LONG + GBPUSD LONG blocked)
+  const pfStack = checkPortfolioGuard(
+    [{ id: 't1', symbol: 'MT5:EURUSD', display: 'EURUSD', side: 'LONG', status: 'OPEN', tf: '15m' }],
+    { symbol: 'MT5:GBPUSD', side: 'LONG' }
+  );
+  assert.equal(pfStack.ok, false);
+  assert.equal(pfStack.blocked, 'USD_CORR');
 });
 
 test('mt5_multi_bridge/autoExec.mjs uses aligned rules, FF calendar, and deal-based guards', () => {

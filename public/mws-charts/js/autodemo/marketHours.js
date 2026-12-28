@@ -140,8 +140,11 @@ export function getMarketStatus(pairOrKey, nowMs = Date.now()) {
     if (utcDay === 5 && utcMin >= 1250) {
       return { open: true, canEnter: false, shouldSquareOff: true, label: 'PRE-CLOSE EXIT', reason: 'Auto square-off 10 min before Friday FX close.' };
     }
-    if ((utcDay === 5 && utcMin >= 1245) || (utcMin >= 1315 && utcMin < 1325)) {
-      return { open: true, canEnter: false, shouldSquareOff: false, label: 'ROLLOVER HOLD', reason: 'Pre-close / daily rollover spread protection.' };
+    if (utcDay === 0 && utcMin >= 1320) {
+      return { open: true, canEnter: false, shouldSquareOff: false, label: 'SUNDAY OPEN HOLD', reason: 'Sunday opening gap/spread protection (entries start Monday 00:00 UTC).' };
+    }
+    if ((utcDay === 5 && utcMin >= 1245) || (utcMin >= 1310 && utcMin < 1340)) {
+      return { open: true, canEnter: false, shouldSquareOff: false, label: 'ROLLOVER HOLD', reason: 'Pre-close / daily rollover spread protection (21:50–22:20 UTC).' };
     }
     return { open: true, canEnter: true, shouldSquareOff: false, label: 'FX OPEN', reason: '' };
   }

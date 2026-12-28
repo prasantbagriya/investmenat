@@ -25,7 +25,7 @@ interface ToggleRowProps {
 function ToggleRow({ label, desc, checked, disabled, onChange, icon }: ToggleRowProps) {
   return (
     <label
-      className={`flex items-center justify-between gap-3 py-2.5 border-b border-[#e0e3eb] last:border-b-0 ${
+      className={`flex items-center justify-between gap-3 py-2.5 border-b border-[#ebedf2] last:border-b-0 ${
         disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
       }`}
     >
@@ -109,8 +109,8 @@ export default function WhatsAppNotificationPrefsCard({
   };
 
   return (
-    <div className={`bg-white border border-[#e0e3eb] rounded-xl ${compact ? 'p-3.5' : 'p-4'} font-sans`}>
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e0e3eb]">
+    <div className={`bg-white border border-[#ebedf2] rounded-xl ${compact ? 'p-3.5' : 'p-4'} font-sans`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#ebedf2]">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-[#f0f3fa] flex items-center justify-center text-[#131722] shrink-0">
             <Bell size={16} />
@@ -143,7 +143,7 @@ export default function WhatsAppNotificationPrefsCard({
               type="button"
               disabled={testing}
               onClick={handleTest}
-              className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-[#e0e3eb] bg-[#f8f9fd] text-[#131722] hover:bg-[#f0f3fa] transition-colors cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-[#ebedf2] bg-[#f8f9fd] text-[#131722] hover:bg-[#f0f3fa] transition-colors cursor-pointer disabled:opacity-50"
             >
               <Send size={12} />
               <span>{testing ? 'Sending...' : 'Test Alert'}</span>
@@ -215,7 +215,7 @@ export default function WhatsAppNotificationPrefsCard({
         />
       </div>
 
-      <div className="mt-2.5 pt-2.5 border-t border-[#e0e3eb] flex items-center justify-between text-[11px] text-[#6a6d78]">
+      <div className="mt-2.5 pt-2.5 border-t border-[#ebedf2] flex items-center justify-between text-[11px] text-[#6a6d78]">
         <span>
           Device permission:{' '}
           <strong

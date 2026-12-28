@@ -275,12 +275,12 @@ export default function WhatsAppAutomation({
   const activeRuleCount = config?.rules?.filter((r) => r.enabled).length || 0;
 
   return (
-    <div className="space-y-3 font-sans text-[#131722] max-w-6xl mx-auto">
-      {/* Compact Header Card (.card-grid-br light tint + crisp BR grid) */}
-      <div className="card-grid-br rounded-xl border border-[#e0e3eb] p-3.5 sm:p-4">
+    <div className="w-full space-y-3 font-sans text-[#131722]">
+      {/* Compact Header Card (.card-grid-br light tint + thin hairline border) */}
+      <div className="card-grid-br rounded-xl border border-[#ebedf2] p-3 sm:p-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-white border border-[#e0e3eb] flex items-center justify-center text-[#131722] shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-white/90 border border-[#ebedf2] flex items-center justify-center text-[#131722] shrink-0">
               <MessageCircle size={18} />
             </div>
             <div className="min-w-0">
@@ -317,7 +317,7 @@ export default function WhatsAppAutomation({
               type="button"
               disabled={Boolean(busyAction) || Boolean(backendError)}
               onClick={() => handleAction('reconnect')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-[#e0e3eb] text-[#131722] text-[12px] font-medium hover:bg-[#f0f3fa] disabled:opacity-50 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-[#ebedf2] text-[#131722] text-[12px] font-medium hover:bg-[#f0f3fa] disabled:opacity-50 transition-colors cursor-pointer"
             >
               <RefreshCw size={13} className={busyAction === 'reconnect' ? 'animate-spin' : ''} />
               <span>Reconnect</span>
@@ -326,7 +326,7 @@ export default function WhatsAppAutomation({
               type="button"
               disabled={Boolean(busyAction) || Boolean(backendError)}
               onClick={() => handleAction('logout')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-[#e0e3eb] text-[#f23645] text-[12px] font-medium hover:bg-[#f23645]/5 disabled:opacity-50 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-[#ebedf2] text-[#f23645] text-[12px] font-medium hover:bg-[#f23645]/5 disabled:opacity-50 transition-colors cursor-pointer"
             >
               <LogOut size={13} />
               <span>Logout</span>
@@ -334,27 +334,27 @@ export default function WhatsAppAutomation({
           </div>
         </div>
 
-        {/* Metrics Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-3 border-t border-[#e0e3eb]/80">
-          <div className="bg-white/80 rounded-lg border border-[#e0e3eb] px-3 py-2">
+        {/* Metrics Strip — flat translucent tiles, no heavy nested borders */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-3 border-t border-[#e8ebf2]">
+          <div className="bg-white/75 rounded-lg px-3 py-2">
             <div className="text-[11px] text-[#6a6d78]">Received</div>
             <div className="text-[15px] font-semibold tabular-nums text-[#131722]">
               {status?.stats.receivedCount ?? 0}
             </div>
           </div>
-          <div className="bg-white/80 rounded-lg border border-[#e0e3eb] px-3 py-2">
+          <div className="bg-white/75 rounded-lg px-3 py-2">
             <div className="text-[11px] text-[#6a6d78]">Auto-Replied</div>
             <div className="text-[15px] font-semibold tabular-nums text-[#089981]">
               {status?.stats.repliedCount ?? 0}
             </div>
           </div>
-          <div className="bg-white/80 rounded-lg border border-[#e0e3eb] px-3 py-2">
+          <div className="bg-white/75 rounded-lg px-3 py-2">
             <div className="text-[11px] text-[#6a6d78]">Active Rules</div>
             <div className="text-[15px] font-semibold tabular-nums text-[#131722]">
               {activeRuleCount}
             </div>
           </div>
-          <div className="bg-white/80 rounded-lg border border-[#e0e3eb] px-3 py-2">
+          <div className="bg-white/75 rounded-lg px-3 py-2">
             <div className="text-[11px] text-[#6a6d78]">Failed</div>
             <div className="text-[15px] font-semibold tabular-nums text-[#f23645]">
               {status?.stats.failedCount ?? 0}
@@ -365,7 +365,7 @@ export default function WhatsAppAutomation({
 
       {/* Honest backend / runtime notice */}
       {(backendError || status?.lastError || (status && !status.runtime.persistentSessionSupported) || (status && !status.runtime.browserAvailable)) && (
-        <div className="rounded-xl border border-[#f23645]/30 bg-[#f23645]/5 p-3 text-[12px] text-[#131722] flex items-start gap-2.5">
+        <div className="rounded-xl border border-[#ebedf2] bg-[#f23645]/[0.04] p-3 text-[12px] text-[#131722] flex items-start gap-2.5">
           <AlertTriangle size={16} className="text-[#f23645] shrink-0 mt-0.5" />
           <div className="space-y-0.5 min-w-0">
             <div className="font-semibold">
@@ -385,7 +385,7 @@ export default function WhatsAppAutomation({
       )}
 
       {/* Section Tabs */}
-      <div className="flex items-center gap-1.5 border-b border-[#e0e3eb] pb-2">
+      <div className="flex items-center gap-1.5 border-b border-[#ebedf2] pb-2">
         {(
           [
             { id: 'overview', label: 'QR & Rules', icon: QrCode },
@@ -406,7 +406,7 @@ export default function WhatsAppAutomation({
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium transition-colors cursor-pointer ${
                 active
                   ? 'bg-[#131722] text-white'
-                  : 'bg-white border border-[#e0e3eb] text-[#6a6d78] hover:text-[#131722] hover:bg-[#f0f3fa]'
+                  : 'bg-white border border-[#ebedf2] text-[#6a6d78] hover:text-[#131722] hover:bg-[#f0f3fa]'
               }`}
             >
               <Icon size={13} />
@@ -421,7 +421,7 @@ export default function WhatsAppAutomation({
             loadConfig();
             loadLogs();
           }}
-          className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#e0e3eb] bg-white text-[11px] font-medium text-[#6a6d78] hover:text-[#131722] cursor-pointer"
+          className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#ebedf2] bg-white text-[11px] font-medium text-[#6a6d78] hover:text-[#131722] cursor-pointer"
         >
           <RefreshCw size={12} />
           <span className="hidden xs:inline">Refresh</span>
@@ -429,14 +429,14 @@ export default function WhatsAppAutomation({
       </div>
 
       {loading && !status && !backendError ? (
-        <div className="bg-white border border-[#e0e3eb] rounded-xl p-8 text-center text-[13px] text-[#6a6d78]">
+        <div className="bg-white border border-[#ebedf2] rounded-xl p-8 text-center text-[13px] text-[#6a6d78]">
           Loading WhatsApp automation status...
         </div>
       ) : section === 'overview' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
           {/* Left column: QR Login & Session info */}
           <div className="lg:col-span-5 space-y-3">
-            <div className="bg-white border border-[#e0e3eb] rounded-xl p-4">
+            <div className="bg-white border border-[#ebedf2] rounded-xl p-4">
               <div className="flex items-center justify-between mb-3">
                 <h2 className="text-[14px] font-semibold text-[#131722]">QR Code Login</h2>
                 <span className="text-[11px] text-[#6a6d78]">
@@ -446,7 +446,7 @@ export default function WhatsAppAutomation({
 
               {status?.state === 'qr_ready' && status.qrDataUrl ? (
                 <div className="flex flex-col items-center gap-2.5 py-2">
-                  <div className="p-2.5 bg-white border border-[#e0e3eb] rounded-xl">
+                  <div className="p-2.5 bg-white border border-[#ebedf2] rounded-xl">
                     <img
                       src={status.qrDataUrl}
                       alt="WhatsApp Web QR Code"
@@ -472,7 +472,7 @@ export default function WhatsAppAutomation({
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-col items-center gap-2.5 py-6 text-center bg-[#f8f9fd] rounded-lg border border-dashed border-[#e0e3eb]">
+                <div className="flex flex-col items-center gap-2.5 py-6 text-center bg-[#f8f9fd] rounded-lg">
                   <QrCode size={32} className="text-[#6a6d78]" />
                   <div className="text-[13px] font-medium text-[#131722]">
                     {status?.state === 'initializing' || status?.state === 'reconnecting'
@@ -487,7 +487,7 @@ export default function WhatsAppAutomation({
                 </div>
               )}
 
-              <div className="mt-3 pt-3 border-t border-[#e0e3eb] grid grid-cols-2 gap-2 text-[11px]">
+              <div className="mt-3 pt-3 border-t border-[#ebedf2] grid grid-cols-2 gap-2 text-[11px]">
                 <div>
                   <span className="text-[#6a6d78] block">Runtime Browser</span>
                   <span className="font-medium text-[#131722]">
@@ -511,7 +511,7 @@ export default function WhatsAppAutomation({
 
             {/* Auto-Reply Engine Controls */}
             {config && (
-              <div className="bg-white border border-[#e0e3eb] rounded-xl p-4 space-y-3">
+              <div className="bg-white border border-[#ebedf2] rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Power size={15} className={config.enabled ? 'text-[#089981]' : 'text-[#6a6d78]'} />
@@ -543,7 +543,7 @@ export default function WhatsAppAutomation({
                       max={60}
                       value={config.replyDelaySec}
                       onChange={(e) => setConfig({ ...config, replyDelaySec: Number(e.target.value) })}
-                      className="mt-1 w-full rounded-lg border border-[#e0e3eb] bg-[#f8f9fd] px-2 py-1.5 text-[12px] text-[#131722] tabular-nums"
+                      className="mt-1 w-full rounded-lg border border-[#ebedf2] bg-[#f8f9fd] px-2 py-1.5 text-[12px] text-[#131722] tabular-nums"
                     />
                   </label>
                   <label className="text-[11px] text-[#6a6d78]">
@@ -554,7 +554,7 @@ export default function WhatsAppAutomation({
                       max={3600}
                       value={config.cooldownSec}
                       onChange={(e) => setConfig({ ...config, cooldownSec: Number(e.target.value) })}
-                      className="mt-1 w-full rounded-lg border border-[#e0e3eb] bg-[#f8f9fd] px-2 py-1.5 text-[12px] text-[#131722] tabular-nums"
+                      className="mt-1 w-full rounded-lg border border-[#ebedf2] bg-[#f8f9fd] px-2 py-1.5 text-[12px] text-[#131722] tabular-nums"
                     />
                   </label>
                   <label className="text-[11px] text-[#6a6d78]">
@@ -565,7 +565,7 @@ export default function WhatsAppAutomation({
                       max={60}
                       value={config.maxRepliesPerMin}
                       onChange={(e) => setConfig({ ...config, maxRepliesPerMin: Number(e.target.value) })}
-                      className="mt-1 w-full rounded-lg border border-[#e0e3eb] bg-[#f8f9fd] px-2 py-1.5 text-[12px] text-[#131722] tabular-nums"
+                      className="mt-1 w-full rounded-lg border border-[#ebedf2] bg-[#f8f9fd] px-2 py-1.5 text-[12px] text-[#131722] tabular-nums"
                     />
                   </label>
                 </div>
@@ -605,8 +605,8 @@ export default function WhatsAppAutomation({
           </div>
 
           {/* Right column: Reply Rules CRUD */}
-          <div className="lg:col-span-7 bg-white border border-[#e0e3eb] rounded-xl p-4 flex flex-col">
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#e0e3eb]">
+          <div className="lg:col-span-7 bg-white border border-[#ebedf2] rounded-xl p-4 flex flex-col">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#ebedf2]">
               <div>
                 <h2 className="text-[14px] font-semibold text-[#131722]">Auto-Reply Rules</h2>
                 <p className="text-[11px] text-[#6a6d78]">
@@ -627,7 +627,7 @@ export default function WhatsAppAutomation({
             {showRuleForm && (
               <form
                 onSubmit={handleSubmitRule}
-                className="my-3 p-3 rounded-lg border border-[#2962ff]/30 bg-[#f8f9fd] space-y-2.5"
+                className="my-3 p-3 rounded-lg border border-[#ebedf2] bg-[#f8f9fd] space-y-2.5"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-[12px] font-semibold text-[#131722]">
@@ -648,14 +648,14 @@ export default function WhatsAppAutomation({
                     placeholder="Rule name (e.g., Price inquiry)"
                     value={ruleForm.name}
                     onChange={(e) => setRuleForm({ ...ruleForm, name: e.target.value })}
-                    className="rounded-lg border border-[#e0e3eb] bg-white px-2.5 py-1.5 text-[12px] text-[#131722]"
+                    className="rounded-lg border border-[#ebedf2] bg-white px-2.5 py-1.5 text-[12px] text-[#131722]"
                   />
                   <select
                     value={ruleForm.matchType}
                     onChange={(e) =>
                       setRuleForm({ ...ruleForm, matchType: e.target.value as WhatsAppRule['matchType'] })
                     }
-                    className="rounded-lg border border-[#e0e3eb] bg-white px-2.5 py-1.5 text-[12px] text-[#131722]"
+                    className="rounded-lg border border-[#ebedf2] bg-white px-2.5 py-1.5 text-[12px] text-[#131722]"
                   >
                     <option value="contains">Contains keyword</option>
                     <option value="exact">Exact match</option>
@@ -671,7 +671,7 @@ export default function WhatsAppAutomation({
                       placeholder={ruleForm.matchType === 'regex' ? 'e.g. ^(hi|hello)$' : 'Keyword'}
                       value={ruleForm.keyword}
                       onChange={(e) => setRuleForm({ ...ruleForm, keyword: e.target.value })}
-                      className="rounded-lg border border-[#e0e3eb] bg-white px-2.5 py-1.5 text-[12px] text-[#131722]"
+                      className="rounded-lg border border-[#ebedf2] bg-white px-2.5 py-1.5 text-[12px] text-[#131722]"
                     />
                   )}
                   <input
@@ -679,7 +679,7 @@ export default function WhatsAppAutomation({
                     placeholder="Contact phone (optional, digits)"
                     value={ruleForm.contactPhone || ''}
                     onChange={(e) => setRuleForm({ ...ruleForm, contactPhone: e.target.value })}
-                    className="rounded-lg border border-[#e0e3eb] bg-white px-2.5 py-1.5 text-[12px] text-[#131722]"
+                    className="rounded-lg border border-[#ebedf2] bg-white px-2.5 py-1.5 text-[12px] text-[#131722]"
                   />
                 </div>
 
@@ -688,7 +688,7 @@ export default function WhatsAppAutomation({
                   placeholder="Reply text (supports {{name}})"
                   value={ruleForm.replyText}
                   onChange={(e) => setRuleForm({ ...ruleForm, replyText: e.target.value })}
-                  className="w-full rounded-lg border border-[#e0e3eb] bg-white px-2.5 py-1.5 text-[12px] text-[#131722]"
+                  className="w-full rounded-lg border border-[#ebedf2] bg-white px-2.5 py-1.5 text-[12px] text-[#131722]"
                 />
 
                 <div className="flex items-center justify-between gap-2">
@@ -706,14 +706,14 @@ export default function WhatsAppAutomation({
                           cooldownSec: e.target.value === '' ? undefined : Number(e.target.value),
                         })
                       }
-                      className="w-20 rounded-md border border-[#e0e3eb] bg-white px-2 py-1 text-[12px] text-[#131722] tabular-nums"
+                      className="w-20 rounded-md border border-[#ebedf2] bg-white px-2 py-1 text-[12px] text-[#131722] tabular-nums"
                     />
                   </label>
                   <div className="flex gap-1.5">
                     <button
                       type="button"
                       onClick={() => setShowRuleForm(false)}
-                      className="px-3 py-1.5 rounded-lg border border-[#e0e3eb] bg-white text-[12px] text-[#6a6d78] cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg border border-[#ebedf2] bg-white text-[12px] text-[#6a6d78] cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -731,7 +731,7 @@ export default function WhatsAppAutomation({
 
             <div className="mt-3 space-y-2 flex-1">
               {!config || config.rules.length === 0 ? (
-                <div className="py-10 text-center text-[12px] text-[#6a6d78] bg-[#f8f9fd] rounded-lg border border-dashed border-[#e0e3eb]">
+                <div className="py-10 text-center text-[12px] text-[#6a6d78] bg-[#f8f9fd] rounded-lg">
                   No rules configured yet. Add a keyword, contact, or default reply rule.
                 </div>
               ) : (
@@ -739,7 +739,7 @@ export default function WhatsAppAutomation({
                   <div
                     key={rule.id}
                     className={`rounded-lg border p-3 transition-colors ${
-                      rule.enabled ? 'border-[#e0e3eb] bg-white' : 'border-[#e0e3eb] bg-[#f8f9fd] opacity-70'
+                      rule.enabled ? 'border-[#ebedf2] bg-white' : 'border-[#ebedf2] bg-[#f8f9fd] opacity-70'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -797,15 +797,15 @@ export default function WhatsAppAutomation({
               )}
             </div>
 
-            <div className="mt-3 pt-2.5 border-t border-[#e0e3eb] flex items-center gap-1.5 text-[11px] text-[#6a6d78]">
+            <div className="mt-3 pt-2.5 border-t border-[#ebedf2] flex items-center gap-1.5 text-[11px] text-[#6a6d78]">
               <ShieldCheck size={13} className="text-[#089981] shrink-0" />
               <span>Duplicate IDs, outgoing messages, status broadcasts, and rapid loops are blocked automatically.</span>
             </div>
           </div>
         </div>
       ) : section === 'logs' ? (
-        <div className="bg-white border border-[#e0e3eb] rounded-xl overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#e0e3eb] flex items-center justify-between">
+        <div className="bg-white border border-[#ebedf2] rounded-xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#ebedf2] flex items-center justify-between">
             <h2 className="text-[14px] font-semibold text-[#131722]">Activity Logs</h2>
             <span className="text-[11px] text-[#6a6d78]">Sanitized · no credentials stored</span>
           </div>
@@ -814,7 +814,7 @@ export default function WhatsAppAutomation({
               No WhatsApp automation events logged yet.
             </div>
           ) : (
-            <div className="divide-y divide-[#e0e3eb] max-h-[520px] overflow-y-auto">
+            <div className="divide-y divide-[#ebedf2] max-h-[520px] overflow-y-auto">
               {logs.map((log) => (
                 <div key={log.id} className="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 text-[12px]">
                   <div className="flex items-center gap-2 shrink-0">
@@ -846,7 +846,7 @@ export default function WhatsAppAutomation({
           )}
         </div>
       ) : (
-        <div className="max-w-2xl">
+        <div className="w-full">
           <WhatsAppNotificationPrefsCard
             prefs={userSettings?.whatsappNotifications}
             onSave={handleSaveNotifPrefs}

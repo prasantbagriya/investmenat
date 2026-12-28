@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, X, CheckCircle, Calendar, AlertTriangle, Check, MessageCircle, CheckCheck } from 'lucide-react';
+import { Bell, X, CheckCircle, Calendar, AlertTriangle, Check, CheckCheck } from 'lucide-react';
 import { RecurringBill, PendingPayment, AppNotification } from '../../types';
 
 interface NotificationCenterProps {
@@ -88,10 +88,10 @@ export default function NotificationCenter({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed top-0 right-0 h-full w-full max-w-sm bg-slate-50 shadow-2xl z-50 flex flex-col border-l border-slate-200"
+            className="fixed top-0 right-0 h-full w-full max-w-sm bg-[#f8f9fd] shadow-xl z-50 flex flex-col border-l border-[#ebedf2]"
           >
             {/* Header */}
-            <div className="bg-white border-b border-[#e0e3eb] shrink-0">
+            <div className="bg-white border-b border-[#ebedf2] shrink-0">
               <div className="flex items-center justify-between p-4 pb-2.5">
                 <div className="flex items-center gap-2">
                   <div className="relative">
@@ -153,64 +153,59 @@ export default function NotificationCenter({
                 </div>
               ) : (
                 <>
-                  {/* Unified WhatsApp & System Notifications */}
+                  {/* Unified WhatsApp & System Notifications — simple flat card, no side stripe */}
                   {showApp &&
-                    appNotifications.map((n) => {
-                      const barColor =
-                        n.severity === 'error'
-                          ? 'bg-[#f23645]'
-                          : n.severity === 'success'
-                          ? 'bg-[#089981]'
-                          : n.severity === 'warning'
-                          ? 'bg-[#f59e0b]'
-                          : 'bg-[#2962ff]';
-                      return (
-                        <div
-                          key={n.id}
-                          onClick={async () => {
-                            if (!n.read && onMarkNotificationRead) {
-                              await onMarkNotificationRead(n.id);
-                            }
-                            if (n.link) {
-                              navigate(n.link.startsWith('/') ? n.link : `/${n.link}`);
-                              onClose();
-                            }
-                          }}
-                          className={`bg-white border rounded-xl p-3 relative overflow-hidden cursor-pointer transition-colors hover:border-[#2962ff]/40 ${
-                            n.read ? 'border-[#e0e3eb] opacity-75' : 'border-[#2962ff]/30'
-                          }`}
-                        >
-                          <div className={`absolute left-0 top-0 bottom-0 w-1 ${barColor}`} />
-                          <div className="pl-1.5">
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <MessageCircle size={13} className="text-[#2962ff] shrink-0" />
-                                <h4 className="font-semibold text-[12px] text-[#131722] truncate">
-                                  {n.title}
-                                </h4>
-                                {!n.read && (
-                                  <span className="w-1.5 h-1.5 rounded-full bg-[#2962ff] shrink-0" />
-                                )}
-                              </div>
-                              <span className="text-[10px] text-[#6a6d78] tabular-nums shrink-0">
-                                {formatNotifTime(n.createdAt)}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-[#6a6d78] mt-1 leading-snug line-clamp-3">
-                              {n.body}
-                            </p>
+                    appNotifications.map((n) => (
+                      <div
+                        key={n.id}
+                        onClick={async () => {
+                          if (!n.read && onMarkNotificationRead) {
+                            await onMarkNotificationRead(n.id);
+                          }
+                          if (n.link) {
+                            navigate(n.link.startsWith('/') ? n.link : `/${n.link}`);
+                            onClose();
+                          }
+                        }}
+                        className={`bg-white border border-[#ebedf2] rounded-lg px-3 py-2.5 cursor-pointer transition-colors hover:bg-[#f8f9fd] ${
+                          n.read ? 'opacity-65' : ''
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {!n.read && (
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                  n.severity === 'error'
+                                    ? 'bg-[#f23645]'
+                                    : n.severity === 'success'
+                                    ? 'bg-[#089981]'
+                                    : n.severity === 'warning'
+                                    ? 'bg-[#f59e0b]'
+                                    : 'bg-[#2962ff]'
+                                }`}
+                              />
+                            )}
+                            <h4 className="font-medium text-[12.5px] text-[#131722] truncate">
+                              {n.title}
+                            </h4>
                           </div>
+                          <span className="text-[10.5px] text-[#6a6d78] tabular-nums shrink-0">
+                            {formatNotifTime(n.createdAt)}
+                          </span>
                         </div>
-                      );
-                    })}
+                        <p className="text-[11.5px] text-[#6a6d78] mt-1 leading-snug line-clamp-3">
+                          {n.body}
+                        </p>
+                      </div>
+                    ))}
 
                   {/* Due Bills & Salaries */}
                   {showDues && dueBills.map(b => {
                     const isIncome = b.type === 'income';
                     return (
-                      <div key={b.id} className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm relative overflow-hidden">
-                        <div className={`absolute left-0 top-0 bottom-0 w-1 ${isIncome ? 'bg-emerald-500' : 'bg-orange-500'}`} />
-                        <div className="pl-1">
+                      <div key={b.id} className="bg-white border border-[#ebedf2] rounded-lg px-3 py-2.5">
+                        <div>
                           <h4 className="font-bold text-sm text-slate-950">
                             {isIncome ? 'Salary / Income Due' : 'Bill Due'}: {b.title}
                           </h4>
@@ -271,9 +266,8 @@ export default function NotificationCenter({
                     const isRescheduling = rescheduleData?.id === p.id;
                     
                     return (
-                      <div key={p.id} className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm relative overflow-hidden">
-                        <div className={`absolute left-0 top-0 bottom-0 w-1 ${isOwedToMe ? 'bg-slate-900' : 'bg-rose-500'}`} />
-                        <div className="pl-1">
+                      <div key={p.id} className="bg-white border border-[#ebedf2] rounded-lg px-3 py-2.5">
+                        <div>
                           <h4 className="font-bold text-sm text-slate-950 flex items-center gap-1">
                             <AlertTriangle size={14} className={isOwedToMe ? 'text-indigo-500' : 'text-rose-500'} />
                             {isOwedToMe ? 'Pending Income Due' : 'Pending Payment Due'}

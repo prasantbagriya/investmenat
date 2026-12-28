@@ -762,8 +762,8 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
     <div className={activeTab === 'candlestick' ? 'h-[100dvh] w-full bg-[#0f0f0f] overflow-hidden' : 'min-h-screen bg-slate-50 flex flex-col pb-12'}>
 
       {activeTab === 'dashboard' ? (
-        <div className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
+        <div className="flex-1 w-full px-2 sm:px-3 lg:px-4 py-3 sm:py-4 flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#ebedf2]">
             <div className="flex items-center gap-2 min-w-0">
               <button
                 onClick={() => window.dispatchEvent(new Event('open-nav-drawer'))}
@@ -790,8 +790,8 @@ export default function ResearchTerminal({ userSettings, onUpdateSettings, liveP
             </a>
           </div>
 
-          {/* Clean compact launcher grid — no fluffy description paragraphs */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          {/* Clean compact launcher grid — responsive full width */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-2.5 w-full">
             {TABS.map(tab => (
               <button
                 key={tab.id}

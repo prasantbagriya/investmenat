@@ -38,6 +38,15 @@ test('guest login is removed and strict non-anonymous per-user isolation is enfo
   assert.match(isoSrc, /'groww_'/);
   assert.match(isoSrc, /'aiDemo_'/);
   assert.match(isoSrc, /'tvNative'/);
+  assert.match(isoSrc, /'tv_'/);
+  assert.match(isoSrc, /'mws\.'/);
+  assert.match(isoSrc, /'smart'/);
+  assert.match(isoSrc, /'tax_'/);
+  assert.match(isoSrc, /'trustvalot-'/);
+  assert.match(isoSrc, /'custom_gemini_api_key'/);
+  assert.match(isoSrc, /'custom_google_access_token'/);
+  assert.match(isoSrc, /'googleSheetsAutoPush'/);
+  assert.match(isoSrc, /'last_instrument_key'/);
   assert.match(isoSrc, /'broker_vault_'/);
 
   const rulesSrc = fs.readFileSync('firestore.rules', 'utf8');

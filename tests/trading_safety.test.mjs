@@ -384,6 +384,85 @@ test('5-Pillar alignment unites Multi-EMA, MTF, SMT, Price Action, and ICT clean
   const full5 = evaluateFivePillarAlignment({ ...baseArgs, smt: { available: true, bias: 'bull', corrLabel: 'GBPUSD' } });
   assert.equal(full5.allClean, true);
   assert.equal(full5.alignedCount, 5);
+
+  // Regular opposing RSI divergence => PA conflict
+  const divBad = evaluateFivePillarAlignment({ ...baseArgs, div: [{ type: 'bearish regular' }] });
+  assert.equal(divBad.allClean, false);
+  assert.ok(divBad.conflicts.some((c) => c.startsWith('PA conflict') && c.includes('bearish regular')));
+
+  // Distant OB/FVG zones (>2.5x ATR away) => ICT conflict when only stale zones exist
+  const farIct = evaluateFivePillarAlignment({
+    ...baseArgs,
+    price: 1.0700,
+    atr: 0.0010,
+    ob: { active: [{ type: 'bull', bot: 1.0500, top: 1.0510 }] },
+    fvg: { active: [{ type: 'bull', bot: 1.0520, top: 1.0530 }] },
+    liq: { sweeps: [] },
+  });
+  assert.equal(farIct.allClean, false);
+  assert.ok(farIct.conflicts.some((c) => c.startsWith('ICT conflict')));
+});
+
+test('Forensic regressions: direction-aware EMA tags, score=51 checklist, H&S neckline clamp, and worker gate parity', async () => {
+  const { extractFeatureTags } = await import('../cloudflare-autodemo/quantEngine.js');
+  const { dipprofitChecklist } = await import('../public/mws-charts/js/quant/smc.js');
+  const { chartPatterns } = await import('../public/mws-charts/js/quant/analysis.js');
+  const fs = await import('node:fs');
+
+  // 1) extractFeatureTags must tag opposing EMA stack as EMA_Trend_Counter, not EMA_Trend_Aligned
+  const oppTags = extractFeatureTags({ tr: { available: true, alignment: 'bearish', adx: 28 }, conf: { score: 52 } }, 'LONG');
+  assert.ok(oppTags.includes('EMA_Trend_Counter'));
+  assert.ok(!oppTags.includes('EMA_Trend_Aligned'));
+  const okTags = extractFeatureTags({ tr: { available: true, alignment: 'bullish', adx: 28 }, conf: { score: 70 } }, 'LONG');
+  assert.ok(okTags.includes('EMA_Trend_Aligned'));
+
+  // 2) dipprofitChecklist must not treat Bearish Harami as aligned LONG trigger when score === 51
+  const chk = dipprofitChecklist({
+    price: 1.0675, atr: 0.0004,
+    tr: { available: true },
+    rng: { available: true, zone: 'Discount', pct: 20 },
+    liq: { sweeps: [] },
+    ms: { events: [{ kind: 'BOS', dir: 'down' }] },
+    fvg: { active: [] }, ob: { active: [] },
+    ifvgData: { ifvgs: [], bprs: [] }, brkData: { blocks: [] }, idms: [],
+    candle: { bias: 'bear', signal: 'Bearish Harami' },
+    conf: { score: 51, setup: null },
+  });
+  const trigStep = chk.steps.find((s) => /Candlestick Trigger/i.test(s.label));
+  assert.equal(trigStep?.ok, false);
+  const bosStep = chk.steps.find((s) => /BOS \(aligned\)/i.test(s.label));
+  assert.equal(bosStep?.ok, false);
+
+  // 3) Inverse H&S neckline extrapolation must not emit CONFIRMED with target behind price
+  const n = 90;
+  const bars = { time: [], open: [], high: [], low: [], close: [], volume: [] };
+  for (let i = 0; i < n; i++) {
+    let px = 162.5 + Math.sin(i * 0.25) * 0.15;
+    if (i === 18) px = 162.10; // LS
+    if (i === 28) px = 162.85; // n1 (high)
+    if (i === 40) px = 161.60; // Head
+    if (i === 52) px = 162.20; // n2 (steeply lower)
+    if (i === 64) px = 162.05; // RS
+    if (i > 70) px = 162.75;   // Current price
+    bars.time.push(1700000000 + i * 900);
+    bars.open.push(px - 0.02);
+    bars.high.push(px + 0.06);
+    bars.low.push(px - 0.06);
+    bars.close.push(px);
+    bars.volume.push(100);
+  }
+  const pats = chartPatterns(bars).patterns || [];
+  for (const p of pats) {
+    if (p.type === 'inverse head and shoulders' && (p.state === 'CONFIRMED' || p.state === 'RETEST')) {
+      assert.ok(p.targetPrice > bars.close[n - 1], `inverse H&S target ${p.targetPrice} must sit above price ${bars.close[n - 1]}`);
+    }
+  }
+
+  // 4) worker.js openTrade & armPlan must forward fivePillar + macdMomentum + rsi14 + candleOpposes
+  const workerSrc = fs.readFileSync(new URL('../cloudflare-autodemo/worker.js', import.meta.url), 'utf8');
+  assert.match(workerSrc, /fivePillar:\s*rec\.fivePillar/);
+  assert.match(workerSrc, /macdMomentum:\s*rec\.entryMeta\?\.macdMomentum/);
+  assert.match(workerSrc, /fpArm\?\.conflicts\?\.length/);
 });
 
 test('Step 1 Dynamic Trailing SL locks profit monotonically without widening risk', () => {

@@ -1307,16 +1307,24 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
   if (isAuto) {
     const gate = checkLiveExecutionGate({
       score: rec.score,
+      side: rec.side || '',
       checklistPassed: rec.checklistPassed,
       convictionGrade: rec.convictionGrade,
       newsRisk: rec.newsRisk || 'LOW',
-      mtfAlign: rec.mtfAlign || null,
+      mtfAlign: rec.mtfAlign || rec.entryMeta?.mtfAlign || null,
       costPctOfRisk: Number(rec.costEst?.costPctOfRisk) || 0,
       tf: recTf,
       tradeType: rec.tradeType || '',
       adx: rec.adx ?? rec.entryMeta?.adx ?? null,
+      candleOpposes: rec.entryMeta?.candleOpposes ?? false,
       smcDetail: rec.smcDetail || rec.entryMeta?.smcDetail || null,
       slAtrMult: rec.slAtrMult ?? rec.entryMeta?.slAtrMult ?? null,
+      macdMomentum: rec.entryMeta?.macdMomentum || '',
+      rsi14: rec.entryMeta?.rsi14 ?? null,
+      entry: Number(rec.entry) || null,
+      sl: Number(rec.sl) || null,
+      group: pair.group || rec.group || '',
+      fivePillar: rec.fivePillar || rec.entryMeta?.fivePillar || null,
       settings: account.settings,
     });
     if (!gate.ok) return { ok: false, reason: gate.reason };
@@ -1452,12 +1460,23 @@ async function armPlan(env, account, trades, rec, bars = null) {
     if (rec.mtfAlign && !rec.mtfAlign.aligned) {
       return { ok: false, reason: `MTF/Overview conflict: ${(rec.mtfAlign.conflicts || [])[0] || 'unaligned'}` };
     }
+    const fpArm = rec.fivePillar || rec.entryMeta?.fivePillar || null;
+    if (fpArm?.conflicts?.length) {
+      return { ok: false, reason: fpArm.conflicts[0] };
+    }
     const armQual = checkSetupQuality({
       side: rec.side,
       tradeType: rec.tradeType || '',
       adx: rec.adx ?? rec.entryMeta?.adx ?? null,
+      candleOpposes: rec.entryMeta?.candleOpposes ?? false,
       smcDetail: rec.smcDetail || rec.entryMeta?.smcDetail || null,
       slAtrMult: rec.slAtrMult ?? rec.entryMeta?.slAtrMult ?? null,
+      macdMomentum: rec.entryMeta?.macdMomentum || '',
+      rsi14: rec.entryMeta?.rsi14 ?? null,
+      entry: Number(rec.entry) || null,
+      sl: Number(rec.sl) || null,
+      tf: recTf,
+      group: (typeof pair === 'object' ? pair.group : rec.group) || '',
       mode: 'ARM',
     });
     if (!armQual.ok) return { ok: false, reason: armQual.reason };

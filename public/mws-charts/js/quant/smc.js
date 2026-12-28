@@ -915,9 +915,9 @@ export function sessionKillzone(ins, nowMs = Date.now()) {
  */
 export function dipprofitChecklist({ price = 0, atr = 0, side = null, tr, rng, liq, ms, fvg, ob, ifvgData, brkData, idms, candle, conf }) {
   const score = conf?.score ?? 50;
-  const wantSide = side || (conf?.setup?.side) || (score >= 52 ? 'LONG' : score <= 48 ? 'SHORT' : null);
-  const wantType = wantSide === 'LONG' ? 'bull' : wantSide === 'SHORT' ? 'bear' : null;
-  const wantDir = wantSide === 'LONG' ? 'up' : wantSide === 'SHORT' ? 'down' : null;
+  const wantSide = side || (conf?.setup?.side) || (score >= 50 ? 'LONG' : 'SHORT');
+  const wantType = wantSide === 'LONG' ? 'bull' : 'bear';
+  const wantDir = wantSide === 'LONG' ? 'up' : 'down';
   const px = Number(price) || 0;
   const baseAtr = Number(atr) > 0 ? Number(atr) : px * 0.002;
   const prox = Math.min(baseAtr * 1.2, px * 0.008);

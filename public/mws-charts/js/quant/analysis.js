@@ -588,31 +588,50 @@ export function chartPatterns(barsIn, { left = 5, right = 5, lookback = 250, tol
       const n2 = isTop ? t2s.reduce((m, p) => (p.price < m.price ? p : m)) : t2s.reduce((m, p) => (p.price > m.price ? p : m));
       if (n2.i <= n1.i) continue;
       const neckSlope = (n2.price - n1.price) / (n2.i - n1.i);
-      const neckAt = (idx) => n1.price + neckSlope * (idx - n1.i);
+      const rawNeckAt = (idx) => n1.price + neckSlope * (idx - n1.i);
+      const rawHeight = Math.abs(hd.price - rawNeckAt(hd.i));
+      if (rawHeight < depthAtr * a) continue;
+      // Guard against runaway sloped-neckline extrapolation pushing target behind current price
+      const maxNeckDrift = Math.max(rawHeight * 0.65, a * 2.5);
+      const rawNeckNow = rawNeckAt(n - 1);
+      const neckDrift = Math.max(-maxNeckDrift, Math.min(maxNeckDrift, rawNeckNow - n2.price));
+      const neckNow = n2.price + neckDrift;
+      const neckAt = (idx) => {
+        const d = Math.max(-maxNeckDrift, Math.min(maxNeckDrift, rawNeckAt(idx) - n2.price));
+        return n2.price + d;
+      };
       const height = Math.abs(hd.price - neckAt(hd.i));
       if (height < depthAtr * a) continue;
-      const neckNow = neckAt(n - 1);
       const isBull = !isTop;
-      const ev = evalBreakState({ close, n, startIdx: rs.confirmedAt, level: neckAt(rs.confirmedAt), isBull, atrVal: a });
-      // Refine live break vs neckline slope
+      const targetPrice = isBull ? neckNow + height : neckNow - height;
+      const ev = evalBreakState({ close, n, startIdx: rs.confirmedAt, level: neckNow, isBull, atrVal: a });
+      const targetExhausted = isBull ? targetPrice <= px + a * 0.15 : targetPrice >= px - a * 0.15;
+      // Refine live break vs neckline slope + block exhausted/inverted measured-move targets
       const liveBroke = isBull ? px > neckNow : px < neckNow;
-      const state = ev.state === 'FAILED' ? 'FAILED' : (ev.brokeAt >= 0 && !liveBroke) ? 'FAILED' : ev.state;
+      const state = targetExhausted
+        ? 'FAILED'
+        : ev.state === 'FAILED' ? 'FAILED' : (ev.brokeAt >= 0 && !liveBroke) ? 'FAILED' : ev.state;
       const sl = isTop ? rs.price + a * 0.35 : rs.price - a * 0.35;
       out.push(attachPatternMeta({
         type: isTop ? 'head and shoulders' : 'inverse head and shoulders',
         state,
-        status: state === 'RETEST' ? `retesting neckline @ ${neckNow.toFixed(neckNow < 10 ? 5 : 2)}` : state === 'CONFIRMED' ? (isBull ? 'confirmed break above neckline' : 'confirmed break below neckline') : state === 'FAILED' ? 'FAILED neckline break' : 'forming (neckline intact)',
+        status: targetExhausted
+          ? `target exhausted / invalid vs px (${targetPrice.toFixed(targetPrice < 10 ? 5 : 2)})`
+          : state === 'RETEST' ? `retesting neckline @ ${neckNow.toFixed(neckNow < 10 ? 5 : 2)}`
+            : state === 'CONFIRMED' ? (isBull ? 'confirmed break above neckline' : 'confirmed break below neckline')
+              : state === 'FAILED' ? 'FAILED neckline break'
+                : 'forming (neckline intact)',
         p1: ls, head: hd, p2: rs,
         neckline: neckNow,
         breakoutLevel: neckNow,
         invalidationSl: sl,
-        targetPrice: isBull ? neckNow + height : neckNow - height,
+        targetPrice,
         height,
         depthAtr: height / a,
         brokeAt: ev.brokeAt,
         brokeTime: ev.brokeAt >= 0 ? time[ev.brokeAt] : null,
         confirmedAt: rs.confirmedAt,
-        confidence: state === 'RETEST' ? 88 : state === 'CONFIRMED' ? 84 : state === 'FAILED' ? 18 : 58,
+        confidence: targetExhausted ? 15 : state === 'RETEST' ? 88 : state === 'CONFIRMED' ? 84 : state === 'FAILED' ? 18 : 58,
         lines: [{ pts: [{ i: n1.i, t: time[n1.i], p: n1.price }, { i: n - 1, t: time[n - 1], p: neckNow }] }],
       }));
     }

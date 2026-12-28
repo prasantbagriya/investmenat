@@ -86,17 +86,20 @@ export function barsToColumns(arr = []) {
  * Exact same feature-tag extractor as Local Browser Mode (demoEngine.js)
  * so D1 self-learning feedback uses identical rule tags!
  */
-export function extractFeatureTags(snap) {
+export function extractFeatureTags(snap, sideOverride = null) {
   const tags = [];
   const tr = snap?.tr;
   const ind = snap?.indSig;
+  const side = String(sideOverride || snap?.enrichedPlan?.side || snap?.verdict?.plan?.side || (snap?.conf?.score >= 50 ? 'LONG' : 'SHORT')).toUpperCase();
   if (tr?.available) {
-    const al = String(tr.alignment || '');
-    if (al.startsWith('bull') || al.startsWith('bear')) tags.push('EMA_Trend_Aligned');
+    const al = String(tr.alignment || '').toLowerCase();
+    if (al.startsWith('bull') || al.startsWith('bear')) {
+      const emaMatch = (side === 'LONG' && al.startsWith('bull')) || (side === 'SHORT' && al.startsWith('bear'));
+      tags.push(emaMatch ? 'EMA_Trend_Aligned' : 'EMA_Trend_Counter');
+    }
     tags.push(tr.adx >= 25 ? 'ADX_Strong_25+' : 'ADX_Weak_<25');
   }
   if (ind?.bb?.squeeze) tags.push('BB_Squeeze_Setup');
-  const side = snap?.verdict?.plan?.side || (snap?.conf?.score >= 50 ? 'LONG' : 'SHORT');
   if (ind?.macd && side) {
     const ok = (side === 'LONG' && ind.macd.histMomentum === 'expanding_bull') ||
       (side === 'SHORT' && ind.macd.histMomentum === 'expanding_bear');
@@ -211,7 +214,7 @@ export async function analyzePairFullQuant({
 
   const qUsd = quoteToUsdFn(pair, entry, effSettings);
   const spec = getLotSpec(pair);
-  const featTags = extractFeatureTags(snap);
+  const featTags = extractFeatureTags(snap, side);
   const minCostEst = estimateMarketCosts(pair, { entry, sl, units: spec.minUnits, quoteToUsd: qUsd, settings: effSettings });
   const minRiskUsd = Math.max(0.25, spec.minUnits * riskDist * qUsd);
   const minRew1Usd = Math.max(0.5, Math.abs(tp1 - entry) * spec.minUnits * qUsd);
@@ -273,8 +276,8 @@ export async function analyzePairFullQuant({
   const sentiment = computeMarketSentiment({ tfReports: tfReps, news: newsArr || [], smt: snap.smt });
   const mtfAlign = checkMtfAlignment({ side, curReport, htfReport, sentiment, smt: snap.smt });
   const fivePillar = evaluateFivePillarAlignment({
-    side, price, tr: snap.tr, curReport, htfReport, smt: snap.smt,
-    ms: snap.ms, candle: snap.candle, pat: snap.pat,
+    side, price, atr, tr: snap.tr, curReport, htfReport, smt: snap.smt,
+    ms: snap.ms, candle: snap.candle, pat: snap.pat, div: snap.div,
     ob: snap.ob, fvg: snap.fvg, ifvgData: snap.ifvgData, brkData: snap.brkData,
     liq: snap.liq, rng: snap.rng, hasBreakout,
   });
@@ -501,6 +504,8 @@ export async function analyzePairFullQuant({
     entryMeta: {
       score, checklistPassed, checklistTotal, htfBias, mtfAlign, fivePillar, adx, newsRisk,
       slAtrMult: Number((riskDist / Math.max(1e-9, atr)).toFixed(2)),
+      macdMomentum: macdMomStr, rsi14: Number.isFinite(rsi14) ? Number(rsi14.toFixed(1)) : null,
+      candleOpposes, group: pair.group,
       features: featTags,
       smcDetail,
       playbookTitles: playbookRefs.map((p) => p.title),

@@ -165,16 +165,20 @@ function getRecentLossStreak(trades = []) {
   return streak;
 }
 
-export function extractFeatureTags(snap) {
+export function extractFeatureTags(snap, sideOverride = null) {
   const tags = [];
   const tr = snap?.tr;
   const ind = snap?.indSig;
+  const side = String(sideOverride || snap?.enrichedPlan?.side || snap?.verdict?.plan?.side || (snap?.conf?.score >= 50 ? 'LONG' : 'SHORT')).toUpperCase();
   if (tr?.available) {
-    if (String(tr.alignment || '').startsWith('bull') || String(tr.alignment || '').startsWith('bear')) tags.push('EMA_Trend_Aligned');
+    const al = String(tr.alignment || '').toLowerCase();
+    if (al.startsWith('bull') || al.startsWith('bear')) {
+      const emaMatch = (side === 'LONG' && al.startsWith('bull')) || (side === 'SHORT' && al.startsWith('bear'));
+      tags.push(emaMatch ? 'EMA_Trend_Aligned' : 'EMA_Trend_Counter');
+    }
     tags.push(tr.adx >= 25 ? 'ADX_Strong_25+' : 'ADX_Weak_<25');
   }
   if (ind?.bb?.squeeze) tags.push('BB_Squeeze_Setup');
-  const side = snap?.verdict?.plan?.side;
   if (ind?.macd && side) {
     const ok = (side === 'LONG' && ind.macd.histMomentum === 'expanding_bull') ||
       (side === 'SHORT' && ind.macd.histMomentum === 'expanding_bear');
@@ -182,11 +186,11 @@ export function extractFeatureTags(snap) {
   }
   if ((snap?.ob?.active?.length || 0) > 0 && (snap?.fvg?.active?.length || 0) > 0) tags.push('OB_FVG_Confluence');
   if ((snap?.liq?.sweeps?.length || 0) > 0) tags.push('Liquidity_Sweep');
+  if ((snap?.ifvgData?.ifvgs?.length || 0) > 0 || (snap?.ifvgData?.bprs?.length || 0) > 0) tags.push('IFVG_BPR_Active');
+  if ((snap?.brkData?.blocks?.length || 0) > 0) tags.push('Breaker_Block');
   if ((snap?.smt?.signals?.length || 0) > 0) tags.push('SMT_Confirmed');
-  if (snap?.ifvg?.active?.length || snap?.bpr?.active?.length) tags.push('IFVG_BPR_Active');
-  if (snap?.breaker?.active?.length) tags.push('Breaker_Block');
-  if (snap?.indSig?.rsiDiv || snap?.rsiDiv?.active) tags.push('RSI_Divergence');
-  if (snap?.killzone?.active || snap?.inKillzone) tags.push('In_Killzone');
+  if ((snap?.div?.length || 0) > 0) tags.push('RSI_Divergence');
+  if (snap?.kz?.active) tags.push('In_Killzone');
   return tags;
 }
 
@@ -387,16 +391,24 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
   if (isAuto) {
     const gate = checkLiveExecutionGate({
       score: rec.score,
+      side: rec.side || '',
       checklistPassed: rec.checklistPassed,
       convictionGrade: rec.convictionGrade,
       newsRisk: rec.newsRisk || 'LOW',
-      mtfAlign: rec.mtfAlign || null,
+      mtfAlign: rec.mtfAlign || rec.entryMeta?.mtfAlign || null,
       costPctOfRisk: Number(rec.costEst?.costPctOfRisk) || 0,
       tf: recTf,
       tradeType: rec.tradeType || '',
       adx: rec.adx ?? rec.entryMeta?.adx ?? null,
+      candleOpposes: rec.entryMeta?.candleOpposes ?? false,
       smcDetail: rec.smcDetail || rec.entryMeta?.smcDetail || null,
       slAtrMult: rec.slAtrMult ?? rec.entryMeta?.slAtrMult ?? null,
+      macdMomentum: rec.entryMeta?.macdMomentum || '',
+      rsi14: rec.entryMeta?.rsi14 ?? null,
+      entry: Number(rec.entry) || null,
+      sl: Number(rec.sl) || null,
+      group: rec.group || '',
+      fivePillar: rec.fivePillar || rec.entryMeta?.fivePillar || null,
       settings: account.settings || {},
     });
     if (!gate.ok) return { ok: false, reason: gate.reason };
@@ -1062,8 +1074,8 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
         const plan = snap.enrichedPlan;
         const liveEq = computeLiveEquity(account, trades);
         const spec = getLotSpec(pair);
-        const featTags = extractFeatureTags(snap);
         const sidePlan = plan?.side || (record.score >= 50 ? 'LONG' : 'SHORT');
+        const featTags = extractFeatureTags(snap, sidePlan);
         const qUsdPrev = quoteToUsdRate(pair, plan?.entry ?? price, s);
         const minCostEst = plan ? estimateMarketCosts(pair, { entry: plan.entry, sl: plan.sl, units: spec.minUnits, quoteToUsd: qUsdPrev, settings: s }) : null;
         const minRew1 = plan ? Math.abs(plan.tp1 - plan.entry) * spec.minUnits * qUsdPrev : 4;
@@ -1104,8 +1116,8 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
         const sentL = computeMarketSentiment({ tfReports: [curReport, htfReport].filter((r) => r?.available), news: news || [], smt: snap.smt });
         const mtfAlign = checkMtfAlignment({ side: sidePlan, curReport, htfReport, sentiment: sentL, smt: snap.smt });
         const fivePillarL = evaluateFivePillarAlignment({
-          side: sidePlan, price, tr: snap.tr, curReport, htfReport, smt: snap.smt,
-          ms: snap.ms, candle: snap.candle, pat: snap.pat,
+          side: sidePlan, price, atr: atrL, tr: snap.tr, curReport, htfReport, smt: snap.smt,
+          ms: snap.ms, candle: snap.candle, pat: snap.pat, div: snap.div,
           ob: snap.ob, fvg: snap.fvg, ifvgData: snap.ifvgData, brkData: snap.brkData,
           liq: snap.liq, rng: snap.rng, hasBreakout: hasBreakoutL,
         });
@@ -1264,6 +1276,24 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           minLotRiskUsd: previewSz.minLotRiskUsd ?? null,
           minLotMarginUsd: previewSz.minLotMarginUsd ?? null,
           learnedWrAtEntry: learned?.hasData ? learned.wrPct : null,
+          smcDetail: smcMiniL,
+          entryMeta: {
+            score: record.score,
+            checklistPassed: record.checklistPassed,
+            checklistTotal: record.checklistTotal,
+            htfBias: record.htfBias,
+            mtfAlign,
+            fivePillar: fivePillarL,
+            adx: snap.tr?.adx ?? null,
+            newsRisk: record.newsRisk,
+            slAtrMult: slAtrMultL,
+            macdMomentum: macdMomL,
+            rsi14: Number.isFinite(rsi14L) ? Number(rsi14L.toFixed(1)) : null,
+            candleOpposes: candleOpposesL,
+            group: pair.group,
+            smcDetail: smcMiniL,
+            features: featTags,
+          },
           priority,
           scannedAt: new Date().toISOString(),
           scannedAtIst: fmtIstFull(Date.now()),

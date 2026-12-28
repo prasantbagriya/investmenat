@@ -612,6 +612,7 @@ export function evaluateTpExtension({
 export function evaluateFivePillarAlignment({
   side = 'LONG',
   price = 0,
+  atr = 0,
   tr = null,
   curReport = null,
   htfReport = null,
@@ -619,6 +620,7 @@ export function evaluateFivePillarAlignment({
   ms = null,
   candle = null,
   pat = null,
+  div = null,
   ob = null,
   fvg = null,
   ifvgData = null,
@@ -719,32 +721,43 @@ export function evaluateFivePillarAlignment({
   const pState = String(topPat?.state || '').toUpperCase();
   const pBias = String(topPat?.bias || '').toLowerCase();
   const patOpposes = (pState === 'CONFIRMED' || pState === 'RETEST') && pBias === opp;
+  const rawDiv = Array.isArray(div) && div.length ? String(div[0]?.type || '').toLowerCase() : '';
+  const rsiDivOpposes = (isLong && rawDiv.includes('bearish') && rawDiv.includes('regular'))
+    || (!isLong && rawDiv.includes('bullish') && rawDiv.includes('regular'));
 
   let paSt = 'PARTIAL';
   let paNote = lastMs ? `${lastMs.kind} ${lastMs.dir}` : 'Neutral PA';
-  if (cOpposes || patOpposes || msOpposes) {
+  if (cOpposes || patOpposes || msOpposes || rsiDivOpposes) {
     paSt = 'CONFLICT';
-    paNote = cOpposes ? cSig : patOpposes ? `Opposing ${topPat?.type}` : `Opposing ${lastMs?.kind} ${lastMs?.dir}`;
+    paNote = cOpposes ? cSig : patOpposes ? `Opposing ${topPat?.type}` : rsiDivOpposes ? `Opposing ${rawDiv}` : `Opposing ${lastMs?.kind} ${lastMs?.dir}`;
   } else if (msAligned && !cDoji && (curReport?.pa?.bias !== opp)) {
     paSt = 'ALIGNED';
-    paNote = `${lastMs ? `${lastMs.kind} ${lastMs.dir}` : want.toUpperCase()}${cSig && cSig !== 'None' ? ` · ${cSig}` : ''}`;
+    const showCandle = cSig && cSig !== 'None' && !/^(Bullish|Bearish) Close$/i.test(cSig);
+    paNote = `${lastMs ? `${lastMs.kind} ${lastMs.dir}` : want.toUpperCase()}${showCandle ? ` · ${cSig}` : ''}`;
   }
   pillars.push({ key: 'PA', status: paSt, note: paNote });
   if (paSt === 'CONFLICT') conflicts.push(`PA conflict: ${paNote}`);
 
-  // 5. ICT / SMC (Order Blocks, FVG, IFVG, BPR, Breaker, Sweep + Dealing Range P/D zone)
-  const hasOb = (ob?.active || []).some((z) => z.type === want);
-  const hasFvg = (fvg?.active || []).some((z) => z.type === want);
-  const hasIfvg = (ifvgData?.ifvgs || []).some((z) => z.type === want);
-  const hasBpr = (ifvgData?.bprs || []).length > 0;
-  const hasBrk = (brkData?.blocks || []).some((z) => z.type === want);
+  // 5. ICT / SMC (NEAR Order Blocks, FVG, IFVG, BPR, Breaker, recent Sweep + Dealing Range P/D zone)
+  const pxNum = Number(price) || 0;
+  const atrRef = Number(atr) > 0 ? Number(atr) : (Number(rng?.atr) > 0 ? Number(rng.atr) : pxNum * 0.004);
+  const ictProx = pxNum > 0 ? Math.min(atrRef * 2.5, pxNum * 0.015) : Infinity;
+  const nearIctZone = (z) => {
+    if (!pxNum || !Number.isFinite(Number(z?.bot)) || !Number.isFinite(Number(z?.top))) return true;
+    return pxNum >= Number(z.bot) - ictProx && pxNum <= Number(z.top) + ictProx;
+  };
+  const hasOb = (ob?.active || []).some((z) => z.type === want && nearIctZone(z));
+  const hasFvg = (fvg?.active || []).some((z) => z.type === want && nearIctZone(z));
+  const hasIfvg = (ifvgData?.ifvgs || []).some((z) => z.type === want && nearIctZone(z));
+  const hasBpr = (ifvgData?.bprs || []).some((z) => (!z.type || z.type === want) && nearIctZone(z));
+  const hasBrk = (brkData?.blocks || []).some((z) => z.type === want && nearIctZone(z));
   const hasSwp = (liq?.sweeps || []).some((z) => z.kind === want && (z.barsAgo ?? 99) <= 20);
   const ictTags = [hasOb && 'OB', hasFvg && 'FVG', hasIfvg && 'IFVG', hasBpr && 'BPR', hasBrk && 'BRK', hasSwp && 'Sweep'].filter(Boolean);
   const rngPct = Number(rng?.pct);
   const pdTrap = rng?.available && Number.isFinite(rngPct) && !hasBreakout && ((isLong && rngPct > 72) || (!isLong && rngPct < 28));
 
   let ictSt = 'PARTIAL';
-  let ictNote = ictTags.length ? ictTags.join('+') : 'No ICT zone';
+  let ictNote = ictTags.length ? ictTags.join('+') : 'No near ICT zone';
   if (pdTrap) {
     ictSt = 'CONFLICT';
     ictNote = isLong ? `Premium trap (${rngPct.toFixed(0)}%)` : `Discount trap (${rngPct.toFixed(0)}%)`;

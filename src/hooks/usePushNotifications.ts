@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getMessaging, getToken, onMessage } from 'firebase/messaging';
+import { onAuthStateChanged } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { app, db, auth } from '../firebase';
 import { Capacitor } from '@capacitor/core';
@@ -8,22 +9,52 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 const VAPID_KEY =
   'BBID7d5bsQ8KqrEfVPUwdVogI8u7Un9mZP1WTEA6R8BfTxL_8m9Dx2Q1IO4dYVFr70b56hSjCCqinHM3Y-_J6gU';
 const ALERT_CHANNEL_ID = 'investmant_alerts';
+const FCM_SW_SCOPE = '/firebase-cloud-messaging-push-scope';
 
 async function ensureFcmServiceWorker(): Promise<ServiceWorkerRegistration | undefined> {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return undefined;
   try {
-    const existing = await navigator.serviceWorker.getRegistration('/firebase-messaging-sw.js');
-    if (existing) return existing;
-    return await navigator.serviceWorker.register('/firebase-messaging-sw.js', { scope: '/' });
+    // Use Firebase's dedicated scope so VitePWA's root self-destroying /sw.js never unregisters or overrides it.
+    const existing = await navigator.serviceWorker.getRegistration(FCM_SW_SCOPE);
+    if (existing) {
+      await existing.update().catch(() => {});
+      return existing;
+    }
+    const reg = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
+      scope: FCM_SW_SCOPE,
+    });
+    if (!reg.active) {
+      await new Promise<void>((resolve) => {
+        const sw = reg.installing || reg.waiting;
+        if (!sw) return resolve();
+        const onState = () => {
+          if (sw.state === 'activated' || sw.state === 'redundant') {
+            sw.removeEventListener('statechange', onState);
+            resolve();
+          }
+        };
+        sw.addEventListener('statechange', onState);
+        setTimeout(resolve, 4000);
+      });
+    }
+    return reg;
   } catch (e) {
     console.warn('[push] Could not register firebase-messaging-sw.js:', e);
     return undefined;
   }
 }
 
-async function syncFcmToken(swReg?: ServiceWorkerRegistration): Promise<string | null> {
-  if (Capacitor.isNativePlatform()) return null;
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return null;
+async function syncFcmToken(
+  swReg?: ServiceWorkerRegistration
+): Promise<{ token: string | null; error: string | null }> {
+  if (Capacitor.isNativePlatform()) return { token: null, error: null };
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+    return { token: null, error: null };
+  }
+  const uid = auth.currentUser?.uid;
+  if (!uid || uid.startsWith('guest_offline_')) {
+    return { token: null, error: null };
+  }
   try {
     const reg = swReg || (await ensureFcmServiceWorker());
     const messaging = getMessaging(app);
@@ -31,25 +62,27 @@ async function syncFcmToken(swReg?: ServiceWorkerRegistration): Promise<string |
       vapidKey: VAPID_KEY,
       ...(reg ? { serviceWorkerRegistration: reg } : {}),
     });
-    if (token && auth.currentUser?.uid) {
-      await setDoc(
-        doc(db, 'fcmTokens', token),
-        {
-          token,
-          userId: auth.currentUser.uid,
-          deviceType: /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)
-            ? 'Mobile Web / PWA'
-            : 'Desktop Web',
-          registeredAt: serverTimestamp(),
-          lastActive: serverTimestamp(),
-        },
-        { merge: true }
-      );
+    if (!token) {
+      return { token: null, error: 'Browser did not return an FCM push token.' };
     }
-    return token || null;
-  } catch (e) {
-    console.warn('[push] FCM token sync failed:', e);
-    return null;
+    await setDoc(
+      doc(db, 'fcmTokens', token),
+      {
+        token,
+        userId: uid,
+        deviceType: /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)
+          ? 'Mobile Web / PWA'
+          : 'Desktop Web',
+        registeredAt: serverTimestamp(),
+        lastActive: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    return { token, error: null };
+  } catch (e: any) {
+    const msg = String(e?.message || e || 'FCM token sync failed');
+    console.warn('[push] FCM token sync failed:', msg);
+    return { token: null, error: msg };
   }
 }
 
@@ -72,7 +105,27 @@ async function ensureNativeChannel() {
 
 export function usePushNotifications() {
   const [permission, setPermission] = useState<NotificationPermission>('default');
+  const [tokenSynced, setTokenSynced] = useState(false);
+  const [tokenError, setTokenError] = useState<string | null>(null);
   const swRegRef = useRef<ServiceWorkerRegistration | undefined>(undefined);
+
+  const syncPushDevice = useCallback(async () => {
+    if (Capacitor.isNativePlatform()) {
+      await ensureNativeChannel();
+      const status = await LocalNotifications.checkPermissions();
+      const granted = status.display === 'granted';
+      setPermission(granted ? 'granted' : status.display === 'denied' ? 'denied' : 'default');
+      setTokenSynced(granted);
+      setTokenError(granted ? null : 'Notification permission required.');
+      return granted;
+    }
+    const reg = swRegRef.current || (await ensureFcmServiceWorker());
+    swRegRef.current = reg;
+    const res = await syncFcmToken(reg);
+    setTokenSynced(Boolean(res.token));
+    setTokenError(res.error);
+    return Boolean(res.token);
+  }, []);
 
   const sendNotification = useCallback(async (title: string, options?: NotificationOptions) => {
     if (Capacitor.isNativePlatform()) {
@@ -126,7 +179,7 @@ export function usePushNotifications() {
             icon: '/pwa-192x192.png',
             badge: '/pwa-192x192.png',
             ...(vibrate ? { vibrate } : {}),
-            renotify: true,
+            renotify: options?.tag ? false : true,
             requireInteraction: false,
             ...options,
           } as NotificationOptions);
@@ -177,9 +230,14 @@ export function usePushNotifications() {
     if (result === 'granted') {
       const reg = await ensureFcmServiceWorker();
       swRegRef.current = reg;
-      await syncFcmToken(reg);
+      const res = await syncFcmToken(reg);
+      setTokenSynced(Boolean(res.token));
+      setTokenError(res.error);
       await sendNotification('InvestMant Alerts Active', {
-        body: 'Trade setups & Forex Factory Red-Folder alerts enabled on this device.',
+        body: res.token
+          ? 'Mobile & browser push alerts enabled on this device.'
+          : 'Local alerts active. Push token sync needs sign-in.',
+        tag: 'push_enabled_confirm',
       });
       return true;
     }
@@ -192,8 +250,12 @@ export function usePushNotifications() {
         await ensureNativeChannel();
         try {
           const status = await LocalNotifications.checkPermissions();
-          if (status.display === 'granted') setPermission('granted');
-          else if (status.display === 'denied') setPermission('denied');
+          if (status.display === 'granted') {
+            setPermission('granted');
+            setTokenSynced(true);
+          } else if (status.display === 'denied') {
+            setPermission('denied');
+          }
         } catch (e) {
           console.error(e);
         }
@@ -202,13 +264,29 @@ export function usePushNotifications() {
         swRegRef.current = reg;
         if ('Notification' in window) {
           setPermission(Notification.permission);
-          if (Notification.permission === 'granted') {
-            syncFcmToken(reg).catch(() => {});
+          if (Notification.permission === 'granted' && auth.currentUser?.uid) {
+            const res = await syncFcmToken(reg);
+            setTokenSynced(Boolean(res.token));
+            setTokenError(res.error);
           }
         }
       }
     };
     init();
+
+    // Re-sync FCM token as soon as Firebase Auth restores or switches the signed-in user
+    const unsubAuth = onAuthStateChanged(auth, (u) => {
+      if (!Capacitor.isNativePlatform() && u && !u.uid.startsWith('guest_offline_')) {
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          syncFcmToken(swRegRef.current).then((res) => {
+            setTokenSynced(Boolean(res.token));
+            setTokenError(res.error);
+          });
+        }
+      } else if (!u) {
+        setTokenSynced(false);
+      }
+    });
 
     // Bridge alerts & permission requests from same-origin embedded MWS Charts iframe
     const onIframeMsg = (ev: MessageEvent) => {
@@ -256,10 +334,11 @@ export function usePushNotifications() {
     }
 
     return () => {
+      unsubAuth();
       window.removeEventListener('message', onIframeMsg);
       unsubscribe?.();
     };
   }, [sendNotification, requestPermission]);
 
-  return { permission, requestPermission, sendNotification };
+  return { permission, tokenSynced, tokenError, syncPushDevice, requestPermission, sendNotification };
 }

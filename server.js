@@ -1347,6 +1347,8 @@ var WhatsAppNotificationDispatcher = class {
           });
           if (tokens.length > 0) {
             const messaging = this.getMessagingClient();
+            const appOrigin = (process.env.PUBLIC_APP_URL || "https://investstment.web.app").replace(/\/+$/, "");
+            const absoluteLink = `${appOrigin}/#${(notification.link || "/whatsapp").replace(/^#?/, "")}`;
             const response = await messaging.sendEachForMulticast({
               tokens,
               notification: {
@@ -1363,15 +1365,23 @@ var WhatsAppNotificationDispatcher = class {
                 vibrate: String(prefs.vibration)
               },
               android: {
-                priority: notification.severity === "error" ? "high" : "normal",
+                priority: "high",
                 notification: {
                   channelId: "investmant_alerts",
-                  sound: prefs.sound ? "default" : void 0,
+                  ...prefs.sound ? { sound: "default" } : {},
                   defaultVibrateTimings: prefs.vibration
                 }
               },
               webpush: {
-                fcmOptions: { link: "/#/whatsapp" }
+                headers: {
+                  Urgency: "high"
+                },
+                notification: {
+                  icon: `${appOrigin}/pwa-192x192.png`,
+                  badge: `${appOrigin}/pwa-192x192.png`,
+                  tag: notification.id
+                },
+                fcmOptions: { link: absoluteLink }
               }
             });
             pushSent = response.successCount;
@@ -1379,6 +1389,9 @@ var WhatsAppNotificationDispatcher = class {
             const deletions = [];
             response.responses.forEach((res, idx) => {
               const code = res.error?.code || "";
+              if (!res.success) {
+                console.warn("[WA-Notify] FCM token delivery failed:", code || res.error?.message);
+              }
               if (!res.success && (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token")) {
                 deletions.push(docRefs[idx].delete().catch(() => {
                 }));

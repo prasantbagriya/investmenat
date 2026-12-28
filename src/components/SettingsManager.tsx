@@ -19,6 +19,9 @@ interface SettingsManagerProps {
   onNavigateToTab: (tab: string) => void;
   notificationPermission?: NotificationPermission;
   onRequestNotificationPermission?: () => Promise<boolean>;
+  pushTokenSynced?: boolean;
+  pushTokenError?: string | null;
+  onSyncPushDevice?: () => Promise<boolean>;
 }
 
 type ServiceType = 'sheets' | 'contacts' | 'calendar' | 'drive' | 'gmail' | 'meet' | 'tasks' | 'chat' | 'forms' | 'classroom' | 'docs' | 'slides' | 'photos';
@@ -39,7 +42,10 @@ export default function SettingsManager({
   onUpdateUserSettings,
   onNavigateToTab,
   notificationPermission,
-  onRequestNotificationPermission
+  onRequestNotificationPermission,
+  pushTokenSynced,
+  pushTokenError,
+  onSyncPushDevice
 }: SettingsManagerProps) {
   // Access token state
   const [token, setToken] = useState<string | null>(getAccessToken());
@@ -652,6 +658,9 @@ export default function SettingsManager({
           }}
           permission={notificationPermission}
           onRequestPermission={onRequestNotificationPermission}
+          pushTokenSynced={pushTokenSynced}
+          pushTokenError={pushTokenError}
+          onSyncPushDevice={onSyncPushDevice}
           showTestButton
           compact
         />

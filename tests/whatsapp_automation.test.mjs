@@ -309,6 +309,8 @@ test('notificationDispatcher gates all 11 event types, filters fcmTokens by user
   assert.equal(multicastPayload.android.notification.channelId, 'investmant_alerts');
   assert.equal(multicastPayload.data.vibrate, 'false');
   assert.equal(multicastPayload.data.url, '/#/whatsapp');
+  assert.equal(multicastPayload.webpush.headers.Urgency, 'high');
+  assert.equal(multicastPayload.webpush.fcmOptions.link, 'https://investstment.web.app/#/whatsapp');
   assert.deepEqual(deletedTokens, ['tok_alice_dead']);
   assert.equal(saved.notifications.size, 1);
   assert.equal(saved.logs.size, 1);

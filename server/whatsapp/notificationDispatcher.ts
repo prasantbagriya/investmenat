@@ -213,6 +213,8 @@ export class WhatsAppNotificationDispatcher {
 
           if (tokens.length > 0) {
             const messaging = this.getMessagingClient();
+            const appOrigin = (process.env.PUBLIC_APP_URL || 'https://investstment.web.app').replace(/\/+$/, '');
+            const absoluteLink = `${appOrigin}/#${(notification.link || '/whatsapp').replace(/^#?/, '')}`;
             const response = await messaging.sendEachForMulticast({
               tokens,
               notification: {
@@ -229,15 +231,23 @@ export class WhatsAppNotificationDispatcher {
                 vibrate: String(prefs.vibration),
               },
               android: {
-                priority: notification.severity === 'error' ? 'high' : 'normal',
+                priority: 'high',
                 notification: {
                   channelId: 'investmant_alerts',
-                  sound: prefs.sound ? 'default' : undefined,
+                  ...(prefs.sound ? { sound: 'default' } : {}),
                   defaultVibrateTimings: prefs.vibration,
                 },
               },
               webpush: {
-                fcmOptions: { link: '/#/whatsapp' },
+                headers: {
+                  Urgency: 'high',
+                },
+                notification: {
+                  icon: `${appOrigin}/pwa-192x192.png`,
+                  badge: `${appOrigin}/pwa-192x192.png`,
+                  tag: notification.id,
+                },
+                fcmOptions: { link: absoluteLink },
               },
             });
 
@@ -248,6 +258,9 @@ export class WhatsAppNotificationDispatcher {
             const deletions: Promise<any>[] = [];
             response.responses.forEach((res, idx) => {
               const code = (res.error as any)?.code || '';
+              if (!res.success) {
+                console.warn('[WA-Notify] FCM token delivery failed:', code || res.error?.message);
+              }
               if (
                 !res.success &&
                 (code === 'messaging/registration-token-not-registered' ||

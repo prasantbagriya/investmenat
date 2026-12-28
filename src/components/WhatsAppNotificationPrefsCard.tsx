@@ -9,6 +9,9 @@ interface WhatsAppNotificationPrefsCardProps {
   onSave: (next: WhatsAppNotificationPrefs) => Promise<void>;
   permission?: NotificationPermission;
   onRequestPermission?: () => Promise<boolean>;
+  pushTokenSynced?: boolean;
+  pushTokenError?: string | null;
+  onSyncPushDevice?: () => Promise<boolean>;
   showTestButton?: boolean;
   compact?: boolean;
 }
@@ -64,11 +67,15 @@ export default function WhatsAppNotificationPrefsCard({
   onSave,
   permission = 'default',
   onRequestPermission,
+  pushTokenSynced = false,
+  pushTokenError = null,
+  onSyncPushDevice,
   showTestButton = false,
   compact = false,
 }: WhatsAppNotificationPrefsCardProps) {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [syncingPush, setSyncingPush] = useState(false);
   const current: WhatsAppNotificationPrefs = {
     ...DEFAULT_WA_NOTIFICATION_PREFS,
     ...(prefs || {}),
@@ -125,7 +132,7 @@ export default function WhatsAppNotificationPrefsCard({
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          {permission !== 'granted' && onRequestPermission && (
+          {permission !== 'granted' && onRequestPermission ? (
             <button
               type="button"
               onClick={async () => {
@@ -137,6 +144,28 @@ export default function WhatsAppNotificationPrefsCard({
             >
               Enable Push
             </button>
+          ) : (
+            permission === 'granted' &&
+            !pushTokenSynced &&
+            onSyncPushDevice && (
+              <button
+                type="button"
+                disabled={syncingPush}
+                onClick={async () => {
+                  setSyncingPush(true);
+                  try {
+                    const ok = await onSyncPushDevice();
+                    if (ok) toast.success('This device registered for push notifications');
+                    else toast.error('Could not register push token on this device');
+                  } finally {
+                    setSyncingPush(false);
+                  }
+                }}
+                className="px-2.5 py-1.5 text-[11px] font-medium rounded-lg bg-[#2962ff] text-white hover:bg-[#1e53e5] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {syncingPush ? 'Registering...' : 'Register Device'}
+              </button>
+            )
           )}
           {showTestButton && (
             <button
@@ -215,7 +244,7 @@ export default function WhatsAppNotificationPrefsCard({
         />
       </div>
 
-      <div className="mt-2.5 pt-2.5 border-t border-[#ebedf2] flex items-center justify-between text-[11px] text-[#6a6d78]">
+      <div className="mt-2.5 pt-2.5 border-t border-[#ebedf2] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6a6d78]">
         <span>
           Device permission:{' '}
           <strong
@@ -229,8 +258,16 @@ export default function WhatsAppNotificationPrefsCard({
           >
             {permission}
           </strong>
+          {' · '}
+          Push token:{' '}
+          <strong className={pushTokenSynced ? 'text-[#089981]' : 'text-[#f23645]'}>
+            {pushTokenSynced ? 'Registered' : 'Not registered'}
+          </strong>
         </span>
         {saving && <span className="text-[#2962ff]">Saving...</span>}
+        {pushTokenError && !pushTokenSynced && (
+          <span className="w-full text-[10.5px] text-[#f23645] break-words">{pushTokenError}</span>
+        )}
       </div>
     </div>
   );

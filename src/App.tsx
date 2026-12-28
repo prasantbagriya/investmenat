@@ -284,7 +284,7 @@ export default function App() {
   const appNotifsInitializedRef = useRef(false);
   const userSettingsRef = useRef<UserSettings | null>(null);
   const [activeToasts, setActiveToasts] = useState<{ id: string; title: string; message: string }[]>([]);
-  const { permission, requestPermission, sendNotification } = usePushNotifications();
+  const { permission, tokenSynced, tokenError, syncPushDevice, requestPermission, sendNotification } = usePushNotifications();
 
   useEffect(() => {
     userSettingsRef.current = userSettings;
@@ -323,7 +323,8 @@ export default function App() {
               if (!n.read && n.category === 'whatsapp' && prefs?.enabled !== false) {
                 const silent = prefs?.sound === false && prefs?.vibration === false;
                 toast(n.title, { icon: n.severity === 'error' ? '⚠️' : '💬' });
-                if (typeof document !== 'undefined' && document.hidden) {
+                // Always fire OS / Android LocalNotification (tagged by n.id to dedupe with background FCM push)
+                if (prefs?.androidPush !== false) {
                   sendNotification(n.title, {
                     body: n.body,
                     silent,
@@ -2424,6 +2425,9 @@ export default function App() {
                   onNavigateToTab={setActiveTab}
                   notificationPermission={permission}
                   onRequestNotificationPermission={requestPermission}
+                  pushTokenSynced={tokenSynced}
+                  pushTokenError={tokenError}
+                  onSyncPushDevice={syncPushDevice}
                 />} />
 
                 <Route path="/whatsapp" element={<WhatsAppAutomation
@@ -2432,6 +2436,9 @@ export default function App() {
                   onUpdateUserSettings={handleUpdateSmartApiSettings}
                   permission={permission}
                   onRequestPermission={requestPermission}
+                  pushTokenSynced={tokenSynced}
+                  pushTokenError={tokenError}
+                  onSyncPushDevice={syncPushDevice}
                 />} />
 
                 <Route path="/tasks" element={<TasksSection

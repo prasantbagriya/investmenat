@@ -38,6 +38,9 @@ interface WhatsAppAutomationProps {
   onUpdateUserSettings: (settings: Partial<UserSettings>) => Promise<void>;
   permission: NotificationPermission;
   onRequestPermission: () => Promise<boolean>;
+  pushTokenSynced?: boolean;
+  pushTokenError?: string | null;
+  onSyncPushDevice?: () => Promise<boolean>;
 }
 
 type SectionTab = 'overview' | 'logs' | 'alerts';
@@ -85,6 +88,9 @@ export default function WhatsAppAutomation({
   onUpdateUserSettings,
   permission,
   onRequestPermission,
+  pushTokenSynced,
+  pushTokenError,
+  onSyncPushDevice,
 }: WhatsAppAutomationProps) {
   const [section, setSection] = useState<SectionTab>('overview');
   const [status, setStatus] = useState<WhatsAppStatusResponse | null>(null);
@@ -852,6 +858,9 @@ export default function WhatsAppAutomation({
             onSave={handleSaveNotifPrefs}
             permission={permission}
             onRequestPermission={onRequestPermission}
+            pushTokenSynced={pushTokenSynced}
+            pushTokenError={pushTokenError}
+            onSyncPushDevice={onSyncPushDevice}
             showTestButton
           />
         </div>

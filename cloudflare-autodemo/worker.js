@@ -1069,6 +1069,28 @@ async function fetchBarsForPair(pair, tf = '1H', budget = null) {
   return null;
 }
 
+async function fetchLiveMt5Tick(pair, budget) {
+  if (!pair || (budget && budget.used >= budget.max)) return null;
+  const isFx = pair.group === 'forex' || String(pair.key || '').startsWith('MT5:') || String(pair.key || '').startsWith('FX:');
+  if (!isFx) return null;
+  const sym = String(pair.label || pair.key || '').replace(/^(MT5|FX):/i, '').replace(/\.P$/i, '').toUpperCase();
+  if (!sym) return null;
+  try {
+    if (budget) budget.used++;
+    const r = await fetch(`https://biquote.io/api/${encodeURIComponent(sym)}`, {
+      signal: AbortSignal.timeout(2500),
+      headers: { Accept: 'application/json' },
+    });
+    if (!r.ok) return null;
+    const d = await r.json();
+    if (d?.stale) return null;
+    const mid = Number(d?.mid || ((Number(d?.bid) > 0 && Number(d?.ask) > 0) ? (Number(d.bid) + Number(d.ask)) / 2 : (d?.bid || d?.ask || 0)));
+    return mid > 0 && Number.isFinite(mid) ? mid : null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchBarsCached(pair, tf, memMap, budget, { allowMissFetch = true, ttlOverride = 0 } = {}) {
   if (!pair) return null;
   const id = `${pair.key}|${tf}`;
@@ -1658,9 +1680,18 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
       }
     }
 
-    await Promise.allSettled([...batchScans, ...activeExtra].map((sc) =>
-      fetchBarsCached(sc.pair, sc.tf, memMap, budget, { allowMissFetch: true })
-    ));
+    const liveTickMap = new Map();
+    const openForTicks = trades.filter((t) => (t.status === 'OPEN' || t.status === 'PARTIAL') && PAIR_MAP[t.symbol]);
+    const uniqueTickSyms = [...new Set(openForTicks.map((t) => t.symbol))];
+    await Promise.allSettled([
+      ...[...batchScans, ...activeExtra].map((sc) =>
+        fetchBarsCached(sc.pair, sc.tf, memMap, budget, { allowMissFetch: true })
+      ),
+      ...uniqueTickSyms.map(async (sym) => {
+        const px = await fetchLiveMt5Tick(PAIR_MAP[sym], budget);
+        if (px != null) liveTickMap.set(sym, px);
+      }),
+    ]);
 
     // 1. Update open/partial/armed positions FIRST (+ strict pre-close / closed-market auto square-off!)
     for (const t of [...trades]) {
@@ -1668,7 +1699,8 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
       const mkt = getMarketStatus(pairObj);
       const tTf = t.tf || baseTf;
       const bars = memMap.get(`${t.symbol}|${tTf}`) || null;
-      const px = bars?.length ? bars[bars.length - 1].c : (t.lastPrice || t.entry);
+      const liveTickPx = liveTickMap.get(t.symbol);
+      const px = liveTickPx != null ? liveTickPx : (bars?.length ? bars[bars.length - 1].c : (t.lastPrice || t.entry));
 
       if (t.status === 'ARMED') {
         if (!mkt.canEnter) {
@@ -1832,7 +1864,34 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
       }
     }
 
-    // 2. Full Quant Brain scan (OB, IFVG, BPR, Breaker, IDM, BOS/CHoCH, RSI Div, SMT, HTF 1D/1H, Killzones, Playbook RAG, D1 Learned Edge!)
+    // 2. Full Quant Brain scan — prefetch unique HTF & SMT bars in parallel to eliminate sequential wait
+    const auxJobs = [];
+    const auxSeen = new Set(fetchIds);
+    for (const sc of batchScans) {
+      const htfTf = getHtfForTf(sc.tf);
+      if (htfTf) {
+        const hid = `${sc.pair.key}|${htfTf}`;
+        if (!auxSeen.has(hid)) {
+          auxSeen.add(hid);
+          auxJobs.push({ pair: sc.pair, tf: htfTf });
+        }
+      }
+      const corr = correlatedPairFor({ key: sc.pair.key, symbol: sc.pair.label });
+      const corrPair = corr && PAIR_MAP[corr.key] ? PAIR_MAP[corr.key] : null;
+      if (corrPair) {
+        const cid = `${corrPair.key}|${sc.tf}`;
+        if (!auxSeen.has(cid)) {
+          auxSeen.add(cid);
+          auxJobs.push({ pair: corrPair, tf: sc.tf });
+        }
+      }
+    }
+    if (auxJobs.length && budget.used < budget.max - 2) {
+      await Promise.allSettled(auxJobs.map((j) =>
+        fetchBarsCached(j.pair, j.tf, memMap, budget, { allowMissFetch: budget.used < budget.max - 2 })
+      ));
+    }
+
     const lossStreak = getRecentLossStreak(trades);
     const today = new Date().toISOString().slice(0, 10);
     const dailyLossUsd = account.dailyLossDate === today ? (account.dailyLossUsd || 0) : 0;
@@ -1840,14 +1899,11 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
     for (const sc of batchScans) {
       const bars = memMap.get(sc.scanId);
       if (!bars) continue;
-      // Fetch aligned HTF (1H for 5m/15m, 1D for 1H/4H, 1W for 1D) + SMT correlated pair from edge cache (strictly budgeted!)
       const htfTf = getHtfForTf(sc.tf);
       const corr = correlatedPairFor({ key: sc.pair.key, symbol: sc.pair.label });
       const corrPair = corr && PAIR_MAP[corr.key] ? PAIR_MAP[corr.key] : null;
-      const [htfBars, smtBars] = await Promise.all([
-        htfTf ? fetchBarsCached(sc.pair, htfTf, memMap, budget, { allowMissFetch: budget.used < budget.max - 4 }) : Promise.resolve(null),
-        corrPair ? fetchBarsCached(corrPair, sc.tf, memMap, budget, { allowMissFetch: budget.used < budget.max - 2 }) : Promise.resolve(null),
-      ]);
+      const htfBars = htfTf ? (memMap.get(`${sc.pair.key}|${htfTf}`) || null) : null;
+      const smtBars = corrPair ? (memMap.get(`${corrPair.key}|${sc.tf}`) || null) : null;
 
       const eq = liveEquityOf(account, trades);
       const rec = await analyzePairFullQuant({
@@ -1911,7 +1967,7 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
 
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(runBatchCycle(env, 'cron', 5).catch((err) => {
+    ctx.waitUntil(runBatchCycle(env, 'cron', 6).catch((err) => {
       console.error(JSON.stringify({ event: 'cron_error', msg: err?.message || String(err) }));
     }));
   },
@@ -2430,7 +2486,7 @@ export default {
       }
 
       if (path === '/api/scan-now' && request.method === 'POST') {
-        const res = await runBatchCycle(env, 'manual', 5);
+        const res = await runBatchCycle(env, 'manual', 6);
         return jsonResCors({ ok: true, ...res }, 200, cors);
       }
 

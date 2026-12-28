@@ -62,7 +62,7 @@ import {
   getNewAlertEvents,
 } from './serverClient.js?v=58';
 
-const SERVER_POLL_MS = 20_000;
+const SERVER_POLL_MS = 3_000;
 const LOCAL_LEARN_TTL_MS = 60_000;
 
 function askParentGemini(question, context) {

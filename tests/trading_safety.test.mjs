@@ -490,6 +490,11 @@ test('Forensic regressions: direction-aware EMA tags, score=51 checklist, H&S ne
   });
   assert.equal(v.action, 'WAIT');
   assert.equal(v.plan?.side, 'SHORT');
+
+  // 6) cryptoFeeMode='futures' cuts Binance taker commission from 0.10%/side to 0.05%/side
+  const { getFeeSchedule } = await import('../public/mws-charts/js/autodemo/demoCosts.js');
+  assert.equal(getFeeSchedule({ key: 'BINANCE:BTCUSDT', group: 'crypto' }, { cryptoFeeMode: 'spot' }).commPctPerSide, 0.001);
+  assert.equal(getFeeSchedule({ key: 'BINANCE:BTCUSDT', group: 'crypto' }, { cryptoFeeMode: 'futures' }).commPctPerSide, 0.0005);
 });
 
 test('Step 1 Dynamic Trailing SL locks profit monotonically without widening risk', () => {

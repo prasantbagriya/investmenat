@@ -1181,7 +1181,9 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
         const isChartAiSolidL = record.action === 'BUY' || record.action === 'SELL';
         const costPctL = Number(previewCosts?.costPctOfRisk) || 0;
         const costOkL = costPctL <= tfMaxCostPct;
-        const scoreArmOkL = record.score >= minScoreBuy || record.score <= maxScoreSell;
+        const armMinBuyL = Math.max(60, minScoreBuy - 4);
+        const armMaxSellL = Math.min(40, maxScoreSell + 4);
+        const scoreArmOkL = record.score >= armMinBuyL || record.score <= armMaxSellL;
         const chkArmOkL = record.checklistPassed >= minChecklist;
         const newsOkL = record.newsRisk === 'LOW';
         const armQualL = checkSetupQuality({

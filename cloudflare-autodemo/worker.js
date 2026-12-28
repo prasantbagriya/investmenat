@@ -188,6 +188,7 @@ function isValidSettingValue(k, v) {
   if (k === 'allowedMarkets') return Array.isArray(v) && v.length <= 4;
   if (k === 'tf') return ['5m', '15m', '1H', '4H', '1D'].includes(String(v));
   if (k === 'fxCommissionMode') return ['standard', 'zero', 'raw', 'ecn'].includes(String(v));
+  if (k === 'cryptoFeeMode') return ['spot', 'futures'].includes(String(v));
   const n = Number(v);
   if (!Number.isFinite(n)) return false;
   const ranges = {
@@ -282,6 +283,7 @@ const DEFAULT_SETTINGS = {
   maxScoreSell: ALIGNED_DEFAULTS.maxScoreSell,
   minChecklist: ALIGNED_DEFAULTS.minChecklist,
   fxCommissionMode: 'standard',
+  cryptoFeeMode: 'spot',
   telegramChatId: '',
   telegramTradeAlerts: true,
 };
@@ -304,6 +306,7 @@ function getEnforcedRules(s = {}) {
     requireLowNewsForLive: th.requireLowNewsForLive,
     fxMaxLev: Number(s.fxMaxLev) || 100,
     fxCommissionMode: s.fxCommissionMode || 'standard',
+    cryptoFeeMode: s.cryptoFeeMode || 'spot',
   };
 }
 
@@ -991,7 +994,8 @@ async function fetchBarsForPair(pair, tf = '1H', budget = null) {
   }
   if (pair.binance) {
     const iv = tf === '5m' ? '5m' : tf === '15m' ? '15m' : tf === '1D' ? '1d' : '1h';
-    for (const host of ['https://data-api.binance.vision', 'https://api.binance.com']) {
+    // Use data-api.binance.vision first (global public market data; avoids CF edge 451 wasted subrequests on api.binance.com)
+    for (const host of ['https://data-api.binance.vision']) {
       try {
         if (budget) { if (budget.used >= budget.max) return null; budget.used++; }
         const url = `${host}/api/v3/klines?symbol=${pair.binance}&interval=${iv}&limit=180`;
@@ -1095,7 +1099,7 @@ async function fetchBarsCached(pair, tf, memMap, budget, { allowMissFetch = true
   if (!pair) return null;
   const id = `${pair.key}|${tf}`;
   if (memMap.has(id)) return memMap.get(id);
-  const ttl = ttlOverride || (tf === '5m' ? 50 : tf === '15m' ? 120 : tf === '1D' ? 1800 : 300);
+  const ttl = ttlOverride || (tf === '5m' ? 50 : tf === '15m' ? 120 : tf === '1D' ? 3600 : 300);
   const cacheKey = new Request(`https://internal-cache.investmant/bars_v26/${encodeURIComponent(id)}`);
   try {
     const hit = await caches.default.match(cacheKey);
@@ -1621,7 +1625,7 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
     account.cursorIdx = (startIdx + batchSize) % scans.length;
 
     const memMap = new Map();
-    const budget = { used: 0, max: 36 };
+    const budget = { used: 0, max: 44 };
 
     // Prioritize OPEN/PARTIAL trades first, then ARMED, capped at +5 extra fetches
     const fetchIds = new Set(batchScans.map((sc) => sc.scanId));
@@ -1823,8 +1827,9 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
       }
     }
 
-    // 2. Full Quant Brain scan — prefetch unique HTF & SMT bars in parallel to eliminate sequential wait
-    const auxJobs = [];
+    // 2. Full Quant Brain scan — prefetch unique HTF FIRST (critical for 1H->1D), then SMT bars in parallel
+    const auxHtfJobs = [];
+    const auxSmtJobs = [];
     const auxSeen = new Set(fetchIds);
     for (const sc of batchScans) {
       const htfTf = getHtfForTf(sc.tf);
@@ -1832,7 +1837,7 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
         const hid = `${sc.pair.key}|${htfTf}`;
         if (!auxSeen.has(hid)) {
           auxSeen.add(hid);
-          auxJobs.push({ pair: sc.pair, tf: htfTf });
+          auxHtfJobs.push({ pair: sc.pair, tf: htfTf });
         }
       }
       const corr = correlatedPairFor({ key: sc.pair.key, symbol: sc.pair.label });
@@ -1841,13 +1846,18 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
         const cid = `${corrPair.key}|${sc.tf}`;
         if (!auxSeen.has(cid)) {
           auxSeen.add(cid);
-          auxJobs.push({ pair: corrPair, tf: sc.tf });
+          auxSmtJobs.push({ pair: corrPair, tf: sc.tf });
         }
       }
     }
-    if (auxJobs.length && budget.used < budget.max - 2) {
-      await Promise.allSettled(auxJobs.map((j) =>
+    if (auxHtfJobs.length && budget.used < budget.max - 2) {
+      await Promise.allSettled(auxHtfJobs.map((j) =>
         fetchBarsCached(j.pair, j.tf, memMap, budget, { allowMissFetch: budget.used < budget.max - 2 })
+      ));
+    }
+    if (auxSmtJobs.length && budget.used < budget.max - 4) {
+      await Promise.allSettled(auxSmtJobs.map((j) =>
+        fetchBarsCached(j.pair, j.tf, memMap, budget, { allowMissFetch: budget.used < budget.max - 4 })
       ));
     }
 
@@ -2530,7 +2540,7 @@ export default {
           const body = await request.json().catch(() => ({}));
           if (!body || typeof body !== 'object') return jsonResCors({ ok: false, error: 'Invalid settings payload' }, 400, cors);
           const account = await getAccount(env);
-          const allowed = ['autoTrade', 'allowConditionalArm', 'strictChartAi', 'multiTf', 'allowedMarkets', 'maxOpenPerSymbol', 'maxPerSymbol', 'maxCostPctOfRisk', 'reentryCooldownMin', 'minScoreBuy', 'maxScoreSell', 'minChecklist', 'spotMaxMarginUsd', 'dynamicRisk', 'minRiskUsd', 'maxRiskUsd', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'fxMaxLev', 'usdInr', 'tf', 'fxCommissionMode', 'telegramChatId', 'telegramTradeAlerts'];
+          const allowed = ['autoTrade', 'allowConditionalArm', 'strictChartAi', 'multiTf', 'allowedMarkets', 'maxOpenPerSymbol', 'maxPerSymbol', 'maxCostPctOfRisk', 'reentryCooldownMin', 'minScoreBuy', 'maxScoreSell', 'minChecklist', 'spotMaxMarginUsd', 'dynamicRisk', 'minRiskUsd', 'maxRiskUsd', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'fxMaxLev', 'usdInr', 'tf', 'fxCommissionMode', 'cryptoFeeMode', 'telegramChatId', 'telegramTradeAlerts'];
           const next = { ...account.settings };
           for (const k of allowed) {
             if (!(k in body)) continue;

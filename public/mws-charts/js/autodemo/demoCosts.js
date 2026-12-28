@@ -41,6 +41,16 @@ export function getFeeSchedule(pair, settings = {}) {
     };
   }
   if (group === 'crypto' || key.startsWith('BINANCE:')) {
+    if (settings?.cryptoFeeMode === 'futures') {
+      return {
+        market: 'Binance Futures',
+        commPctPerSide: 0.0005, // 0.05% taker/side (0.10% RT)
+        spreadMode: 'pct',
+        spreadVal: FUT_SPREAD_PCT[sym] ?? 0.0002,
+        slippagePctPerSide: 0.0001,
+        label: 'Futures 0.05%/side (0.10% RT) · Spread ~0.015%',
+      };
+    }
     return {
       market: 'Binance Spot',
       commPctPerSide: 0.001, // 0.10%/side (0.20% RT)

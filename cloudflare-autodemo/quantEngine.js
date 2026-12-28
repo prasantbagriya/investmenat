@@ -333,7 +333,9 @@ export async function analyzePairFullQuant({
   const costPctActual = Number(costEst.costPctOfRisk) || 0;
   const costOk = costPctActual <= tfMaxCostPct;
   const newsOkForLive = newsRisk === 'LOW';
-  const scoreArmOk = score >= minScoreBuy || score <= maxScoreSell;
+  const armMinBuy = Math.max(60, minScoreBuy - 4);
+  const armMaxSell = Math.min(40, maxScoreSell + 4);
+  const scoreArmOk = score >= armMinBuy || score <= armMaxSell;
   const chkArmOk = checklistPassed >= minChecklist;
 
   const gateBlockers = [];

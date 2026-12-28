@@ -52,41 +52,39 @@ export function renderTradeScreenshot({ phase = 'OPEN', trade, bars = null, extr
   ctx.fillStyle = '#0f0f0f';
   ctx.fillRect(0, 0, W, H);
 
-  // Symbol & IST timestamp header strip (no heavy navy banner)
+  // Clean MWS Charts OHLC Legend text (NO colored header box / banner!)
   const capturedAt = new Date().toISOString();
   const capturedIst = fmtIstFull(capturedAt);
-  ctx.fillStyle = '#0f0f0f';
-  ctx.fillRect(0, 0, W, 38);
-  ctx.strokeStyle = '#2a2e39';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(0, 38.5);
-  ctx.lineTo(W, 38.5);
-  ctx.stroke();
-
-  const phaseLabel = phase === 'OPEN' ? `OPEN ${trade.side}` : phase === 'TP1' ? 'TP1 HIT' : phase === 'ARMED' ? `ARMED ${trade.side}` : `CLOSE ${isWin ? 'WIN' : isLoss ? 'LOSS' : 'BE'}`;
-  ctx.fillStyle = accent;
-  ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(14, 9, 108, 20, 4);
-  else ctx.rect(14, 9, 108, 20);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 10.5px Roboto, Inter, -apple-system, sans-serif';
   ctx.textBaseline = 'middle';
-  ctx.fillText(phaseLabel, 22, 19);
-
+  const titleStr = `${trade.display || trade.symbol} · ${trade.tf || '1H'}`;
   ctx.fillStyle = '#dbdbdb';
-  ctx.font = 'bold 13px Roboto, Inter, -apple-system, sans-serif';
-  ctx.fillText(`${trade.display || trade.symbol} · ${trade.tf || '1H'}`, 132, 19);
+  ctx.font = 'bold 13.5px Roboto, Inter, -apple-system, sans-serif';
+  ctx.fillText(titleStr, 14, 18);
+  const titleW = ctx.measureText(titleStr).width;
+  ctx.fillStyle = '#089981';
+  ctx.beginPath();
+  ctx.arc(14 + titleW + 12, 18, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  const lastIdx = bars?.close?.length ? bars.close.length - 1 : -1;
+  if (lastIdx >= 0) {
+    const o = bars.open[lastIdx], hiB = bars.high[lastIdx], loB = bars.low[lastIdx], c = bars.close[lastIdx];
+    const chgCol = c >= o ? '#089981' : '#f23645';
+    ctx.font = '11px Roboto, monospace';
+    ctx.fillStyle = '#b2b5be';
+    ctx.fillText(`O `, 14 + titleW + 24, 18);
+    ctx.fillStyle = chgCol;
+    ctx.fillText(`${fmtPx(o)}  H ${fmtPx(hiB)}  L ${fmtPx(loB)}  C ${fmtPx(c)}`, 14 + titleW + 38, 18);
+  }
 
   ctx.fillStyle = '#b2b5be';
   ctx.font = '10.5px Roboto, Inter, -apple-system, sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText(capturedIst, W - 14, 19);
+  ctx.fillText(capturedIst, W - 94, 18);
   ctx.textAlign = 'left';
 
   // Plot area
-  const padL = 12, padR = 88, padT = 50, padB = 54;
+  const padL = 10, padR = 88, padT = 36, padB = 28;
   const pW = W - padL - padR;
   const pH = H - padT - padB;
 
@@ -181,11 +179,15 @@ export function renderTradeScreenshot({ phase = 'OPEN', trade, bars = null, extr
     ctx.fillText('Price snapshot (no bars cached at capture time)', padL + 20, padT + pH / 2);
   }
 
-  // Right price-scale border
+  // Right price-scale border & time-axis border (#2a2e39) — matches Telegram chartSvg.js
   ctx.strokeStyle = '#2a2e39';
   ctx.beginPath();
-  ctx.moveTo(W - padR + 0.5, 38);
-  ctx.lineTo(W - padR + 0.5, H - 44);
+  ctx.moveTo(W - padR + 0.5, 0);
+  ctx.lineTo(W - padR + 0.5, H);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, H - padB + 0.5);
+  ctx.lineTo(W, H - padB + 0.5);
   ctx.stroke();
 
   // Horizontal level lines + crisp MWS pill tags
@@ -205,7 +207,7 @@ export function renderTradeScreenshot({ phase = 'OPEN', trade, bars = null, extr
 
     ctx.fillStyle = color;
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(W - padR + 3, ly - 8.5, 81, 17, 3);
+    if (ctx.roundRect) ctx.roundRect(W - padR + 3, ly - 8.5, 81, 17, 2);
     else ctx.rect(W - padR + 3, ly - 8.5, 81, 17);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
@@ -228,28 +230,31 @@ export function renderTradeScreenshot({ phase = 'OPEN', trade, bars = null, extr
     ctx.stroke();
   }
 
-  // Footer telemetry bar (matches #0f0f0f MWS Charts dark look)
-  ctx.fillStyle = '#0f0f0f';
-  ctx.fillRect(0, H - 44, W, 44);
-  ctx.strokeStyle = '#2a2e39';
-  ctx.beginPath();
-  ctx.moveTo(0, H - 44.5);
-  ctx.lineTo(W, H - 44.5);
-  ctx.stroke();
-
+  // Bottom-left compact AI Demo chip matching Telegram chartSvg.js (NO heavy bottom bar!)
   const costTot = trade.costs?.totalCostUsd ?? trade.costEst?.totalCostUsd ?? 0;
   const wp = trade.winProb?.winProbPct ?? '—';
   const net = Number(trade.totalPnlUsd || 0);
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '11px system-ui, sans-serif';
-  const line1 = `InvestMant AI Demo · Score ${trade.entryMeta?.score ?? '—'}/100 · SMC ${trade.entryMeta?.checklistPassed ?? '—'}/9 · WinProb ${wp}% · Fees/Spread $${Number(costTot).toFixed(2)}`;
-  const line2 = extraText || (phase === 'CLOSE'
-    ? `Gross $${Number(trade.grossPnlUsd ?? net).toFixed(2)} − Cost $${Number(costTot).toFixed(2)} = NET ${net >= 0 ? '+' : '-'}$${Math.abs(net).toFixed(2)} | ${trade.postMortem?.summary?.slice(0, 72) || ''}`
-    : `Entry ${fmtPx(trade.entry)} · SL ${fmtPx(trade.currentSl ?? trade.sl)} · TP1 ${fmtPx(trade.tp1)} · Risk $${Number(trade.riskUsd || 0).toFixed(2)}`);
-  ctx.fillText(line1, 14, H - 29);
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '10.5px system-ui, sans-serif';
-  ctx.fillText(line2.slice(0, 118), 14, H - 13);
+  const chipTxt = `AI Demo · ${trade.display || trade.symbol} ${trade.tf || '1H'} · ${trade.side || ''} · ${trade.entryMeta?.score ?? '—'}/100 · ${phase === 'CLOSE' ? (isWin ? 'WIN' : isLoss ? 'LOSS' : 'BE') : phase}`;
+  ctx.font = '11px Roboto, Inter, sans-serif';
+  const chipW = ctx.measureText(chipTxt).width + 18;
+  const chipY = H - padB - 30;
+  ctx.fillStyle = 'rgba(19,23,34,0.88)';
+  ctx.strokeStyle = '#2a2e39';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(12, chipY, chipW, 22, 3);
+  else ctx.rect(12, chipY, chipW, 22);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#dbdbdb';
+  ctx.fillText(chipTxt, 21, chipY + 11);
+  ctx.fillStyle = '#b2b5be';
+  ctx.font = '10px Roboto, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('IST', W - padR / 2, H - padB / 2);
+  ctx.textAlign = 'left';
+  void wp;
+  void extraText;
 
   let dataUrl = '';
   try {

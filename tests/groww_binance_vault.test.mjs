@@ -85,9 +85,10 @@ test('Groww Worker enforces strict CORS, status, auth 401, token validation, and
   assert.equal(badEx.status, 400);
 });
 
-test('worker.js generalized vault covers all 6 brokers with checkAdminAuth and strips forbidden fields', () => {
+test('worker.js generalized vault covers all brokers with checkVaultAuth per-UID isolation and strips forbidden fields', () => {
   const src = fs.readFileSync('cloudflare-autodemo/worker.js', 'utf8');
-  assert.match(src, /if \(path\.startsWith\('\/api\/broker\/vault\/'\)\) \{\s*const auth = await checkAdminAuth\(request, env\);/);
+  assert.match(src, /if \(path\.startsWith\('\/api\/broker\/vault\/'\)\) \{\s*const auth = await checkVaultAuth\(request, env\);/);
+  assert.match(src, /DELETE FROM user_broker_tokens WHERE uid = \? AND broker = \?/);
   for (const b of ['upstox', 'angel', 'dhan', 'zerodha', 'binance', 'groww']) {
     assert.match(src, new RegExp(`'${b}'`));
   }

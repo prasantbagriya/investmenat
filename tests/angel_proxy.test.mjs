@@ -55,9 +55,10 @@ test('Angel One Worker enforces auth headers on account routes and validates log
   assert.equal(badTotpRes.status, 400);
 });
 
-test('worker.js protects /api/broker/angel-token and never stores MPIN or fake console logs', () => {
+test('worker.js protects /api/broker/angel-token per-UID and never stores MPIN or fake console logs', () => {
   const workerSrc = fs.readFileSync('cloudflare-autodemo/worker.js', 'utf8');
-  assert.match(workerSrc, /if \(path === '\/api\/broker\/angel-token'\) \{\s*const auth = await checkAdminAuth\(request, env\);/);
+  assert.match(workerSrc, /if \(path === '\/api\/broker\/angel-token'\) \{\s*const auth = await checkVaultAuth\(request, env\);/);
+  assert.match(workerSrc, /DELETE FROM user_broker_tokens WHERE uid = \? AND broker = 'angel'/);
   assert.match(workerSrc, /DELETE FROM broker_tokens WHERE broker = 'angel'/);
 
   const bmSrc = fs.readFileSync('src/components/BrokerManager.tsx', 'utf8');

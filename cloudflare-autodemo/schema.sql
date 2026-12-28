@@ -120,6 +120,14 @@ CREATE TABLE IF NOT EXISTS broker_tokens (
   iv TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS user_broker_tokens (
+  uid TEXT NOT NULL,
+  broker TEXT NOT NULL,
+  enc_token TEXT NOT NULL,
+  iv TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (uid, broker)
+);
 CREATE INDEX IF NOT EXISTS idx_trades_status_updated ON trades(status, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_trades_symbol_status ON trades(symbol, status);
 CREATE INDEX IF NOT EXISTS idx_recs_priority ON recommendations(priority DESC);

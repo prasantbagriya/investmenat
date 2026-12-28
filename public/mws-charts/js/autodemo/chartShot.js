@@ -41,57 +41,60 @@ export function renderTradeScreenshot({ phase = 'OPEN', trade, bars = null, extr
 
   const isWin = phase === 'CLOSE' && (trade.totalPnlUsd || 0) > 0.005;
   const isLoss = phase === 'CLOSE' && (trade.totalPnlUsd || 0) < -0.005;
-  const headAccent = phase === 'OPEN' ? '#3b82f6' : phase === 'TP1' ? '#10b981' : isWin ? '#10b981' : isLoss ? '#ef4444' : '#f59e0b';
+  const isLong = String(trade.side || 'LONG').toUpperCase() === 'LONG';
+  const entryPx = Number(trade.entry);
+  const slPx = Number(trade.currentSl ?? trade.sl);
+  const tp1Px = Number(trade.tp1);
+  const tp2Px = Number(trade.tp2);
+  const accent = phase === 'CLOSE' ? (isWin ? '#089981' : isLoss ? '#f23645' : '#f59e0b') : phase === 'TP1' ? '#089981' : phase === 'ARMED' ? '#f59e0b' : (isLong ? '#2962ff' : '#f23645');
 
-  // Background
-  ctx.fillStyle = '#0c1322';
+  // Exact MWS Charts / Telegram dark theme (#0f0f0f, #089981 up, #f23645 down, #2a2e39 grid/border)
+  ctx.fillStyle = '#0f0f0f';
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle top bar
-  ctx.fillStyle = '#111b2e';
-  ctx.fillRect(0, 0, W, 46);
-  ctx.strokeStyle = '#1f2d47';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(0, 46);
-  ctx.lineTo(W, 46);
-  ctx.stroke();
-
-  // Badge pill
-  const phaseLabel = phase === 'OPEN' ? `OPEN ${trade.side}` : phase === 'TP1' ? 'TP1 HIT (50% + BE)' : `CLOSE ${isWin ? 'WIN' : isLoss ? 'LOSS' : 'BE'} · ${trade.exitReason || 'MANUAL'}`;
-  ctx.fillStyle = headAccent;
-  ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(14, 11, 160, 24, 6);
-  else ctx.rect(14, 11, 160, 24);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 11.5px system-ui, -apple-system, sans-serif';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(phaseLabel, 24, 23);
-
-  // Symbol title & IST timestamp
+  // Symbol & IST timestamp header strip (no heavy navy banner)
   const capturedAt = new Date().toISOString();
   const capturedIst = fmtIstFull(capturedAt);
-  ctx.fillStyle = '#f1f5f9';
-  ctx.font = 'bold 14px system-ui, -apple-system, sans-serif';
-  ctx.fillText(`${trade.display || trade.symbol} · ${trade.tf || '1H'}`, 188, 23);
+  ctx.fillStyle = '#0f0f0f';
+  ctx.fillRect(0, 0, W, 38);
+  ctx.strokeStyle = '#2a2e39';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, 38.5);
+  ctx.lineTo(W, 38.5);
+  ctx.stroke();
 
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '11.5px system-ui, -apple-system, sans-serif';
+  const phaseLabel = phase === 'OPEN' ? `OPEN ${trade.side}` : phase === 'TP1' ? 'TP1 HIT' : phase === 'ARMED' ? `ARMED ${trade.side}` : `CLOSE ${isWin ? 'WIN' : isLoss ? 'LOSS' : 'BE'}`;
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(14, 9, 108, 20, 4);
+  else ctx.rect(14, 9, 108, 20);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 10.5px Roboto, Inter, -apple-system, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(phaseLabel, 22, 19);
+
+  ctx.fillStyle = '#dbdbdb';
+  ctx.font = 'bold 13px Roboto, Inter, -apple-system, sans-serif';
+  ctx.fillText(`${trade.display || trade.symbol} · ${trade.tf || '1H'}`, 132, 19);
+
+  ctx.fillStyle = '#b2b5be';
+  ctx.font = '10.5px Roboto, Inter, -apple-system, sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText(capturedIst, W - 14, 23);
+  ctx.fillText(capturedIst, W - 14, 19);
   ctx.textAlign = 'left';
 
   // Plot area
-  const padL = 16, padR = 88, padT = 62, padB = 56;
+  const padL = 12, padR = 88, padT = 50, padB = 54;
   const pW = W - padL - padR;
   const pH = H - padT - padB;
 
   const totalBars = bars?.close?.length || 0;
-  const count = Math.min(64, totalBars);
+  const count = Math.min(72, totalBars);
   const start = totalBars - count;
 
-  const levels = [trade.entry, trade.currentSl ?? trade.sl, trade.tp1, trade.tp2, trade.exitPrice].filter((x) => Number.isFinite(Number(x)) && Number(x) > 0).map(Number);
+  const levels = [entryPx, slPx, tp1Px, tp2Px, Number(trade.exitPrice)].filter((x) => Number.isFinite(x) && x > 0);
   let lo = Infinity, hi = -Infinity;
   for (let i = start; i < totalBars; i++) {
     if (bars.low[i] < lo) lo = bars.low[i];
@@ -103,51 +106,65 @@ export function renderTradeScreenshot({ phase = 'OPEN', trade, bars = null, extr
   }
   if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) {
     const e = Number(trade.entry) || 100;
-    lo = e * 0.985;
-    hi = e * 1.015;
+    lo = e * 0.99;
+    hi = e * 1.01;
   }
   const margin = (hi - lo) * 0.1;
   lo -= margin;
   hi += margin;
   const yOf = (px) => padT + ((hi - px) / (hi - lo)) * pH;
 
-  // Grid lines
-  ctx.strokeStyle = '#18243a';
+  // R:R shaded zones matching Telegram chartSvg.js
+  if (Number.isFinite(entryPx) && entryPx > 0 && Number.isFinite(slPx) && slPx > 0) {
+    const ey = yOf(entryPx);
+    const sy = yOf(slPx);
+    ctx.fillStyle = 'rgba(242,54,69,0.12)';
+    ctx.fillRect(padL, Math.min(ey, sy), pW, Math.abs(sy - ey));
+  }
+  const tpTarget = Number.isFinite(tp2Px) && tp2Px > 0 ? tp2Px : tp1Px;
+  if (Number.isFinite(entryPx) && entryPx > 0 && Number.isFinite(tpTarget) && tpTarget > 0) {
+    const ey = yOf(entryPx);
+    const ty = yOf(tpTarget);
+    ctx.fillStyle = 'rgba(8,153,129,0.12)';
+    ctx.fillRect(padL, Math.min(ey, ty), pW, Math.abs(ty - ey));
+  }
+
+  // Exact rgba(242,242,242,0.06) gridlines
+  ctx.strokeStyle = 'rgba(242,242,242,0.06)';
   ctx.lineWidth = 1;
-  for (let g = 0; g <= 4; g++) {
-    const gy = padT + (pH * g) / 4;
-    const gpx = hi - ((hi - lo) * g) / 4;
+  for (let g = 0; g <= 5; g++) {
+    const gy = Math.round(padT + (pH * g) / 5) + 0.5;
+    const gpx = hi - ((hi - lo) * g) / 5;
     ctx.beginPath();
     ctx.moveTo(padL, gy);
     ctx.lineTo(W - padR, gy);
     ctx.stroke();
-    ctx.fillStyle = '#64748b';
-    ctx.font = '10px system-ui, monospace';
-    ctx.fillText(fmtPx(gpx), W - padR + 6, gy);
+    ctx.fillStyle = '#b2b5be';
+    ctx.font = '10px Roboto, monospace';
+    ctx.fillText(fmtPx(gpx), W - padR + 8, gy);
   }
 
-  // Candlesticks + EMA20
+  // Candlesticks + Volume histogram (no mismatched blue EMA overlay)
   if (count >= 2) {
     const step = pW / count;
-    const cw = Math.max(2, Math.floor(step * 0.62));
-    // Volume strip max
+    const cw = Math.max(2, Math.floor(step * 0.68));
     let maxV = 0;
     for (let i = start; i < totalBars; i++) maxV = Math.max(maxV, bars.volume?.[i] || 0);
 
     for (let k = 0; k < count; k++) {
       const i = start + k;
       const o = bars.open[i], hiB = bars.high[i], loB = bars.low[i], c = bars.close[i];
-      const cx = padL + k * step + step / 2;
+      const cx = Math.floor(padL + k * step + step / 2) + 0.5;
       const up = c >= o;
 
       if (maxV > 0 && bars.volume?.[i]) {
-        const vh = (bars.volume[i] / maxV) * 32;
-        ctx.fillStyle = up ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.16)';
+        const vh = (bars.volume[i] / maxV) * 34;
+        ctx.fillStyle = up ? 'rgba(8,153,129,0.35)' : 'rgba(242,54,69,0.35)';
         ctx.fillRect(cx - cw / 2, padT + pH - vh, cw, vh);
       }
 
-      ctx.strokeStyle = up ? '#10b981' : '#ef4444';
-      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = up ? '#089981' : '#f23645';
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(cx, yOf(hiB));
       ctx.lineTo(cx, yOf(loB));
@@ -155,40 +172,31 @@ export function renderTradeScreenshot({ phase = 'OPEN', trade, bars = null, extr
 
       const yTop = Math.min(yOf(o), yOf(c));
       const bh = Math.max(1.5, Math.abs(yOf(c) - yOf(o)));
-      ctx.fillStyle = up ? '#10b981' : '#ef4444';
+      ctx.fillStyle = up ? '#089981' : '#f23645';
       ctx.fillRect(cx - cw / 2, yTop, cw, bh);
     }
-
-    // EMA20
-    const alpha = 2 / 21;
-    let ema = bars.close[Math.max(0, start - 10)];
-    for (let i = Math.max(0, start - 10); i < start; i++) ema = bars.close[i] * alpha + ema * (1 - alpha);
-    ctx.strokeStyle = '#60a5fa';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    for (let k = 0; k < count; k++) {
-      ema = bars.close[start + k] * alpha + ema * (1 - alpha);
-      const cx = padL + k * step + step / 2;
-      const cy = yOf(ema);
-      if (k === 0) ctx.moveTo(cx, cy);
-      else ctx.lineTo(cx, cy);
-    }
-    ctx.stroke();
   } else {
-    ctx.fillStyle = '#64748b';
-    ctx.font = '13px system-ui, sans-serif';
+    ctx.fillStyle = '#b2b5be';
+    ctx.font = '12.5px Roboto, sans-serif';
     ctx.fillText('Price snapshot (no bars cached at capture time)', padL + 20, padT + pH / 2);
   }
 
-  // Horizontal level lines
-  const drawLvl = (price, label, color, dashed = true) => {
+  // Right price-scale border
+  ctx.strokeStyle = '#2a2e39';
+  ctx.beginPath();
+  ctx.moveTo(W - padR + 0.5, 38);
+  ctx.lineTo(W - padR + 0.5, H - 44);
+  ctx.stroke();
+
+  // Horizontal level lines + crisp MWS pill tags
+  const drawLvl = (price, label, color, dash = [4, 3]) => {
     const val = Number(price);
     if (!Number.isFinite(val) || val <= 0) return;
-    const ly = yOf(val);
+    const ly = Math.round(yOf(val)) + 0.5;
     ctx.save();
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.4;
-    if (dashed) ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 1.3;
+    if (dash.length) ctx.setLineDash(dash);
     ctx.beginPath();
     ctx.moveTo(padL, ly);
     ctx.lineTo(W - padR, ly);
@@ -196,34 +204,37 @@ export function renderTradeScreenshot({ phase = 'OPEN', trade, bars = null, extr
     ctx.restore();
 
     ctx.fillStyle = color;
-    ctx.fillRect(W - padR + 2, ly - 8, 82, 16);
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(W - padR + 3, ly - 8.5, 81, 17, 3);
+    else ctx.rect(W - padR + 3, ly - 8.5, 81, 17);
+    ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 9.5px system-ui, monospace';
-    ctx.fillText(`${label} ${fmtPx(val)}`.slice(0, 14), W - padR + 5, ly);
+    ctx.font = 'bold 9.5px Roboto, monospace';
+    ctx.fillText(`${label} ${fmtPx(val)}`.slice(0, 14), W - padR + 7, ly);
   };
 
-  drawLvl(trade.entry, 'EN', '#3b82f6', true);
-  drawLvl(trade.currentSl ?? trade.sl, trade.tp1Hit ? 'BE' : 'SL', trade.tp1Hit ? '#f59e0b' : '#ef4444', true);
-  drawLvl(trade.tp1, 'TP1', '#10b981', true);
-  drawLvl(trade.tp2, 'TP2', '#059669', false);
+  drawLvl(entryPx, 'EN', isLong ? '#2962ff' : '#f23645', phase === 'ARMED' ? [6, 3] : []);
+  drawLvl(slPx, trade.tp1Hit ? 'BE' : 'SL', '#f23645', [4, 3]);
+  drawLvl(tp1Px, 'TP1', '#089981', [4, 3]);
+  drawLvl(tp2Px, 'TP2', '#089981', [2, 3]);
   if (phase === 'CLOSE' && Number(trade.exitPrice) > 0) {
     const ey = yOf(Number(trade.exitPrice));
-    ctx.fillStyle = isWin ? '#10b981' : isLoss ? '#ef4444' : '#f59e0b';
+    ctx.fillStyle = isWin ? '#089981' : isLoss ? '#f23645' : '#f59e0b';
     ctx.beginPath();
-    ctx.arc(W - padR - 14, ey, 6, 0, Math.PI * 2);
+    ctx.arc(W - padR - 14, ey, 5.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
 
-  // Footer telemetry bar
-  ctx.fillStyle = '#111b2e';
+  // Footer telemetry bar (matches #0f0f0f MWS Charts dark look)
+  ctx.fillStyle = '#0f0f0f';
   ctx.fillRect(0, H - 44, W, 44);
-  ctx.strokeStyle = '#1f2d47';
+  ctx.strokeStyle = '#2a2e39';
   ctx.beginPath();
-  ctx.moveTo(0, H - 44);
-  ctx.lineTo(W, H - 44);
+  ctx.moveTo(0, H - 44.5);
+  ctx.lineTo(W, H - 44.5);
   ctx.stroke();
 
   const costTot = trade.costs?.totalCostUsd ?? trade.costEst?.totalCostUsd ?? 0;

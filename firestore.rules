@@ -5,10 +5,11 @@ rules_version = '2';
 // ===============================================================
 //
 // Authentication:
-//   Allows both email-verified users AND anonymous/guest Firebase Auth users
-//   (request.auth != null && request.auth.uid != null), because InvestMant
-//   supports Firebase anonymous guest sign-in. Offline guests (guest_offline_*)
-//   stay strictly in localStorage and never touch Firestore.
+//   Strict per-user isolation: anonymous/guest Firebase Auth sessions are
+//   completely disallowed (sign_in_provider == 'anonymous' denied). Every
+//   document is strictly isolated per authenticated non-anonymous user UID.
+//   Offline guests (guest_offline_*) stay strictly in localStorage and never
+//   touch Firestore.
 //
 // User-ID-Keyed Collections:
 //   - users/{userId}
@@ -82,8 +83,11 @@ service cloud.firestore {
 
     // ─── Helper Functions ──────────────────────────────────────────
     function isSignedIn() {
-      // Allow both email-verified users AND anonymous/guest Firebase Auth users
-      return request.auth != null && request.auth.uid != null;
+      // Strict per-user isolation: disallow anonymous/guest sessions completely.
+      return request.auth != null &&
+        request.auth.uid != null &&
+        (!('firebase' in request.auth.token) ||
+          request.auth.token.firebase.sign_in_provider != 'anonymous');
     }
 
     function isOwner(userId) {

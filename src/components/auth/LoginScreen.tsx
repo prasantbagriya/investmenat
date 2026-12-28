@@ -1,9 +1,8 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Coins, User as UserIcon, Settings, ChevronRight, Download, ShieldCheck } from 'lucide-react';
+import { Coins, Settings, ChevronRight, Download, ShieldCheck } from 'lucide-react';
 
 interface LoginScreenProps {
-  handleGuestSignIn: () => void;
   handleGoogleSignIn: () => void;
   showCustomLoginConfig: boolean;
   setShowCustomLoginConfig: (val: boolean) => void;
@@ -16,7 +15,6 @@ interface LoginScreenProps {
 }
 
 export default function LoginScreen({
-  handleGuestSignIn,
   handleGoogleSignIn,
   showCustomLoginConfig,
   setShowCustomLoginConfig,
@@ -47,7 +45,7 @@ export default function LoginScreen({
             Invest<span className="text-emerald-600">Mant</span>
           </h1>
           <p className="text-sm text-slate-900 mt-2 leading-relaxed">
-            Personal finance ledger, portfolio tracking, and multi-broker reconciliation. Offline-first and private.
+            Personal finance ledger, portfolio tracking, and multi-broker reconciliation. Private per-account cloud data.
           </p>
 
           {/* Action Buttons */}
@@ -60,14 +58,6 @@ export default function LoginScreen({
                 <path d="M12.24 10.285V13.4h6.887C18.2 15.614 15.645 18 12.24 18c-3.86 0-7-3.14-7-7s3.14-7 7-7c1.7 0 3.3.61 4.5 1.8l2.4-2.4C17.3 1.8 14.9 1 12.24 1c-5.52 0-10 4.48-10 10s4.48 10 10 10c5.37 0 9.6-3.815 9.6-9.715 0-.585-.05-1.17-.15-1.74l-9.45.04z" />
               </svg>
               <span>Continue with Google</span>
-            </button>
-
-            <button
-              onClick={handleGuestSignIn}
-              className="w-full flex items-center justify-center gap-2.5 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-950 font-medium py-3 px-4 rounded-xl text-sm transition-colors cursor-pointer"
-            >
-              <UserIcon className="w-4 h-4 text-slate-900 shrink-0" strokeWidth={2} />
-              <span>Explore as Guest</span>
             </button>
 
             <a

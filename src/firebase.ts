@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, signInAnonymously, signInWithCredential, setPersistence, browserLocalPersistence, indexedDBLocalPersistence, linkWithPopup, linkWithRedirect, linkWithCredential } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, signInWithCredential, setPersistence, browserLocalPersistence, indexedDBLocalPersistence, linkWithPopup, linkWithRedirect, linkWithCredential } from 'firebase/auth';
 import { Capacitor } from '@capacitor/core';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { getFirestore, doc, getDoc, getDocFromServer, setDoc, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache } from 'firebase/firestore';
@@ -175,23 +175,12 @@ export async function signInWithGoogle() {
     console.error("Error signing in with Google:", error);
     const msg = error?.message || String(error);
     if (msg.includes('10') || msg.toLowerCase().includes('developer_error')) {
-      alert("Google Sign-In Failed (Code 10: Developer Error).\n\nApne debug.keystore ka SHA-1 Firebase Console me add karein:\n76:4A:97:3D:B7:41:09:13:68:0D:F5:EF:09:B1:3F:FC:84:5D:07:30\n\nDirect Access (Guest) se login kar sakte hain.");
+      alert("Google Sign-In Failed (Code 10: Developer Error).\n\nApne debug.keystore ka SHA-1 Firebase Console me add karein:\n76:4A:97:3D:B7:41:09:13:68:0D:F5:EF:09:B1:3F:FC:84:5D:07:30");
     } else if (msg.includes('cancelled') || msg.includes('canceled')) {
       // User cancelled
     } else {
-      alert("Google Sign-In failed. Please try Direct Access (Guest). Error: " + msg);
+      alert("Google Sign-In failed. Please try again with your Google account. Error: " + msg);
     }
-    throw error;
-  }
-}
-
-// Anonymous / Guest sign in utility for environments with iframe/cookie blocks
-export async function signInGuestAnonymously() {
-  try {
-    const result = await signInAnonymously(auth);
-    return result.user;
-  } catch (error) {
-    console.error("Anonymous Sign-In failed:", error);
     throw error;
   }
 }

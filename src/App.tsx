@@ -7,7 +7,6 @@ import {
   auth,
   db,
   signInWithGoogle,
-  signInGuestAnonymously,
   logout as firebaseLogout,
   handleFirestoreError,
   OperationType,
@@ -15,6 +14,7 @@ import {
   getAccessToken,
   refreshGoogleTokenIfNeeded
 } from './firebase';
+import { enforceActiveBrowserUser, clearActiveBrowserUser } from './utils/userIsolation';
 import {
   collection,
   query,
@@ -423,7 +423,6 @@ export default function App() {
     const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 768;
 
     if (isMobile) {
-      localStorage.setItem('oauth_trigger_guest_sign_in', 'true');
       localStorage.setItem('oauth_return_tab', 'settings');
       window.location.href = oauthUrl;
       return;
@@ -431,11 +430,8 @@ export default function App() {
 
     const size = "width=600,height=700,left=150,top=100";
     const authWindow = window.open(oauthUrl, 'GoogleCustomOAuthLogin', size);
-    if (authWindow) {
-      handleGuestSignIn();
-    } else {
+    if (!authWindow) {
       if (confirm("Popup blocked! Would you like to use redirect instead to connect Google services?")) {
-        localStorage.setItem('oauth_trigger_guest_sign_in', 'true');
         localStorage.setItem('oauth_return_tab', 'settings');
         window.location.href = oauthUrl;
       }
@@ -450,8 +446,7 @@ export default function App() {
     setAccessToken(loginManualToken.trim());
     localStorage.setItem('custom_google_access_token', loginManualToken.trim());
     window.dispatchEvent(new Event('google-token-changed'));
-    handleGuestSignIn();
-    toast.success("✅ Manual Access Token applied! Dynamic syncing is now enabled for your Session.");
+    toast.success("Manual token saved. Please sign in with your Google Account to continue.");
   };
 
   // Sound alarms for overdue events
@@ -522,12 +517,7 @@ export default function App() {
 
           // Dispatch custom event to notify all listening components
           window.dispatchEvent(new Event('google-token-changed'));
-
-          const shouldTriggerGuest = localStorage.getItem('oauth_trigger_guest_sign_in');
-          if (shouldTriggerGuest) {
-            localStorage.removeItem('oauth_trigger_guest_sign_in');
-            handleGuestSignIn();
-          }
+          localStorage.removeItem('oauth_trigger_guest_sign_in');
 
           const returnTab = localStorage.getItem('oauth_return_tab');
           if (returnTab) {
@@ -667,84 +657,56 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // NOTE: We intentionally do NOT bypass Firebase auth for offline mode.
-    // isOfflineMode only controls the UI experience. Firebase auth runs always.
-    const isOfflineUI = localStorage.getItem('isOfflineMode') === 'true';
-    if (isOfflineUI) {
-      const guestId = localStorage.getItem('guest_user_id') || ('guest_offline_' + Math.random().toString(36).substring(2, 11));
-      localStorage.setItem('guest_user_id', guestId);
-      setUser({
-        uid: guestId,
-        email: 'guest@investmant.local',
-        displayName: 'Guest Account',
-        isAnonymous: true,
-        emailVerified: false,
-        photoURL: ''
-      } as any);
-      setAuthLoading(false);
-      // Still subscribe to Firebase auth in background for auto-migration
-      // (so if Firebase user exists, we can offer migration)
-    }
+    // Guest / anonymous login removed. Enforce strict per-UID Google isolation on every auth transition.
+    localStorage.removeItem('isOfflineMode');
+    localStorage.removeItem('guest_user_id');
 
     const unsubscribe = onAuthStateChanged(auth, async (usr) => {
-      if (usr) {
-        // Evaluate if there is offline guest data that we should ask the user to migrate/link
-        const guestId = localStorage.getItem('guest_user_id');
-        if (guestId) {
-          const guestTxs = JSON.parse(localStorage.getItem(`tx_${guestId}`) || '[]');
-          const guestPay = JSON.parse(localStorage.getItem(`pay_${guestId}`) || '[]');
-          const guestGoals = JSON.parse(localStorage.getItem(`goals_${guestId}`) || '[]');
-          const guestLimits = JSON.parse(localStorage.getItem(`limits_${guestId}`) || '[]');
-          const guestHoldings = JSON.parse(localStorage.getItem(`holdings_${guestId}`) || '[]');
-          const guestRealized = JSON.parse(localStorage.getItem(`realized_trades_${guestId}`) || '[]');
-          const guestSips = JSON.parse(localStorage.getItem(`sips_${guestId}`) || '[]');
-          const guestFds = JSON.parse(localStorage.getItem(`fds_${guestId}`) || '[]');
-          const guestWatch = JSON.parse(localStorage.getItem(`watchlist_${guestId}`) || '[]');
-          const guestSettings = JSON.parse(localStorage.getItem(`settings_${guestId}`) || 'null');
-
-          const hasData = guestTxs.length || guestPay.length || guestGoals.length || guestLimits.length ||
-            guestHoldings.length || guestRealized.length || guestSips.length || guestFds.length ||
-            guestWatch.length;
-
-          if (hasData) {
-            setPendingMigrationData({
-              uid: usr.uid,
-              guestId,
-              data: {
-                transactions: guestTxs,
-                pendingPayments: guestPay,
-                savingsGoals: guestGoals,
-                budgetLimits: guestLimits,
-                holdings: guestHoldings,
-                realizedTrades: guestRealized,
-                sips: guestSips,
-                fds: guestFds,
-                watchlist: guestWatch,
-                userSettings: guestSettings
-              }
-            });
-          } else {
-            localStorage.removeItem('isOfflineMode');
-            localStorage.removeItem('guest_user_id');
-          }
-        }
-      }
-      if (usr) {
-        setUser(usr);
-      } else if (localStorage.getItem('isOfflineMode') !== 'true') {
+      if (usr?.isAnonymous) {
+        await firebaseLogout().catch(() => {});
+        clearActiveBrowserUser();
+        resetCloudSyncInterceptor();
         setUser(null);
+        setAuthLoading(false);
+        return;
       }
-      setAuthLoading(false);
 
-      if (usr && !usr.uid.startsWith('guest_offline_')) {
-        localStorage.removeItem('isOfflineMode');
-        localStorage.removeItem('guest_user_id');
+      if (usr) {
+        const { switched } = enforceActiveBrowserUser(usr.uid);
+        if (switched) {
+          hasAppliedInitialLock.current = false;
+          setTransactions([]);
+          setPendingPayments([]);
+          setSavingsGoals([]);
+          setBudgetLimits([]);
+          setHoldings([]);
+          setRealizedTrades([]);
+          setSips([]);
+          setFds([]);
+          setWatchlist([]);
+          setUserSettings(null);
+          setBankAccounts([]);
+          setCcBills([]);
+          setCcEmis([]);
+          setPropFirmAccounts([]);
+          setPropFirmPayouts([]);
+          setPropFirmChallenges([]);
+          setAppNotifications([]);
+          seenAppNotifIdsRef.current.clear();
+          appNotifsInitializedRef.current = false;
+        }
+        setUser(usr);
+        setAuthLoading(false);
         // Proactively refresh Google OAuth token on initial load
         refreshGoogleTokenIfNeeded(usr.uid).catch(console.error);
-        // ✅ Activate cloud sync interceptor for this logged-in user
+        // Activate cloud sync interceptor strictly scoped to this UID
         initCloudSyncInterceptor(usr.uid);
-        // ✅ Restore any cloud-saved localStorage data
+        // Restore ONLY this UID's cloud-saved localStorage data
         restoreFromCloud(usr.uid).catch(console.error);
+      } else {
+        resetCloudSyncInterceptor();
+        setUser(null);
+        setAuthLoading(false);
       }
 
       // Check and restore return tab after OAuth redirect
@@ -1969,30 +1931,29 @@ export default function App() {
     setPendingMigrationData(null);
   };
 
-  const handleGuestSignIn = () => {
-    let guestId = localStorage.getItem('guest_user_id');
-    if (!guestId) {
-      guestId = 'guest_offline_' + Math.random().toString(36).substring(2, 11);
-      localStorage.setItem('guest_user_id', guestId);
-    }
-    const guestUserObj = {
-      uid: guestId,
-      email: 'guest@investmant.local',
-      displayName: 'Guest Account',
-      isAnonymous: true,
-      emailVerified: false,
-      photoURL: ''
-    } as any;
-
-    localStorage.setItem('isOfflineMode', 'true');
-    setUser(guestUserObj);
-    setAuthLoading(false);
-  };
-
   const handleLogout = () => {
-    localStorage.removeItem('isOfflineMode');
     resetCloudSyncInterceptor();
+    clearActiveBrowserUser();
     hasAppliedInitialLock.current = false;
+    setTransactions([]);
+    setPendingPayments([]);
+    setSavingsGoals([]);
+    setBudgetLimits([]);
+    setHoldings([]);
+    setRealizedTrades([]);
+    setSips([]);
+    setFds([]);
+    setWatchlist([]);
+    setUserSettings(null);
+    setBankAccounts([]);
+    setCcBills([]);
+    setCcEmis([]);
+    setPropFirmAccounts([]);
+    setPropFirmPayouts([]);
+    setPropFirmChallenges([]);
+    setAppNotifications([]);
+    seenAppNotifIdsRef.current.clear();
+    appNotifsInitializedRef.current = false;
     firebaseLogout().then(() => {
       setUser(null);
     }).catch((err) => {
@@ -2036,7 +1997,6 @@ export default function App() {
           <Route path="/terminal" element={<div className="h-[100dvh] w-screen overflow-hidden bg-[#0f0f0f]"><StockTerminal /></div>} />
           <Route path="/login" element={
             <LoginScreen
-              handleGuestSignIn={handleGuestSignIn}
               handleGoogleSignIn={handleGoogleSignIn}
               showCustomLoginConfig={showCustomLoginConfig}
               setShowCustomLoginConfig={setShowCustomLoginConfig}

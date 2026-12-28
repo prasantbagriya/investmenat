@@ -36,6 +36,7 @@ import {
   renderTradeChartPng,
   formatFullTradePlanCaption,
 } from './chartPng.js';
+import { buildMwsChartSvg } from './chartSvg.js';
 
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://investstment.web.app',
@@ -91,29 +92,29 @@ async function getFirebaseJwks(force = false) {
   if (keys.length) _fbJwksCache = { ts: Date.now(), keys };
   return keys;
 }
-async function verifyOwnerFirebaseJwt(token, env) {
-  const ownerList = String(env?.OWNER_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
-  if (!ownerList.length) return false;
+async function verifyAnyFirebaseJwt(token, env) {
   const parts = String(token || '').split('.');
-  if (parts.length !== 3) return false;
+  if (parts.length !== 3) return null;
   let header, payload;
   try {
     header = decodeJwtPart(parts[0]);
     payload = decodeJwtPart(parts[1]);
   } catch {
-    return false;
+    return null;
   }
-  if (header?.alg !== 'RS256' || typeof header?.kid !== 'string') return false;
+  if (header?.alg !== 'RS256' || typeof header?.kid !== 'string') return null;
   const projectId = String(env?.FIREBASE_PROJECT_ID || 'investstment').trim();
   const nowSec = Math.floor(Date.now() / 1000);
-  if (payload?.iss !== `https://securetoken.google.com/${projectId}`) return false;
-  if (payload?.aud !== projectId) return false;
-  if (typeof payload?.sub !== 'string' || !payload.sub) return false;
-  if (!Number.isFinite(payload?.exp) || payload.exp <= nowSec) return false;
-  if (!Number.isFinite(payload?.iat) || payload.iat > nowSec + 300) return false;
-  if (payload?.email_verified !== true) return false;
+  if (payload?.iss !== `https://securetoken.google.com/${projectId}`) return null;
+  if (payload?.aud !== projectId) return null;
+  if (typeof payload?.sub !== 'string' || !payload.sub) return null;
+  if (!Number.isFinite(payload?.exp) || payload.exp <= nowSec) return null;
+  if (!Number.isFinite(payload?.iat) || payload.iat > nowSec + 300) return null;
+  // Block anonymous/guest Firebase sessions completely
+  if (payload?.firebase?.sign_in_provider === 'anonymous') return null;
+  if (payload?.email_verified !== true) return null;
   const email = String(payload?.email || '').trim().toLowerCase();
-  if (!email || !ownerList.includes(email)) return false;
+  if (!email) return null;
 
   let keys = await getFirebaseJwks(false);
   let jwk = keys.find((k) => k.kid === header.kid);
@@ -121,7 +122,7 @@ async function verifyOwnerFirebaseJwt(token, env) {
     keys = await getFirebaseJwks(true);
     jwk = keys.find((k) => k.kid === header.kid);
   }
-  if (!jwk) return false;
+  if (!jwk) return null;
   try {
     const key = await crypto.subtle.importKey(
       'jwk',
@@ -132,10 +133,32 @@ async function verifyOwnerFirebaseJwt(token, env) {
     );
     const dataBytes = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
     const sigBytes = b64UrlToBytes(parts[2]);
-    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, sigBytes, dataBytes);
+    const valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, sigBytes, dataBytes);
+    if (!valid) return null;
+    const ownerList = String(env?.OWNER_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+    return { uid: payload.sub, email, isOwner: ownerList.includes(email) };
   } catch {
-    return false;
+    return null;
   }
+}
+async function verifyOwnerFirebaseJwt(token, env) {
+  const verified = await verifyAnyFirebaseJwt(token, env);
+  return Boolean(verified && verified.isOwner);
+}
+async function checkVaultAuth(request, env) {
+  const expected = String(env?.ADMIN_TOKEN || '').trim();
+  const auth = request.headers.get('Authorization') || '';
+  const bearer = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  const provided = bearer || (request.headers.get('X-Admin-Token') || '').trim();
+  if (!provided) return { ok: false, status: 401, error: 'Unauthorized' };
+  if (expected && (await timingSafeEqualStr(provided, expected))) {
+    return { ok: true, mode: 'admin_token', uid: 'owner_legacy', email: '', isOwner: true };
+  }
+  if (provided.split('.').length === 3) {
+    const verified = await verifyAnyFirebaseJwt(provided, env);
+    if (verified) return { ok: true, mode: 'firebase_jwt', ...verified };
+  }
+  return { ok: false, status: 401, error: 'Unauthorized' };
 }
 async function checkAdminAuth(request, env) {
   const expected = String(env?.ADMIN_TOKEN || '').trim();
@@ -427,6 +450,29 @@ async function ensureBrokerVaultSchema(env) {
       updated_at INTEGER NOT NULL
     )`
   ).run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS user_broker_tokens (
+      uid TEXT NOT NULL,
+      broker TEXT NOT NULL,
+      enc_token TEXT NOT NULL,
+      iv TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (uid, broker)
+    )`
+  ).run();
+}
+async function getUserBrokerRow(env, auth, broker) {
+  const row = await env.DB.prepare(
+    'SELECT enc_token, iv, updated_at FROM user_broker_tokens WHERE uid = ? AND broker = ?'
+  ).bind(auth.uid, broker).first();
+  if (row?.enc_token && row?.iv) return row;
+  // Legacy single-owner rows stay strictly restricted to verified owner accounts only (NEVER exposed to other Google users!)
+  if (auth.isOwner) {
+    return await env.DB.prepare(
+      'SELECT enc_token, iv, updated_at FROM broker_tokens WHERE broker = ?'
+    ).bind(broker).first();
+  }
+  return null;
 }
 function bytesToB64(bytes) {
   let bin = '';
@@ -1166,7 +1212,8 @@ async function saveSvgShot(env, phase, trade, bars) {
   const shotId = uid(`shot_${phase}`);
   const now = new Date().toISOString();
   const ist = fmtIst(now);
-  const svg = generateSvgShot(phase, trade, bars);
+  // Exact same MWS Charts renderer used for Telegram trade plan screenshots
+  const svg = buildMwsChartSvg(phase, trade, bars, { istTime: ist });
   await env.DB.prepare(
     `INSERT INTO screenshots (shot_id, trade_id, symbol, display, phase, captured_at, captured_ist, pnl_usd, cost_usd, score, win_prob_pct, svg)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -1859,14 +1906,14 @@ export default {
       }
 
       if (path === '/api/broker/upstox-token') {
-        const auth = await checkAdminAuth(request, env);
+        const auth = await checkVaultAuth(request, env);
         if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
         if (!getVaultSecret(env)) {
           return jsonResCors({ ok: false, error: 'Vault secret not configured on Worker' }, 503, cors);
         }
         await ensureBrokerVaultSchema(env);
         if (request.method === 'GET') {
-          const row = await env.DB.prepare('SELECT enc_token, iv, updated_at FROM broker_tokens WHERE broker = ?').bind('upstox').first();
+          const row = await getUserBrokerRow(env, auth, 'upstox');
           if (!row?.enc_token || !row?.iv) {
             return jsonResCors({ ok: true, hasToken: false, token: '', updatedAt: null }, 200, cors);
           }
@@ -1894,27 +1941,28 @@ export default {
           const { encToken, iv } = await encryptVaultToken(env, JSON.stringify({ token }));
           const nowMs = Date.now();
           await env.DB.prepare(
-            `INSERT INTO broker_tokens (broker, enc_token, iv, updated_at) VALUES ('upstox', ?, ?, ?)
-             ON CONFLICT(broker) DO UPDATE SET enc_token=excluded.enc_token, iv=excluded.iv, updated_at=excluded.updated_at`
-          ).bind(encToken, iv, nowMs).run();
+            `INSERT INTO user_broker_tokens (uid, broker, enc_token, iv, updated_at) VALUES (?, 'upstox', ?, ?, ?)
+             ON CONFLICT(uid, broker) DO UPDATE SET enc_token=excluded.enc_token, iv=excluded.iv, updated_at=excluded.updated_at`
+          ).bind(auth.uid, encToken, iv, nowMs).run();
           return jsonResCors({ ok: true, saved: true, updatedAt: nowMs }, 200, cors);
         }
         if (request.method === 'DELETE') {
-          await env.DB.prepare("DELETE FROM broker_tokens WHERE broker = 'upstox'").run();
+          await env.DB.prepare("DELETE FROM user_broker_tokens WHERE uid = ? AND broker = 'upstox'").bind(auth.uid).run();
+          if (auth.isOwner) await env.DB.prepare("DELETE FROM broker_tokens WHERE broker = 'upstox'").run();
           return jsonResCors({ ok: true, cleared: true }, 200, cors);
         }
         return jsonResCors({ ok: false, error: 'Method not allowed' }, 405, cors);
       }
 
       if (path === '/api/broker/angel-token') {
-        const auth = await checkAdminAuth(request, env);
+        const auth = await checkVaultAuth(request, env);
         if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
         if (!getVaultSecret(env)) {
           return jsonResCors({ ok: false, error: 'Vault secret not configured on Worker' }, 503, cors);
         }
         await ensureBrokerVaultSchema(env);
         if (request.method === 'GET') {
-          const row = await env.DB.prepare('SELECT enc_token, iv, updated_at FROM broker_tokens WHERE broker = ?').bind('angel').first();
+          const row = await getUserBrokerRow(env, auth, 'angel');
           if (!row?.enc_token || !row?.iv) {
             return jsonResCors({ ok: true, hasToken: false, jwtToken: '', apiKey: '', clientCode: '', updatedAt: null }, 200, cors);
           }
@@ -1952,24 +2000,31 @@ export default {
           const { encToken, iv } = await encryptVaultToken(env, payload);
           const nowMs = Date.now();
           await env.DB.prepare(
-            `INSERT INTO broker_tokens (broker, enc_token, iv, updated_at) VALUES ('angel', ?, ?, ?)
-             ON CONFLICT(broker) DO UPDATE SET enc_token=excluded.enc_token, iv=excluded.iv, updated_at=excluded.updated_at`
-          ).bind(encToken, iv, nowMs).run();
+            `INSERT INTO user_broker_tokens (uid, broker, enc_token, iv, updated_at) VALUES (?, 'angel', ?, ?, ?)
+             ON CONFLICT(uid, broker) DO UPDATE SET enc_token=excluded.enc_token, iv=excluded.iv, updated_at=excluded.updated_at`
+          ).bind(auth.uid, encToken, iv, nowMs).run();
           return jsonResCors({ ok: true, saved: true, updatedAt: nowMs }, 200, cors);
         }
         if (request.method === 'DELETE') {
-          await env.DB.prepare("DELETE FROM broker_tokens WHERE broker = 'angel'").run();
+          await env.DB.prepare("DELETE FROM user_broker_tokens WHERE uid = ? AND broker = 'angel'").bind(auth.uid).run();
+          if (auth.isOwner) await env.DB.prepare("DELETE FROM broker_tokens WHERE broker = 'angel'").run();
           return jsonResCors({ ok: true, cleared: true }, 200, cors);
         }
         return jsonResCors({ ok: false, error: 'Method not allowed' }, 405, cors);
       }
 
       if (path === '/api/broker/vault' && request.method === 'GET') {
-        const auth = await checkAdminAuth(request, env);
+        const auth = await checkVaultAuth(request, env);
         if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
         await ensureBrokerVaultSchema(env);
-        const rows = await env.DB.prepare('SELECT broker, updated_at FROM broker_tokens').all();
         const brokers = {};
+        if (auth.isOwner) {
+          const legacy = await env.DB.prepare('SELECT broker, updated_at FROM broker_tokens').all();
+          for (const row of legacy?.results || []) {
+            brokers[row.broker] = { saved: true, updatedAt: Number(row.updated_at) || null };
+          }
+        }
+        const rows = await env.DB.prepare('SELECT broker, updated_at FROM user_broker_tokens WHERE uid = ?').bind(auth.uid).all();
         for (const row of rows?.results || []) {
           brokers[row.broker] = { saved: true, updatedAt: Number(row.updated_at) || null };
         }
@@ -1977,7 +2032,7 @@ export default {
       }
 
       if (path.startsWith('/api/broker/vault/')) {
-        const auth = await checkAdminAuth(request, env);
+        const auth = await checkVaultAuth(request, env);
         if (!auth.ok) return jsonResCors({ ok: false, error: auth.error }, auth.status, cors);
         if (!getVaultSecret(env)) {
           return jsonResCors({ ok: false, error: 'Vault secret not configured on Worker' }, 503, cors);
@@ -1989,7 +2044,7 @@ export default {
         }
         await ensureBrokerVaultSchema(env);
         if (request.method === 'GET') {
-          const row = await env.DB.prepare('SELECT enc_token, iv, updated_at FROM broker_tokens WHERE broker = ?').bind(broker).first();
+          const row = await getUserBrokerRow(env, auth, broker);
           if (!row?.enc_token || !row?.iv) {
             return jsonResCors({ ok: true, broker, hasToken: false, data: null, updatedAt: null }, 200, cors);
           }
@@ -2038,13 +2093,14 @@ export default {
           const { encToken, iv } = await encryptVaultToken(env, JSON.stringify(clean));
           const nowMs = Date.now();
           await env.DB.prepare(
-            `INSERT INTO broker_tokens (broker, enc_token, iv, updated_at) VALUES (?, ?, ?, ?)
-             ON CONFLICT(broker) DO UPDATE SET enc_token=excluded.enc_token, iv=excluded.iv, updated_at=excluded.updated_at`
-          ).bind(broker, encToken, iv, nowMs).run();
+            `INSERT INTO user_broker_tokens (uid, broker, enc_token, iv, updated_at) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(uid, broker) DO UPDATE SET enc_token=excluded.enc_token, iv=excluded.iv, updated_at=excluded.updated_at`
+          ).bind(auth.uid, broker, encToken, iv, nowMs).run();
           return jsonResCors({ ok: true, broker, saved: true, updatedAt: nowMs }, 200, cors);
         }
         if (request.method === 'DELETE') {
-          await env.DB.prepare('DELETE FROM broker_tokens WHERE broker = ?').bind(broker).run();
+          await env.DB.prepare('DELETE FROM user_broker_tokens WHERE uid = ? AND broker = ?').bind(auth.uid, broker).run();
+          if (auth.isOwner) await env.DB.prepare('DELETE FROM broker_tokens WHERE broker = ?').bind(broker).run();
           return jsonResCors({ ok: true, broker, cleared: true }, 200, cors);
         }
         return jsonResCors({ ok: false, error: 'Method not allowed' }, 405, cors);

@@ -428,6 +428,108 @@ export function evaluateConditionFlipProtection({
 }
 
 /**
+ * Step 3: Trailing Runner TP Extension — extends TP2 strictly for confirmed strong-trend runners:
+ * - Only after TP1 is secured (`trade.tp1Hit === true`) and price is >= 80% of the way to TP2.
+ * - Requires fresh scan (<= 20 min), ADX >= 30, HTF aligned, score strongly aligned, no opposing BOS/CHoCH, no MEDIUM/HIGH news.
+ * - Hard-capped at max 3 extensions and +4.5R beyond original TP2.
+ * - Monotonically raises SL profit-lock floor (`max(1.0R, prevTp2R - 0.75R)`) so winners stay protected.
+ */
+export function evaluateTpExtension({
+  trade = {},
+  price,
+  curRec = null,
+  atr = 0,
+  nowMs = Date.now(),
+} = {}) {
+  const no = { extend: false, nextTp2: Number(trade.tp2) || 0, nextSl: Number(trade.currentSl ?? trade.sl) || 0, slMoved: false, extCount: Number(trade.tpExtCount || 0), stage: '', reason: '' };
+  if (!trade.tp1Hit) return no;
+  const px = Number(price);
+  const entry = Number(trade.entry);
+  const origSl = Number(trade.sl);
+  const curSl = Number(trade.currentSl ?? trade.sl);
+  const curTp2 = Number(trade.tp2);
+  const origTp2 = Number(trade.originalTp2 ?? trade.tp2);
+  if (!(px > 0) || !(entry > 0) || !(origSl > 0) || !(curSl > 0) || !(curTp2 > 0) || !(origTp2 > 0)) return no;
+
+  const isLong = String(trade.side || 'LONG').toUpperCase() === 'LONG';
+  const dir = isLong ? 1 : -1;
+  const riskDist = Math.abs(entry - origSl);
+  if (!(riskDist > 0)) return no;
+
+  const extCount = Number(trade.tpExtCount || 0);
+  if (extCount >= 3) return no;
+
+  const tp2Dist = (curTp2 - entry) * dir;
+  if (!(tp2Dist > 0)) return no;
+  const curDist = (px - entry) * dir;
+  const progress = curDist / tp2Dist;
+  if (progress < 0.8) return no;
+
+  const maxTp2 = origTp2 + dir * riskDist * 4.5;
+  if (isLong ? curTp2 >= maxTp2 - riskDist * 0.25 : curTp2 <= maxTp2 + riskDist * 0.25) return no;
+
+  if (!curRec || typeof curRec !== 'object') return no;
+  const scanMs = Date.parse(curRec.scannedAt || '') || 0;
+  if (!(scanMs > 0 && (nowMs - scanMs) <= 20 * 60_000)) return no;
+
+  const news = String(curRec.newsRisk || '').toUpperCase();
+  if (news === 'HIGH' || news === 'MEDIUM') return no;
+
+  const adx = Number(curRec.adx ?? curRec.entryMeta?.adx ?? 0);
+  if (!(Number.isFinite(adx) && adx >= 30)) return no;
+
+  const htf = String(curRec.htfBias || '').toUpperCase();
+  const htfAligned = (isLong && htf.includes('BULL')) || (!isLong && htf.includes('BEAR'));
+  if (!htfAligned) return no;
+
+  const sc = Number(curRec.score);
+  const scoreAligned = Number.isFinite(sc) && ((isLong && sc >= 62) || (!isLong && sc <= 38));
+  if (!scoreAligned) return no;
+
+  const bosChoch = String(curRec.smcDetail?.bosChoch || '').toLowerCase();
+  const msOpposes = (isLong && (bosChoch.includes('choch down') || bosChoch.includes('bos down')))
+    || (!isLong && (bosChoch.includes('choch up') || bosChoch.includes('bos up')));
+  if (msOpposes) return no;
+
+  const isJpy = /JPY/i.test(String(trade.display || trade.symbol || ''));
+  const dec = entry < 10 ? 5 : isJpy ? 3 : 2;
+  const fmtPx = (v) => Number(Math.max(entry * 0.0001, v).toFixed(dec));
+  const atrVal = Number(atr) > 0 ? Number(atr) : Number(trade.atr) || 0;
+  const extStep = Math.max(riskDist * 1.0, atrVal * 1.5);
+  const baseRef = isLong ? Math.max(curTp2, px) : Math.min(curTp2, px);
+  let targetTp2 = baseRef + dir * extStep;
+  if (isLong && targetTp2 > maxTp2) targetTp2 = maxTp2;
+  if (!isLong && targetTp2 < maxTp2) targetTp2 = maxTp2;
+
+  const minGain = Math.max(riskDist * 0.25, atrVal * 0.25);
+  const nextTp2 = fmtPx(targetTp2);
+  const beatsCurTp2 = isLong ? nextTp2 > curTp2 + minGain : nextTp2 < curTp2 - minGain;
+  const beatsPx = isLong ? nextTp2 > px + minGain : nextTp2 < px - minGain;
+  if (!beatsCurTp2 || !beatsPx) return no;
+
+  const prevTp2R = tp2Dist / riskDist;
+  const floorR = Math.max(1.0, prevTp2R - 0.75);
+  const minBuffer = Math.max(riskDist * 0.1, atrVal * 0.25);
+  let lockTarget = entry + dir * riskDist * floorR;
+  if (isLong && lockTarget > px - minBuffer) lockTarget = px - minBuffer;
+  if (!isLong && lockTarget < px + minBuffer) lockTarget = px + minBuffer;
+  const nextSlCand = fmtPx(lockTarget);
+  const slMoved = isLong ? nextSlCand > curSl + riskDist * 0.02 : nextSlCand < curSl - riskDist * 0.02;
+  const nextSl = slMoved ? nextSlCand : curSl;
+  const newExtCount = extCount + 1;
+
+  return {
+    extend: true,
+    nextTp2,
+    nextSl,
+    slMoved,
+    extCount: newExtCount,
+    stage: `TP2_EXT_${newExtCount}`,
+    reason: `Strong trend (ADX ${adx.toFixed(0)}, HTF ${htf}, score ${sc}/100) — TP2 ext #${newExtCount} (${progress.toFixed(2)} of TP2)`,
+  };
+}
+
+/**
  * Shared LIVE Execution Gate enforced identically by Cloudflare Worker, Demo Engine, and MT5 Hub.
  * Blocks B/C/NONE grades, non-LOW news, HTF/MTF conflicts, chop/contradictory setups, and cost drag.
  */

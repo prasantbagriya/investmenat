@@ -22,6 +22,7 @@ import {
   checkEntryChase,
   evaluateTrailingSl,
   evaluateConditionFlipProtection,
+  evaluateTpExtension,
   checkLiveExecutionGate,
 } from './quantEngine.js';
 import {
@@ -1243,7 +1244,11 @@ function buildPostMortem(t) {
     if (holdMin > 0 && holdMin <= 20) { tags.push('FAST_STOPOUT'); why.push(`${holdMin}m fast SL hit`); }
     if (!why.length) why.push('Normal SL — market reversal, capital protected inside risk cap.');
   } else if (won) {
-    if (t.exitReason === 'TP2') { tags.push('FULL_TP2_WIN'); why.push('Full TP1 (50%+BE) → TP2 plan hit hua'); }
+    if (t.exitReason === 'TP2' || t.exitReason === 'TP2_EXT') {
+      tags.push(t.exitReason === 'TP2_EXT' ? 'RUNNER_EXTENDED_WIN' : 'FULL_TP2_WIN');
+      why.push(t.exitReason === 'TP2_EXT' ? `Extended TP2 runner (#${t.tpExtCount || 1}) hit hua` : 'Full TP1 (50%+BE) → TP2 plan hit hua');
+    }
+    else if (t.exitReason === 'TP2_TRAIL') { tags.push('RUNNER_TRAIL_WIN'); why.push(`TP2 extended (#${t.tpExtCount || 1}) ke baad trailing SL profit lock par close`); }
     else if (t.exitReason === 'TP1_BE') { tags.push('TP1_THEN_BE'); why.push('TP1 book + BE risk-free exit'); }
     else { tags.push('PROFIT_EXIT'); why.push('Profit mein close hua'); }
     if (feats.includes('OB_FVG_Confluence')) why.push('OB+FVG confluence reaction');
@@ -1743,8 +1748,18 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
         const hitSl = isLong ? loCheck <= t.currentSl : hiCheck >= t.currentSl;
         const hitTp1 = !t.tp1Hit && (isLong ? hiCheck >= t.tp1 : loCheck <= t.tp1);
         const hitTp2 = t.tp1Hit && (isLong ? hiCheck >= t.tp2 : loCheck <= t.tp2);
+        const trAvg = bars.slice(-15).reduce((s, b, idx, arr) => {
+          if (idx === 0) return s;
+          const prev = arr[idx - 1].c;
+          return s + Math.max(b.h - b.l, Math.abs(b.h - prev), Math.abs(b.l - prev));
+        }, 0);
+        const liveAtr = bars.length > 2 ? trAvg / Math.min(14, bars.length - 1) : (Number(t.atr) || 0);
+        const tradeCurs = relevantCurrencies({ key: t.symbol, symbol: t.display }) || [];
+        const curRec = recMap.get(`${t.symbol}|${tTf}`) || null;
+        const nowMs = Date.now();
+
         if (hitSl) {
-          await closeSlice(env, account, t, t.currentSl, 1.0, t.tp1Hit ? 'TP1_BE' : 'SL', bars);
+          await closeSlice(env, account, t, t.currentSl, 1.0, t.tpExtCount > 0 ? 'TP2_TRAIL' : (t.tp1Hit ? 'TP1_BE' : 'SL'), bars);
         } else if (hitTp1) {
           if (t.canPartialClose === false || !(t.tp1CloseUnits > 0)) {
             t.status = 'PARTIAL'; t.tp1Hit = true; t.currentSl = t.entry;
@@ -1756,51 +1771,62 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
             const tp1Frac = t.initialUnits > 0 ? Math.min(0.95, t.tp1CloseUnits / t.initialUnits) : 0.5;
             await closeSlice(env, account, t, t.tp1, tp1Frac, 'TP1', bars);
           }
-        } else if (hitTp2) {
-          await closeSlice(env, account, t, t.tp2, 1.0, 'TP2', bars);
         } else {
-          const trAvg = bars.slice(-15).reduce((s, b, idx, arr) => {
-            if (idx === 0) return s;
-            const prev = arr[idx - 1].c;
-            return s + Math.max(b.h - b.l, Math.abs(b.h - prev), Math.abs(b.l - prev));
-          }, 0);
-          const liveAtr = bars.length > 2 ? trAvg / Math.min(14, bars.length - 1) : (Number(t.atr) || 0);
-
           // Step 2: Condition-Flip Early Protection (high-impact news <15m / HTF + BOS/CHoCH reversal)
-          const tradeCurs = relevantCurrencies({ key: t.symbol, symbol: t.display }) || [];
           const flip = evaluateConditionFlipProtection({
             trade: t,
             price: px,
-            curRec: recMap.get(`${t.symbol}|${tTf}`) || null,
+            curRec,
             ffEvents,
             tradeCurrencies: tradeCurs,
-            nowMs: Date.now(),
+            nowMs,
             atr: liveAtr,
           });
-          if (flip.action === 'EXIT') {
+          if (flip.action === 'EXIT' && !hitTp2) {
             await closeSlice(env, account, t, px, 1.0, flip.reason, bars);
             await addEvent(env, 'info', t.symbol, `PROTECT EXIT ${t.display} (${tTf}) — ${flip.detail}`);
             continue;
           }
-          if (flip.action === 'TIGHTEN_BE') {
+
+          // Step 3: Trailing Runner TP Extension (TP1 hit, strong aligned trend ADX>=30, no flip/news)
+          if (t.tp1Hit && flip.action === 'HOLD') {
+            const ext = evaluateTpExtension({ trade: t, price: px, curRec, atr: liveAtr, nowMs });
+            if (ext.extend) {
+              const oldTp2 = t.tp2;
+              const oldSl = t.currentSl;
+              if (!(t.originalTp2 > 0)) t.originalTp2 = oldTp2;
+              t.tp2 = ext.nextTp2;
+              t.tpExtCount = ext.extCount;
+              if (ext.slMoved) {
+                t.currentSl = ext.nextSl;
+                t.trailStage = ext.stage;
+              }
+              await upsertTrade(env, t);
+              await addEvent(env, 'info', t.symbol, `EXTEND TP2 ${t.display} (${tTf}) ${fmtPx(oldTp2)} → ${fmtPx(ext.nextTp2)}${ext.slMoved ? ` | SL ${fmtPx(oldSl)} → ${fmtPx(ext.nextSl)}` : ''} | ${ext.reason}`);
+              continue;
+            }
+          }
+
+          if (hitTp2) {
+            await closeSlice(env, account, t, t.tp2, 1.0, t.tpExtCount > 0 ? 'TP2_EXT' : 'TP2', bars);
+          } else if (flip.action === 'TIGHTEN_BE') {
             const oldSl = t.currentSl;
             t.currentSl = flip.nextSl;
             t.condFlipShield = flip.reason;
             await upsertTrade(env, t);
             await addEvent(env, 'info', t.symbol, `SHIELD SL->BE ${t.display} (${tTf}) ${fmtPx(oldSl)} → ${fmtPx(flip.nextSl)} | ${flip.detail}`);
-            continue;
-          }
-
-          // Step 1: Dynamic Trailing SL (profit lock, strictly monotonic — never widens risk)
-          const trail = evaluateTrailingSl({ trade: t, price: px, atr: liveAtr });
-          if (trail.move) {
-            const oldSl = t.currentSl;
-            t.currentSl = trail.nextSl;
-            t.trailStage = trail.stage;
-            await upsertTrade(env, t);
-            await addEvent(env, 'info', t.symbol, `TRAIL SL ${t.display} (${tTf}) ${fmtPx(oldSl)} → ${fmtPx(trail.nextSl)} | ${trail.reason}`);
           } else {
-            await upsertTrade(env, t);
+            // Step 1: Dynamic Trailing SL (profit lock, strictly monotonic — never widens risk)
+            const trail = evaluateTrailingSl({ trade: t, price: px, atr: liveAtr });
+            if (trail.move) {
+              const oldSl = t.currentSl;
+              t.currentSl = trail.nextSl;
+              t.trailStage = trail.stage;
+              await upsertTrade(env, t);
+              await addEvent(env, 'info', t.symbol, `TRAIL SL ${t.display} (${tTf}) ${fmtPx(oldSl)} → ${fmtPx(trail.nextSl)} | ${trail.reason}`);
+            } else {
+              await upsertTrade(env, t);
+            }
           }
         }
       }

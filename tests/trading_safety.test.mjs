@@ -15,6 +15,7 @@ import {
   checkEntryChase,
   evaluateTrailingSl,
   evaluateConditionFlipProtection,
+  evaluateTpExtension,
   checkLiveExecutionGate,
   getAlignedThresholds,
   getHtfForTf,
@@ -362,6 +363,70 @@ test('Step 2 Condition-Flip Protection handles high-impact news and regime rever
   // Stale scan (>20 min old) ignored
   const staleFlip = { ...freshFlip, scannedAt: new Date(now - 45 * 60_000).toISOString() };
   assert.equal(evaluateConditionFlipProtection({ trade, price: 1.10050, curRec: staleFlip, nowMs: now }).action, 'HOLD');
+});
+
+test('Step 3 Trailing Runner TP Extension extends only strong aligned runners and locks profit', () => {
+  const now = Date.parse('2026-12-28T12:00:00Z');
+  const strongRec = {
+    scannedAt: new Date(now - 2 * 60_000).toISOString(),
+    htfBias: 'BULL',
+    adx: 34,
+    score: 76,
+    newsRisk: 'LOW',
+    smcDetail: { bosChoch: 'BOS up' },
+  };
+  const runner = {
+    symbol: 'MT5:EURUSD', display: 'EURUSD', side: 'LONG',
+    entry: 1.10000, sl: 1.09800, currentSl: 1.10000,
+    tp1: 1.10250, tp2: 1.10500, originalTp2: 1.10500,
+    tp1Hit: true, tpExtCount: 0,
+  };
+
+  // Pre-TP1 never extends
+  assert.equal(evaluateTpExtension({ trade: { ...runner, tp1Hit: false }, price: 1.10450, curRec: strongRec, atr: 0.0010, nowMs: now }).extend, false);
+  // Below 80% progress (< 1.10400) never extends
+  assert.equal(evaluateTpExtension({ trade: runner, price: 1.10350, curRec: strongRec, atr: 0.0010, nowMs: now }).extend, false);
+  // Weak ADX (< 30) blocked
+  assert.equal(evaluateTpExtension({ trade: runner, price: 1.10450, curRec: { ...strongRec, adx: 24 }, atr: 0.0010, nowMs: now }).extend, false);
+  // Opposing HTF or MEDIUM news blocked
+  assert.equal(evaluateTpExtension({ trade: runner, price: 1.10450, curRec: { ...strongRec, htfBias: 'BEAR' }, atr: 0.0010, nowMs: now }).extend, false);
+  assert.equal(evaluateTpExtension({ trade: runner, price: 1.10450, curRec: { ...strongRec, newsRisk: 'MEDIUM' }, atr: 0.0010, nowMs: now }).extend, false);
+  // Opposing CHoCH or stale scan blocked
+  assert.equal(evaluateTpExtension({ trade: runner, price: 1.10450, curRec: { ...strongRec, smcDetail: { bosChoch: 'CHoCH down' } }, atr: 0.0010, nowMs: now }).extend, false);
+  assert.equal(evaluateTpExtension({ trade: runner, price: 1.10450, curRec: { ...strongRec, scannedAt: new Date(now - 35 * 60_000).toISOString() }, atr: 0.0010, nowMs: now }).extend, false);
+  // Max 3 extensions cap enforced
+  assert.equal(evaluateTpExtension({ trade: { ...runner, tpExtCount: 3 }, price: 1.10450, curRec: strongRec, atr: 0.0010, nowMs: now }).extend, false);
+
+  // Valid strong runner near TP2 (1.10450, 90% of +2.5R TP2): extends TP2 by 1.0R (0.00200) -> 1.10700 & locks SL to +1.75R (1.10350)
+  const ext1 = evaluateTpExtension({ trade: runner, price: 1.10450, curRec: strongRec, atr: 0.0010, nowMs: now });
+  assert.equal(ext1.extend, true);
+  assert.equal(ext1.extCount, 1);
+  assert.equal(ext1.stage, 'TP2_EXT_1');
+  assert.equal(ext1.nextTp2, 1.10700);
+  assert.equal(ext1.slMoved, true);
+  assert.equal(ext1.nextSl, 1.10350);
+
+  // SHORT JPY rounding (3 decimals) & ceiling guard (+4.5R beyond originalTp2 = 161.200 - 0.900 = 160.300)
+  const shortJpy = {
+    symbol: 'MT5:USDJPY', display: 'USDJPY', side: 'SHORT',
+    entry: 162.000, sl: 162.200, currentSl: 161.400,
+    tp1: 161.600, tp2: 161.200, originalTp2: 161.200,
+    tp1Hit: true, tpExtCount: 0,
+  };
+  const bearRec = { ...strongRec, htfBias: 'BEAR', score: 24, smcDetail: { bosChoch: 'BOS down' } };
+  const extS = evaluateTpExtension({ trade: shortJpy, price: 161.300, curRec: bearRec, atr: 0.10, nowMs: now });
+  assert.equal(extS.extend, true);
+  assert.equal(extS.nextTp2, 161.000);
+  assert.equal(extS.slMoved, true);
+  assert.equal(extS.nextSl, 161.350);
+  // Monotonic floor: if curSl is already tighter than floorR, keep curSl
+  const extSTight = evaluateTpExtension({ trade: { ...shortJpy, currentSl: 161.320 }, price: 161.300, curRec: bearRec, atr: 0.10, nowMs: now });
+  assert.equal(extSTight.extend, true);
+  assert.equal(extSTight.slMoved, false);
+  assert.equal(extSTight.nextSl, 161.320);
+
+  // At ceiling (+4.5R beyond original TP2), stops extending
+  assert.equal(evaluateTpExtension({ trade: { ...shortJpy, tp2: 160.320, tpExtCount: 2 }, price: 160.400, curRec: bearRec, atr: 0.10, nowMs: now }).extend, false);
 });
 
 test('mt5_multi_bridge/autoExec.mjs uses aligned rules, FF calendar, and deal-based guards', () => {

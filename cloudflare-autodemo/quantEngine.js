@@ -23,6 +23,7 @@ import {
   checkEntryChase,
   evaluateTrailingSl,
   evaluateConditionFlipProtection,
+  evaluateTpExtension,
   checkLiveExecutionGate,
 } from '../public/mws-charts/js/quant/alignedRules.js';
 
@@ -38,6 +39,7 @@ export {
   checkEntryChase,
   evaluateTrailingSl,
   evaluateConditionFlipProtection,
+  evaluateTpExtension,
   checkLiveExecutionGate,
   correlatedPairFor,
   relevantCurrencies,

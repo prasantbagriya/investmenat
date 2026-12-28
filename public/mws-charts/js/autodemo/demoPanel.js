@@ -1437,11 +1437,13 @@ export default {
     }
 
     function render() {
+      const prevScroll = el.scrollTop;
       renderHead();
       renderKpis();
       renderCfg();
       renderTabs();
       renderBody();
+      if (prevScroll > 0) el.scrollTop = prevScroll;
     }
 
     const clockTimer = setInterval(() => {

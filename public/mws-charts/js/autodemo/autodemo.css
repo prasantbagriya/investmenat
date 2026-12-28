@@ -9,6 +9,9 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-bottom: 24px;
   font-size: 12px;
   line-height: 1.4;
   background: var(--bg);
@@ -274,9 +277,9 @@
 
 /* ── Body & Quiet Rule Line ───────────────────────────────────── */
 .ad-body {
-  flex: 1 0 180px;
-  min-height: 180px;
-  padding: 10px 14px 16px;
+  flex: 1 0 auto;
+  min-height: 0;
+  padding: 10px 14px 28px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -362,16 +365,22 @@
 
 /* ── Clean Line-by-Line List (Markets / Active / History) ─────── */
 .ad-list {
+  flex: none;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--bg);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .ad-row-wrap {
+  flex: none;
+  min-width: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
 }
 .ad-row-wrap:last-child { border-bottom: 0; }
+.ad-row-wrap:first-child > .ad-row { border-radius: 5px 5px 0 0; }
+.ad-row-wrap:last-child > .ad-row:not(.open),
+.ad-row-wrap:last-child > .ad-drawer { border-radius: 0 0 5px 5px; }
 
 .ad-row-head,
 .ad-row {
@@ -386,6 +395,7 @@
   height: 30px;
   background: var(--bg2);
   border-bottom: 1px solid var(--border);
+  border-radius: 5px 5px 0 0;
   font-size: 10.5px;
   font-weight: 500;
   color: var(--muted);
@@ -498,7 +508,9 @@
 
 /* ── Expanded Row Drawer ──────────────────────────────────────── */
 .ad-drawer {
-  padding: 10px 14px 12px 15px;
+  flex: none;
+  min-width: 0;
+  padding: 10px 14px 14px 15px;
   border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
   background: var(--bg2);
   display: flex;
@@ -887,9 +899,13 @@
   .ad-tabs { padding: 0 10px; }
   .ad-clock-meta { display: none; }
   .ad-body {
-    padding: 8px 10px 14px;
+    padding: 8px 10px 28px;
     flex: 1 0 auto;
     min-height: 0;
+  }
+  .ad-kv b {
+    white-space: normal;
+    overflow-wrap: break-word;
   }
   .ad-row-head { display: none; }
   .ad-cols-rec,

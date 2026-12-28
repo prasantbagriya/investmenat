@@ -13,6 +13,7 @@ import {
   checkMtfAlignment,
   checkSetupQuality,
   checkEntryChase,
+  evaluateTrailingSl,
   checkLiveExecutionGate,
   getAlignedThresholds,
   getHtfForTf,
@@ -285,6 +286,34 @@ test('V35 post-mortem regression guards block every real mistake from D1 trades 
   );
   assert.equal(pfStack.ok, false);
   assert.equal(pfStack.blocked, 'USD_CORR');
+});
+
+test('Step 1 Dynamic Trailing SL locks profit monotonically without widening risk', () => {
+  const baseLong = { symbol: 'MT5:EURUSD', display: 'EURUSD', side: 'LONG', entry: 1.10000, sl: 1.09800, currentSl: 1.09800, tp1Hit: false };
+  // Below +1.0R: no move
+  assert.equal(evaluateTrailingSl({ trade: baseLong, price: 1.10150, atr: 0.0010 }).move, false);
+  // At +1.0R (1.10200): cuts risk to -0.25R (1.09950)
+  const r1 = evaluateTrailingSl({ trade: baseLong, price: 1.10200, atr: 0.0010 });
+  assert.equal(r1.move, true);
+  assert.equal(r1.stage, 'RISK_CUT_025R');
+  assert.equal(r1.nextSl, 1.0995);
+  // At +1.3R (1.10260): moves SL to BE (1.10000)
+  const r13 = evaluateTrailingSl({ trade: { ...baseLong, currentSl: 1.0995 }, price: 1.10260, atr: 0.0010 });
+  assert.equal(r13.move, true);
+  assert.equal(r13.stage, 'BE_PRE_TP1');
+  assert.equal(r13.nextSl, 1.1000);
+  // After TP1 at +2.1R (1.10420): locks at least +0.80R (1.10160) or tighter ATR trail (1.10420 - 1.6*0.001 = 1.10260)
+  const r21 = evaluateTrailingSl({ trade: { ...baseLong, tp1Hit: true, currentSl: 1.1000 }, price: 1.10420, atr: 0.0010 });
+  assert.equal(r21.move, true);
+  assert.equal(r21.stage, 'ATR_TRAIL');
+  assert.equal(r21.nextSl, 1.1026);
+  // Never widens SL downward on pullback
+  assert.equal(evaluateTrailingSl({ trade: { ...baseLong, tp1Hit: true, currentSl: 1.1026 }, price: 1.1030, atr: 0.0010 }).move, false);
+  // Short JPY rounding (3 decimals)
+  const shortJpy = { symbol: 'MT5:USDJPY', display: 'USDJPY', side: 'SHORT', entry: 162.500, sl: 162.700, currentSl: 162.700, tp1Hit: false };
+  const rs = evaluateTrailingSl({ trade: shortJpy, price: 162.290, atr: 0.08 });
+  assert.equal(rs.move, true);
+  assert.equal(rs.nextSl, 162.55);
 });
 
 test('mt5_multi_bridge/autoExec.mjs uses aligned rules, FF calendar, and deal-based guards', () => {

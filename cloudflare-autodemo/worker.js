@@ -19,6 +19,7 @@ import {
   getHtfForTf,
   checkSetupQuality,
   checkEntryChase,
+  evaluateTrailingSl,
   checkLiveExecutionGate,
 } from './quantEngine.js';
 import {
@@ -1751,7 +1752,23 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
         } else if (hitTp2) {
           await closeSlice(env, account, t, t.tp2, 1.0, 'TP2', bars);
         } else {
-          await upsertTrade(env, t);
+          // Step 1: Dynamic Trailing SL (profit lock, strictly monotonic — never widens risk)
+          const trAvg = bars.slice(-15).reduce((s, b, idx, arr) => {
+            if (idx === 0) return s;
+            const prev = arr[idx - 1].c;
+            return s + Math.max(b.h - b.l, Math.abs(b.h - prev), Math.abs(b.l - prev));
+          }, 0);
+          const liveAtr = bars.length > 2 ? trAvg / Math.min(14, bars.length - 1) : (Number(t.atr) || 0);
+          const trail = evaluateTrailingSl({ trade: t, price: px, atr: liveAtr });
+          if (trail.move) {
+            const oldSl = t.currentSl;
+            t.currentSl = trail.nextSl;
+            t.trailStage = trail.stage;
+            await upsertTrade(env, t);
+            await addEvent(env, 'info', t.symbol, `TRAIL SL ${t.display} (${tTf}) ${fmtPx(oldSl)} → ${fmtPx(trail.nextSl)} | ${trail.reason}`);
+          } else {
+            await upsertTrade(env, t);
+          }
         }
       }
     }

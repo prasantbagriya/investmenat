@@ -250,6 +250,82 @@ export function checkEntryChase({ side = 'LONG', plannedEntry, triggerPrice, ris
 }
 
 /**
+ * Step 1: Dynamic Trailing SL (Profit Lock) — strictly monotonic (never widens risk).
+ * - Before TP1:
+ *   - >= +1.00R => cut risk from -1.0R to -0.25R (gives pullback room before TP1)
+ *   - >= +1.25R => move SL to Breakeven (0R)
+ * - After TP1:
+ *   - >= +2.00R => lock at least +0.80R profit
+ *   - Strong runners => ATR trail (price -/+ 1.6*ATR) when strictly tighter than current SL
+ */
+export function evaluateTrailingSl({ trade = {}, price, atr = 0 } = {}) {
+  const px = Number(price);
+  const entry = Number(trade.entry);
+  const origSl = Number(trade.sl);
+  const curSl = Number(trade.currentSl ?? trade.sl);
+  if (!(px > 0) || !(entry > 0) || !(origSl > 0) || !(curSl > 0)) {
+    return { move: false, nextSl: curSl, stage: '', reason: '' };
+  }
+  const isLong = String(trade.side || 'LONG').toUpperCase() === 'LONG';
+  const dir = isLong ? 1 : -1;
+  const riskDist = Math.abs(entry - origSl);
+  if (!(riskDist > 0)) return { move: false, nextSl: curSl, stage: '', reason: '' };
+
+  const curR = ((px - entry) * dir) / riskDist;
+  const isJpy = /JPY/i.test(String(trade.display || trade.symbol || ''));
+  const dec = entry < 10 ? 5 : isJpy ? 3 : 2;
+  const fmtPx = (v) => Number(Math.max(entry * 0.0001, v).toFixed(dec));
+  const atrVal = Number(atr) > 0 ? Number(atr) : Number(trade.atr) || 0;
+  const minBuffer = Math.max(riskDist * 0.1, atrVal * 0.25);
+
+  let candidate = null;
+  let stage = '';
+  let reason = '';
+
+  if (trade.tp1Hit) {
+    // Keep breakeven floor at minimum after TP1
+    if (curR >= 2.0) {
+      const lockSl = entry + dir * riskDist * 0.8;
+      candidate = lockSl;
+      stage = 'LOCK_08R';
+      reason = `TP1 runner at +${curR.toFixed(2)}R — locking +0.80R`;
+    }
+    if (curR >= 1.75 && atrVal > 0) {
+      const atrTrail = px - dir * atrVal * 1.6;
+      const betterThanLock = candidate === null || (isLong ? atrTrail > candidate : atrTrail < candidate);
+      if (betterThanLock && (isLong ? atrTrail > entry : atrTrail < entry)) {
+        candidate = atrTrail;
+        stage = 'ATR_TRAIL';
+        reason = `ATR trail (+${curR.toFixed(2)}R, 1.6x ATR)`;
+      }
+    }
+  } else {
+    if (curR >= 1.25) {
+      candidate = entry;
+      stage = 'BE_PRE_TP1';
+      reason = `Approaching TP1 (+${curR.toFixed(2)}R) — SL moved to BE`;
+    } else if (curR >= 1.0) {
+      candidate = entry - dir * riskDist * 0.25;
+      stage = 'RISK_CUT_025R';
+      reason = `Reached +${curR.toFixed(2)}R — risk cut to -0.25R`;
+    }
+  }
+
+  if (candidate === null) return { move: false, nextSl: curSl, stage: '', reason: '' };
+
+  // Never trail past live price minus buffer (prevents instant self-stop)
+  if (isLong && candidate > px - minBuffer) candidate = px - minBuffer;
+  if (!isLong && candidate < px + minBuffer) candidate = px + minBuffer;
+
+  const nextSl = fmtPx(candidate);
+  const minStep = riskDist * 0.08;
+  const improves = isLong ? (nextSl > curSl + minStep) : (nextSl < curSl - minStep);
+  if (!improves) return { move: false, nextSl: curSl, stage: '', reason: '' };
+
+  return { move: true, nextSl, stage, curR: Number(curR.toFixed(2)), reason };
+}
+
+/**
  * Shared LIVE Execution Gate enforced identically by Cloudflare Worker, Demo Engine, and MT5 Hub.
  * Blocks B/C/NONE grades, non-LOW news, HTF/MTF conflicts, chop/contradictory setups, and cost drag.
  */

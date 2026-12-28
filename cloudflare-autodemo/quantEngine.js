@@ -21,6 +21,7 @@ import {
   checkMtfAlignment,
   checkSetupQuality,
   checkEntryChase,
+  evaluateTrailingSl,
   checkLiveExecutionGate,
 } from '../public/mws-charts/js/quant/alignedRules.js';
 
@@ -34,6 +35,7 @@ export {
   checkMtfAlignment,
   checkSetupQuality,
   checkEntryChase,
+  evaluateTrailingSl,
   checkLiveExecutionGate,
   correlatedPairFor,
   relevantCurrencies,

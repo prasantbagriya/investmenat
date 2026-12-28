@@ -1,0 +1,55 @@
+# Optional stateful Node.js backend container for InvestMant + Personal WhatsApp Web Automation.
+# NOTE: Do NOT replace the default static nginx Dockerfile if you only deploy the SPA frontend.
+# Build & run example:
+#   docker build -f Dockerfile.whatsapp -t investmant-wa-backend .
+#   docker run -p 3000:3000 -v investmant_wa_data:/var/data --env-file .env investmant-wa-backend
+
+FROM node:20-bookworm-slim
+
+ENV NODE_ENV=production \
+    PUPPETEER_SKIP_DOWNLOAD=true \
+    WHATSAPP_CHROME_PATH=/usr/bin/chromium \
+    WHATSAPP_SESSION_DIR=/var/data/whatsapp-auth \
+    WHATSAPP_CONFIG_DIR=/var/data/whatsapp-config \
+    PORT=3000
+
+# Install Chromium + runtime libraries needed for headless WhatsApp Web (Puppeteer)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    chromium \
+    fonts-liberation \
+    libasound2 \
+    libatk-bridge2.0-0 \
+    libatk1.0-0 \
+    libcups2 \
+    libdbus-1-3 \
+    libdrm2 \
+    libgbm1 \
+    libgtk-3-0 \
+    libnspr4 \
+    libnss3 \
+    libx11-xcb1 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxrandr2 \
+    libxss1 \
+    xdg-utils \
+    ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+
+COPY . .
+RUN npm run build
+
+RUN mkdir -p /var/data/whatsapp-auth /var/data/whatsapp-config && chown -R node:node /app /var/data
+USER node
+
+VOLUME ["/var/data"]
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+
+CMD ["npm", "start"]

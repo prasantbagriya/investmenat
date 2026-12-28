@@ -5,7 +5,7 @@ import {
   X, LayoutDashboard, ArrowLeftRight, Clock, Target, Sliders, 
   Bell, Users, Briefcase, Settings, TrendingUp, CalendarRange, 
   Landmark, Percent, BarChart3, Activity, Wallet, ShieldCheck,
-  Fingerprint, Building2, Receipt, Link as LinkIcon
+  Fingerprint, Building2, Receipt, Link as LinkIcon, MessageCircle
 } from 'lucide-react';
 
 interface NavigationDrawerProps {
@@ -184,6 +184,7 @@ export default function NavigationDrawer({
                       <NavButton active={activeTab === 'forecaster'} onClick={handleTabClick} to="/forecaster" icon={<TrendingUp size={15} />} label="Wealth Forecaster" />
                       <NavButton active={activeTab === 'budgets'} onClick={handleTabClick} to="/budgets" icon={<Sliders size={15} />} label="Budgets" />
                       <NavButton active={activeTab === 'tasks'} onClick={handleTabClick} to="/tasks" icon={<Bell size={15} />} label="Reminders" />
+                      <NavButton active={activeTab === 'whatsapp'} onClick={handleTabClick} to="/whatsapp" icon={<MessageCircle size={15} />} label="WhatsApp Auto" />
                       <NavButton active={activeTab === 'contacts'} onClick={handleTabClick} to="/contacts" icon={<Users size={15} />} label="Contacts Sync" />
                       <NavButton active={activeTab === 'workspace'} onClick={handleTabClick} to="/workspace" icon={<Briefcase size={15} />} label="Workspace Suite" isSuite />
                       <NavButton active={activeTab === 'settings'} onClick={handleTabClick} to="/settings" icon={<Settings size={15} />} label="Settings & Links" />

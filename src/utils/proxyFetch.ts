@@ -75,7 +75,23 @@ export async function proxyFetch(url: string | URL | Request, options: RequestIn
       urlStr.startsWith('/api/kite/') ||
       urlStr.startsWith('/api/kotak/') ||
       urlStr.startsWith('/api/fyers/');
+    const isWhatsAppRoute = urlStr.startsWith('/api/whatsapp/');
     const CF_MARKET_PROXY = 'https://investmant-market-proxy.prashantbagriya7877.workers.dev';
+
+    // Never route WhatsApp Puppeteer automation to Cloudflare Workers or static Hosting HTML.
+    if (isWhatsAppRoute && !backendUrl && !import.meta.env.DEV) {
+      return new Response(
+        JSON.stringify({
+          error:
+            'WhatsApp Web automation requires a stateful Node.js backend. Set VITE_BACKEND_URL to your deployed Express server URL (with Chromium + persistent disk).',
+          code: 'BACKEND_UNCONFIGURED',
+        }),
+        {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+    }
 
     if (Capacitor.isNativePlatform() && !backendUrl) {
       // If it's an AI route in Native APK, handle directly on device using Gemini API

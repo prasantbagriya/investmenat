@@ -83,6 +83,9 @@ export function usePushNotifications() {
           const req = await LocalNotifications.requestPermissions();
           if (req.display !== 'granted') return;
         }
+        const d = (options?.data || {}) as Record<string, any>;
+        const wantSound = options?.silent ? false : d.sound !== 'false';
+        const wantVibrate = options?.silent ? false : d.vibrate !== 'false';
         await LocalNotifications.schedule({
           notifications: [
             {
@@ -92,10 +95,15 @@ export function usePushNotifications() {
               channelId: ALERT_CHANNEL_ID,
               schedule: { at: new Date(Date.now() + 250) },
               smallIcon: 'ic_launcher',
-              iconColor: '#10b981',
+              iconColor: d.category === 'whatsapp' ? '#2962ff' : '#10b981',
+              extra: d,
+              ...(wantSound ? {} : { sound: undefined }),
             },
           ],
         });
+        if (wantVibrate && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          try { navigator.vibrate([150, 80, 150]); } catch {}
+        }
       } catch (e) {
         console.error('Failed to send native local notification', e);
       }
@@ -111,10 +119,13 @@ export function usePushNotifications() {
           (await ensureFcmServiceWorker()) ||
           (await navigator.serviceWorker?.getRegistration());
         if (reg && typeof reg.showNotification === 'function') {
+          const d = (options?.data || {}) as Record<string, any>;
+          const silent = Boolean(options?.silent);
+          const vibrate = !silent && d.vibrate !== 'false' ? [200, 100, 200] : undefined;
           await reg.showNotification(title, {
             icon: '/pwa-192x192.png',
             badge: '/pwa-192x192.png',
-            vibrate: [200, 100, 200] as any,
+            ...(vibrate ? { vibrate } : {}),
             renotify: true,
             requireInteraction: false,
             ...options,
@@ -229,9 +240,14 @@ export function usePushNotifications() {
         unsubscribe = onMessage(messaging, (payload) => {
           console.log('[usePushNotifications] Foreground message received:', payload);
           const notificationTitle = payload.notification?.title || 'InvestMant Alert';
+          const data = payload.data || {};
+          const silent = data.sound === 'false' && data.vibrate === 'false';
           sendNotification(notificationTitle, {
             body: payload.notification?.body,
             icon: payload.notification?.image || '/pwa-192x192.png',
+            data,
+            silent,
+            tag: data.notificationId || data.eventType || undefined,
           });
         });
       } catch (err) {

@@ -93,6 +93,79 @@ export interface ScheduledTask {
   createdAt?: any;
 }
 
+export interface WhatsAppNotificationPrefs {
+  enabled: boolean;
+  connection: boolean;
+  incomingMessage: boolean;
+  autoReply: boolean;
+  errors: boolean;
+  sound: boolean;
+  vibration: boolean;
+  androidPush: boolean;
+}
+
+export type WhatsAppConnectionState =
+  | 'disconnected'
+  | 'initializing'
+  | 'qr_ready'
+  | 'authenticated'
+  | 'connected'
+  | 'reconnecting'
+  | 'auth_failure'
+  | 'error'
+  | 'unavailable';
+
+export interface WhatsAppRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  matchType: 'exact' | 'contains' | 'regex' | 'default';
+  keyword: string;
+  contactPhone?: string;
+  replyText: string;
+  cooldownSec?: number;
+}
+
+export interface WhatsAppAutomationConfig {
+  userId: string;
+  enabled: boolean;
+  replyDelaySec: number;
+  cooldownSec: number;
+  ignoreGroups: boolean;
+  ignoreOutgoing: boolean;
+  maxRepliesPerMin: number;
+  rules: WhatsAppRule[];
+  updatedAt?: string;
+}
+
+export interface WhatsAppLogEntry {
+  id: string;
+  userId: string;
+  eventType: string;
+  direction: 'in' | 'out' | 'system';
+  contact?: string;
+  summary: string;
+  status: 'ok' | 'skipped' | 'failed' | 'info';
+  ruleId?: string;
+  error?: string;
+  createdAt: string;
+}
+
+export interface AppNotification {
+  id: string;
+  userId: string;
+  category: 'whatsapp' | 'system' | 'billing';
+  eventType: string;
+  title: string;
+  body: string;
+  severity: 'info' | 'success' | 'warning' | 'error';
+  read: boolean;
+  link?: string;
+  meta?: Record<string, string | number | boolean>;
+  createdAt: any;
+  readAt?: any;
+}
+
 export interface UserSettings {
   id: string; // userId
   pin?: string; // 4-digit PIN lock
@@ -116,6 +189,7 @@ export interface UserSettings {
   taxGrossSalary?: number;
   tax80cDeclarations?: Tax80CDeclaration[];
   integrations?: Record<string, boolean>;
+  whatsappNotifications?: WhatsAppNotificationPrefs;
   researchTerminal?: {
     tvNativeWatchlist?: any[];
     tvChartSymbolsV3?: any[];

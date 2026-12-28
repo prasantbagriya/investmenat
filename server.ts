@@ -11,6 +11,8 @@ import { setupDhanRoutes } from "./dhanProxy";
 import { setupAngelRoutes } from "./angelProxy";
 import { setupKiteRoutes } from "./kiteProxy";
 import { setupBinanceRoutes } from "./binanceProxy";
+import { WhatsAppAutomationManager } from "./server/whatsapp/whatsappManager";
+import { registerWhatsAppRoutes } from "./server/whatsapp/whatsappRoutes";
 import crypto from "crypto";
 import CryptoJS from 'crypto-js';
 import speakeasy from 'speakeasy';
@@ -909,6 +911,16 @@ Only use IDs that literally appear inside the tags above. For Trading deposits/w
   setupKiteRoutes(app);
   setupBinanceRoutes(app);
 
+  // Personal WhatsApp Web Automation (reuses existing Firebase Admin Auth, Firestore & FCM)
+  const whatsappManager = new WhatsAppAutomationManager({
+    isAdminReady: () => firebaseAdminReady,
+  });
+  registerWhatsAppRoutes(app, {
+    manager: whatsappManager,
+    requireAuth,
+    checkRateLimit,
+  });
+
   // Economic Calendar Proxy (Bypasses Cloudflare/CORS) with in-memory caching and fallback
   let ffCalendarCache: { data: any; timestamp: number } | null = null;
   const FF_CACHE_TTL = 15 * 60 * 1000; // 15 mins
@@ -1502,7 +1514,16 @@ Only use IDs that literally appear inside the tags above. For Trading deposits/w
   });
 
   app.get("/api/health", (req, res) => {
-    res.json({ status: "ok", message: "Financial Rolodex fully active" });
+    const waRuntime = whatsappManager.getRuntimeInfo();
+    res.json({
+      status: "ok",
+      message: "Financial Rolodex fully active",
+      firebaseAdminReady,
+      whatsappRuntime: {
+        browserAvailable: waRuntime.browserAvailable,
+        persistentSessionSupported: waRuntime.persistentSessionSupported,
+      },
+    });
   });
 
   // Bulk CSV Parser Endpoint
@@ -1722,9 +1743,21 @@ Output ONLY a JSON array of objects:
 
   if (!process.env.IS_WRAPPER) {
     const bindHost = process.env.HOST || (IS_PROD ? "0.0.0.0" : "127.0.0.1");
-    app.listen(PORT, bindHost, () => {
+    const server = app.listen(PORT, bindHost, () => {
       console.log(`Server boot successful on http://${bindHost}:${PORT}`);
+      whatsappManager.resumeSavedSessionsOnBoot().catch((err) => {
+        console.warn("[WA-Manager] Auto-resume error:", err?.message || err);
+      });
     });
+
+    const handleShutdown = async (signal: string) => {
+      console.log(`[Server] ${signal} received, shutting down WhatsApp sessions cleanly...`);
+      await whatsappManager.shutdown().catch(() => {});
+      server.close(() => process.exit(0));
+      setTimeout(() => process.exit(0), 5000).unref();
+    };
+    process.once("SIGTERM", () => void handleShutdown("SIGTERM"));
+    process.once("SIGINT", () => void handleShutdown("SIGINT"));
   }
 }
 

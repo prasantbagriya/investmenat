@@ -19,16 +19,24 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage((payload) => {
   console.log('[firebase-messaging-sw.js] Received background message');
   
-  const notificationTitle = payload.notification?.title || 'Task Overdue!';
+  const data = payload.data || {};
+  const isWhatsApp = data.category === 'whatsapp' || data.type === 'whatsapp';
+  const silent = data.sound === 'false' && data.vibrate === 'false';
+  const notificationTitle = payload.notification?.title || (isWhatsApp ? 'WhatsApp Automation' : 'Task Overdue!');
   const notificationOptions = {
-    body: payload.notification?.body || 'A task due time has completed.',
+    body: payload.notification?.body || (isWhatsApp ? 'New WhatsApp automation event.' : 'A task due time has completed.'),
     icon: '/pwa-192x192.png', // PWA Icon
     badge: '/pwa-192x192.png', // PWA Icon
-    data: payload.data || {},
-    actions: [
-      { action: 'mark_paid', title: '✅ Mark Paid' },
-      { action: 'remind_later', title: '⏰ Remind Later' }
-    ]
+    data,
+    silent,
+    ...(silent || data.vibrate === 'false' ? {} : { vibrate: [200, 100, 200] }),
+    tag: data.notificationId || data.eventType || undefined,
+    actions: isWhatsApp
+      ? [{ action: 'open_whatsapp', title: 'Open WhatsApp Auto' }]
+      : [
+          { action: 'mark_paid', title: '✅ Mark Paid' },
+          { action: 'remind_later', title: '⏰ Remind Later' }
+        ]
   };
 
   self.registration.showNotification(notificationTitle, notificationOptions);
@@ -45,6 +53,10 @@ self.addEventListener('notificationclick', (event) => {
     targetUrl = `/#action=mark_paid&id=${encodeURIComponent(String(data.id))}&type=${encodeURIComponent(String(data.type || 'payment'))}`;
   } else if (event.action === 'remind_later' && data.id) {
     targetUrl = `/#action=remind_later&id=${encodeURIComponent(String(data.id))}&type=${encodeURIComponent(String(data.type || 'payment'))}`;
+  } else if (event.action === 'open_whatsapp' || data.category === 'whatsapp' || data.type === 'whatsapp') {
+    targetUrl = typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/#/whatsapp';
+  } else if (typeof data.url === 'string' && data.url.startsWith('/')) {
+    targetUrl = data.url;
   }
 
   // Handle URL redirect inside the client environment

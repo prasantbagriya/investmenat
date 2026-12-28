@@ -42,7 +42,7 @@ import {
 
 import {
   Holding, Sip, Fd, WatchlistItem, UserSettings, RealizedTrade, RecurringBill, BankAccount, CreditCardBill, EmiItem, PropFirmAccount, PropFirmPayout, PropFirmChallenge,
-  Transaction, PendingPayment, SavingsGoal, BudgetLimit, ScheduledTask
+  Transaction, PendingPayment, SavingsGoal, BudgetLimit, ScheduledTask, AppNotification
 } from './types';
 
 const Dashboard = React.lazy(() => import('./components/Dashboard'));
@@ -63,6 +63,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 
 const ContactsManager = React.lazy(() => import('./components/ContactsManager'));
 const SettingsManager = React.lazy(() => import('./components/SettingsManager'));
+const WhatsAppAutomation = React.lazy(() => import('./components/WhatsAppAutomation'));
 const WorkspaceSuite = React.lazy(() => import('./components/WorkspaceSuite'));
 const BrokerManager = React.lazy(() => import('./components/BrokerManager'));
 import { proxyFetch } from './utils/proxyFetch';
@@ -100,6 +101,7 @@ import NotificationCenter from './components/layout/NotificationCenter';
 import NavigationDrawer from './components/layout/NavigationDrawer';
 import { useRecurringBills } from './hooks/useRecurringBills';
 import { usePushNotifications } from './hooks/usePushNotifications';
+import { whatsappApi } from './services/whatsappApi';
 import { useSmsListener } from './hooks/useSmsListener';
 import { useLivePrices } from './hooks/useLivePrices';
 import { useSmsTracker } from './hooks/useSmsTracker';
@@ -267,7 +269,7 @@ export default function App() {
       setCurrentWorkspace('quicko');
     } else if (p.startsWith('/propfirm-')) {
       setCurrentWorkspace('propfirm');
-    } else if (['/dashboard', '/transactions', '/pending', '/ledger', '/savings', '/budgets', '/tasks', '/analytics', '/bank-profiles', '/credit-cards', '/assets', '/contacts', '/settings', '/workspace', '/recurring-bills'].some((r) => p.startsWith(r))) {
+    } else if (['/dashboard', '/transactions', '/pending', '/ledger', '/savings', '/budgets', '/tasks', '/whatsapp', '/analytics', '/bank-profiles', '/credit-cards', '/assets', '/contacts', '/settings', '/workspace', '/recurring-bills'].some((r) => p.startsWith(r))) {
       setCurrentWorkspace('ledger');
     }
   }, [location.pathname]);
@@ -277,8 +279,104 @@ export default function App() {
 
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [isNavDrawerOpen, setIsNavDrawerOpen] = useState(false);
+  const [appNotifications, setAppNotifications] = useState<AppNotification[]>([]);
+  const seenAppNotifIdsRef = useRef<Set<string>>(new Set());
+  const appNotifsInitializedRef = useRef(false);
+  const userSettingsRef = useRef<UserSettings | null>(null);
   const [activeToasts, setActiveToasts] = useState<{ id: string; title: string; message: string }[]>([]);
   const { permission, requestPermission, sendNotification } = usePushNotifications();
+
+  useEffect(() => {
+    userSettingsRef.current = userSettings;
+  }, [userSettings]);
+
+  // Unified Firestore listener for WhatsApp & system notifications (reuses NotificationCenter + push hook)
+  useEffect(() => {
+    if (!user || user.uid.startsWith('guest_offline_')) {
+      setAppNotifications([]);
+      seenAppNotifIdsRef.current.clear();
+      appNotifsInitializedRef.current = false;
+      return;
+    }
+
+    const notifQuery = query(collection(db, 'notifications'), where('userId', '==', user.uid));
+    const unsubscribeNotifs = onSnapshot(
+      notifQuery,
+      (snapshot) => {
+        const items: AppNotification[] = [];
+        snapshot.forEach((d) => items.push({ id: d.id, ...(d.data() as any) } as AppNotification));
+        items.sort((a, b) => {
+          const ta = typeof a.createdAt?.toMillis === 'function' ? a.createdAt.toMillis() : new Date(a.createdAt || 0).getTime();
+          const tb = typeof b.createdAt?.toMillis === 'function' ? b.createdAt.toMillis() : new Date(b.createdAt || 0).getTime();
+          return tb - ta;
+        });
+        const capped = items.slice(0, 50);
+
+        if (!appNotifsInitializedRef.current) {
+          capped.forEach((n) => seenAppNotifIdsRef.current.add(n.id));
+          appNotifsInitializedRef.current = true;
+        } else {
+          const prefs = userSettingsRef.current?.whatsappNotifications;
+          for (const n of capped) {
+            if (!seenAppNotifIdsRef.current.has(n.id)) {
+              seenAppNotifIdsRef.current.add(n.id);
+              if (!n.read && n.category === 'whatsapp' && prefs?.enabled !== false) {
+                const silent = prefs?.sound === false && prefs?.vibration === false;
+                toast(n.title, { icon: n.severity === 'error' ? '⚠️' : '💬' });
+                if (typeof document !== 'undefined' && document.hidden) {
+                  sendNotification(n.title, {
+                    body: n.body,
+                    silent,
+                    tag: n.id,
+                    data: {
+                      category: 'whatsapp',
+                      url: n.link || '/#/whatsapp',
+                      sound: String(prefs?.sound !== false),
+                      vibrate: String(prefs?.vibration !== false),
+                    },
+                  });
+                }
+              }
+            }
+          }
+        }
+        setAppNotifications(capped);
+      },
+      (err) => console.warn('Could not subscribe to notifications:', err)
+    );
+
+    return () => {
+      unsubscribeNotifs();
+    };
+  }, [user, sendNotification]);
+
+  const handleMarkNotificationRead = useCallback(async (id: string) => {
+    const nowIso = new Date().toISOString();
+    setAppNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true, readAt: nowIso } : n)));
+    if (!user || user.uid.startsWith('guest_offline_')) return;
+    try {
+      await updateDoc(doc(db, 'notifications', id), { read: true, readAt: nowIso });
+    } catch {
+      whatsappApi.markNotificationRead(id).catch(() => {});
+    }
+  }, [user]);
+
+  const handleMarkAllNotificationsRead = useCallback(async () => {
+    const unread = appNotifications.filter((n) => !n.read);
+    if (unread.length === 0) return;
+    const nowIso = new Date().toISOString();
+    setAppNotifications((prev) => prev.map((n) => (n.read ? n : { ...n, read: true, readAt: nowIso })));
+    if (!user || user.uid.startsWith('guest_offline_')) return;
+    try {
+      const batch = writeBatch(db);
+      unread.slice(0, 50).forEach((n) => {
+        batch.update(doc(db, 'notifications', n.id), { read: true, readAt: nowIso });
+      });
+      await batch.commit();
+    } catch {
+      await Promise.allSettled(unread.slice(0, 20).map((n) => whatsappApi.markNotificationRead(n.id)));
+    }
+  }, [appNotifications, user]);
 
   // Snooze modal state
   const [snoozingTask, setSnoozingTask] = useState<{ id: string; title: string } | null>(null);
@@ -1990,7 +2088,8 @@ export default function App() {
           onOpenNavDrawer={() => setIsNavDrawerOpen(true)}
           unreadCount={
             recurringBills.filter(b => b.nextDueDate <= new Date().toISOString().split('T')[0]).length +
-            pendingPayments.filter(p => !p.completed && p.dueDate <= new Date().toISOString().split('T')[0]).length
+            pendingPayments.filter(p => !p.completed && p.dueDate <= new Date().toISOString().split('T')[0]).length +
+            appNotifications.filter(n => !n.read).length
           }
         />
       )}
@@ -2323,6 +2422,16 @@ export default function App() {
                   userSettings={userSettings}
                   onUpdateUserSettings={handleUpdateSmartApiSettings}
                   onNavigateToTab={setActiveTab}
+                  notificationPermission={permission}
+                  onRequestNotificationPermission={requestPermission}
+                />} />
+
+                <Route path="/whatsapp" element={<WhatsAppAutomation
+                  user={user}
+                  userSettings={userSettings}
+                  onUpdateUserSettings={handleUpdateSmartApiSettings}
+                  permission={permission}
+                  onRequestPermission={requestPermission}
                 />} />
 
                 <Route path="/tasks" element={<TasksSection
@@ -2452,6 +2561,9 @@ export default function App() {
         onClose={() => setIsNotificationOpen(false)}
         recurringBills={recurringBills}
         pendingPayments={pendingPayments}
+        appNotifications={appNotifications}
+        onMarkNotificationRead={handleMarkNotificationRead}
+        onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         onPayBill={async (b) => {
           await handleAddTransaction({
             type: b.type || 'expense',

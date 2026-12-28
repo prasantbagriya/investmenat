@@ -14,3 +14,17 @@ services:
         sync: false
       - key: GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY
         sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://investstment.web.app,https://investstment.firebaseapp.com
+      - key: WHATSAPP_SESSION_DIR
+        value: /var/data/whatsapp-auth
+      - key: WHATSAPP_CONFIG_DIR
+        value: /var/data/whatsapp-config
+    # NOTE: Personal WhatsApp Web automation (Puppeteer/Chromium + LocalAuth) requires:
+    #   1. A paid instance with sufficient RAM (>= 1 GB recommended) and Chromium installed
+    #      (deploy with Dockerfile.whatsapp instead of the default static nginx Dockerfile).
+    #   2. A persistent disk mounted at /var/data so sessions survive redeploys/restarts.
+    # disk:
+    #   name: whatsapp-data
+    #   mountPath: /var/data
+    #   sizeGB: 2

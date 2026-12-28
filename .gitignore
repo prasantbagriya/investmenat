@@ -35,6 +35,9 @@ shopledger/
 .firebase/
 # Local scraped third-party corpus & raw PDFs (keep out of git)
 data/dipprofit_raw/
+# Local WhatsApp Web auth sessions & non-secret runtime configs (NEVER commit credentials!)
+data/whatsapp-auth/
+data/whatsapp-config/
 # Local MT5 pair tokens & generated quant bundle (keep out of git)
 mt5_multi_bridge/data/
 mt5_multi_bridge/quantBundle.mjs

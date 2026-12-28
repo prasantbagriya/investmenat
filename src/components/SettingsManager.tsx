@@ -9,6 +9,7 @@ import { UserSettings } from '../types';
 import InfoTooltip from './InfoTooltip';
 import GooglePicker from './GooglePicker';
 import BrokerManager from './BrokerManager';
+import WhatsAppNotificationPrefsCard from './WhatsAppNotificationPrefsCard';
 import toast from 'react-hot-toast';
 import { testGeminiApiKey, GEMINI_MODEL, getApiKey } from '../services/clientGemini';
 interface SettingsManagerProps {
@@ -16,6 +17,8 @@ interface SettingsManagerProps {
   userSettings: UserSettings | null;
   onUpdateUserSettings: (settings: Partial<UserSettings>) => Promise<void>;
   onNavigateToTab: (tab: string) => void;
+  notificationPermission?: NotificationPermission;
+  onRequestNotificationPermission?: () => Promise<boolean>;
 }
 
 type ServiceType = 'sheets' | 'contacts' | 'calendar' | 'drive' | 'gmail' | 'meet' | 'tasks' | 'chat' | 'forms' | 'classroom' | 'docs' | 'slides' | 'photos';
@@ -34,7 +37,9 @@ export default function SettingsManager({
   user,
   userSettings,
   onUpdateUserSettings,
-  onNavigateToTab
+  onNavigateToTab,
+  notificationPermission,
+  onRequestNotificationPermission
 }: SettingsManagerProps) {
   // Access token state
   const [token, setToken] = useState<string | null>(getAccessToken());
@@ -636,6 +641,20 @@ export default function SettingsManager({
             </div>
           ))}
         </div>
+      </div>
+
+      {/* WHATSAPP & PUSH NOTIFICATION PREFERENCES */}
+      <div className="mt-4">
+        <WhatsAppNotificationPrefsCard
+          prefs={userSettings?.whatsappNotifications}
+          onSave={async (next) => {
+            await onUpdateUserSettings({ whatsappNotifications: next });
+          }}
+          permission={notificationPermission}
+          onRequestPermission={onRequestNotificationPermission}
+          showTestButton
+          compact
+        />
       </div>
 
       {/* BROKER MANAGER INTEGRATION */}

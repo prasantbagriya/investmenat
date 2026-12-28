@@ -25,10 +25,24 @@ rules_version = '2';
 //       User settings, PIN hash, broker/API config, tax & research terminal state; owner-only.
 //       Fields: id (== userId), pin, darkMode, smartApi*, googleSpreadsheet*,
 //               investmentCashBalance, realizedPnL, binance*, taxGrossSalary,
-//               tax80cDeclarations, integrations, researchTerminal.
+//               tax80cDeclarations, integrations, researchTerminal, whatsappNotifications.
 //   - googleContacts/{userId}
 //       Cached Google Contacts; owner-only. Doc ID == request.auth.uid.
 //       Fields: userId (required, immutable once set, == userId), contacts (list <= 500), updatedAt.
+//   - whatsappAutomation/{userId}
+//       Owner-only non-secret WhatsApp automation config & reply rules (NO credentials/QR/keys).
+//       Doc ID == request.auth.uid.
+//       Fields: userId (required, immutable, == userId), enabled, replyDelaySec (0..60),
+//               cooldownSec (0..3600), ignoreGroups, ignoreOutgoing, maxRepliesPerMin (1..60),
+//               rules (list <= 50 of maps), updatedAt.
+//
+// Backend-Written Owner Collections (client create denied; owner reads/deletes):
+//   - notifications/{id}
+//       Unified owner-only Notification Center feed created exclusively by backend Admin SDK.
+//       Owner may read, update only read (bool) and readAt (optional date/timestamp), and delete.
+//   - whatsappLogs/{id}
+//       Sanitized WhatsApp activity logs created exclusively by backend Admin SDK.
+//       Owner may read and delete only (client create/update denied).
 //
 // Token-Keyed Collection:
 //   - fcmTokens/{tokenId}
@@ -144,6 +158,11 @@ service cloud.firestore {
         (data[field] is number && data[field] >= 0);
     }
 
+    function isValidOptionalNumberInRange(data, field, minVal, maxVal) {
+      return !(field in data) || data[field] == null ||
+        (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
     function isValidSerializedTimestamp(val) {
       return val is map &&
         val.keys().hasOnly(['type', 'seconds', 'nanoseconds']) &&
@@ -246,7 +265,7 @@ service cloud.firestore {
           'investmentCashBalance', 'realizedPnL',
           'binanceApiKey', 'binanceApiSecret', 'binanceIsActive',
           'taxGrossSalary', 'tax80cDeclarations',
-          'integrations', 'researchTerminal'
+          'integrations', 'researchTerminal', 'whatsappNotifications'
         ]) &&
         (!('id' in data) || (data.id is string && data.id == userId)) &&
         isValidOptionalString(data, 'pin', 128) &&
@@ -279,6 +298,21 @@ service cloud.firestore {
           isValidOptionalList(data.researchTerminal, 'tvChartSymbolsV3', 500) &&
           isValidOptionalString(data.researchTerminal, 'lastInstrumentKey', 200) &&
           isValidOptionalString(data.researchTerminal, 'lastInputKey', 200)
+        )) &&
+        (!('whatsappNotifications' in data) || data.whatsappNotifications == null || (
+          data.whatsappNotifications is map &&
+          data.whatsappNotifications.keys().hasOnly([
+            'enabled', 'connection', 'incomingMessage', 'autoReply',
+            'errors', 'sound', 'vibration', 'androidPush'
+          ]) &&
+          isValidOptionalBool(data.whatsappNotifications, 'enabled') &&
+          isValidOptionalBool(data.whatsappNotifications, 'connection') &&
+          isValidOptionalBool(data.whatsappNotifications, 'incomingMessage') &&
+          isValidOptionalBool(data.whatsappNotifications, 'autoReply') &&
+          isValidOptionalBool(data.whatsappNotifications, 'errors') &&
+          isValidOptionalBool(data.whatsappNotifications, 'sound') &&
+          isValidOptionalBool(data.whatsappNotifications, 'vibration') &&
+          isValidOptionalBool(data.whatsappNotifications, 'androidPush')
         ));
     }
 
@@ -292,6 +326,38 @@ service cloud.firestore {
           data.contacts is list &&
           data.contacts.size() <= 500 &&
           (data.contacts.size() == 0 || data.contacts[0] is map)
+        )) &&
+        isValidOptionalDateOrTimestamp(data, 'updatedAt');
+    }
+
+    function isValidNotificationUpdate(data, existing) {
+      return data.userId == existing.userId &&
+        data.diff(existing).affectedKeys().hasOnly(['read', 'readAt']) &&
+        ('read' in data) &&
+        data.read is bool &&
+        isValidOptionalDateOrTimestamp(data, 'readAt');
+    }
+
+    function isValidWhatsAppAutomation(data, userId) {
+      return hasReasonableKeyCount(data, 20) &&
+        hasOnlyAllowedFields(data, [
+          'userId', 'enabled', 'replyDelaySec', 'cooldownSec',
+          'ignoreGroups', 'ignoreOutgoing', 'maxRepliesPerMin',
+          'rules', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, ['userId']) &&
+        data.userId is string &&
+        data.userId == userId &&
+        isValidOptionalBool(data, 'enabled') &&
+        isValidOptionalNumberInRange(data, 'replyDelaySec', 0, 60) &&
+        isValidOptionalNumberInRange(data, 'cooldownSec', 0, 3600) &&
+        isValidOptionalBool(data, 'ignoreGroups') &&
+        isValidOptionalBool(data, 'ignoreOutgoing') &&
+        isValidOptionalNumberInRange(data, 'maxRepliesPerMin', 1, 60) &&
+        (!('rules' in data) || data.rules == null || (
+          data.rules is list &&
+          data.rules.size() <= 50 &&
+          (data.rules.size() == 0 || data.rules[0] is map)
         )) &&
         isValidOptionalDateOrTimestamp(data, 'updatedAt');
     }
@@ -917,6 +983,28 @@ service cloud.firestore {
       allow read: if isOwnerRead();
       allow create: if isValidOwnerCreate();
       allow update: if isValidOwnerUpdate();
+      allow delete: if isOwnerDelete();
+    }
+
+    // ─── Notification Center & WhatsApp Automation ─────────────────
+    match /notifications/{id} {
+      allow read: if isOwnerRead();
+      allow create: if false; // Written exclusively by trusted backend Admin SDK
+      allow update: if isOwnerRead() && isValidNotificationUpdate(request.resource.data, resource.data);
+      allow delete: if isOwnerDelete();
+    }
+
+    match /whatsappAutomation/{userId} {
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidWhatsAppAutomation(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+        isValidWhatsAppAutomation(request.resource.data, userId) &&
+        request.resource.data.userId == resource.data.userId;
+    }
+
+    match /whatsappLogs/{id} {
+      allow read: if isOwnerRead();
+      allow create, update: if false; // Written exclusively by trusted backend Admin SDK
       allow delete: if isOwnerDelete();
     }
 

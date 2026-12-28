@@ -185,15 +185,30 @@ export default function MarketView() {
     return tok.length > 10 ? { Authorization: `Bearer ${tok}` } : {};
   }, []);
 
+  const fetchUpstoxJson = useCallback(async (url: string, timeoutMs = 8000) => {
+    const res = await fetch(url, { headers: authHeaders, signal: AbortSignal.timeout(timeoutMs) });
+    if ((res.status === 401 || res.status === 403) && 'Authorization' in (authHeaders as Record<string, string>)) {
+      const retry = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+      return retry.ok ? retry.json() : null;
+    }
+    return res.ok ? res.json() : null;
+  }, [authHeaders]);
+
   const loadOptionChain = useCallback(async (key: string, exp: string) => {
     if (!key || !exp) return;
     setLoadingChain(true);
     setChainNote('');
     try {
-      const res = await fetch(
+      let res = await fetch(
         `${CF_PROXY}/api/upstox/option-chain?instrument_key=${encodeURIComponent(key)}&expiry_date=${encodeURIComponent(exp)}`,
         { headers: authHeaders, signal: AbortSignal.timeout(9000) }
       );
+      if ((res.status === 401 || res.status === 403) && 'Authorization' in (authHeaders as Record<string, string>)) {
+        res = await fetch(
+          `${CF_PROXY}/api/upstox/option-chain?instrument_key=${encodeURIComponent(key)}&expiry_date=${encodeURIComponent(exp)}`,
+          { signal: AbortSignal.timeout(9000) }
+        );
+      }
       const data = await res.json().catch(() => null);
       if (res.ok && Array.isArray(data?.data) && data.data.length > 0) {
         setOptionChainData(data.data);
@@ -292,13 +307,13 @@ export default function MarketView() {
       const isIndia = ins.group === 'india';
       const tasks: Promise<any>[] = [
         isIndia
-          ? fetch(`${CF_PROXY}/api/upstox/market-quote?instrument_key=${encodeURIComponent(ins.key)}`, { headers: authHeaders, signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+          ? fetchUpstoxJson(`${CF_PROXY}/api/upstox/market-quote?instrument_key=${encodeURIComponent(ins.key)}`, 8000).catch(() => null)
           : Promise.resolve(null),
         isIndia
-          ? fetch(`${CF_PROXY}/api/upstox/historical-data?instrument_key=${encodeURIComponent(ins.key)}&interval=1minute`, { headers: authHeaders, signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+          ? fetchUpstoxJson(`${CF_PROXY}/api/upstox/historical-data?instrument_key=${encodeURIComponent(ins.key)}&interval=1minute`, 8000).catch(() => null)
           : Promise.resolve(null),
         isIndia
-          ? fetch(`${CF_PROXY}/api/upstox/option-expiry?instrument_key=${encodeURIComponent(ins.key)}`, { headers: authHeaders, signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+          ? fetchUpstoxJson(`${CF_PROXY}/api/upstox/option-expiry?instrument_key=${encodeURIComponent(ins.key)}`, 8000).catch(() => null)
           : Promise.resolve(null),
         ins.yahoo
           ? fetch(`${CF_PROXY}/api/yahoo/history?symbol=${encodeURIComponent(ins.yahoo)}&tf=1D`, { signal: AbortSignal.timeout(9000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
@@ -342,17 +357,20 @@ export default function MarketView() {
       const firstKey = upJson?.data ? Object.keys(upJson.data)[0] : '';
       if (firstKey) {
         const q = upJson.data[firstKey];
-        const close = Number(q.ohlc?.close || q.last_price || 0);
+        const ltp = Number(q.last_price || 0);
+        const ohlcClose = Number(q.ohlc?.close || ltp);
+        const netChg = q.net_change != null ? Number(q.net_change) : (ltp - ohlcClose);
+        const prevClose = q.net_change != null ? (ltp - netChg) : ohlcClose;
         setQuoteData({
           instrument_token: q.instrument_token || ins.key,
           symbol: q.symbol || ins.label,
           name: ins.label,
-          last_price: Number(q.last_price || 0),
-          net_change: Number(q.net_change ?? (Number(q.last_price || 0) - close)),
+          last_price: ltp,
+          net_change: netChg,
           open: Number(q.ohlc?.open || 0),
           high: Number(q.ohlc?.high || 0),
           low: Number(q.ohlc?.low || 0),
-          close,
+          close: prevClose,
           volume: Number(q.volume || 0),
           currency: ins.currency,
           decimals: 2,

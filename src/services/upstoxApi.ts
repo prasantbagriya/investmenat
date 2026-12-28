@@ -256,6 +256,18 @@ export function toUpstoxInstrumentKey(symbol: string): string | null {
   return null;
 }
 
+async function getWithAnalyticsFallback(url: string, token: string) {
+  try {
+    return await get(url, token);
+  } catch (err: any) {
+    const msg = String(err?.message || '');
+    if (token && token.trim() && (msg.startsWith('401') || msg.startsWith('403'))) {
+      return await get(url, '');
+    }
+    throw err;
+  }
+}
+
 export async function fetchUpstoxQuoteData(symbol: string, token: string): Promise<{
   currentPrice: number;
   dayChangePercent: number;
@@ -267,10 +279,13 @@ export async function fetchUpstoxQuoteData(symbol: string, token: string): Promi
   volume?: number;
 } | null> {
   const instrumentKey = toUpstoxInstrumentKey(symbol);
-  if (!token || !instrumentKey) return null;
+  if (!instrumentKey) return null;
 
   try {
-    const res = await upstoxApi.getMarketQuote(instrumentKey, token);
+    const res = await getWithAnalyticsFallback(
+      `${BASE_URL}/market-quote?symbol=${encodeURIComponent(instrumentKey)}`,
+      token || ''
+    );
     const dataMap = res?.data;
     if (!dataMap) return null;
     const firstKey = Object.keys(dataMap)[0];
@@ -278,8 +293,9 @@ export async function fetchUpstoxQuoteData(symbol: string, token: string): Promi
     if (!q || q.last_price == null) return null;
 
     const lastPrice = Number(q.last_price);
-    const prevClose = Number(q.ohlc?.close || lastPrice);
-    const netChange = q.net_change != null ? Number(q.net_change) : (lastPrice - prevClose);
+    const ohlcClose = Number(q.ohlc?.close || lastPrice);
+    const netChange = q.net_change != null ? Number(q.net_change) : (lastPrice - ohlcClose);
+    const prevClose = q.net_change != null ? (lastPrice - netChange) : ohlcClose;
     const dayChangePercent = prevClose ? (netChange / prevClose) * 100 : 0;
 
     return {
@@ -297,13 +313,23 @@ export async function fetchUpstoxQuoteData(symbol: string, token: string): Promi
   }
 }
 
+function indianSessionBucket(tsSec: number, bucketSec: number): number {
+  const IST = 19800;
+  const ANCHOR = 555 * 60; // 09:15 IST
+  const local = tsSec + IST;
+  const day0 = Math.floor(local / 86400) * 86400;
+  const base = day0 + ANCHOR;
+  const a = local < base ? base - 86400 : base;
+  return a - IST + Math.floor((local - a) / bucketSec) * bucketSec;
+}
+
 export async function fetchUpstoxHistoricalBars(
   symbol: string,
   timeframe: string,
   token: string
 ): Promise<Array<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number }>> {
   const instrumentKey = toUpstoxInstrumentKey(symbol);
-  if (!token || !instrumentKey) return [];
+  if (!instrumentKey) return [];
 
   const tf = timeframe.trim();
   let interval = 'day';
@@ -311,23 +337,25 @@ export async function fetchUpstoxHistoricalBars(
   let bucketSec = 0;
 
   if (tf === '1m') { interval = '1minute'; daysBack = 5; }
-  else if (tf === '3m') { interval = '1minute'; daysBack = 5; bucketSec = 180; }
-  else if (tf === '5m') { interval = '1minute'; daysBack = 5; bucketSec = 300; }
-  else if (tf === '10m') { interval = '1minute'; daysBack = 5; bucketSec = 600; }
-  else if (tf === '15m') { interval = '1minute'; daysBack = 7; bucketSec = 900; }
-  else if (tf === '30m') { interval = '30minute'; daysBack = 30; }
-  else if (tf === '1h' || tf === '1H') { interval = '30minute'; daysBack = 60; bucketSec = 3600; }
+  else if (tf === '3m') { interval = '1minute'; daysBack = 7; bucketSec = 180; }
+  else if (tf === '5m') { interval = '1minute'; daysBack = 14; bucketSec = 300; }
+  else if (tf === '10m') { interval = '1minute'; daysBack = 14; bucketSec = 600; }
+  else if (tf === '15m') { interval = '1minute'; daysBack = 14; bucketSec = 900; }
+  else if (tf === '30m') { interval = '30minute'; daysBack = 60; }
+  else if (tf === '1h' || tf === '1H') { interval = '30minute'; daysBack = 90; bucketSec = 3600; }
   else if (tf === '1W' || tf === 'W') { interval = 'week'; daysBack = 1825; }
   else if (tf === '1M' || tf === 'M') { interval = 'month'; daysBack = 3650; }
 
   const toDate = new Date().toISOString().slice(0, 10);
   const fromDate = new Date(Date.now() - daysBack * 86400 * 1000).toISOString().slice(0, 10);
 
+  const histUrl = `${BASE_URL}/historical-data?instrument_key=${encodeURIComponent(instrumentKey)}&interval=${interval}&to_date=${toDate}&from_date=${fromDate}`;
   const reqs: Promise<any>[] = [
-    upstoxApi.getHistoricalData(instrumentKey, token, interval, toDate, fromDate).catch(() => null),
+    getWithAnalyticsFallback(histUrl, token || '').catch(() => null),
   ];
   if (interval === '1minute' || interval === '30minute') {
-    reqs.push(upstoxApi.getHistoricalData(instrumentKey, token, interval).catch(() => null));
+    const intraUrl = `${BASE_URL}/historical-data?instrument_key=${encodeURIComponent(instrumentKey)}&interval=${interval}`;
+    reqs.push(getWithAnalyticsFallback(intraUrl, token || '').catch(() => null));
   }
 
   const [histRes, intraRes] = await Promise.all(reqs);
@@ -359,7 +387,10 @@ export async function fetchUpstoxHistoricalBars(
 
   const aggregated: typeof combined = [];
   for (const c of deduped) {
-    const bt = Math.floor(c.timestamp / bucketSec) * bucketSec;
+    const dIst = new Date((c.timestamp + 19800) * 1000);
+    const minIst = dIst.getUTCHours() * 60 + dIst.getUTCMinutes();
+    if (minIst >= 930 && c.volume === 0 && c.open === c.high && c.high === c.low && c.low === c.close) continue;
+    const bt = indianSessionBucket(c.timestamp, bucketSec);
     const last = aggregated[aggregated.length - 1];
     if (!last || last.timestamp !== bt) {
       aggregated.push({ ...c, timestamp: bt });

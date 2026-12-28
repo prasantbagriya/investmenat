@@ -145,7 +145,7 @@ export const getAngelQuote = async (exchange: string, symbol: string, token: str
       }
     }
     
-    if (data.status && data.data) {
+    if (data?.status && data?.data) {
       const ltp = Number(data.data.ltp);
       const close = Number(data.data.close || ltp);
       const change = close ? ltp - close : 0;

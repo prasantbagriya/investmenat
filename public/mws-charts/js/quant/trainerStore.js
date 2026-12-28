@@ -129,6 +129,29 @@ export async function getHistoryMeta(symbol, tf) {
   }
 }
 
+export async function clearCachedBars(symbol, tf) {
+  if (!symbol || !tf) return;
+  try {
+    const db = await openDb();
+    const symTf = `${symbol}|${tf}`;
+    const existing = await getByIndex(db, 'bars', 'symTf', symTf);
+    if (existing.length) {
+      const CHUNK = 1500;
+      for (let i = 0; i < existing.length; i += CHUNK) {
+        const tx = db.transaction('bars', 'readwrite');
+        const st = tx.objectStore('bars');
+        for (let j = i; j < Math.min(existing.length, i + CHUNK); j++) {
+          st.delete(existing[j].id);
+        }
+        await txDone(tx);
+      }
+    }
+    const tx2 = db.transaction('history_meta', 'readwrite');
+    tx2.objectStore('history_meta').delete(symTf);
+    await txDone(tx2);
+  } catch { /* ignore */ }
+}
+
 export async function markHistoryExhausted(symbol, tf, exhaustBack = true) {
   if (!symbol || !tf) return;
   try {
@@ -220,6 +243,8 @@ export async function saveBars(symbol, tf, bars, maxSave = 0, opts = {}) {
       oldestT: Number.isFinite(prev?.oldestT) ? Math.min(prev.oldestT, minT) : (Number.isFinite(minT) ? minT : null),
       newestT: Number.isFinite(prev?.newestT) ? Math.max(prev.newestT, maxT) : (Number.isFinite(maxT) ? maxT : null),
       count,
+      src: opts.src || prev?.src || '',
+      aggVer: opts.aggVer ?? prev?.aggVer ?? 0,
       exhaustBack: opts.exhaustBack != null ? !!opts.exhaustBack : !!prev?.exhaustBack,
       lastSync: Date.now(),
     });

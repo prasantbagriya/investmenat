@@ -477,15 +477,16 @@ export async function loadMwsBars(
     }
   }
 
-  // 4. Upstox for NSE / BSE when connected
-  const upstoxToken = typeof localStorage !== 'undefined' ? localStorage.getItem('upstox_access_token') : null;
-  if (upstoxToken && (isNseBseSymbol(symbol) || toUpstoxInstrumentKey(symbol))) {
+  // 4. Upstox for NSE / BSE (user token first, automatically falls back to live Upstox Analytics proxy if empty/expired)
+  const upstoxToken = typeof localStorage !== 'undefined' ? (localStorage.getItem('upstox_access_token') || '') : '';
+  if (isNseBseSymbol(symbol) || toUpstoxInstrumentKey(symbol)) {
     try {
       const candles = await fetchUpstoxHistoricalBars(symbol, timeframe, upstoxToken);
       if (candles.length > 0) {
         let unsubscribe: (() => void) | null = null;
         if (onTick) {
           const poll = setInterval(async () => {
+            if (typeof document !== 'undefined' && document.hidden) return;
             try {
               const q = await fetchUpstoxQuoteData(symbol, upstoxToken);
               if (q && q.currentPrice > 0) {
@@ -506,7 +507,7 @@ export async function loadMwsBars(
           }, 3000);
           unsubscribe = () => clearInterval(poll);
         }
-        return { bars: candlesToMwsBars(candles), meta, unsubscribe, source: 'Upstox Live' };
+        return { bars: candlesToMwsBars(candles), meta, unsubscribe, source: upstoxToken ? 'Upstox Live' : 'Upstox Analytics Live' };
       }
     } catch {
       // fall through

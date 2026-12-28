@@ -730,10 +730,61 @@ const UPSTOX_ISIN_MAP = {
   HINDUNILVR: 'INE030A01027',
   ASIANPAINT: 'INE021A01026',
   TITAN: 'INE280A01028',
+  ULTRACEMCO: 'INE481G01011',
+  NESTLEIND: 'INE239A01024',
+  POWERGRID: 'INE752E01010',
+  NTPC: 'INE733E01010',
+  ONGC: 'INE213A01029',
+  JSWSTEEL: 'INE019A01038',
+  TATASTEEL: 'INE081A01020',
+  TECHM: 'INE669C01036',
+  HCLTECH: 'INE860A01027',
+  'M&M': 'INE101A01026',
   ZOMATO: 'INE758T01015',
+  ETERNAL: 'INE758T01015',
+  ADANIPORTS: 'INE742F01042',
+  COALINDIA: 'INE522F01014',
+  BAJAJFINSV: 'INE918I01026',
+  TRENT: 'INE849A01020',
+  BEL: 'INE263A01024',
+  HAL: 'INE066F01020',
+  INDUSINDBK: 'INE095A01012',
+  DRREDDY: 'INE089A01031',
+  CIPLA: 'INE059A01026',
+  EICHERMOT: 'INE066A01021',
+  HEROMOTOCO: 'INE158A01026',
+  GRASIM: 'INE047A01021',
+  DIVISLAB: 'INE361B01024',
+  APOLLOHOSP: 'INE437A01024',
   NIFTYBEES: 'INF204KB14I2',
   GOLDBEES: 'INF204KB17I5',
+  LIQUIDBEES: 'INF732E01037',
 };
+
+let _deadUpstoxToken = '';
+let _deadAngelToken = '';
+
+function getActiveUpstoxToken() {
+  const t = (localStorage.getItem('upstox_access_token') || '').trim();
+  return t && t !== _deadUpstoxToken ? t : '';
+}
+
+function getActiveAngelCreds() {
+  const jwt = (localStorage.getItem('angel_access_token') || '').trim();
+  const apiKey = (localStorage.getItem('angel_api_key') || '').trim();
+  if (!jwt || !apiKey || jwt === _deadAngelToken) return null;
+  return { jwt, apiKey };
+}
+
+function indianSessionBucket(tsSec, bucketSec) {
+  const IST = 19800;
+  const ANCHOR = 555 * 60; // 09:15 IST NSE/BSE open
+  const local = tsSec + IST;
+  const day0 = Math.floor(local / 86400) * 86400;
+  const base = day0 + ANCHOR;
+  const a = local < base ? base - 86400 : base;
+  return a - IST + Math.floor((local - a) / bucketSec) * bucketSec;
+}
 
 function toUpstoxKey(key) {
   const k = String(key || '').toUpperCase().trim();
@@ -751,7 +802,11 @@ function aggregateUpstoxBars(bars, bucketSec) {
   const out = [];
   let cur = null;
   for (const b of bars) {
-    const bt = Math.floor(b[0] / bucketSec) * bucketSec;
+    const dIst = new Date((b[0] + 19800) * 1000);
+    const minIst = dIst.getUTCHours() * 60 + dIst.getUTCMinutes();
+    // Skip flat zero-volume post-close auction placeholder bars (>= 15:30 IST)
+    if (minIst >= 930 && (b[5] || 0) === 0 && b[1] === b[2] && b[2] === b[3] && b[3] === b[4]) continue;
+    const bt = indianSessionBucket(b[0], bucketSec);
     if (!cur || bt !== cur[0]) {
       cur = [bt, b[1], b[2], b[3], b[4], b[5] || 0];
       out.push(cur);
@@ -765,49 +820,72 @@ function aggregateUpstoxBars(bars, bucketSec) {
   return out;
 }
 
+async function fetchUpstoxJsonWithFallback(directUrl, proxyUrl, token, timeoutMs = 8000) {
+  if (token) {
+    try {
+      const r = await fetch(directUrl, {
+        headers: { 'Api-Version': '2.0', Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (r.ok) return { data: await r.json(), usedProxy: false };
+      if (r.status === 401 || r.status === 403) _deadUpstoxToken = token;
+    } catch {
+      // fall back to Cloudflare Analytics proxy
+    }
+  }
+  try {
+    const r = await fetch(proxyUrl, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (r.ok) return { data: await r.json(), usedProxy: true };
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 async function fetchUpstoxBars(key, tf, opts = {}) {
-  const token = localStorage.getItem('upstox_access_token') || '';
+  const token = getActiveUpstoxToken();
   const uKey = toUpstoxKey(key);
   if (!uKey) return null;
-  const useProxy = !token;
 
   let interval = 'day';
-  let daysBack = 730;
+  let daysBack = 1825;
+  let maxWindowDays = 3650;
   let aggSec = 0;
-  if (tf === '1m') { interval = '1minute'; daysBack = 5; }
-  else if (tf === '3m') { interval = '1minute'; daysBack = 5; aggSec = 180; }
-  else if (tf === '5m') { interval = '1minute'; daysBack = 5; aggSec = 300; }
-  else if (tf === '10m') { interval = '1minute'; daysBack = 5; aggSec = 600; }
-  else if (tf === '15m') { interval = '1minute'; daysBack = 7; aggSec = 900; }
-  else if (tf === '30m') { interval = '30minute'; daysBack = 30; }
-  else if (tf === '1H' || tf === '1h') { interval = '30minute'; daysBack = 60; aggSec = 3600; }
-  else if (tf === '1W' || tf === 'W') { interval = 'week'; daysBack = 1825; }
-  else if (tf === '1M' || tf === 'M') { interval = 'month'; daysBack = 3650; }
+  if (tf === '1m') { interval = '1minute'; daysBack = 5; maxWindowDays = 28; }
+  else if (tf === '3m') { interval = '1minute'; daysBack = 7; maxWindowDays = 28; aggSec = 180; }
+  else if (tf === '5m') { interval = '1minute'; daysBack = 14; maxWindowDays = 28; aggSec = 300; }
+  else if (tf === '10m') { interval = '1minute'; daysBack = 14; maxWindowDays = 28; aggSec = 600; }
+  else if (tf === '15m') { interval = '1minute'; daysBack = 14; maxWindowDays = 28; aggSec = 900; }
+  else if (tf === '30m') { interval = '30minute'; daysBack = 60; maxWindowDays = 90; }
+  else if (tf === '1H' || tf === '1h') { interval = '30minute'; daysBack = 90; maxWindowDays = 90; aggSec = 3600; }
+  else if (tf === '1W' || tf === 'W') { interval = 'week'; daysBack = 1825; maxWindowDays = 3650; }
+  else if (tf === '1M' || tf === 'M') { interval = 'month'; daysBack = 3650; maxWindowDays = 3650; }
 
   const endMs = opts.endSec ? opts.endSec * 1000 : Date.now();
-  const startMs = opts.startSec ? opts.startSec * 1000 : (endMs - daysBack * 86400 * 1000);
+  let startMs = opts.startSec ? opts.startSec * 1000 : (endMs - daysBack * 86400 * 1000);
+  const maxSpanMs = maxWindowDays * 86400 * 1000;
+  if (endMs - startMs > maxSpanMs) startMs = endMs - maxSpanMs;
   const toDate = new Date(endMs).toISOString().slice(0, 10);
   const fromDate = new Date(startMs).toISOString().slice(0, 10);
-  const headers = useProxy
-    ? { Accept: 'application/json' }
-    : { 'Api-Version': '2.0', Authorization: `Bearer ${token}`, Accept: 'application/json' };
 
   try {
-    const histUrl = useProxy
-      ? `${CF_MARKET_PROXY}/api/upstox/historical-data?instrument_key=${encodeURIComponent(uKey)}&interval=${encodeURIComponent(interval)}&to_date=${toDate}&from_date=${fromDate}`
-      : `https://api.upstox.com/v2/historical-candle/${encodeURIComponent(uKey)}/${interval}/${toDate}/${fromDate}`;
-    const reqs = [fetch(histUrl, { headers, signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null)];
+    const histDirect = `https://api.upstox.com/v2/historical-candle/${encodeURIComponent(uKey)}/${interval}/${toDate}/${fromDate}`;
+    const histProxy = `${CF_MARKET_PROXY}/api/upstox/historical-data?instrument_key=${encodeURIComponent(uKey)}&interval=${encodeURIComponent(interval)}&to_date=${toDate}&from_date=${fromDate}`;
+    const reqs = [fetchUpstoxJsonWithFallback(histDirect, histProxy, token, 9000)];
     if (!opts.endSec && (interval === '1minute' || interval === '30minute')) {
-      const intraUrl = useProxy
-        ? `${CF_MARKET_PROXY}/api/upstox/historical-data?instrument_key=${encodeURIComponent(uKey)}&interval=${encodeURIComponent(interval)}`
-        : `https://api.upstox.com/v2/historical-candle/intraday/${encodeURIComponent(uKey)}/${interval}`;
-      reqs.push(fetch(intraUrl, { headers, signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+      const intraDirect = `https://api.upstox.com/v2/historical-candle/intraday/${encodeURIComponent(uKey)}/${interval}`;
+      const intraProxy = `${CF_MARKET_PROXY}/api/upstox/historical-data?instrument_key=${encodeURIComponent(uKey)}&interval=${encodeURIComponent(interval)}`;
+      reqs.push(fetchUpstoxJsonWithFallback(intraDirect, intraProxy, token, 9000));
     }
-    const [histData, intraData] = await Promise.all(reqs);
+    const [histRes, intraRes] = await Promise.all(reqs);
     const mapCandles = (arr) =>
       (arr || []).map((c) => [Math.floor(new Date(c[0]).getTime() / 1000), +c[1], +c[2], +c[3], +c[4], +(c[5] || 0)]);
 
-    const combined = [...mapCandles(histData?.data?.candles), ...mapCandles(intraData?.data?.candles)]
+    const combined = [...mapCandles(histRes?.data?.data?.candles), ...mapCandles(intraRes?.data?.data?.candles)]
+      .filter((b) => Number.isFinite(b[0]) && b[4] > 0)
       .sort((a, b) => a[0] - b[0]);
 
     // Deduplicate by timestamp
@@ -819,7 +897,15 @@ async function fetchUpstoxBars(key, tf, opts = {}) {
 
     const finalBars = aggSec ? aggregateUpstoxBars(deduped, aggSec) : deduped;
     if (finalBars.length > 0) {
-      return { bars: finalBars, source: useProxy ? 'Upstox Analytics Live' : 'Upstox Live', src: 'upstox', native: tf, aggregated: !!aggSec };
+      const usedProxy = !!(histRes?.usedProxy ?? intraRes?.usedProxy ?? !token);
+      return {
+        bars: finalBars,
+        source: usedProxy ? 'Upstox Analytics Live' : 'Upstox Live',
+        src: 'upstox',
+        native: tf,
+        aggregated: !!aggSec,
+        pageable: true,
+      };
     }
   } catch {
     // ignore and fall back
@@ -828,42 +914,39 @@ async function fetchUpstoxBars(key, tf, opts = {}) {
 }
 
 async function fetchUpstoxQuote(key) {
-  const token = localStorage.getItem('upstox_access_token') || '';
+  const token = getActiveUpstoxToken();
   const uKey = toUpstoxKey(key);
   if (!uKey) return null;
-  const useProxy = !token;
   try {
-    const qUrl = useProxy
-      ? `${CF_MARKET_PROXY}/api/upstox/market-quote?symbol=${encodeURIComponent(uKey)}`
-      : `https://api.upstox.com/v2/market-quote/quotes?instrument_key=${encodeURIComponent(uKey)}`;
-    const qHdr = useProxy
-      ? { Accept: 'application/json' }
-      : { 'Api-Version': '2.0', Authorization: `Bearer ${token}`, Accept: 'application/json' };
-    const r = await fetch(qUrl, { headers: qHdr, signal: AbortSignal.timeout(6000) });
-    if (!r.ok) return null;
-    const d = await r.json();
+    const directUrl = `https://api.upstox.com/v2/market-quote/quotes?instrument_key=${encodeURIComponent(uKey)}`;
+    const proxyUrl = `${CF_MARKET_PROXY}/api/upstox/market-quote?symbol=${encodeURIComponent(uKey)}`;
+    const res = await fetchUpstoxJsonWithFallback(directUrl, proxyUrl, token, 6000);
+    const d = res?.data;
     const firstKey = d?.data ? Object.keys(d.data)[0] : null;
     const q = firstKey ? d.data[firstKey] : null;
     if (!q || q.last_price == null) return null;
     const ohlc = q.ohlc || {};
-    const prev = ohlc.close || q.last_price;
-    const chg = q.net_change ?? (q.last_price - prev);
+    const ltp = Number(q.last_price);
+    const ohlcClose = Number(ohlc.close || ltp);
+    const chg = q.net_change != null ? Number(q.net_change) : (ltp - ohlcClose);
+    const prev = q.net_change != null ? (ltp - chg) : ohlcClose;
     const chgp = prev ? (chg / prev) * 100 : 0;
+    const nowSec = Math.floor(Date.now() / 1000);
     return {
-      ltp: q.last_price,
-      open: ohlc.open || q.last_price,
-      high: ohlc.high || q.last_price,
-      low: ohlc.low || q.last_price,
+      ltp,
+      open: Number(ohlc.open || ltp),
+      high: Number(ohlc.high || ltp),
+      low: Number(ohlc.low || ltp),
       close: prev,
       chg,
       chgp,
-      vol: q.volume || 0,
-      oi: q.oi || 0,
-      atp: q.average_price || q.last_price,
+      vol: Number(q.volume || 0),
+      oi: Number(q.oi || 0),
+      atp: Number(q.average_price || ltp),
       uc: q.upper_circuit_limit || null,
       lc: q.lower_circuit_limit || null,
-      t: Math.floor(Date.now() / 1000),
-      rx: Math.floor(Date.now() / 1000),
+      t: nowSec,
+      rx: nowSec,
       src: 'upstox',
     };
   } catch {
@@ -940,9 +1023,9 @@ async function toAngelInstrument(key) {
 }
 
 async function fetchAngelBars(key, tf, opts = {}) {
-  const jwt = localStorage.getItem('angel_access_token') || '';
-  const apiKey = localStorage.getItem('angel_api_key') || '';
-  if (!jwt || !apiKey) return null;
+  const creds = getActiveAngelCreds();
+  if (!creds) return null;
+  const { jwt, apiKey } = creds;
   const aIns = await toAngelInstrument(key);
   if (!aIns) return null;
 
@@ -963,10 +1046,10 @@ async function fetchAngelBars(key, tf, opts = {}) {
   const pad = (n) => String(n).padStart(2, '0');
   const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
-  for (const base of getMt5BridgeUrls()) {
+  for (const base of getMarketQuoteBases()) {
     try {
       const ctrl = new AbortController();
-      const tm = setTimeout(() => ctrl.abort(), 5000);
+      const tm = setTimeout(() => ctrl.abort(), base === CF_MARKET_PROXY ? 6500 : 2500);
       const r = await fetch(`${base}/api/angel/historical`, {
         method: 'POST',
         signal: ctrl.signal,
@@ -985,8 +1068,13 @@ async function fetchAngelBars(key, tf, opts = {}) {
         }),
       });
       clearTimeout(tm);
+      if (r.status === 401) { _deadAngelToken = jwt; return null; }
       if (!r.ok) continue;
       const d = await r.json();
+      if (d?.errorcode && ['AG8001', 'AG8002', 'AG8003', 'AB1010'].includes(String(d.errorcode))) {
+        _deadAngelToken = jwt;
+        return null;
+      }
       if (d?.status && Array.isArray(d.data) && d.data.length > 0) {
         const bars = d.data.map((c) => [Math.floor(new Date(c[0]).getTime() / 1000), +c[1], +c[2], +c[3], +c[4], +(c[5] || 0)]);
         return { bars, source: 'Angel One Live', src: 'angel', native: tf, aggregated: false };
@@ -995,57 +1083,20 @@ async function fetchAngelBars(key, tf, opts = {}) {
       // try next
     }
   }
-  // Direct browser CORS fallback to Angel SmartAPI (works on Firebase Hosting without localhost:3000)
-  try {
-    const ctrl = new AbortController();
-    const tm = setTimeout(() => ctrl.abort(), 6000);
-    const r = await fetch('https://apiconnect.angelbroking.com/rest/secure/angelbroking/historical/v1/getCandleData', {
-      method: 'POST',
-      signal: ctrl.signal,
-      headers: {
-        Authorization: `Bearer ${jwt}`,
-        'X-PrivateKey': apiKey,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'X-UserType': 'USER',
-        'X-SourceID': 'WEB',
-        'X-ClientLocalIP': '127.0.0.1',
-        'X-ClientPublicIP': '127.0.0.1',
-        'X-MACAddress': '00-00-00-00-00-00',
-      },
-      body: JSON.stringify({
-        exchange: aIns.exchange,
-        symboltoken: aIns.token,
-        interval,
-        fromdate: fmt(fromDate),
-        todate: fmt(toDate),
-      }),
-    });
-    clearTimeout(tm);
-    if (r.ok) {
-      const d = await r.json();
-      if (d?.status && Array.isArray(d.data) && d.data.length > 0) {
-        const bars = d.data.map((c) => [Math.floor(new Date(c[0]).getTime() / 1000), +c[1], +c[2], +c[3], +c[4], +(c[5] || 0)]);
-        return { bars, source: 'Angel One Live', src: 'angel', native: tf, aggregated: false };
-      }
-    }
-  } catch {
-    // ignore
-  }
   return null;
 }
 
 async function fetchAngelQuote(key) {
-  const jwt = localStorage.getItem('angel_access_token') || '';
-  const apiKey = localStorage.getItem('angel_api_key') || '';
-  if (!jwt || !apiKey) return null;
+  const creds = getActiveAngelCreds();
+  if (!creds) return null;
+  const { jwt, apiKey } = creds;
   const aIns = await toAngelInstrument(key);
   if (!aIns) return null;
 
-  for (const base of getMt5BridgeUrls()) {
+  for (const base of getMarketQuoteBases()) {
     try {
       const ctrl = new AbortController();
-      const tm = setTimeout(() => ctrl.abort(), 2500);
+      const tm = setTimeout(() => ctrl.abort(), base === CF_MARKET_PROXY ? 4000 : 2000);
       const r = await fetch(`${base}/api/angel/quote`, {
         method: 'POST',
         signal: ctrl.signal,
@@ -1062,8 +1113,13 @@ async function fetchAngelQuote(key) {
         }),
       });
       clearTimeout(tm);
+      if (r.status === 401) { _deadAngelToken = jwt; return null; }
       if (!r.ok) continue;
       const d = await r.json();
+      if (d?.errorcode && ['AG8001', 'AG8002', 'AG8003', 'AB1010'].includes(String(d.errorcode))) {
+        _deadAngelToken = jwt;
+        return null;
+      }
       const q = d?.data;
       if (!q || q.ltp == null) continue;
       const ltp = Number(q.ltp);
@@ -1087,57 +1143,6 @@ async function fetchAngelQuote(key) {
     } catch {
       // try next
     }
-  }
-  // Direct browser CORS fallback to Angel SmartAPI (works on Firebase Hosting without localhost:3000)
-  try {
-    const ctrl = new AbortController();
-    const tm = setTimeout(() => ctrl.abort(), 3500);
-    const r = await fetch('https://apiconnect.angelbroking.com/rest/secure/angelbroking/market/v1/quote/', {
-      method: 'POST',
-      signal: ctrl.signal,
-      headers: {
-        Authorization: `Bearer ${jwt}`,
-        'X-PrivateKey': apiKey,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'X-UserType': 'USER',
-        'X-SourceID': 'WEB',
-        'X-ClientLocalIP': '127.0.0.1',
-        'X-ClientPublicIP': '127.0.0.1',
-        'X-MACAddress': '00-00-00-00-00-00',
-      },
-      body: JSON.stringify({
-        mode: 'FULL',
-        exchangeTokens: { [aIns.exchange]: [aIns.token] },
-      }),
-    });
-    clearTimeout(tm);
-    if (r.ok) {
-      const d = await r.json();
-      const q = d?.data?.fetched?.[0] || d?.data;
-      if (q && q.ltp != null) {
-        const ltp = Number(q.ltp);
-        const prev = Number(q.close || ltp);
-        const chg = prev ? ltp - prev : 0;
-        const chgp = prev ? (chg / prev) * 100 : 0;
-        const nowSec = Math.floor(Date.now() / 1000);
-        return {
-          ltp,
-          open: Number(q.open || ltp),
-          high: Number(q.high || ltp),
-          low: Number(q.low || ltp),
-          close: prev,
-          chg,
-          chgp,
-          vol: Number(q.tradeVolume || 0),
-          t: nowSec,
-          rx: nowSec,
-          src: 'angel',
-        };
-      }
-    }
-  } catch {
-    // ignore
   }
   return null;
 }
@@ -1372,7 +1377,15 @@ async function fetchLiveBars(key, tf, opts = {}) {
       if (r.ok) {
         const j = await r.json();
         if (Array.isArray(j?.bars) && j.bars.length > 0) {
-          const bars = j.bars.map((b) => [b.timestamp > 1e12 ? Math.floor(b.timestamp / 1000) : b.timestamp, b.open, b.high, b.low, b.close, b.volume || 0]);
+          const isIndian = ['NSE', 'BSE', 'NFO', 'BFO', 'MCX', 'CDS'].includes(ins.exch);
+          let bars = j.bars.map((b) => [b.timestamp > 1e12 ? Math.floor(b.timestamp / 1000) : b.timestamp, b.open, b.high, b.low, b.close, b.volume || 0]);
+          if (isIndian && !['1D', 'D', '1W', 'W', '1M', 'M'].includes(tf)) {
+            bars = bars.filter((b) => {
+              const dIst = new Date((b[0] + 19800) * 1000);
+              const minIst = dIst.getUTCHours() * 60 + dIst.getUTCMinutes();
+              return !(minIst >= 930 && b[5] === 0 && b[1] === b[2] && b[2] === b[3] && b[3] === b[4]);
+            });
+          }
           const olderFound = endSec == null ? true : bars.some((b) => b[0] < endSec);
           return {
             bars: endSec != null ? bars.filter((b) => b[0] <= endSec && (startSec == null || b[0] >= startSec)) : bars,
@@ -1474,13 +1487,10 @@ async function fetchLiveBars(key, tf, opts = {}) {
 async function fetchLiveQuotes(keysCsv) {
   const keys = String(keysCsv || '').split(',').map((s) => s.trim()).filter(Boolean);
   const quotes = {};
-  const hasIndianBroker = !!(localStorage.getItem('angel_access_token') || localStorage.getItem('upstox_access_token'));
-  if (!hasIndianBroker) {
-    const indianKeys = keys.filter((k) => ['NSE', 'BSE', 'NFO', 'BFO', 'MCX', 'CDS'].includes(findInstrument(k).exch));
-    if (indianKeys.length > 0) {
-      const tvMap = await fetchTradingViewIndiaQuotes(indianKeys);
-      Object.assign(quotes, tvMap);
-    }
+  // Prefer official live Upstox Analytics quotes for mapped Indian symbols; use TradingView India Scanner only for unmapped symbols
+  const unmappedIndian = keys.filter((k) => ['NSE', 'BSE', 'NFO', 'BFO', 'MCX', 'CDS'].includes(findInstrument(k).exch) && !toUpstoxKey(k));
+  if (unmappedIndian.length > 0) {
+    Object.assign(quotes, await fetchTradingViewIndiaQuotes(unmappedIndian));
   }
   const mudrexKeys = keys.filter((k) => findInstrument(k).exch === 'MUDREX');
   if (mudrexKeys.length > 0) {
@@ -1716,9 +1726,41 @@ async function handleLocalApi(rawPath, opts = {}) {
       );
     });
 
-    // If user typed a query, also query local Yahoo Search bridge for global stocks/indices
+    // If user typed a query, also query Cloudflare stock-search / local Yahoo Search bridge
     if (query.length >= 2) {
-      for (const base of getMt5BridgeUrls()) {
+      try {
+        const cfRes = await fetch(`${CF_MARKET_PROXY}/api/stock-search?q=${encodeURIComponent(query)}`, { signal: AbortSignal.timeout(3500) });
+        if (cfRes.ok) {
+          const cfRows = await cfRes.json();
+          if (Array.isArray(cfRows)) {
+            for (const yr of cfRows) {
+              const ex = String(yr.rawSymbol || '').endsWith('.BO') ? 'BSE'
+                : String(yr.rawSymbol || '').endsWith('.NS') ? 'NSE'
+                  : (yr.exch || 'NSE');
+              const item = {
+                key: `${ex}:${yr.symbol}`,
+                symbol: yr.symbol,
+                display: yr.symbol,
+                name: yr.name || yr.symbol,
+                exch: ex,
+                type: 'EQ',
+                tick: 0.05,
+                lot: 1,
+                yahoo: yr.rawSymbol,
+              };
+              if (exchFilter && item.exch !== exchFilter) continue;
+              if (typeFilter && item.type !== typeFilter) continue;
+              if (!seen.has(item.key)) {
+                seen.add(item.key);
+                matches.push(item);
+              }
+            }
+          }
+        }
+      } catch {
+        // ignore and try local bridge
+      }
+      for (const base of (shouldProbeLocalBridge() ? getMt5BridgeUrls() : [])) {
         try {
           const ctrl = new AbortController();
           const t = setTimeout(() => ctrl.abort(), 1200);
@@ -1959,14 +2001,15 @@ class Live extends Emitter {
         if (busy || document.hidden) return;
         busy = true;
         try {
-          const angelJwt = localStorage.getItem('angel_access_token') || '';
-          const angelKey = localStorage.getItem('angel_api_key') || '';
           let q = null;
-          if (angelJwt && angelKey) {
+          // Sequential fallback: Angel (if live) -> Upstox (user token or Analytics proxy) -> Yahoo/TV scanner
+          if (getActiveAngelCreds()) {
             q = await fetchAngelQuote(k);
-          } else if (toUpstoxKey(k) && (localStorage.getItem('upstox_access_token') || tickCount % 2 === 0)) {
+          }
+          if (!q && toUpstoxKey(k)) {
             q = await fetchUpstoxQuote(k);
-          } else if (!toUpstoxKey(k) && tickCount % 2 === 0) {
+          }
+          if (!q && tickCount % 2 === 0) {
             q = await fetchYahooQuote(k);
           }
           tickCount++;

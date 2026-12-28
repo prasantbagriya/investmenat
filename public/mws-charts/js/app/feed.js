@@ -2,7 +2,7 @@
 // lazy loading of older history; seconds bars: Binance 1-second klines, else recorded live ticks + live ticks.
 import { get, live, logLine } from './api.js';
 import { Emitter } from '../core/util.js';
-import { loadCachedBars, saveBars, markHistoryExhausted } from '../quant/trainerStore.js';
+import { loadCachedBars, saveBars, clearCachedBars, markHistoryExhausted } from '../quant/trainerStore.js';
 
 export const TF_LIST = ['1s', '5s', '10s', '15s', '30s', '45s', '1m', '2m', '3m', '5m', '10m', '15m', '20m', '30m', '45m', '1H', '2H', '3H', '4H', '6H', '8H', '12H', '1D', '2D', '3D', '1W', '2W', '3W', '1M', '3M', '6M', '12M'];
 const UNIT = { s: 1, m: 60, H: 3600, D: 86400, W: 604800, M: 2592000 };
@@ -80,15 +80,21 @@ export class Feed extends Emitter {
       }
       if (this.key !== instrument.key || this.tf !== tf) return; // superseded
 
-      const merged = mergeBarRows(cachedRows, r.bars || []);
+      const isIndianExch = ['NSE', 'BSE', 'NFO', 'BFO', 'MCX', 'CDS'].includes(instrument.exch);
+      const AGG_VER = 2; // 09:15 IST-anchored NSE/BSE aggregation
+      const srcChanged = !!(cachedMeta?.src && r.src && cachedMeta.src !== r.src);
+      const aggStale = isIndianExch && ['3m', '5m', '10m', '15m', '30m', '1H', '2H', '3H', '4H'].includes(tf) && (cachedMeta?.aggVer || 0) < AGG_VER;
+      const replaceCache = (r.bars?.length > 0) && (srcChanged || aggStale || (cachedRows.length > 0 && !cachedMeta?.src && isIndianExch && r.src === 'upstox'));
+      const merged = replaceCache ? mergeBarRows([], r.bars || []) : mergeBarRows(cachedRows, r.bars || []);
       this.bars = toArrays(merged);
       this.tzoff = r.tz_offset || 0;
       this.info = { source: r.source, src: r.src, native: r.native, aggregated: r.aggregated && !recorded, from: r.from, recordedSince: r.recorded_since ?? null, note: recorded ? r.source : null, pageable: r.pageable !== false };
-      if (cachedMeta?.exhaustBack && r.src !== 'binance' && r.src !== 'mudrex') this.noMore = true;
+      if (!replaceCache && cachedMeta?.exhaustBack && r.src !== 'binance' && r.src !== 'mudrex') this.noMore = true;
 
       // 3. Persist merged FULL history immutably into IndexedDB (no 300-bar cap!)
       if (merged.length > 0 && !recorded) {
-        saveBars(this.key, tf, merged, 0).catch(() => {});
+        if (replaceCache) await clearCachedBars(this.key, tf);
+        saveBars(this.key, tf, merged, 0, { src: r.src || '', aggVer: isIndianExch ? AGG_VER : 0 }).catch(() => {});
         this.historyStatus = `Saved ${merged.length.toLocaleString()} bars`;
         this.emit('historyStatus', this.historyStatus);
       }
@@ -161,7 +167,7 @@ export class Feed extends Emitter {
         for (const k of Object.keys(this.bars)) this.bars[k] = o[k].concat(this.bars[k]);
         this.fails = 0;
         // Persist newly fetched older bars immutably in IndexedDB!
-        saveBars(key, tf, mergedOlder, 0).catch(() => {});
+        saveBars(key, tf, mergedOlder, 0, { src: this.info?.src || '', aggVer: 2 }).catch(() => {});
         this.emit('data', this.bars, false, mergedOlder.length);
         return mergedOlder.length;
       }
@@ -211,7 +217,8 @@ export class Feed extends Emitter {
 
   onTick(t, initial = false) {
     if (t.key && t.key !== this.key) return;                  // never apply another instrument's tick
-    if (t.src && this.info?.src && t.src !== this.info.src) return;   // forex: never mix sources (MT5 / OANDA / Yahoo) in one chart
+    // Forex: strictly prevent mixing MT5 / OANDA / Yahoo feeds; Indian equities allow live broker/proxy ticks over fallback history
+    if ((this.ins.exch === 'MT5' || this.ins.exch === 'FX') && t.src && this.info?.src && t.src !== this.info.src) return;
     this.lastTick = t; this.emit('tick', t);
     if (!this.bars || t.ltp == null || !t.t) return;
     // Only build bars from ticks that are fresh (exchange time close to receive time) and inside the trading

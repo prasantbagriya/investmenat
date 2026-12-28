@@ -4,7 +4,7 @@
 // Local Demo (demoEngine.js), 24x7 Cloudflare Worker (quantEngine.js / worker.js),
 // and Multi-Account MT5 Hub (autoExec.mjs via quantBundle.mjs).
 
-export const ALIGNED_ENGINE_VERSION = 'QUANT_FULL_V35_ALIGNED';
+export const ALIGNED_ENGINE_VERSION = 'QUANT_FULL_V36_ALIGNED';
 
 export const ALIGNED_DEFAULTS = Object.freeze({
   strictChartAi: true,
@@ -14,10 +14,14 @@ export const ALIGNED_DEFAULTS = Object.freeze({
   maxCostPctOfRisk: 18,
   maxCostPct5m: 12,
   minAdxArm: 20,
-  minAdxLive: 22,
+  minAdxLive: 25,
   maxChaseRiskFrac: 0.35,
   maxChaseAtrMult: 0.5,
   minSlAtrMult: 1.15,
+  maxSlAtrMult: 2.8,
+  maxSlAtrMultFast: 2.5,
+  maxRsiBuyLive: 67,
+  minRsiSellLive: 33,
   maxOpenPerSymbol: 1,
   reentryCooldownMin: 60,
   dailyLossCapPct: 1.0,
@@ -148,6 +152,9 @@ export function checkMtfAlignment({ side, curReport = null, htfReport = null, se
   } else if (htfReport.pa?.bias === 'neutral' && htfReport.emaRsi?.bias !== sideBias) {
     conflicts.push(`HTF NEUTRAL (not aligned with ${side})`);
   }
+  if (htfReport?.available && htfReport.emaRsi?.bias && htfReport.emaRsi.bias !== 'neutral' && htfReport.emaRsi.bias !== sideBias) {
+    conflicts.push(`HTF EMA+RSI ${htfReport.emaRsi.label} opposes ${side}`);
+  }
   if (curReport?.matchStatus === 'CONFLICT') {
     conflicts.push(`PA (${curReport.pa.label}) vs EMA+RSI (${curReport.emaRsi.label}) conflict`);
   }
@@ -172,13 +179,17 @@ export function checkMtfAlignment({ side, curReport = null, htfReport = null, se
 }
 
 /**
- * Rejects low-quality / contradictory setups identified from live D1 trade post-mortems:
+ * Rejects low-quality / contradictory / exhausted setups identified from live D1 trade post-mortems (V34+V35):
  * - "Range Chop (Wait Expansion)" / "No-Trade (Wait for Confirmation)" labels
- * - Low ADX chop (<20 ARM, <22 LIVE)
- * - Opposing entry candle (e.g. SHORT on Bullish Close)
- * - Opposing regular RSI divergence
- * - Opposing CONFIRMED/RETEST chart pattern (e.g. SHORT into Double Bottom RETEST)
- * - Tight stop loss (<1.15x ATR)
+ * - Low ADX chop (<20 ARM, <25 LIVE)
+ * - Opposing entry candle or Doji/Indecision candle on LIVE
+ * - Fading / opposing MACD momentum on LIVE (both V35 losses had COUNTER_MACD)
+ * - RSI overextension chase (>=67 LONG / <=33 SHORT on LIVE — fixes USDJPY RSI 70 top buy)
+ * - Opposing regular RSI divergence or opposing CONFIRMED/RETEST chart pattern
+ * - Exhausted aligned pattern target (<0.5R room left — fixes USDJPY double bottom target already hit)
+ * - Opposing latest liquidity sweep on 5m/15m LIVE (fixes USDJPY BSL Sweep x2 LONG trap)
+ * - Off-Killzone 5m Forex LIVE (fixes EURUSD 5m Off-KZ dead-hour bleed)
+ * - Tight stop loss (<1.15x ATR) OR oversized wide stop loss (>2.5x ATR on 5m/15m, >2.8x ATR on 1H+ — fixes EURUSD 4.37x & GBPUSD 5.25x!)
  */
 export function checkSetupQuality({
   side = 'LONG',
@@ -187,19 +198,50 @@ export function checkSetupQuality({
   candleOpposes = false,
   smcDetail = null,
   slAtrMult = null,
+  macdMomentum = '',
+  rsi14 = null,
+  entry = null,
+  sl = null,
+  tf = '1H',
+  group = '',
   mode = 'LIVE',
 } = {}) {
   const isLong = String(side || 'LONG').toUpperCase() === 'LONG';
+  const isLive = mode === 'LIVE';
   const tt = String(tradeType || '');
+  const tfStr = String(tf || '1H');
+  const isFastTf = ['1m', '3m', '5m', '10m', '15m'].includes(tfStr);
+  const isFast5m = ['1m', '3m', '5m'].includes(tfStr);
+  const isFx = String(group || '').toLowerCase() === 'forex';
+
   if (/no-trade|range chop|wait expansion|wait for confirmation/i.test(tt)) {
     return { ok: false, reason: `Setup paused by regime label: ${tt}` };
   }
-  const adxFloor = mode === 'LIVE' ? ALIGNED_DEFAULTS.minAdxLive : ALIGNED_DEFAULTS.minAdxArm;
+  const adxFloor = isLive ? ALIGNED_DEFAULTS.minAdxLive : ALIGNED_DEFAULTS.minAdxArm;
   if (Number.isFinite(adx) && adx !== null && adx < adxFloor) {
     return { ok: false, reason: `Chop filter: ADX ${Number(adx).toFixed(1)} < ${adxFloor} (${mode})` };
   }
   if (candleOpposes) {
     return { ok: false, reason: `Opposing entry candle (${smcDetail?.candle || 'counter-trend'})` };
+  }
+  if (isLive && smcDetail?.candle && /doji|indecision/i.test(String(smcDetail.candle))) {
+    return { ok: false, reason: `Indecision candle (${smcDetail.candle}) — wait for directional close` };
+  }
+  if (isLive && macdMomentum) {
+    const mm = String(macdMomentum).toLowerCase();
+    const macdBad = (isLong && (mm.includes('fading') || mm.includes('bear')))
+      || (!isLong && (mm.includes('fading') || mm.includes('bull')));
+    if (macdBad) {
+      return { ok: false, reason: `MACD momentum not aligned (${mm.replace('_', ' ')})` };
+    }
+  }
+  if (isLive && Number.isFinite(rsi14) && rsi14 !== null) {
+    if (isLong && rsi14 >= ALIGNED_DEFAULTS.maxRsiBuyLive) {
+      return { ok: false, reason: `RSI chase blocked: ${Number(rsi14).toFixed(0)} >= ${ALIGNED_DEFAULTS.maxRsiBuyLive} (LONG)` };
+    }
+    if (!isLong && rsi14 <= ALIGNED_DEFAULTS.minRsiSellLive) {
+      return { ok: false, reason: `RSI chase blocked: ${Number(rsi14).toFixed(0)} <= ${ALIGNED_DEFAULTS.minRsiSellLive} (SHORT)` };
+    }
   }
   if (smcDetail) {
     const rDiv = String(smcDetail.rsiDiv || '').toLowerCase();
@@ -217,9 +259,41 @@ export function checkSetupQuality({
     ) {
       return { ok: false, reason: `Opposing ${pState} pattern: ${smcDetail.pattern || pBias}` };
     }
+    // Exhausted aligned pattern target (<0.5R room left relative to SL)
+    if (
+      isLive &&
+      (pState === 'CONFIRMED' || pState === 'RETEST') &&
+      ((isLong && pBias === 'bull') || (!isLong && pBias === 'bear')) &&
+      Number.isFinite(Number(smcDetail.patternTarget)) &&
+      Number.isFinite(Number(entry)) && Number(entry) > 0 &&
+      Number.isFinite(Number(sl)) && Number(sl) > 0
+    ) {
+      const riskDist = Math.abs(Number(entry) - Number(sl));
+      const room = isLong ? (Number(smcDetail.patternTarget) - Number(entry)) : (Number(entry) - Number(smcDetail.patternTarget));
+      if (riskDist > 0 && room < riskDist * 0.5) {
+        return { ok: false, reason: `Pattern target exhausted (${smcDetail.pattern}: ${(room / riskDist).toFixed(2)}R left < 0.5R)` };
+      }
+    }
+    // Off-Killzone guard on 5m Forex scalps
+    if (isLive && isFast5m && isFx && String(smcDetail.killzone || '') === 'Off-KZ') {
+      return { ok: false, reason: `5m FX paused outside Killzone (Off-KZ)` };
+    }
+    // Opposing fresh liquidity sweep exhaustion on 5m/15m LIVE
+    if (isLive && isFastTf && smcDetail.latestSweep) {
+      const ls = String(smcDetail.latestSweep).toUpperCase();
+      if ((isLong && ls.includes('BSL')) || (!isLong && ls.includes('SSL'))) {
+        return { ok: false, reason: `Opposing liquidity sweep (${smcDetail.latestSweep}) — exhaustion trap` };
+      }
+    }
   }
-  if (Number.isFinite(slAtrMult) && slAtrMult !== null && slAtrMult > 0 && slAtrMult < ALIGNED_DEFAULTS.minSlAtrMult) {
-    return { ok: false, reason: `SL too tight (${Number(slAtrMult).toFixed(2)}x ATR < ${ALIGNED_DEFAULTS.minSlAtrMult}x)` };
+  if (Number.isFinite(slAtrMult) && slAtrMult !== null && slAtrMult > 0) {
+    if (slAtrMult < ALIGNED_DEFAULTS.minSlAtrMult) {
+      return { ok: false, reason: `SL too tight (${Number(slAtrMult).toFixed(2)}x ATR < ${ALIGNED_DEFAULTS.minSlAtrMult}x)` };
+    }
+    const maxSl = isFastTf ? ALIGNED_DEFAULTS.maxSlAtrMultFast : ALIGNED_DEFAULTS.maxSlAtrMult;
+    if (slAtrMult > maxSl) {
+      return { ok: false, reason: `SL too wide (${Number(slAtrMult).toFixed(2)}x ATR > ${maxSl}x cap for ${tfStr})` };
+    }
   }
   return { ok: true };
 }
@@ -535,6 +609,7 @@ export function evaluateTpExtension({
  */
 export function checkLiveExecutionGate({
   score,
+  side = '',
   checklistPassed,
   convictionGrade,
   newsRisk = 'LOW',
@@ -546,6 +621,11 @@ export function checkLiveExecutionGate({
   candleOpposes = false,
   smcDetail = null,
   slAtrMult = null,
+  macdMomentum = '',
+  rsi14 = null,
+  entry = null,
+  sl = null,
+  group = '',
   settings = {},
 }) {
   const th = getAlignedThresholds(settings, tf);
@@ -554,6 +634,7 @@ export function checkLiveExecutionGate({
   const cg = String(convictionGrade || '').toUpperCase();
   const nr = String(newsRisk || 'LOW').toUpperCase();
   const cost = Number(costPctOfRisk) || 0;
+  const effSide = side ? String(side).toUpperCase() : (sc >= 50 ? 'LONG' : 'SHORT');
 
   if (nr !== 'LOW') {
     return { ok: false, reason: `LIVE requires LOW news risk (got ${nr})` };
@@ -561,7 +642,10 @@ export function checkLiveExecutionGate({
   if (cost > th.maxCostPctForTf) {
     return { ok: false, reason: `Cost drag ${cost.toFixed(1)}% > ${th.maxCostPctForTf}% cap (${tf})` };
   }
-  const qual = checkSetupQuality({ side: sc >= 50 ? 'LONG' : 'SHORT', tradeType, adx, candleOpposes, smcDetail, slAtrMult, mode: 'LIVE' });
+  const qual = checkSetupQuality({
+    side: effSide, tradeType, adx, candleOpposes, smcDetail, slAtrMult,
+    macdMomentum, rsi14, entry, sl, tf, group, mode: 'LIVE',
+  });
   if (!qual.ok) return qual;
   if (th.strictChartAi) {
     if (!Number.isFinite(sc) || !(sc >= th.minScoreBuy || sc <= th.maxScoreSell)) {

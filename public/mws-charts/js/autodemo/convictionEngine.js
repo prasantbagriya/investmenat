@@ -20,6 +20,8 @@ export function evaluateConviction({
   hasFvg = false,
   emaAligned = false,
   macdAligned = false,
+  macdFading = false,
+  slTooWide = false,
   candleOpposes = false,
   rsiExtreme = false,
   rsiDivOpposes = false,
@@ -97,6 +99,8 @@ export function evaluateConviction({
     return { ...base, summary: `Wait: Chop market (ADX ${Math.round(adx)} < 20)` };
   }
   if (candleOpposes) return { ...base, summary: 'Wait: Opposing candle trigger' };
+  if (macdFading) return { ...base, summary: 'Wait: MACD fading/opposing' };
+  if (slTooWide) return { ...base, summary: 'Wait: Stop loss too wide vs ATR' };
   if (patternOpposes) return { ...base, summary: 'Wait: Opposing confirmed/retest pattern' };
   if (rsiDivOpposes) return { ...base, summary: 'Wait: Opposing regular RSI divergence' };
   if (rsiExtreme) return { ...base, summary: 'Wait: RSI extreme (no chase)' };
@@ -129,7 +133,7 @@ export function evaluateConviction({
   let rawRisk = 0;
   let flexCap = 0;
 
-  const trendOk = !Number.isFinite(adx) || adx >= 22;
+  const trendOk = !Number.isFinite(adx) || adx >= 25;
   const strictAi = settings.strictChartAi !== false;
   if (pts >= 74 && dist >= 18 && checklistPassed >= 6 && htfAligned && trendOk && newsRisk === 'LOW' && edgeVsBe >= 10 && recentLossStreak < 2) {
     grade = 'A+'; tier = 'MAX CONVICTION'; autoMode = 'LIVE';

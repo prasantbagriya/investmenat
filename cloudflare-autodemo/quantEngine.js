@@ -232,14 +232,18 @@ export async function analyzePairFullQuant({
   const wantDir = side === 'LONG' ? 'up' : 'down';
   const alignStr = String(snap.tr?.alignment || '');
   const emaAligned = (side === 'LONG' && alignStr.startsWith('bull')) || (side === 'SHORT' && alignStr.startsWith('bear'));
-  const macdAligned = (side === 'LONG' && snap.indSig?.macd?.histMomentum === 'expanding_bull') ||
-    (side === 'SHORT' && snap.indSig?.macd?.histMomentum === 'expanding_bear');
+  const macdMomStr = String(snap.indSig?.macd?.histMomentum || '');
+  const macdAligned = (side === 'LONG' && macdMomStr === 'expanding_bull') ||
+    (side === 'SHORT' && macdMomStr === 'expanding_bear');
+  const macdFading = Boolean(macdMomStr) && ((side === 'LONG' && (macdMomStr.includes('fading') || macdMomStr.includes('bear'))) ||
+    (side === 'SHORT' && (macdMomStr.includes('fading') || macdMomStr.includes('bull'))));
+  const isFastTf = ['1m', '3m', '5m', '10m', '15m'].includes(String(tf || '1H'));
   const hasBreakout = (snap.bo || []).some((x) => x.dir === wantDir);
   const hasAlignedSweep = (snap.liq?.sweeps || []).some((x) => x.kind === wantType && (x.barsAgo ?? 99) <= 20);
   const hasAlignedFvg = (snap.fvg?.active || []).some((x) => x.type === wantType) || (snap.ifvgData?.ifvgs || []).some((x) => x.type === wantType);
   const candleOpposes = !!(snap.candle?.bias && snap.candle.bias !== 'neutral' && snap.candle.bias !== wantType);
   const rsi14 = snap.indSig?.rsi14;
-  const rsiExtreme = Number.isFinite(rsi14) && ((side === 'SHORT' && rsi14 < 28) || (side === 'LONG' && rsi14 > 72));
+  const rsiExtreme = Number.isFinite(rsi14) && ((side === 'SHORT' && rsi14 <= 33) || (side === 'LONG' && rsi14 >= 67));
   const rawDiv = String(snap.div?.length ? snap.div[0].type : '').toLowerCase();
   const rsiDivOpposes = (side === 'LONG' && rawDiv.includes('bearish') && rawDiv.includes('regular'))
     || (side === 'SHORT' && rawDiv.includes('bullish') && rawDiv.includes('regular'));
@@ -249,12 +253,17 @@ export async function analyzePairFullQuant({
   const patternOpposes = (patState === 'CONFIRMED' || patState === 'RETEST')
     && ((side === 'LONG' && patBias === 'bear') || (side === 'SHORT' && patBias === 'bull'));
   const slAtrMultVal = Number((riskDist / Math.max(1e-9, atr)).toFixed(2));
+  const slTooWide = slAtrMultVal > (isFastTf ? 2.5 : 2.8);
+  const latestSweepObj = [...(snap.liq?.sweeps || [])].filter(Boolean).sort((a, b) => (a.barsAgo ?? 999) - (b.barsAgo ?? 999))[0] || null;
   const smcMini = {
     candle: snap.candle?.signal || 'None',
     rsiDiv: snap.div?.length ? `${snap.div[0].type}` : 'None',
     pattern: topPat?.type || 'None',
     patternState: topPat ? (topPat.state || 'FORMING') : null,
     patternBias: topPat ? (topPat.bias || 'neutral') : null,
+    patternTarget: topPat && Number.isFinite(topPat.targetPrice) ? topPat.targetPrice : null,
+    killzone: snap.kz?.active ? snap.kz.label : 'Off-KZ',
+    latestSweep: latestSweepObj?.label || '',
   };
 
   // Shared Chart AI Overview (MTF Brain) cross-check: PA/SMC vs EMA+RSI + HTF + Sentiment + SMT!
@@ -271,7 +280,7 @@ export async function analyzePairFullQuant({
     hasBreakout,
     hasSweep: hasAlignedSweep,
     hasFvg: hasAlignedFvg,
-    emaAligned, macdAligned, candleOpposes, rsiExtreme,
+    emaAligned, macdAligned, macdFading, slTooWide, candleOpposes, rsiExtreme,
     rsiDivOpposes, patternOpposes, tradeType: record.tradeType,
     recentLossStreak: lossStreak, equityUsd, dailyCapUsd, dailyLossUsd, settings: effSettings,
   });
@@ -325,11 +334,13 @@ export async function analyzePairFullQuant({
 
   // SINGLE SOURCE OF TRUTH: respect conv.autoMode strictly + require MTF/Overview alignment + setup quality + LOW news + Chart AI solid verdict!
   const armQuality = checkSetupQuality({
-    side, tradeType: record.tradeType, adx, candleOpposes, smcDetail: smcMini, slAtrMult: slAtrMultVal, mode: 'ARM',
+    side, tradeType: record.tradeType, adx, candleOpposes, smcDetail: smcMini, slAtrMult: slAtrMultVal,
+    macdMomentum: macdMomStr, rsi14, entry, sl, tf, group: pair.group, mode: 'ARM',
   });
   const liveGate = checkLiveExecutionGate({
-    score, checklistPassed, convictionGrade: conv.grade, newsRisk, mtfAlign, costPctOfRisk: costPctActual, tf,
-    tradeType: record.tradeType, adx, candleOpposes, smcDetail: smcMini, slAtrMult: slAtrMultVal, settings: effSettings,
+    score, side, checklistPassed, convictionGrade: conv.grade, newsRisk, mtfAlign, costPctOfRisk: costPctActual, tf,
+    tradeType: record.tradeType, adx, candleOpposes, smcDetail: smcMini, slAtrMult: slAtrMultVal,
+    macdMomentum: macdMomStr, rsi14, entry, sl, group: pair.group, settings: effSettings,
   });
   if (!liveGate.ok && !gateBlockers.includes(liveGate.reason) && !(!costOk && /^Cost drag /i.test(liveGate.reason))) {
     gateBlockers.push(liveGate.reason);

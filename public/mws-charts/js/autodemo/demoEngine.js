@@ -9,6 +9,7 @@ import {
   getAlignedThresholds,
   getHtfForTf,
   checkMtfAlignment,
+  checkSetupQuality,
   evaluateTrailingSl,
   evaluateConditionFlipProtection,
   evaluateTpExtension,
@@ -1079,7 +1080,26 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
         const hasBreakoutL = (snap.bo || []).some((x) => x.dir === wantDirL);
         const candleOpposesL = !!(snap.candle?.bias && snap.candle.bias !== 'neutral' && snap.candle.bias !== wantTypeL);
         const rsi14L = snap.indSig?.rsi14;
-        const rsiExtremeL = Number.isFinite(rsi14L) && ((sidePlan === 'SHORT' && rsi14L < 28) || (sidePlan === 'LONG' && rsi14L > 72));
+        const rsiExtremeL = Number.isFinite(rsi14L) && ((sidePlan === 'SHORT' && rsi14L <= 33) || (sidePlan === 'LONG' && rsi14L >= 67));
+        const macdMomL = String(snap.indSig?.macd?.histMomentum || '');
+        const macdFadingL = Boolean(macdMomL) && ((sidePlan === 'LONG' && (macdMomL.includes('fading') || macdMomL.includes('bear'))) ||
+          (sidePlan === 'SHORT' && (macdMomL.includes('fading') || macdMomL.includes('bull'))));
+        const isFastTfL = ['1m', '3m', '5m', '10m', '15m'].includes(String(tf || '1H'));
+        const atrL = Number(snap.indSig?.atrPlan?.atr || snap.rng?.atr || 0);
+        const slAtrMultL = (plan && atrL > 0) ? Number((Math.abs(plan.entry - plan.sl) / atrL).toFixed(2)) : null;
+        const slTooWideL = slAtrMultL != null && slAtrMultL > (isFastTfL ? 2.5 : 2.8);
+        const topPatL = snap.pat?.patterns?.[0];
+        const latestSwL = [...(snap.liq?.sweeps || [])].filter(Boolean).sort((a, b) => (a.barsAgo ?? 999) - (b.barsAgo ?? 999))[0] || null;
+        const smcMiniL = {
+          candle: snap.candle?.signal || 'None',
+          rsiDiv: snap.div?.length ? `${snap.div[0].type}` : 'None',
+          pattern: topPatL?.type || 'None',
+          patternState: topPatL ? (topPatL.state || 'FORMING') : null,
+          patternBias: topPatL ? (topPatL.bias || 'neutral') : null,
+          patternTarget: topPatL && Number.isFinite(topPatL.targetPrice) ? topPatL.targetPrice : null,
+          killzone: snap.kz?.active ? snap.kz.label : 'Off-KZ',
+          latestSweep: latestSwL?.label || '',
+        };
         const sentL = computeMarketSentiment({ tfReports: [curReport, htfReport].filter((r) => r?.available), news: news || [], smt: snap.smt });
         const mtfAlign = checkMtfAlignment({ side: sidePlan, curReport, htfReport, sentiment: sentL, smt: snap.smt });
         const conv = evaluateConviction({
@@ -1090,7 +1110,8 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           hasSweep: (snap.liq?.sweeps || []).some((x) => x.kind === wantTypeL && (x.barsAgo ?? 99) <= 20),
           hasFvg: (snap.fvg?.active || []).some((x) => x.type === wantTypeL) || (snap.ifvgData?.ifvgs || []).some((x) => x.type === wantTypeL),
           emaAligned: (sidePlan === 'LONG' && String(snap.tr?.alignment || '').startsWith('bull')) || (sidePlan === 'SHORT' && String(snap.tr?.alignment || '').startsWith('bear')),
-          macdAligned: (sidePlan === 'LONG' && snap.indSig?.macd?.histMomentum === 'expanding_bull') || (sidePlan === 'SHORT' && snap.indSig?.macd?.histMomentum === 'expanding_bear'),
+          macdAligned: (sidePlan === 'LONG' && macdMomL === 'expanding_bull') || (sidePlan === 'SHORT' && macdMomL === 'expanding_bear'),
+          macdFading: macdFadingL, slTooWide: slTooWideL,
           candleOpposes: candleOpposesL, rsiExtreme: rsiExtremeL,
           recentLossStreak: getRecentLossStreak(trades),
           equityUsd: liveEq.equityUsd, dailyCapUsd, dailyLossUsd: account.dailyLossDate === today ? (account.dailyLossUsd || 0) : 0,
@@ -1144,6 +1165,18 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
         const scoreArmOkL = record.score >= minScoreBuy || record.score <= maxScoreSell;
         const chkArmOkL = record.checklistPassed >= minChecklist;
         const newsOkL = record.newsRisk === 'LOW';
+        const armQualL = checkSetupQuality({
+          side: sidePlan, tradeType: record.tradeType, adx: snap.tr?.adx ?? null, candleOpposes: candleOpposesL,
+          smcDetail: smcMiniL, slAtrMult: slAtrMultL, macdMomentum: macdMomL, rsi14: rsi14L,
+          entry: plan?.entry, sl: plan?.sl, tf, group: pair.group, mode: 'ARM',
+        });
+        const liveGateL = checkLiveExecutionGate({
+          score: record.score, side: sidePlan, checklistPassed: record.checklistPassed, convictionGrade: conv.grade,
+          newsRisk: record.newsRisk, mtfAlign, costPctOfRisk: costPctL, tf,
+          tradeType: record.tradeType, adx: snap.tr?.adx ?? null, candleOpposes: candleOpposesL,
+          smcDetail: smcMiniL, slAtrMult: slAtrMultL, macdMomentum: macdMomL, rsi14: rsi14L,
+          entry: plan?.entry, sl: plan?.sl, group: pair.group, settings: s,
+        });
         const statusLabel = !mkt.canEnter
           ? 'MKT CLOSED'
           : record.newsRisk === 'HIGH'
@@ -1152,9 +1185,9 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
               ? 'SIZE BLOCK'
               : !costOkL
                 ? 'COST BLOCK'
-                : (isChartAiSolidL && conv.autoMode === 'LIVE' && conv.grade !== 'NONE' && mtfAlign.aligned && newsOkL && costOkL)
+                : (isChartAiSolidL && conv.autoMode === 'LIVE' && liveGateL.ok)
                   ? 'LIVE READY'
-                  : (!candleOpposesL && !rsiExtremeL && !(snap.indSig?.bb?.squeeze && !hasBreakoutL) && (strictChartAi ? (scoreArmOkL && chkArmOkL && conv.grade !== 'NONE' && (conv.autoMode === 'LIVE' || conv.autoMode === 'ARM') && mtfAlign.aligned && record.newsRisk !== 'HIGH' && costOkL) : (conv.autoMode === 'ARM' && record.newsRisk !== 'HIGH' && costOkL)) && plan)
+                  : (armQualL.ok && !rsiExtremeL && !(snap.indSig?.bb?.squeeze && !hasBreakoutL) && (strictChartAi ? (scoreArmOkL && chkArmOkL && conv.grade !== 'NONE' && (conv.autoMode === 'LIVE' || conv.autoMode === 'ARM') && mtfAlign.aligned && record.newsRisk !== 'HIGH' && costOkL) : (conv.autoMode === 'ARM' && record.newsRisk !== 'HIGH' && costOkL)) && plan)
                     ? 'ARM PLAN'
                     : 'HOLD';
 

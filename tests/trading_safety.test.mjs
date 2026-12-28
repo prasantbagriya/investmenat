@@ -233,7 +233,7 @@ test('aligned MTF and LIVE gates block B-grade, MEDIUM news, HTF conflict, and e
   assert.equal(getAlignedThresholds({}, '1H').maxCostPctForTf, 18);
   assert.equal(getAlignedThresholds({}, '1H').minScoreBuy, 66);
   assert.equal(getAlignedThresholds({}, '1H').maxScoreSell, 34);
-  assert.equal(ALIGNED_ENGINE_VERSION, 'QUANT_FULL_V35_ALIGNED');
+  assert.equal(ALIGNED_ENGINE_VERSION, 'QUANT_FULL_V36_ALIGNED');
 });
 
 test('V35 post-mortem regression guards block every real mistake from D1 trades #1-#13', () => {
@@ -241,9 +241,9 @@ test('V35 post-mortem regression guards block every real mistake from D1 trades 
   assert.equal(checkSetupQuality({ side: 'LONG', tradeType: 'Range Chop (Wait Expansion)', adx: 17.6, mode: 'ARM' }).ok, false);
   assert.equal(checkSetupQuality({ side: 'SHORT', tradeType: 'No-Trade (Wait for Confirmation)', adx: 27.2, mode: 'ARM' }).ok, false);
 
-  // 2. Low ADX chop (<20 ARM, <22 LIVE)
+  // 2. Low ADX chop (<20 ARM, <25 LIVE in V36)
   assert.equal(checkSetupQuality({ side: 'LONG', tradeType: 'ICT Sweep + CHoCH Reversal', adx: 18.4, mode: 'ARM' }).ok, false);
-  assert.equal(checkSetupQuality({ side: 'LONG', tradeType: 'ICT Sweep + CHoCH Reversal', adx: 21.4, mode: 'LIVE' }).ok, false);
+  assert.equal(checkSetupQuality({ side: 'LONG', tradeType: 'ICT Sweep + CHoCH Reversal', adx: 22.0, mode: 'LIVE' }).ok, false);
   assert.equal(checkSetupQuality({ side: 'LONG', tradeType: 'ICT Sweep + CHoCH Reversal', adx: 26.0, mode: 'LIVE' }).ok, true);
 
   // 3. Opposing regular RSI divergence + CONFIRMED/RETEST chart pattern (XAGUSD #12, GBPJPY #13)
@@ -288,6 +288,57 @@ test('V35 post-mortem regression guards block every real mistake from D1 trades 
   );
   assert.equal(pfStack.ok, false);
   assert.equal(pfStack.blocked, 'USD_CORR');
+});
+
+test('V36 post-mortem regression guards block EURUSD & USDJPY live losses while passing clean setups', () => {
+  // EURUSD 5m LONG (-$197.34): 4.37x ATR SL, fading MACD, Off-KZ, ADX 22, HTF EMA+RSI BEAR
+  assert.equal(checkSetupQuality({ side: 'LONG', tradeType: 'ICT Sweep + CHoCH Reversal', adx: 28, slAtrMult: 4.37, tf: '5m', mode: 'LIVE' }).ok, false);
+  assert.equal(checkSetupQuality({ side: 'LONG', tradeType: 'ICT Sweep + CHoCH Reversal', adx: 28, macdMomentum: 'fading_bull', tf: '5m', mode: 'LIVE' }).ok, false);
+  assert.equal(checkSetupQuality({ side: 'LONG', tradeType: 'ICT Sweep + CHoCH Reversal', adx: 28, smcDetail: { killzone: 'Off-KZ' }, tf: '5m', group: 'forex', mode: 'LIVE' }).ok, false);
+  const htfConflict = checkMtfAlignment({
+    side: 'LONG',
+    curReport: { available: true, pa: { bias: 'bull', label: 'BULL' }, emaRsi: { bias: 'bull', label: 'BULL' }, matchStatus: 'MATCH' },
+    htfReport: { available: true, pa: { bias: 'bull', label: 'BULL' }, emaRsi: { bias: 'bear', label: 'BEAR' } },
+  });
+  assert.equal(htfConflict.aligned, false);
+
+  // USDJPY 5m LONG (-$57.19): Doji, RSI 70, double bottom target exhausted, BSL Sweep exhaustion
+  assert.equal(checkSetupQuality({ side: 'LONG', tradeType: 'Pattern Breakout', adx: 48, smcDetail: { candle: 'Doji (Indecision)' }, tf: '5m', mode: 'LIVE' }).ok, false);
+  assert.equal(checkSetupQuality({ side: 'LONG', tradeType: 'Pattern Breakout', adx: 48, rsi14: 70, tf: '5m', mode: 'LIVE' }).ok, false);
+  assert.equal(checkSetupQuality({
+    side: 'LONG', tradeType: 'Pattern Breakout', adx: 48, entry: 162.7705, sl: 162.646,
+    smcDetail: { pattern: 'double bottom', patternState: 'CONFIRMED', patternBias: 'bull', patternTarget: 162.7785 },
+    tf: '5m', mode: 'LIVE',
+  }).ok, false);
+  assert.equal(checkSetupQuality({
+    side: 'LONG', tradeType: 'Pattern Breakout', adx: 48,
+    smcDetail: { latestSweep: 'BSL Sweep' },
+    tf: '5m', mode: 'LIVE',
+  }).ok, false);
+
+  // Clean aligned setup STILL passes V36 LIVE check
+  assert.equal(checkSetupQuality({
+    side: 'LONG',
+    tradeType: 'OB + FVG Pullback Retest',
+    adx: 31,
+    slAtrMult: 1.75,
+    macdMomentum: 'expanding_bull',
+    rsi14: 56,
+    entry: 1.07000,
+    sl: 1.06850,
+    tf: '15m',
+    group: 'forex',
+    smcDetail: {
+      candle: 'Bullish Engulfing',
+      killzone: 'London Killzone',
+      latestSweep: 'SSL Sweep',
+      pattern: 'double bottom',
+      patternState: 'CONFIRMED',
+      patternBias: 'bull',
+      patternTarget: 1.07400,
+    },
+    mode: 'LIVE',
+  }).ok, true);
 });
 
 test('Step 1 Dynamic Trailing SL locks profit monotonically without widening risk', () => {

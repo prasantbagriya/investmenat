@@ -326,6 +326,108 @@ export function evaluateTrailingSl({ trade = {}, price, atr = 0 } = {}) {
 }
 
 /**
+ * Step 2: Condition-Flip Early Protection — reacts strictly to confirmed regime changes:
+ * - High-impact red-folder news (<15 min) on trade's currency:
+ *     in profit (>= +0.4R) => TIGHTEN_BE | otherwise => EXIT (NEWS_SHIELD_EXIT)
+ * - Confirmed HTF flip + score flip + opposing BOS/CHoCH (fresh scan <= 20 min):
+ *     EXIT (REVERSAL_EXIT_PROFIT / REVERSAL_EXIT)
+ * - HTF flip warning while >= +0.5R:
+ *     TIGHTEN_BE (COND_FLIP_BE)
+ */
+export function evaluateConditionFlipProtection({
+  trade = {},
+  price,
+  curRec = null,
+  ffEvents = [],
+  tradeCurrencies = [],
+  nowMs = Date.now(),
+  atr = 0,
+} = {}) {
+  const px = Number(price);
+  const entry = Number(trade.entry);
+  const origSl = Number(trade.sl);
+  const curSl = Number(trade.currentSl ?? trade.sl);
+  if (!(px > 0) || !(entry > 0) || !(origSl > 0) || !(curSl > 0)) {
+    return { action: 'HOLD', reason: '', detail: '' };
+  }
+  const isLong = String(trade.side || 'LONG').toUpperCase() === 'LONG';
+  const dir = isLong ? 1 : -1;
+  const riskDist = Math.abs(entry - origSl);
+  if (!(riskDist > 0)) return { action: 'HOLD', reason: '', detail: '' };
+  const curR = ((px - entry) * dir) / riskDist;
+  const atrVal = Number(atr) > 0 ? Number(atr) : Number(trade.atr) || 0;
+  const minBuffer = Math.max(riskDist * 0.1, atrVal * 0.25);
+  const isJpy = /JPY/i.test(String(trade.display || trade.symbol || ''));
+  const dec = entry < 10 ? 5 : isJpy ? 3 : 2;
+  const fmtPx = (v) => Number(Math.max(entry * 0.0001, v).toFixed(dec));
+
+  const tryTightenBe = (reason, detail) => {
+    let target = entry;
+    if (isLong && target > px - minBuffer) target = px - minBuffer;
+    if (!isLong && target < px + minBuffer) target = px + minBuffer;
+    const nextSl = fmtPx(target);
+    const improves = isLong ? nextSl > curSl + riskDist * 0.02 : nextSl < curSl - riskDist * 0.02;
+    if (!improves) return { action: 'HOLD', reason: '', detail: '' };
+    return { action: 'TIGHTEN_BE', nextSl, reason, detail };
+  };
+
+  // A. Upcoming High-Impact Red-Folder News shield (< 15 min)
+  const curSet = new Set((tradeCurrencies || []).map((c) => String(c || '').toUpperCase()).filter(Boolean));
+  if (curSet.size && Array.isArray(ffEvents) && ffEvents.length) {
+    const imminentHigh = ffEvents.find((e) => {
+      if (String(e?.impact || '').toLowerCase() !== 'high') return false;
+      const ctry = String(e?.country || '').toUpperCase();
+      if (!ctry || !curSet.has(ctry)) return false;
+      const tMs = Number(e?.timeMs);
+      if (!Number.isFinite(tMs)) return false;
+      const delta = tMs - nowMs;
+      return delta >= -2 * 60_000 && delta <= 15 * 60_000;
+    });
+    if (imminentHigh) {
+      const title = String(imminentHigh.title || 'High-impact news').slice(0, 60);
+      if (curR >= 0.4) {
+        return tryTightenBe('NEWS_SHIELD_BE', `High news (${imminentHigh.country}: ${title}) — SL tightened to BE at +${curR.toFixed(2)}R`);
+      }
+      if (curR > -0.8) {
+        return {
+          action: 'EXIT',
+          reason: 'NEWS_SHIELD_EXIT',
+          detail: `High news (${imminentHigh.country}: ${title}) imminent — exited at ${curR >= 0 ? '+' : ''}${curR.toFixed(2)}R`,
+        };
+      }
+    }
+  }
+
+  // B & C. Fresh scan regime reversal check (<= 20 min old only)
+  if (curRec && typeof curRec === 'object') {
+    const scanMs = Date.parse(curRec.scannedAt || '') || 0;
+    const fresh = scanMs > 0 && (nowMs - scanMs) <= 20 * 60_000;
+    if (fresh) {
+      const htf = String(curRec.htfBias || '').toUpperCase();
+      const htfOpposes = (isLong && htf.includes('BEAR')) || (!isLong && htf.includes('BULL'));
+      const sc = Number(curRec.score);
+      const scoreFlipped = Number.isFinite(sc) && ((isLong && sc <= 35) || (!isLong && sc >= 65));
+      const bosChoch = String(curRec.smcDetail?.bosChoch || '').toLowerCase();
+      const msFlipped = (isLong && (bosChoch.includes('choch down') || bosChoch.includes('bos down')))
+        || (!isLong && (bosChoch.includes('choch up') || bosChoch.includes('bos up')));
+
+      if (htfOpposes && scoreFlipped && msFlipped) {
+        return {
+          action: 'EXIT',
+          reason: curR >= 0.1 ? 'REVERSAL_EXIT_PROFIT' : 'REVERSAL_EXIT',
+          detail: `Regime flip: HTF ${htf}, score ${sc}/100, ${curRec.smcDetail?.bosChoch} (${curR >= 0 ? '+' : ''}${curR.toFixed(2)}R)`,
+        };
+      }
+      if (htfOpposes && curR >= 0.5) {
+        return tryTightenBe('COND_FLIP_BE', `HTF flipped ${htf} while at +${curR.toFixed(2)}R — SL tightened to BE`);
+      }
+    }
+  }
+
+  return { action: 'HOLD', reason: '', detail: '' };
+}
+
+/**
  * Shared LIVE Execution Gate enforced identically by Cloudflare Worker, Demo Engine, and MT5 Hub.
  * Blocks B/C/NONE grades, non-LOW news, HTF/MTF conflicts, chop/contradictory setups, and cost drag.
  */

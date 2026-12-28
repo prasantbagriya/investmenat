@@ -14,6 +14,7 @@ import {
   checkSetupQuality,
   checkEntryChase,
   evaluateTrailingSl,
+  evaluateConditionFlipProtection,
   checkLiveExecutionGate,
   getAlignedThresholds,
   getHtfForTf,
@@ -314,6 +315,53 @@ test('Step 1 Dynamic Trailing SL locks profit monotonically without widening ris
   const rs = evaluateTrailingSl({ trade: shortJpy, price: 162.290, atr: 0.08 });
   assert.equal(rs.move, true);
   assert.equal(rs.nextSl, 162.55);
+});
+
+test('Step 2 Condition-Flip Protection handles high-impact news and regime reversal cleanly', () => {
+  const now = Date.parse('2026-12-28T12:00:00Z');
+  const trade = { symbol: 'MT5:EURUSD', display: 'EURUSD', side: 'LONG', entry: 1.10000, sl: 1.09800, currentSl: 1.09800, tp1Hit: false };
+
+  // Irrelevant currency news ignored
+  const audNews = [{ impact: 'High', country: 'AUD', title: 'RBA Rate', timeMs: now + 5 * 60_000 }];
+  assert.equal(evaluateConditionFlipProtection({ trade, price: 1.10020, ffEvents: audNews, tradeCurrencies: ['EUR', 'USD'], nowMs: now }).action, 'HOLD');
+
+  // Matching high-impact news <15m while flat => EXIT
+  const usdNews = [{ impact: 'High', country: 'USD', title: 'NFP', timeMs: now + 8 * 60_000 }];
+  const newsExit = evaluateConditionFlipProtection({ trade, price: 1.10020, ffEvents: usdNews, tradeCurrencies: ['EUR', 'USD'], nowMs: now });
+  assert.equal(newsExit.action, 'EXIT');
+  assert.equal(newsExit.reason, 'NEWS_SHIELD_EXIT');
+
+  // Matching high-impact news <15m while +0.6R => TIGHTEN_BE
+  const newsBe = evaluateConditionFlipProtection({ trade, price: 1.10120, ffEvents: usdNews, tradeCurrencies: ['EUR', 'USD'], nowMs: now });
+  assert.equal(newsBe.action, 'TIGHTEN_BE');
+  assert.equal(newsBe.reason, 'NEWS_SHIELD_BE');
+  assert.equal(newsBe.nextSl, 1.1000);
+
+  // Confirmed HTF + score + CHoCH reversal => EXIT
+  const freshFlip = {
+    scannedAt: new Date(now - 2 * 60_000).toISOString(),
+    htfBias: 'BEAR',
+    score: 29,
+    smcDetail: { bosChoch: 'CHoCH down' },
+  };
+  const rev = evaluateConditionFlipProtection({ trade, price: 1.10050, curRec: freshFlip, nowMs: now });
+  assert.equal(rev.action, 'EXIT');
+  assert.equal(rev.reason, 'REVERSAL_EXIT_PROFIT');
+
+  // Partial HTF flip while +0.6R (no full CHoCH yet) => TIGHTEN_BE
+  const warnFlip = {
+    scannedAt: new Date(now - 2 * 60_000).toISOString(),
+    htfBias: 'BEAR',
+    score: 48,
+    smcDetail: { bosChoch: 'neutral' },
+  };
+  const warnBe = evaluateConditionFlipProtection({ trade, price: 1.10120, curRec: warnFlip, nowMs: now });
+  assert.equal(warnBe.action, 'TIGHTEN_BE');
+  assert.equal(warnBe.reason, 'COND_FLIP_BE');
+
+  // Stale scan (>20 min old) ignored
+  const staleFlip = { ...freshFlip, scannedAt: new Date(now - 45 * 60_000).toISOString() };
+  assert.equal(evaluateConditionFlipProtection({ trade, price: 1.10050, curRec: staleFlip, nowMs: now }).action, 'HOLD');
 });
 
 test('mt5_multi_bridge/autoExec.mjs uses aligned rules, FF calendar, and deal-based guards', () => {

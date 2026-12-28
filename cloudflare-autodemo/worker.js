@@ -7,6 +7,7 @@
 
 import {
   correlatedPairFor,
+  relevantCurrencies,
   getMarketStatus,
   isBarFeedFresh,
   sizePositionForAsset,
@@ -20,6 +21,7 @@ import {
   checkSetupQuality,
   checkEntryChase,
   evaluateTrailingSl,
+  evaluateConditionFlipProtection,
   checkLiveExecutionGate,
 } from './quantEngine.js';
 import {
@@ -1611,13 +1613,18 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
     return { skipped: true, reason: 'Another scan/trade cycle is currently running' };
   }
   try {
-    const [account, trades, ffEvents, newsArr, learnedSummary] = await Promise.all([
+    const [account, trades, ffEvents, newsArr, learnedSummary, recsSnap] = await Promise.all([
       getAccount(env),
       getAllTrades(env),
       fetchFfEventsCached(),
       fetchMarketNewsCached(),
       getD1LearnedSummary(env),
+      env.DB.prepare('SELECT rec_id, payload_json FROM recommendations').all().catch(() => ({ results: [] })),
     ]);
+    const recMap = new Map();
+    for (const r of recsSnap?.results || []) {
+      try { recMap.set(r.rec_id, JSON.parse(r.payload_json)); } catch {}
+    }
     const baseTf = account.settings.tf || '1H';
     const scans = buildActiveScans(baseTf, account.settings.multiTf !== false, account.settings.allowedMarkets);
     if (!scans.length) return { scanned: 0, subreqs: 0, totalScans: 0, batch: [], equity: account.cashUsd, open: 0, armed: 0 };
@@ -1752,13 +1759,39 @@ async function runBatchCycle(env, source = 'cron', batchSize = 5) {
         } else if (hitTp2) {
           await closeSlice(env, account, t, t.tp2, 1.0, 'TP2', bars);
         } else {
-          // Step 1: Dynamic Trailing SL (profit lock, strictly monotonic — never widens risk)
           const trAvg = bars.slice(-15).reduce((s, b, idx, arr) => {
             if (idx === 0) return s;
             const prev = arr[idx - 1].c;
             return s + Math.max(b.h - b.l, Math.abs(b.h - prev), Math.abs(b.l - prev));
           }, 0);
           const liveAtr = bars.length > 2 ? trAvg / Math.min(14, bars.length - 1) : (Number(t.atr) || 0);
+
+          // Step 2: Condition-Flip Early Protection (high-impact news <15m / HTF + BOS/CHoCH reversal)
+          const tradeCurs = relevantCurrencies({ key: t.symbol, symbol: t.display }) || [];
+          const flip = evaluateConditionFlipProtection({
+            trade: t,
+            price: px,
+            curRec: recMap.get(`${t.symbol}|${tTf}`) || null,
+            ffEvents,
+            tradeCurrencies: tradeCurs,
+            nowMs: Date.now(),
+            atr: liveAtr,
+          });
+          if (flip.action === 'EXIT') {
+            await closeSlice(env, account, t, px, 1.0, flip.reason, bars);
+            await addEvent(env, 'info', t.symbol, `PROTECT EXIT ${t.display} (${tTf}) — ${flip.detail}`);
+            continue;
+          }
+          if (flip.action === 'TIGHTEN_BE') {
+            const oldSl = t.currentSl;
+            t.currentSl = flip.nextSl;
+            t.condFlipShield = flip.reason;
+            await upsertTrade(env, t);
+            await addEvent(env, 'info', t.symbol, `SHIELD SL->BE ${t.display} (${tTf}) ${fmtPx(oldSl)} → ${fmtPx(flip.nextSl)} | ${flip.detail}`);
+            continue;
+          }
+
+          // Step 1: Dynamic Trailing SL (profit lock, strictly monotonic — never widens risk)
           const trail = evaluateTrailingSl({ trade: t, price: px, atr: liveAtr });
           if (trail.move) {
             const oldSl = t.currentSl;

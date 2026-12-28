@@ -331,7 +331,9 @@ export async function analyzePairFullQuant({
     score, checklistPassed, convictionGrade: conv.grade, newsRisk, mtfAlign, costPctOfRisk: costPctActual, tf,
     tradeType: record.tradeType, adx, candleOpposes, smcDetail: smcMini, slAtrMult: slAtrMultVal, settings: effSettings,
   });
-  if (!liveGate.ok && !gateBlockers.includes(liveGate.reason)) gateBlockers.push(liveGate.reason);
+  if (!liveGate.ok && !gateBlockers.includes(liveGate.reason) && !(!costOk && /^Cost drag /i.test(liveGate.reason))) {
+    gateBlockers.push(liveGate.reason);
+  }
   const canLive = strictChartAi
     ? (isChartAiSolid && conv.autoMode === 'LIVE' && liveGate.ok)
     : ((isChartAiSolid || conv.autoMode === 'LIVE') && conv.grade !== 'NONE' && mtfAlign.aligned && newsOkForLive && costOk);

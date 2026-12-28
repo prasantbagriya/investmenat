@@ -1170,70 +1170,7 @@ async function fetchMarketNewsCached() {
   }
 }
 
-// ------------------------------------------------------------ SVG Candlestick Screenshot Generator
-function generateSvgShot(phase, trade, bars) {
-  const W = 760, H = 400, padL = 14, padR = 96, padT = 56, padB = 52;
-  const plotW = W - padL - padR, plotH = H - padT - padB;
-  const slice = (bars || []).slice(-56);
-  const vals = [trade.entry, trade.sl, trade.currentSl, trade.tp1, trade.tp2, trade.exitPrice].filter((v) => Number.isFinite(v) && v > 0);
-  for (const b of slice) { vals.push(b.h, b.l); }
-  const hi = Math.max(...vals), lo = Math.min(...vals);
-  const pad = (hi - lo) * 0.08 || Math.abs(trade.entry) * 0.005 || 1;
-  const maxP = hi + pad, minP = lo - pad;
-  const yOf = (p) => (padT + ((maxP - p) / (maxP - minP || 1)) * plotH).toFixed(1);
-
-  const isLong = trade.side === 'LONG';
-  const accent = phase === 'CLOSE' ? ((trade.totalPnlUsd || 0) >= 0 ? '#10b981' : '#ef4444') : (phase === 'TP1' ? '#f59e0b' : (isLong ? '#10b981' : '#ef4444'));
-  const badge = phase === 'CLOSE' ? ((trade.totalPnlUsd || 0) >= 0 ? `CLOSED WIN (${trade.exitReason})` : `CLOSED LOSS (${trade.exitReason})`) : phase === 'TP1' ? 'TP1 HIT · SL->BE' : `OPEN ${trade.side} · 24x7 QUANT`;
-
-  let candles = '';
-  const step = slice.length ? plotW / slice.length : plotW;
-  const cw = Math.max(2, step * 0.62);
-  slice.forEach((b, i) => {
-    const cx = padL + i * step + step * 0.5;
-    const up = b.c >= b.o;
-    const col = up ? '#10b981' : '#ef4444';
-    const yT = Number(yOf(Math.max(b.o, b.c)));
-    const yB = Number(yOf(Math.min(b.o, b.c)));
-    candles += `<line x1="${cx.toFixed(1)}" y1="${yOf(b.h)}" x2="${cx.toFixed(1)}" y2="${yOf(b.l)}" stroke="${col}" stroke-width="1.2"/>`;
-    candles += `<rect x="${(cx - cw / 2).toFixed(1)}" y="${yT}" width="${cw.toFixed(1)}" height="${Math.max(1.5, yB - yT).toFixed(1)}" fill="${col}"/>`;
-  });
-
-  const lvl = (px, lbl, col, dash = '4,3') => {
-    if (!Number.isFinite(px) || px <= 0) return '';
-    const y = yOf(px);
-    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${col}" stroke-width="1.4" stroke-dasharray="${dash}"/><rect x="${W - padR + 2}" y="${(Number(y) - 8).toFixed(1)}" width="84" height="16" rx="3" fill="${col}"/><text x="${W - padR + 6}" y="${y}" fill="#fff" font-size="9" font-weight="700" dominant-baseline="middle">${escXml(`${lbl} ${fmtPx(px)}`.slice(0, 14))}</text>`;
-  };
-
-  const costTot = trade.costs?.totalCostUsd || 0;
-  const net = trade.totalPnlUsd || 0;
-  const wp = trade.winProb || {};
-  const foot1 = phase === 'CLOSE'
-    ? `Gross ${usdFmt(trade.grossPnlUsd || 0)} - Cost $${costTot.toFixed(3)} = NET ${usdFmt(net)} | ${trade.postMortem?.summary || ''}`
-    : `Risk $${(trade.riskUsd || 0).toFixed(2)} | Win% ${wp.winProbPct ?? '—'}% vs BE ${wp.beWrPct ?? '—'}% | EV ${wp.evUsd != null ? usdFmt(wp.evUsd) : '—'} | Cost $${costTot.toFixed(3)}`;
-  const smtTag = trade.entryMeta?.smcDetail?.smt && trade.entryMeta.smcDetail.smt !== 'N/A' ? ` | SMT: ${trade.entryMeta.smcDetail.smt}` : '';
-  const foot2 = `${trade.tradeType || ''} | ${trade.planReason || ''}${smtTag}`;
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="system-ui,Segoe UI,Arial,sans-serif">
-<rect width="${W}" height="${H}" fill="#0b1220"/>
-<rect x="0" y="0" width="${W}" height="46" fill="#111b2e"/>
-<rect x="14" y="11" width="166" height="24" rx="5" fill="${accent}"/>
-<text x="24" y="23" fill="#fff" font-size="11" font-weight="700" dominant-baseline="middle">${escXml(badge)}</text>
-<text x="192" y="23" fill="#f1f5f9" font-size="13.5" font-weight="700" dominant-baseline="middle">${escXml(`${trade.display} · ${trade.tf}`)}</text>
-<text x="${W - 14}" y="23" fill="#94a3b8" font-size="11" text-anchor="end" dominant-baseline="middle">${escXml(fmtIst())}</text>
-${candles}
-${lvl(trade.entry, 'ENTRY', '#3b82f6', '4,3')}
-${lvl(trade.currentSl, trade.tp1Hit ? 'BE SL' : 'SL', '#ef4444', '5,3')}
-${lvl(trade.tp1, 'TP1', '#10b981', '3,3')}
-${lvl(trade.tp2, 'TP2', '#059669', '0')}
-${phase === 'CLOSE' && trade.exitPrice ? `<circle cx="${W - padR - 14}" cy="${yOf(trade.exitPrice)}" r="6" fill="${accent}" stroke="#fff" stroke-width="1.5"/>` : ''}
-<rect x="0" y="${H - 42}" width="${W}" height="42" fill="#111b2e"/>
-<line x1="0" y1="${H - 42}" x2="${W}" y2="${H - 42}" stroke="#1f2d47"/>
-<text x="14" y="${H - 26}" fill="#e2e8f0" font-size="10.5">${escXml(foot1.slice(0, 118))}</text>
-<text x="14" y="${H - 11}" fill="#94a3b8" font-size="10">${escXml(foot2.slice(0, 120))}</text>
-</svg>`;
-}
-
+// ------------------------------------------------------------ Exact MWS Chart Screenshot Storage
 async function saveSvgShot(env, phase, trade, bars) {
   const shotId = uid(`shot_${phase}`);
   const now = new Date().toISOString();

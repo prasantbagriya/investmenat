@@ -437,7 +437,21 @@ test('mt5_multi_bridge/autoExec.mjs uses aligned rules, FF calendar, and deal-ba
   assert.equal(src.includes("https://biquote.io/api/news'"), false);
   assert.ok(src.includes('https://nfs.faireconomy.media/ff_calendar_thisweek.json'));
   assert.ok(src.includes('checkLiveExecutionGate'));
+  assert.ok(src.includes('evaluateTrailingSl'));
+  assert.ok(src.includes('evaluateConditionFlipProtection'));
+  assert.ok(src.includes('evaluateTpExtension'));
   assert.ok(src.includes('runtime_state.json'));
+
+  const demoSrc = fs.readFileSync('public/mws-charts/js/autodemo/demoEngine.js', 'utf8');
+  assert.ok(demoSrc.includes('evaluateTrailingSl'));
+  assert.ok(demoSrc.includes('evaluateConditionFlipProtection'));
+  assert.ok(demoSrc.includes('evaluateTpExtension'));
+
+  const qeSrc = fs.readFileSync('cloudflare-autodemo/quantEngine.js', 'utf8');
+  assert.ok(qeSrc.includes('/^Cost drag /i'));
+
+  const workerSrc = fs.readFileSync('cloudflare-autodemo/worker.js', 'utf8');
+  assert.equal(workerSrc.includes('function generateSvgShot('), false);
 });
 
 test('marketHours blocks Christmas, New Year, Good Friday, Boxing Day thin liquidity, and stale feeds', () => {

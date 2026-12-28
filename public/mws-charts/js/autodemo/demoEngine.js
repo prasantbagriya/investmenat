@@ -5,7 +5,15 @@
 // sends real-time notifications, and feeds every outcome back into selfLearner.js.
 
 import { runDeepRuleScan } from '../quant/deepScanner.js?v=38';
-import { getAlignedThresholds, getHtfForTf, checkMtfAlignment, checkLiveExecutionGate } from '../quant/alignedRules.js?v=38';
+import {
+  getAlignedThresholds,
+  getHtfForTf,
+  checkMtfAlignment,
+  evaluateTrailingSl,
+  evaluateConditionFlipProtection,
+  evaluateTpExtension,
+  checkLiveExecutionGate,
+} from '../quant/alignedRules.js?v=38';
 import { correlatedPairFor, relevantCurrencies } from '../quant/smc.js?v=33';
 import { computeMarketSentiment } from '../quant/mtfBrain.js?v=33';
 import { rowsToBars } from '../quant/mtf.js';
@@ -32,6 +40,8 @@ import {
 
 const _lastPrices = new Map();
 const _lastBars = new Map();
+const _lastRecsByKey = new Map();
+let _lastFfEvents = [];
 const _notifiedKeys = new Set();
 let _apiGetRef = null;
 
@@ -298,9 +308,12 @@ export function buildPostMortem(trade) {
     }
     if (!reasons.length) reasons.push('Normal statistical loss — setup valid tha par market reversal aa gaya (SL protected $100 fund).');
   } else if (won) {
-    if (trade.exitReason === 'TP2') {
-      tags.push('FULL_TP2_WIN');
-      reasons.push('Full plan execute hua: TP1 (50% book + BE) ke baad runner TP2 tak gaya');
+    if (trade.exitReason === 'TP2' || trade.exitReason === 'TP2_EXT') {
+      tags.push(trade.exitReason === 'TP2_EXT' ? 'RUNNER_EXTENDED_WIN' : 'FULL_TP2_WIN');
+      reasons.push(trade.exitReason === 'TP2_EXT' ? `Extended TP2 runner (#${trade.tpExtCount || 1}) hit hua` : 'Full plan execute hua: TP1 (50% book + BE) ke baad runner TP2 tak gaya');
+    } else if (trade.exitReason === 'TP2_TRAIL') {
+      tags.push('RUNNER_TRAIL_WIN');
+      reasons.push(`TP2 extended (#${trade.tpExtCount || 1}) ke baad trailing SL profit lock par close`);
     } else if (trade.exitReason === 'TP1_BE') {
       tags.push('TP1_THEN_BE');
       reasons.push('TP1 par 50% book hua, runner BE par risk-free exit hua');
@@ -832,7 +845,7 @@ export async function checkLivePriceUpdates(priceObj = {}) {
       const isLong = active.side === 'LONG';
       const hitSl = isLong ? num <= active.currentSl : num >= active.currentSl;
       if (hitSl) {
-        const reason = active.tp1Hit ? 'TP1_BE' : 'SL';
+        const reason = active.tpExtCount > 0 ? 'TP2_TRAIL' : (active.tp1Hit ? 'TP1_BE' : 'SL');
         await closeTradeSlice(active, account, active.currentSl, 1.0, reason);
         changed = true;
         continue;
@@ -857,13 +870,78 @@ export async function checkLivePriceUpdates(priceObj = {}) {
           changed = true;
           continue;
         }
-      } else {
-        const hitTp2 = isLong ? num >= active.tp2 : num <= active.tp2;
-        if (hitTp2) {
-          await closeTradeSlice(active, account, active.tp2, 1.0, 'TP2');
+      }
+
+      const cachedBars = _lastBars.get(active.symbol);
+      let liveAtr = Number(active.atr) || 0;
+      if (cachedBars?.high?.length > 2) {
+        const len = cachedBars.high.length;
+        const start = Math.max(1, len - 14);
+        let trSum = 0;
+        for (let i = start; i < len; i++) {
+          const prev = cachedBars.close[i - 1];
+          trSum += Math.max(cachedBars.high[i] - cachedBars.low[i], Math.abs(cachedBars.high[i] - prev), Math.abs(cachedBars.low[i] - prev));
+        }
+        liveAtr = trSum / Math.max(1, len - start);
+      }
+      const hitTp2 = active.tp1Hit && (isLong ? num >= active.tp2 : num <= active.tp2);
+      const tradeCurs = relevantCurrencies({ key: active.symbol, symbol: active.display }) || [];
+      const curRec = _lastRecsByKey.get(`${active.symbol}|${active.tf || '1H'}`) || null;
+      const nowMs = Date.now();
+
+      // Step 2: Condition-Flip Early Protection
+      const flip = evaluateConditionFlipProtection({
+        trade: active, price: num, curRec, ffEvents: _lastFfEvents, tradeCurrencies: tradeCurs, nowMs, atr: liveAtr,
+      });
+      if (flip.action === 'EXIT' && !hitTp2) {
+        await closeTradeSlice(active, account, num, 1.0, flip.reason);
+        await addEventLog({ kind: 'info', symbol: active.symbol, message: `PROTECT EXIT ${active.display} — ${flip.detail}` });
+        changed = true;
+        continue;
+      }
+
+      // Step 3: Trailing Runner TP Extension (TP1 hit, strong aligned trend ADX>=30)
+      if (active.tp1Hit && flip.action === 'HOLD') {
+        const ext = evaluateTpExtension({ trade: active, price: num, curRec, atr: liveAtr, nowMs });
+        if (ext.extend) {
+          const oldTp2 = active.tp2;
+          if (!(active.originalTp2 > 0)) active.originalTp2 = oldTp2;
+          active.tp2 = ext.nextTp2;
+          active.tpExtCount = ext.extCount;
+          if (ext.slMoved) { active.currentSl = ext.nextSl; active.trailStage = ext.stage; }
+          active.updatedAt = new Date().toISOString();
+          await saveTrade(active);
+          await addEventLog({ kind: 'info', symbol: active.symbol, message: `EXTEND TP2 ${active.display} ${priceFmt(oldTp2)} → ${priceFmt(ext.nextTp2)} | ${ext.reason}` });
           changed = true;
           continue;
         }
+      }
+
+      if (hitTp2) {
+        await closeTradeSlice(active, account, active.tp2, 1.0, active.tpExtCount > 0 ? 'TP2_EXT' : 'TP2');
+        changed = true;
+        continue;
+      }
+      if (flip.action === 'TIGHTEN_BE') {
+        const oldSl = active.currentSl;
+        active.currentSl = flip.nextSl;
+        active.condFlipShield = flip.reason;
+        active.updatedAt = new Date().toISOString();
+        await saveTrade(active);
+        await addEventLog({ kind: 'info', symbol: active.symbol, message: `SHIELD SL->BE ${active.display} ${priceFmt(oldSl)} → ${priceFmt(flip.nextSl)} | ${flip.detail}` });
+        changed = true;
+        continue;
+      }
+
+      // Step 1: Dynamic Trailing SL (profit lock, strictly monotonic)
+      const trail = evaluateTrailingSl({ trade: active, price: num, atr: liveAtr });
+      if (trail.move) {
+        const oldSl = active.currentSl;
+        active.currentSl = trail.nextSl;
+        active.trailStage = trail.stage;
+        active.updatedAt = new Date().toISOString();
+        await addEventLog({ kind: 'info', symbol: active.symbol, message: `TRAIL SL ${active.display} ${priceFmt(oldSl)} → ${priceFmt(trail.nextSl)} | ${trail.reason}` });
+        changed = true;
       }
       await saveTrade(active);
     }
@@ -1172,6 +1250,10 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
   }
 
   recs.sort((a, b) => b.priority - a.priority);
+  _lastFfEvents = Array.isArray(events) ? events : [];
+  for (const r of recs) {
+    if (r?.symbol) _lastRecsByKey.set(`${r.symbol}|${r.tf || tf}`, r);
+  }
   account.lastScanAt = new Date().toISOString();
   await saveRecommendations(recs);
   await saveAccount(account);

@@ -7,10 +7,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   correlatedPairFor,
+  relevantCurrencies,
   getMarketStatus,
   analyzePairFullQuant,
   checkPortfolioGuard,
   getHtfForTf,
+  evaluateTrailingSl,
+  evaluateConditionFlipProtection,
+  evaluateTpExtension,
   ALIGNED_ENGINE_VERSION,
   ALIGNED_DEFAULTS,
   getAlignedThresholds,
@@ -31,6 +35,7 @@ let newsCache = { ts: 0, items: [] };
 let ffCache = { ts: 0, items: [] };
 const lastAutoEntryMs = new Map(); // `${accountId}|${symKey}` -> ts
 const dayStartEquity = new Map();  // `${accountId}|${YYYY-MM-DD}` -> equity
+const posMetaMap = new Map();      // `${accountId}|${ticket}` -> { origSl, origTp, tpExtCount, lastModMs }
 let runtimeLoaded = false;
 
 async function loadRuntimeState(dataDir) {
@@ -49,6 +54,11 @@ async function loadRuntimeState(dataDir) {
         if (Number.isFinite(Number(v)) && Number(v) > 0) dayStartEquity.set(k, Number(v));
       }
     }
+    if (j?.posMeta && typeof j.posMeta === 'object') {
+      for (const [k, v] of Object.entries(j.posMeta)) {
+        if (v && Number(v.origSl) > 0) posMetaMap.set(k, v);
+      }
+    }
   } catch {}
 }
 
@@ -60,6 +70,7 @@ async function saveRuntimeState(dataDir) {
     const payload = {
       lastAutoEntryMs: Object.fromEntries(lastAutoEntryMs.entries()),
       dayStartEquity: Object.fromEntries(dayStartEquity.entries()),
+      posMeta: Object.fromEntries(posMetaMap.entries()),
       updatedAt: new Date().toISOString(),
     };
     await fs.writeFile(tmp, JSON.stringify(payload, null, 2), 'utf8');
@@ -370,6 +381,96 @@ export async function runAutoCycle({ registry, liveState, barCache, cmdQueues = 
 
     const eq = Number(st.equity) || Number(st.balance) || 0;
     if (eq <= 0) continue;
+
+    // Manage existing live MT5 positions with Steps 1/2/3 (EA enforces POSITION_MAGIC == IM_MAGIC + STOPS_LEVEL)
+    if (typeof enqueueCmd === 'function' && Array.isArray(st.positions)) {
+      const queuedList = cmdQueues.get(rec.accountId) || [];
+      const activeTicketSet = new Set();
+      let metaDirty = false;
+      for (const p of st.positions) {
+        const ticket = String(p.ticket || '').trim();
+        if (!/^\d{1,20}$/.test(ticket)) continue;
+        const mKey = `${rec.accountId}|${ticket}`;
+        activeTicketSet.add(mKey);
+        const entry = Number(p.openPrice) || 0;
+        const curPx = Number(p.currentPrice) || 0;
+        const curSl = Number(p.sl) || 0;
+        const curTp = Number(p.tp) || 0;
+        if (!(entry > 0) || !(curPx > 0) || !(curSl > 0)) continue;
+        let meta = posMetaMap.get(mKey);
+        if (!meta) {
+          meta = { origSl: curSl, origTp: curTp, tpExtCount: 0, lastModMs: 0 };
+          posMetaMap.set(mKey, meta);
+          metaDirty = true;
+        }
+        if (Date.now() - (meta.lastModMs || 0) < 60_000) continue;
+        if (queuedList.some((c) => String(c.ticket || '') === ticket && (c.kind === 'MODIFY_SLTP' || c.kind === 'CLOSE_POS'))) continue;
+
+        const baseSym = String(p.baseSymbol || p.symbol || '').toUpperCase().replace(/[MCZ]$/, '');
+        const symKey = `MT5:${baseSym}`;
+        const isLong = String(p.side || 'LONG').toUpperCase() === 'LONG';
+        const curRec = signals.find((s) => s.symbol === symKey) || null;
+        const bars = toObjBars(resolveBrokerBars(barCache, rec.accountId, baseSym, tf) || []);
+        let liveAtr = Number(curRec?.atr) || 0;
+        if (bars && bars.length > 2) {
+          const slc = bars.slice(-15);
+          const trSum = slc.reduce((s, b, i, arr) => i === 0 ? s : s + Math.max(b.h - b.l, Math.abs(b.h - arr[i - 1].c), Math.abs(b.l - arr[i - 1].c)), 0);
+          liveAtr = trSum / Math.max(1, slc.length - 1);
+        }
+        const riskFreeRunner = isLong ? curSl >= entry : curSl <= entry;
+        const tradeObj = {
+          symbol: symKey, display: baseSym, side: isLong ? 'LONG' : 'SHORT',
+          entry, sl: meta.origSl, currentSl: curSl,
+          tp2: curTp, originalTp2: meta.origTp || curTp,
+          tp1Hit: riskFreeRunner, tpExtCount: meta.tpExtCount || 0, atr: liveAtr,
+        };
+        const tradeCurs = relevantCurrencies({ key: symKey, symbol: baseSym }) || [];
+        const nowMs = Date.now();
+
+        // Step 2: Condition-Flip Early Protection
+        const flip = evaluateConditionFlipProtection({ trade: tradeObj, price: curPx, curRec, ffEvents, tradeCurrencies: tradeCurs, nowMs, atr: liveAtr });
+        if (flip.action === 'EXIT') {
+          const cmdId = `prot_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+          enqueueCmd(rec.accountId, { cmdId, kind: 'CLOSE_POS', ticket });
+          meta.lastModMs = nowMs; metaDirty = true;
+          auditLog.push({ accountId: rec.accountId, cmdId, kind: 'AUTO_PROTECT_EXIT', status: 'QUEUED', detail: `#${ticket} ${baseSym} ${flip.detail}`, at: new Date().toISOString() });
+          continue;
+        }
+        // Step 3: Trailing Runner TP Extension (only risk-free runners with valid TP & ADX>=30)
+        if (riskFreeRunner && curTp > 0 && flip.action === 'HOLD') {
+          const ext = evaluateTpExtension({ trade: tradeObj, price: curPx, curRec, atr: liveAtr, nowMs });
+          if (ext.extend) {
+            const cmdId = `ext_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+            const cmd = { cmdId, kind: 'MODIFY_SLTP', ticket, tp: ext.nextTp2 };
+            if (ext.slMoved) cmd.sl = ext.nextSl;
+            enqueueCmd(rec.accountId, cmd);
+            meta.tpExtCount = ext.extCount; meta.lastModMs = nowMs; metaDirty = true;
+            auditLog.push({ accountId: rec.accountId, cmdId, kind: 'AUTO_EXTEND_TP', status: 'QUEUED', detail: `#${ticket} ${baseSym} TP->${ext.nextTp2}${ext.slMoved ? ` SL->${ext.nextSl}` : ''} | ${ext.reason}`, at: new Date().toISOString() });
+            continue;
+          }
+        }
+        if (flip.action === 'TIGHTEN_BE') {
+          const cmdId = `shield_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+          enqueueCmd(rec.accountId, { cmdId, kind: 'MODIFY_SLTP', ticket, sl: flip.nextSl });
+          meta.lastModMs = nowMs; metaDirty = true;
+          auditLog.push({ accountId: rec.accountId, cmdId, kind: 'AUTO_SHIELD_BE', status: 'QUEUED', detail: `#${ticket} ${baseSym} SL->${flip.nextSl} | ${flip.detail}`, at: new Date().toISOString() });
+          continue;
+        }
+        // Step 1: Dynamic Trailing SL
+        const trail = evaluateTrailingSl({ trade: tradeObj, price: curPx, atr: liveAtr });
+        if (trail.move) {
+          const cmdId = `trail_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+          enqueueCmd(rec.accountId, { cmdId, kind: 'MODIFY_SLTP', ticket, sl: trail.nextSl });
+          meta.lastModMs = nowMs; metaDirty = true;
+          auditLog.push({ accountId: rec.accountId, cmdId, kind: 'AUTO_TRAIL_SL', status: 'QUEUED', detail: `#${ticket} ${baseSym} SL->${trail.nextSl} | ${trail.reason}`, at: new Date().toISOString() });
+        }
+      }
+      // Prune closed tickets from posMetaMap
+      for (const k of [...posMetaMap.keys()]) {
+        if (k.startsWith(`${rec.accountId}|`) && !activeTicketSet.has(k)) { posMetaMap.delete(k); metaDirty = true; }
+      }
+      if (metaDirty) await saveRuntimeState(dataDir);
+    }
 
     // Account currency safety check: refuse unconvertible INR/USC/EUR sizing (prevents 85x oversize!)
     const acctCurrency = String(st.currency || 'USD').toUpperCase();

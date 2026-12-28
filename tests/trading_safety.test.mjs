@@ -463,6 +463,33 @@ test('Forensic regressions: direction-aware EMA tags, score=51 checklist, H&S ne
   assert.match(workerSrc, /fivePillar:\s*rec\.fivePillar/);
   assert.match(workerSrc, /macdMomentum:\s*rec\.entryMeta\?\.macdMomentum/);
   assert.match(workerSrc, /fpArm\?\.conflicts\?\.length/);
+  assert.match(workerSrc, /liveRr < 0\.8/);
+
+  // 5) solidVerdict keeps WAIT planSide aligned with BEAR HTF when score is weak (e.g. 54)
+  const { solidVerdict } = await import('../public/mws-charts/js/quant/smc.js');
+  const v = solidVerdict({
+    price: 1541,
+    tr: { available: true, bias: 'uptrend', adx: 22 },
+    sr: { levels: [] },
+    bo: [],
+    ms: { events: [] },
+    fvg: { active: [] },
+    ob: { active: [] },
+    liq: { sweeps: [] },
+    rng: { available: true, pct: 25, zone: 'Discount' },
+    ifvgData: { ifvgs: [], bprs: [] },
+    brkData: { blocks: [] },
+    idms: [],
+    candle: { bias: 'neutral', signal: 'Doji' },
+    indSig: { atrPlan: { atr: 6 } },
+    smt: { available: false, signals: [] },
+    kz: { active: false, name: 'Off-KZ' },
+    checklist: { passed: 4, steps: [] },
+    conf: { score: 54, newsRisk: 'LOW', setup: null },
+    htfBias: 'BEAR',
+  });
+  assert.equal(v.action, 'WAIT');
+  assert.equal(v.plan?.side, 'SHORT');
 });
 
 test('Step 1 Dynamic Trailing SL locks profit monotonically without widening risk', () => {

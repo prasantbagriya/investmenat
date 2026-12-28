@@ -201,8 +201,11 @@ export async function runDeepRuleScan({ ins, tf, bars, smtBars = null, smtLabel 
     price, atr: indSig?.atrPlan?.atr || 0, side: wantSideChk,
     tr, rng, liq, ms, fvg, ob, ifvgData, brkData, idms, candle, conf,
   });
+  const htfReport = evalHtfBars ? analyzeSingleTf('HTF', evalHtfBars) : null;
+  const curReport = analyzeSingleTf(tf, evalBars);
   const verdict = solidVerdict({
     price, tr, sr, bo, ms, pat, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt, kz, checklist, conf,
+    htfBias: htfReport?.available ? htfReport.pa.label : '',
     minScoreBuy: thresholds?.minScoreBuy ?? th.minScoreBuy,
     maxScoreSell: thresholds?.maxScoreSell ?? th.maxScoreSell,
     minChecklist: thresholds?.minChecklist ?? th.minChecklist,
@@ -211,8 +214,6 @@ export async function runDeepRuleScan({ ins, tf, bars, smtBars = null, smtLabel 
   // Layer 1 Fundamentals (daily bars preferred; flag intraday approximation when HTF daily missing)
   const fundamentals = computeFundamentalsFromBars(evalHtfBars || evalBars);
   if (fundamentals?.available && !evalHtfBars && tf !== '1D') fundamentals.isIntradayApprox = true;
-  const htfReport = evalHtfBars ? analyzeSingleTf('HTF', evalHtfBars) : null;
-  const curReport = analyzeSingleTf(tf, evalBars);
 
   const partialSnap = { ins, tf, price, tr, bo, ms, pat, liq, ob, fvg, ifvgData, brkData, indSig, verdict };
   const tradeType = classifyTradeType(partialSnap);
@@ -243,7 +244,7 @@ export async function runDeepRuleScan({ ins, tf, bars, smtBars = null, smtLabel 
     checklistTotal: checklist?.total ?? 9,
     checklistMap,
     newsRisk: conf.newsRisk || 'LOW',
-    htfBias: htfReport?.available ? htfReport.pa.label : (curReport?.available ? curReport.pa.label : '—'),
+    htfBias: htfReport?.available ? htfReport.pa.label : 'MISSING',
     emaRsiBias: curReport?.available ? `${curReport.emaRsi.label} (RSI ${Number.isFinite(curReport.emaRsi.rsi) ? curReport.emaRsi.rsi.toFixed(0) : 'n/a'})` : '—',
     bbState: indSig?.bb ? (indSig.bb.squeeze ? `SQUEEZE (${indSig.bb.bwPercentile}p)` : indSig.bb.bandWalk) : 'n/a',
     regime: fundamentals?.available ? fundamentals.regime : '—',

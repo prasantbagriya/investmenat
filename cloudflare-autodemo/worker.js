@@ -1383,11 +1383,14 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
     }
   }
 
-  // Keep TP1/TP2 anchored to real opposing structure — skip if drift collapsed R:R < 1.3 instead of pushing past walls!
+  // Keep TP1/TP2 anchored to real opposing structure — skip if drift collapsed R:R (<1.3 auto, <0.8 manual) instead of opening broken risk/reward!
   const tp1 = Number(rec.tp1);
   const liveRr = riskDist > 0 ? (rec.side === 'LONG' ? (tp1 - entry) : (entry - tp1)) / riskDist : 0;
-  if (isAuto && (!Number.isFinite(tp1) || tp1 <= 0 || liveRr < 1.3)) {
+  if (!Number.isFinite(tp1) || tp1 <= 0 || (isAuto && liveRr < 1.3)) {
     return { ok: false, reason: `Entry drifted — live R:R ${liveRr.toFixed(2)} < 1:1.3 vs structure TP1` };
+  }
+  if (!isAuto && !opts.force && liveRr < 0.8) {
+    return { ok: false, reason: `Blocked broken R:R (${liveRr.toFixed(2)}) — live price ${fmtPx(entry)} drifted far from plan ${fmtPx(rec.entry)} (TP1 ${fmtPx(tp1)}, SL ${fmtPx(sl)})` };
   }
   const rawTp2 = Number(rec.tp2);
   const tp2 = rec.side === 'LONG'

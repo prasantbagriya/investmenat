@@ -964,9 +964,15 @@ export default {
               }),
               h('button', {
                 class: `btn sm ${st.rank === 0 ? 'primary' : 'ad-btn-ghost'}`,
-                disabled: isClosed || isSizeBlocked,
-                text: 'Trade',
-                title: isClosed ? (r.marketReason || '') : (r.sizeBlockReason || 'Take demo trade now'),
+                disabled: isClosed || isSizeBlocked || r.statusLabel !== 'LIVE READY',
+                text: r.statusLabel === 'LIVE READY' ? 'Trade' : 'Blocked',
+                title: isClosed
+                  ? (r.marketReason || '')
+                  : isSizeBlocked
+                    ? (r.sizeBlockReason || '')
+                    : r.statusLabel !== 'LIVE READY'
+                      ? `AI gate active (${r.statusLabel}): ${(r.gateBlockers || [])[0] || 'Not LIVE READY'}`
+                      : 'Take AI-verified demo trade now',
                 onclick: async () => {
                   const res = mode === 'server' ? await srvTakeRec(r.recId) : await manualTakeRec(r.recId);
                   app.toast?.(res.ok ? `Opened ${res.trade.side} ${r.display} ${res.trade.lotLabel || ''}` : res.reason, res.ok ? 'ok' : 'warn');
@@ -1034,10 +1040,17 @@ export default {
                 : null,
               h('div', { class: 'ad-actions' }, [
                 h('button', {
-                  class: 'btn sm primary',
+                  class: `btn sm ${r.statusLabel === 'LIVE READY' ? 'primary' : 'ad-btn-ghost'}`,
                   disabled: isClosed || isSizeBlocked,
-                  text: isClosed ? 'Market closed' : isSizeBlocked ? `Exceeds $${balLabel} budget` : 'Take demo now',
+                  text: isClosed ? 'Market closed' : isSizeBlocked ? `Exceeds $${balLabel} budget` : r.statusLabel === 'LIVE READY' ? 'Take demo now' : 'Force manual (bypass AI)',
                   onclick: async () => {
+                    if (r.statusLabel !== 'LIVE READY') {
+                      const why = (r.gateBlockers || []).slice(0, 3).join('\n• ') || r.statusLabel;
+                      const ok = typeof window.confirm === 'function'
+                        ? window.confirm(`${r.display} (${r.tf}) is NOT LIVE READY (${r.statusLabel}).\n\nBlockers:\n• ${why}\n\nManual bypass trade open karein?`)
+                        : false;
+                      if (!ok) return;
+                    }
                     const res = mode === 'server' ? await srvTakeRec(r.recId) : await manualTakeRec(r.recId);
                     app.toast?.(res.ok ? `Opened ${res.trade.side} ${r.display}` : res.reason, res.ok ? 'ok' : 'warn');
                     await refresh(true);

@@ -960,7 +960,7 @@ export function dipprofitChecklist({ price = 0, atr = 0, side = null, tr, rng, l
  * Blocks opposing candles, opposing chart patterns, RSI extreme chasing, ADX chop,
  * BB Squeeze without aligned breakout, fading/opposing MACD, SMT conflict, and High-Impact news.
  */
-export function solidVerdict({ price, tr, sr, bo, ms, pat = null, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt, kz, checklist, conf, minScoreBuy = 64, maxScoreSell = 36, minChecklist = 5 }) {
+export function solidVerdict({ price, tr, sr, bo, ms, pat = null, fvg, ob, liq, rng, ifvgData, brkData, idms, candle, indSig, smt, kz, checklist, conf, htfBias = '', minScoreBuy = 64, maxScoreSell = 36, minChecklist = 5 }) {
   const score = conf?.score ?? 50;
   const buyTh = Number.isFinite(Number(minScoreBuy)) ? Number(minScoreBuy) : 64;
   const sellTh = Number.isFinite(Number(maxScoreSell)) ? Number(maxScoreSell) : 36;
@@ -1094,7 +1094,15 @@ export function solidVerdict({ price, tr, sr, bo, ms, pat = null, fvg, ob, liq, 
   }
 
   // Always build an actionable Trade Plan (LIVE when solidAction !== WAIT, CONDITIONAL/PENDING otherwise!)
-  const planSide = solidAction === 'BUY' ? 'LONG' : solidAction === 'SELL' ? 'SHORT' : (wantSide || ((tr?.bias && /bear/i.test(tr.bias)) ? 'SHORT' : (nearSup && nearRes && (price - nearSup.level) <= (nearRes.level - price)) ? 'LONG' : 'LONG'));
+  // When WAIT and score is weak/near-neutral (38..62), keep directional bias aligned with HTF so LTF noise does not flip PLAN LONG against a BEAR HTF!
+  const htfUp = String(htfBias || '').toUpperCase();
+  const htfSide = htfUp.includes('BEAR') ? 'SHORT' : htfUp.includes('BULL') ? 'LONG' : null;
+  const weakCounterScore = score > 38 && score < 62;
+  const planSide = solidAction === 'BUY' ? 'LONG'
+    : solidAction === 'SELL' ? 'SHORT'
+      : (weakCounterScore && htfSide)
+        ? htfSide
+        : (wantSide || htfSide || ((tr?.bias && /bear/i.test(tr.bias)) ? 'SHORT' : (nearSup && nearRes && (price - nearSup.level) <= (nearRes.level - price)) ? 'LONG' : 'LONG'));
   const planIsLive = solidAction !== 'WAIT';
   const atrVal = indSig?.atrPlan?.atr || (price * 0.008);
 

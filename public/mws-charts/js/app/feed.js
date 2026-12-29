@@ -47,7 +47,7 @@ export class Feed extends Emitter {
     this.detach();
     this._bfToken = (this._bfToken || 0) + 1;
     const bfToken = this._bfToken;
-    this.ins = instrument; this.key = instrument.key; this.tf = tf; this.noMore = false; this.lastVol = null; this.barStartVol = null; this.historyStatus = '';
+    this.ins = instrument; this.key = instrument.key; this.tf = tf; this.noMore = false; this.lastVol = null; this.barStartVol = null; this.historyStatus = ''; this._histBasisRatio = null;
     this.tfSec = tfSeconds(tf);
     const recorded = tf.endsWith('s') && instrument.exch !== 'BINANCE';
     this.tzoff = 0;
@@ -163,7 +163,23 @@ export class Feed extends Emitter {
           if (r.pageable === false) break; // source returned max range and cannot page older
           continue;
         }
-        const mergedOlder = mergeBarRows([], older);
+        let mergedOlder = mergeBarRows([], older);
+        // Seamless ratio-adjustment when stitching Yahoo futures/FX history (e.g. GC=F/SI=F) behind BiQuote live spot
+        if (this.info?.src === 'biquote' && r.src === 'free' && mergedOlder.length > 0 && this.bars.time.length > 0) {
+          const refOlder = mergedOlder[mergedOlder.length - 1][4];
+          const refCur = this.bars.open[0] || this.bars.close[0];
+          if (this._histBasisRatio == null && refOlder > 0 && refCur > 0) {
+            const rawRatio = refCur / refOlder;
+            this._histBasisRatio = (rawRatio >= 0.95 && rawRatio <= 1.05 && Math.abs(rawRatio - 1) > 0.0005) ? rawRatio : 1;
+          }
+          const kAdj = this._histBasisRatio || 1;
+          if (kAdj !== 1) {
+            const dec = refCur >= 100 ? 3 : 5;
+            const rPx = (v) => Number((v * kAdj).toFixed(dec));
+            mergedOlder = mergedOlder.map((b) => [b[0], rPx(b[1]), rPx(b[2]), rPx(b[3]), rPx(b[4]), b[5]]);
+            this.info = { ...this.info, source: 'BiQuote MT5 Spot + Yahoo adj. history' };
+          }
+        }
         const o = toArrays(mergedOlder);
         for (const k of Object.keys(this.bars)) this.bars[k] = o[k].concat(this.bars[k]);
         this.fails = 0;

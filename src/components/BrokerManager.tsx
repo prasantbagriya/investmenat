@@ -270,19 +270,29 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     return null;
   };
 
-  const syncUpstoxTokenToServer = async (tok: string): Promise<boolean> => {
+  const syncUpstoxVault = async (overrides: { token?: string; apiKey?: string; apiSecret?: string } = {}): Promise<boolean> => {
     const headers = await getOwnerVaultHeaders();
     if (!headers) return false;
+    const tok = (overrides.token ?? upstoxToken ?? localStorage.getItem('upstox_access_token') ?? '').trim();
+    const apiKey = (overrides.apiKey ?? upstoxApiKey ?? localStorage.getItem('upstox_api_key') ?? '').trim();
+    const apiSecret = (overrides.apiSecret ?? upstoxApiSecret ?? readSessionSecret('upstox_api_secret') ?? '').trim();
+    const payload: Record<string, string> = {};
+    if (tok && tok.length >= 20 && !/\s/.test(tok)) payload.token = tok;
+    if (apiKey) payload.apiKey = apiKey;
+    if (apiSecret) payload.apiSecret = apiSecret;
+    if (!Object.keys(payload).length) return false;
     setUpstoxVaultBusy(true);
     try {
-      const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/upstox-token`, {
+      const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/vault/upstox`, {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: tok }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.saved) {
-        setUpstoxVaultSavedAt(Number(data.updatedAt) || Date.now());
+        const ts = Number(data.updatedAt) || Date.now();
+        setUpstoxVaultSavedAt(ts);
+        setVaultMeta((prev) => ({ ...prev, upstox: ts }));
         return true;
       }
       return false;
@@ -293,13 +303,17 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     }
   };
 
+  const syncUpstoxTokenToServer = async (tok: string): Promise<boolean> => {
+    return syncUpstoxVault({ token: tok });
+  };
+
   const clearUpstoxTokenEverywhere = async () => {
     setUpstoxVaultBusy(true);
     let serverCleared = false;
     try {
       const headers = await getOwnerVaultHeaders();
       if (headers) {
-        const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/upstox-token`, {
+        const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/vault/upstox`, {
           method: 'DELETE',
           headers,
         });
@@ -309,19 +323,27 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
       // Always clear local browser state even if network fails
     } finally {
       localStorage.removeItem('upstox_access_token');
+      localStorage.removeItem('upstox_api_key');
+      try { sessionStorage.removeItem('upstox_api_secret'); } catch {}
+      localStorage.removeItem('upstox_api_secret');
       setUpstoxToken('');
+      setUpstoxApiKey('');
+      setUpstoxApiSecret('');
       setUpstoxProfile(null);
       setUpstoxFunds(null);
       setUpstoxHoldings([]);
       setUpstoxMfHoldings([]);
       setUpstoxOrders([]);
       setUpstoxPositions([]);
-      if (serverCleared) setUpstoxVaultSavedAt(null);
+      if (serverCleared) {
+        setUpstoxVaultSavedAt(null);
+        setVaultMeta((prev) => ({ ...prev, upstox: null }));
+      }
       setUpstoxVaultBusy(false);
       toast.success(
         serverCleared
-          ? 'Upstox token browser aur server vault dono se hata diya gaya.'
-          : 'Upstox token is browser se hata diya gaya (server vault clear karne ke liye owner login check karein).'
+          ? 'Upstox token aur API credentials browser aur server vault dono se hata diye gaye.'
+          : 'Upstox credentials is browser se hata diye gaye (server vault clear karne ke liye owner login check karein).'
       );
     }
   };
@@ -345,20 +367,33 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
       const headers = await getOwnerVaultHeaders();
       if (!headers || cancelled) return;
       try {
-        const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/upstox-token`, {
+        const res = await fetch(`${AUTODEMO_WORKER_URL}/api/broker/vault/upstox`, {
           method: 'GET',
           headers,
           cache: 'no-store',
         });
         if (!res.ok || cancelled) return;
-        const data = await res.json().catch(() => null);
-        if (!data?.ok || !data?.hasToken || cancelled) return;
-        setUpstoxVaultSavedAt(Number(data.updatedAt) || null);
+        const json = await res.json().catch(() => null);
+        if (!json?.ok || !json?.hasToken || !json?.data || cancelled) return;
+        const ts = Number(json.updatedAt) || null;
+        setUpstoxVaultSavedAt(ts);
+        setVaultMeta((prev) => ({ ...prev, upstox: ts }));
+        const d = json.data;
         const existingLocal = (localStorage.getItem('upstox_access_token') || '').trim();
-        if (!existingLocal && typeof data.token === 'string' && data.token.trim().length >= 20) {
-          const restored = data.token.trim();
+        if (!existingLocal && typeof d.token === 'string' && d.token.trim().length >= 20) {
+          const restored = d.token.trim();
           localStorage.setItem('upstox_access_token', restored);
           setUpstoxToken(restored);
+        }
+        if (!localStorage.getItem('upstox_api_key') && typeof d.apiKey === 'string' && d.apiKey.trim()) {
+          const k = d.apiKey.trim();
+          localStorage.setItem('upstox_api_key', k);
+          setUpstoxApiKey(k);
+        }
+        if (!readSessionSecret('upstox_api_secret') && typeof d.apiSecret === 'string' && d.apiSecret.trim()) {
+          const s = d.apiSecret.trim();
+          writeSessionSecret('upstox_api_secret', s);
+          setUpstoxApiSecret(s);
         }
       } catch {
         // Ignore transient vault fetch failures
@@ -435,18 +470,21 @@ export default function BrokerManager({ user }: BrokerManagerProps) {
     }
   };
 
-  const initiateUpstoxLogin = () => {
+  const initiateUpstoxLogin = async () => {
     if (!upstoxApiKey || !upstoxApiSecret) {
       toast.error("Please enter API Key and Secret first.");
       return;
     }
-    localStorage.setItem('upstox_api_key', upstoxApiKey.trim());
-    writeSessionSecret('upstox_api_secret', upstoxApiSecret.trim());
+    const cleanKey = upstoxApiKey.trim();
+    const cleanSecret = upstoxApiSecret.trim();
+    localStorage.setItem('upstox_api_key', cleanKey);
+    writeSessionSecret('upstox_api_secret', cleanSecret);
+    await syncUpstoxVault({ apiKey: cleanKey, apiSecret: cleanSecret });
     const state = (typeof crypto !== 'undefined' && crypto.randomUUID)
       ? crypto.randomUUID()
       : Math.random().toString(36).slice(2) + Date.now().toString(36);
     try { sessionStorage.setItem('upstox_oauth_state', state); } catch {}
-    const upstoxAuthUrl = `https://api.upstox.com/v2/login/authorization/dialog?response_type=code&client_id=${encodeURIComponent(upstoxApiKey.trim())}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}`;
+    const upstoxAuthUrl = `https://api.upstox.com/v2/login/authorization/dialog?response_type=code&client_id=${encodeURIComponent(cleanKey)}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}`;
     window.location.href = upstoxAuthUrl;
   };
 

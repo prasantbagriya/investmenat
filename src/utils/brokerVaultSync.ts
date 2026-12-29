@@ -51,13 +51,18 @@ export async function syncAllBrokerVaultsToLocal(): Promise<{ ok: boolean; meta:
         }
         meta[broker] = Number(json.updatedAt) || Date.now();
         const d = json.data;
-        if (broker === 'upstox' && d.token && !localStorage.getItem('upstox_access_token')) {
-          localStorage.setItem('upstox_access_token', String(d.token).trim());
-          restored.push('upstox');
-        }
-        if (broker === 'upstox' && d.apiSecret) {
-          try { sessionStorage.setItem('upstox_api_secret', String(d.apiSecret).trim()); } catch {}
-          localStorage.removeItem('upstox_api_secret');
+        if (broker === 'upstox') {
+          if (d.token && !localStorage.getItem('upstox_access_token')) {
+            localStorage.setItem('upstox_access_token', String(d.token).trim());
+            restored.push('upstox');
+          }
+          if (d.apiKey && !localStorage.getItem('upstox_api_key')) {
+            localStorage.setItem('upstox_api_key', String(d.apiKey).trim());
+          }
+          if (d.apiSecret) {
+            try { sessionStorage.setItem('upstox_api_secret', String(d.apiSecret).trim()); } catch {}
+            localStorage.removeItem('upstox_api_secret');
+          }
         } else if (broker === 'groww') {
           if (d.accessToken && !localStorage.getItem('groww_access_token')) {
             localStorage.setItem('groww_access_token', String(d.accessToken).trim());

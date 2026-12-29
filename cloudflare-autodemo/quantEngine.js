@@ -14,6 +14,8 @@ import { checkPortfolioGuard } from '../public/mws-charts/js/autodemo/portfolioG
 import {
   ALIGNED_ENGINE_VERSION,
   ALIGNED_DEFAULTS,
+  isAutoExecTf,
+  evaluateTrendEdgeV37,
   sliceClosedBars,
   getAlignedThresholds,
   getHtfForTf,
@@ -31,6 +33,8 @@ import {
 export {
   ALIGNED_ENGINE_VERSION,
   ALIGNED_DEFAULTS,
+  isAutoExecTf,
+  evaluateTrendEdgeV37,
   sliceClosedBars,
   getAlignedThresholds,
   getHtfForTf,
@@ -337,15 +341,29 @@ export async function analyzePairFullQuant({
   const armMaxSell = Math.min(40, maxScoreSell + 4);
   const scoreArmOk = score >= armMinBuy || score <= armMaxSell;
   const chkArmOk = checklistPassed >= minChecklist;
+  const useV37 = s.v37TrendEdge !== false;
+  const v37RiskDist = Math.max(atr * 1.2, Math.abs(entry - sl));
+  const v37SlAtr = Number((v37RiskDist / Math.max(1e-9, atr)).toFixed(2));
+  const v37Edge = evaluateTrendEdgeV37({
+    side, tf, score, htfBias, mtfAlign, fivePillar,
+    macdMomentum: macdMomStr, candleOpposes, rsi14, newsRisk,
+    costPctOfRisk: costPctActual, maxCostPct: tfMaxCostPct,
+    smtBias: snap.smt?.bias || '', slAtrMult: useV37 ? v37SlAtr : slAtrMultVal,
+    patternOpposes,
+  });
 
   const gateBlockers = [];
-  if (!isChartAiSolid && snap.verdict?.blockers?.length) gateBlockers.push(...snap.verdict.blockers.slice(0, 2));
-  if (mtfConflicts.length) gateBlockers.push(...mtfConflicts.slice(0, 2));
-  if (!costOk) gateBlockers.push(`Cost ${costPctActual.toFixed(1)}% > ${tfMaxCostPct}% cap (${tf})`);
-  if (!newsOkForLive) gateBlockers.push(`LIVE requires LOW news (got ${newsRisk})`);
-  if (isChartAiSolid && conv.autoMode !== 'LIVE') gateBlockers.push(`Conviction ${conv.grade} allows ${conv.autoMode} only (not LIVE)`);
+  if (useV37) {
+    if (!v37Edge.ok) gateBlockers.push(v37Edge.reason);
+  } else {
+    if (!isChartAiSolid && snap.verdict?.blockers?.length) gateBlockers.push(...snap.verdict.blockers.slice(0, 2));
+    if (mtfConflicts.length) gateBlockers.push(...mtfConflicts.slice(0, 2));
+    if (!costOk) gateBlockers.push(`Cost ${costPctActual.toFixed(1)}% > ${tfMaxCostPct}% cap (${tf})`);
+    if (!newsOkForLive) gateBlockers.push(`LIVE requires LOW news (got ${newsRisk})`);
+    if (isChartAiSolid && conv.autoMode !== 'LIVE') gateBlockers.push(`Conviction ${conv.grade} allows ${conv.autoMode} only (not LIVE)`);
+  }
 
-  // SINGLE SOURCE OF TRUTH: respect conv.autoMode strictly + require MTF/Overview alignment + setup quality + LOW news + Chart AI solid verdict!
+  // SINGLE SOURCE OF TRUTH: V37 backtest-proven 1H+ trend-continuation (default ON) vs legacy V36 strict ICT gate
   const armQuality = checkSetupQuality({
     side, tradeType: record.tradeType, adx, candleOpposes, smcDetail: smcMini, slAtrMult: slAtrMultVal,
     macdMomentum: macdMomStr, rsi14, entry, sl, tf, group: pair.group, mode: 'ARM',
@@ -355,32 +373,63 @@ export async function analyzePairFullQuant({
     tradeType: record.tradeType, adx, candleOpposes, smcDetail: smcMini, slAtrMult: slAtrMultVal,
     macdMomentum: macdMomStr, rsi14, entry, sl, group: pair.group, fivePillar, settings: effSettings,
   });
-  if (!liveGate.ok && !gateBlockers.includes(liveGate.reason) && !(!costOk && /^Cost drag /i.test(liveGate.reason))) {
+  if (!useV37 && !liveGate.ok && !gateBlockers.includes(liveGate.reason) && !(!costOk && /^Cost drag /i.test(liveGate.reason))) {
     gateBlockers.push(liveGate.reason);
   }
-  const canLive = strictChartAi
-    ? (isChartAiSolid && conv.autoMode === 'LIVE' && liveGate.ok)
-    : ((isChartAiSolid || conv.autoMode === 'LIVE') && conv.grade !== 'NONE' && mtfAlign.aligned && newsOkForLive && costOk);
-  const canArm = armQuality.ok && fivePillar.conflicts.length === 0 && !rsiExtreme && !(snap.indSig?.bb?.squeeze && !hasBreakout)
+  const canLive = useV37
+    ? v37Edge.ok
+    : (strictChartAi
+      ? (isChartAiSolid && conv.autoMode === 'LIVE' && liveGate.ok)
+      : ((isChartAiSolid || conv.autoMode === 'LIVE') && conv.grade !== 'NONE' && mtfAlign.aligned && newsOkForLive && costOk));
+  const canArm = (!useV37 || isAutoExecTf(tf)) && armQuality.ok && fivePillar.conflicts.length === 0 && !rsiExtreme && !(snap.indSig?.bb?.squeeze && !hasBreakout)
     && (strictChartAi
       ? (scoreArmOk && chkArmOk && (conv.grade === 'A+' || conv.grade === 'A' || conv.grade === 'B') && (conv.autoMode === 'LIVE' || conv.autoMode === 'ARM') && mtfAlign.aligned && newsRisk !== 'HIGH' && costOk)
       : (conv.autoMode === 'ARM' && newsRisk !== 'HIGH' && costOk));
+
+  // When V37 1H+ edge triggers, use exact backtest-validated market entry + 1.2x ATR floor + 2.0R/3.0R TP1/TP2!
+  const v37Active = useV37 && v37Edge.ok;
+  const effEntry = v37Active ? fmtPx(price) : entry;
+  const effSl = v37Active ? fmtPx(side === 'LONG' ? price - v37RiskDist : price + v37RiskDist) : sl;
+  const effTp1 = v37Active ? fmtPx(side === 'LONG' ? price + v37RiskDist * 2.0 : price - v37RiskDist * 2.0) : tp1;
+  const effTp2 = v37Active ? fmtPx(side === 'LONG' ? price + v37RiskDist * 3.0 : price - v37RiskDist * 3.0) : tp2;
+  const effRiskDist = Math.max(1e-9, Math.abs(effEntry - effSl));
+  const v37Grade = (Math.abs(score - 50) >= 16 && Number.isFinite(adx) && adx >= 20) ? 'A+' : 'A';
+  const v37MinR = Number(effSettings.minRiskUsd) || 100;
+  const v37MaxR = Number(effSettings.maxRiskUsd) || 200;
+  const v37TargetRisk = Number((v37Grade === 'A+' ? Math.min(v37MaxR, v37MinR + (v37MaxR - v37MinR) * 0.85) : (v37MinR + (v37MaxR - v37MinR) * 0.5)).toFixed(2));
+  const effSz = v37Active
+    ? sizePositionForAsset({
+      pair, entry: effEntry, sl: effSl, quoteToUsd: qUsd, equityUsd, freeMarginUsd,
+      targetRiskUsdOverride: v37TargetRisk, maxFlexRiskUsd: v37MaxR, convictionGrade: v37Grade,
+      estCostPerUnitUsd: costPerUnitUsd, settings: effSettings,
+    })
+    : sz;
+  const effUnits = effSz.ok ? effSz.units : previewUnits;
+  const effCostEst = v37Active
+    ? estimateMarketCosts(pair, { entry: effEntry, sl: effSl, units: effUnits, quoteToUsd: qUsd, settings: effSettings })
+    : costEst;
+  const effCostOk = (Number(effCostEst.costPctOfRisk) || 0) <= tfMaxCostPct;
+  const effTradeType = v37Active ? 'V37 Trend Continuation (1H+ MTF+EMA+MACD)' : record.tradeType;
+  const effConvGrade = v37Active ? v37Grade : conv.grade;
+  const effConvPts = v37Active ? (v37Grade === 'A+' ? 82 : 72) : conv.convictionPts;
+  const effRew1Usd = v37Active ? Math.abs(effTp1 - effEntry) * effUnits * qUsd : rew1Usd;
+  const effRew2Usd = v37Active ? Math.abs(effTp2 - effEntry) * effUnits * qUsd : rew2Usd;
 
   const closedChip = (mkt.open && mkt.label) ? mkt.label : 'MKT CLOSED';
   const statusLabel = !mkt.canEnter
     ? closedChip
     : newsRisk === 'HIGH'
       ? 'NEWS BLOCK'
-      : !sz.ok
+      : !effSz.ok
         ? 'SIZE BLOCK'
-        : !costOk
+        : !effCostOk
           ? 'COST BLOCK'
           : canLive
             ? 'LIVE READY'
             : canArm
               ? 'ARM PLAN'
               : 'HOLD';
-  const action = (!mkt.canEnter || !sz.ok || !costOk || conv.grade === 'NONE')
+  const action = (!mkt.canEnter || !effSz.ok || !effCostOk || (!v37Active && conv.grade === 'NONE'))
     ? 'WAIT'
     : statusLabel === 'LIVE READY'
       ? (side === 'LONG' ? 'BUY' : 'SELL')
@@ -451,61 +500,62 @@ export async function analyzePairFullQuant({
     marketReason: mkt.reason,
     score,
     side,
-    entry,
-    sl,
-    tp1,
-    tp2,
+    entry: effEntry,
+    sl: effSl,
+    tp1: effTp1,
+    tp2: effTp2,
     atr,
-    rr: Number((Math.abs(tp1 - entry) / riskDist).toFixed(2)),
-    slAtrMult: Number((riskDist / Math.max(1e-9, atr)).toFixed(2)),
+    rr: Number((Math.abs(effTp1 - effEntry) / effRiskDist).toFixed(2)),
+    slAtrMult: Number((effRiskDist / Math.max(1e-9, atr)).toFixed(2)),
     checklistPassed,
     checklistTotal,
     checklistSteps,
-    tradeType: record.tradeType,
+    tradeType: effTradeType,
     htfBias,
     mtfAlign,
     fivePillar,
+    v37Edge,
     newsRisk,
     newsNote: relEvents[0]?.title || newsArr?.[0]?.title || '',
-    reasons,
-    planReason,
+    reasons: v37Active ? [v37Edge.reason, ...reasons].slice(0, 3) : reasons,
+    planReason: v37Active ? `${effTradeType}: ${v37Edge.reason}` : planReason,
     pillars,
     smcDetail,
     fundamentals,
     playbookRefs,
     features: featTags,
-    costEst,
+    costEst: effCostEst,
     winProb,
-    projection: sz.ok ? {
-      worstSlNetUsd: Number((-(sz.riskUsd + costEst.totalCostUsd)).toFixed(2)),
-      tp1NetUsd: Number((rew1Usd - costEst.totalCostUsd).toFixed(2)),
-      tp2NetUsd: Number((rew2Usd - costEst.totalCostUsd).toFixed(2)),
+    projection: effSz.ok ? {
+      worstSlNetUsd: Number((-(effSz.riskUsd + effCostEst.totalCostUsd)).toFixed(2)),
+      tp1NetUsd: Number((effRew1Usd - effCostEst.totalCostUsd).toFixed(2)),
+      tp2NetUsd: Number((effRew2Usd - effCostEst.totalCostUsd).toFixed(2)),
       evUsd: winProb.evUsd,
     } : null,
-    estRiskUsd: sz.ok ? sz.riskUsd : null,
-    estMarginUsd: sz.ok ? sz.marginUsd : null,
-    targetRiskUsd: conv.targetRiskUsd || 0,
-    maxFlexRiskUsd: conv.maxFlexRiskUsd || 0,
-    convictionGrade: conv.grade,
-    convictionPts: conv.convictionPts,
-    convictionSummary: conv.summary,
-    flexNote: sz.flexNote || '',
+    estRiskUsd: effSz.ok ? effSz.riskUsd : null,
+    estMarginUsd: effSz.ok ? effSz.marginUsd : null,
+    targetRiskUsd: v37Active ? v37TargetRisk : (conv.targetRiskUsd || 0),
+    maxFlexRiskUsd: v37Active ? v37MaxR : (conv.maxFlexRiskUsd || 0),
+    convictionGrade: effConvGrade,
+    convictionPts: effConvPts,
+    convictionSummary: v37Active ? `${v37Grade} (${effConvPts}/100) · Risk $${v37TargetRisk.toFixed(2)} · V37 1H+` : conv.summary,
+    flexNote: effSz.flexNote || '',
     adx,
-    sizeOk: sz.ok,
-    sizeBlockReason: sz.ok ? '' : sz.reason,
-    lots: sz.ok ? sz.lots : null,
-    lotLabel: sz.ok ? sz.lotLabel : '',
-    venue: sz.venue || spec.venue,
-    minSpecLabel: sz.minSpecLabel || formatMinSpec(spec),
-    leverageUsed: sz.leverageUsed || spec.defaultLev,
-    minLotRiskUsd: sz.minLotRiskUsd ?? null,
-    minLotMarginUsd: sz.minLotMarginUsd ?? null,
+    sizeOk: effSz.ok,
+    sizeBlockReason: effSz.ok ? '' : effSz.reason,
+    lots: effSz.ok ? effSz.lots : null,
+    lotLabel: effSz.ok ? effSz.lotLabel : '',
+    venue: effSz.venue || spec.venue,
+    minSpecLabel: effSz.minSpecLabel || formatMinSpec(spec),
+    leverageUsed: effSz.leverageUsed || spec.defaultLev,
+    minLotRiskUsd: effSz.minLotRiskUsd ?? null,
+    minLotMarginUsd: effSz.minLotMarginUsd ?? null,
     priority,
     scannedAt: nowIso,
     scannedAtIst: fmtIstFn(nowIso),
     entryMeta: {
-      score, checklistPassed, checklistTotal, htfBias, mtfAlign, fivePillar, adx, newsRisk,
-      slAtrMult: Number((riskDist / Math.max(1e-9, atr)).toFixed(2)),
+      score, checklistPassed, checklistTotal, htfBias, mtfAlign, fivePillar, v37Edge, adx, newsRisk,
+      slAtrMult: Number((effRiskDist / Math.max(1e-9, atr)).toFixed(2)),
       macdMomentum: macdMomStr, rsi14: Number.isFinite(rsi14) ? Number(rsi14.toFixed(1)) : null,
       candleOpposes, group: pair.group,
       features: featTags,

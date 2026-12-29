@@ -234,7 +234,7 @@ test('aligned MTF and LIVE gates block B-grade, MEDIUM news, HTF conflict, and e
   assert.equal(getAlignedThresholds({}, '1H').maxCostPctForTf, 18);
   assert.equal(getAlignedThresholds({}, '1H').minScoreBuy, 66);
   assert.equal(getAlignedThresholds({}, '1H').maxScoreSell, 34);
-  assert.equal(ALIGNED_ENGINE_VERSION, 'QUANT_FULL_V36_ALIGNED');
+  assert.equal(ALIGNED_ENGINE_VERSION, 'QUANT_FULL_V37_PROVEN_1H');
 });
 
 test('V35 post-mortem regression guards block every real mistake from D1 trades #1-#13', () => {
@@ -495,6 +495,53 @@ test('Forensic regressions: direction-aware EMA tags, score=51 checklist, H&S ne
   const { getFeeSchedule } = await import('../public/mws-charts/js/autodemo/demoCosts.js');
   assert.equal(getFeeSchedule({ key: 'BINANCE:BTCUSDT', group: 'crypto' }, { cryptoFeeMode: 'spot' }).commPctPerSide, 0.001);
   assert.equal(getFeeSchedule({ key: 'BINANCE:BTCUSDT', group: 'crypto' }, { cryptoFeeMode: 'futures' }).commPctPerSide, 0.0005);
+});
+
+test('V37 Backtest-Proven 1H+ Trend-Continuation gates LTF watch-only and captures early MTF+EMA+MACD edge', async () => {
+  const { isAutoExecTf, evaluateTrendEdgeV37 } = await import('../public/mws-charts/js/quant/alignedRules.js');
+  assert.equal(isAutoExecTf('1H'), true);
+  assert.equal(isAutoExecTf('4H'), true);
+  assert.equal(isAutoExecTf('1D'), true);
+  assert.equal(isAutoExecTf('15m'), false);
+  assert.equal(isAutoExecTf('5m'), false);
+
+  const okBase = {
+    side: 'LONG',
+    tf: '1H',
+    score: 64,
+    htfBias: 'BULL',
+    mtfAlign: { aligned: true, conflicts: [] },
+    fivePillar: { pillars: [{ key: 'EMA', status: 'ALIGNED' }] },
+    macdMomentum: 'expanding_bull',
+    candleOpposes: false,
+    rsi14: 54,
+    newsRisk: 'LOW',
+    costPctOfRisk: 7,
+    maxCostPct: 18,
+    smtBias: 'neutral',
+    slAtrMult: 1.5,
+    patternOpposes: false,
+  };
+  assert.equal(evaluateTrendEdgeV37(okBase).ok, true);
+  // LTF 15m/5m strictly watch-only
+  assert.equal(evaluateTrendEdgeV37({ ...okBase, tf: '15m' }).ok, false);
+  assert.equal(evaluateTrendEdgeV37({ ...okBase, tf: '5m' }).ok, false);
+  // Strict HTF required (no MISSING/NEUTRAL/opposing)
+  assert.equal(evaluateTrendEdgeV37({ ...okBase, htfBias: 'NEUTRAL' }).ok, false);
+  assert.equal(evaluateTrendEdgeV37({ ...okBase, htfBias: 'MISSING' }).ok, false);
+  // Expanding MACD, RSI zone, candle/SMT/pattern/news/cost/SL guards
+  assert.equal(evaluateTrendEdgeV37({ ...okBase, macdMomentum: 'fading_bull' }).ok, false);
+  assert.equal(evaluateTrendEdgeV37({ ...okBase, rsi14: 70 }).ok, false);
+  assert.equal(evaluateTrendEdgeV37({ ...okBase, candleOpposes: true }).ok, false);
+  assert.equal(evaluateTrendEdgeV37({ ...okBase, smtBias: 'bear' }).ok, false);
+  assert.equal(evaluateTrendEdgeV37({ ...okBase, patternOpposes: true }).ok, false);
+  assert.equal(evaluateTrendEdgeV37({ ...okBase, newsRisk: 'MEDIUM' }).ok, false);
+  assert.equal(evaluateTrendEdgeV37({ ...okBase, costPctOfRisk: 21 }).ok, false);
+  assert.equal(evaluateTrendEdgeV37({ ...okBase, slAtrMult: 3.1 }).ok, false);
+  // SHORT clean case
+  assert.equal(evaluateTrendEdgeV37({
+    ...okBase, side: 'SHORT', score: 36, htfBias: 'BEAR', macdMomentum: 'expanding_bear', rsi14: 46,
+  }).ok, true);
 });
 
 test('Step 1 Dynamic Trailing SL locks profit monotonically without widening risk', () => {

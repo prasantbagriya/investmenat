@@ -15,6 +15,8 @@ import {
   evaluateConditionFlipProtection,
   evaluateTpExtension,
   checkLiveExecutionGate,
+  isAutoExecTf,
+  evaluateTrendEdgeV37,
 } from '../quant/alignedRules.js?v=38';
 import { correlatedPairFor, relevantCurrencies } from '../quant/smc.js?v=33';
 import { computeMarketSentiment } from '../quant/mtfBrain.js?v=33';
@@ -389,29 +391,40 @@ export async function openTradeFromRec(rec, triggerPrice, { account, trades, tri
   const pf = checkPortfolioGuard(trades, { symbol: rec.symbol, side: rec.side, maxActivePerSymbol: th.maxOpenPerSymbol, maxMetalsSameDir: 1, maxJpySameDir: 1, maxUsdSameDir: 1 });
   if (!pf.ok) return { ok: false, blocked: pf.blocked, reason: pf.reason };
   if (isAuto) {
-    const gate = checkLiveExecutionGate({
-      score: rec.score,
-      side: rec.side || '',
-      checklistPassed: rec.checklistPassed,
-      convictionGrade: rec.convictionGrade,
-      newsRisk: rec.newsRisk || 'LOW',
-      mtfAlign: rec.mtfAlign || rec.entryMeta?.mtfAlign || null,
-      costPctOfRisk: Number(rec.costEst?.costPctOfRisk) || 0,
-      tf: recTf,
-      tradeType: rec.tradeType || '',
-      adx: rec.adx ?? rec.entryMeta?.adx ?? null,
-      candleOpposes: rec.entryMeta?.candleOpposes ?? false,
-      smcDetail: rec.smcDetail || rec.entryMeta?.smcDetail || null,
-      slAtrMult: rec.slAtrMult ?? rec.entryMeta?.slAtrMult ?? null,
-      macdMomentum: rec.entryMeta?.macdMomentum || '',
-      rsi14: rec.entryMeta?.rsi14 ?? null,
-      entry: Number(rec.entry) || null,
-      sl: Number(rec.sl) || null,
-      group: rec.group || '',
-      fivePillar: rec.fivePillar || rec.entryMeta?.fivePillar || null,
-      settings: account.settings || {},
-    });
-    if (!gate.ok) return { ok: false, reason: gate.reason };
+    const useV37L = account.settings?.v37TrendEdge !== false;
+    if (useV37L && !isAutoExecTf(recTf)) {
+      return { ok: false, reason: `LTF watch-only (${recTf}) — V37 auto-trades 1H+` };
+    }
+    const v37MetaL = rec.v37Edge || rec.entryMeta?.v37Edge || null;
+    if (useV37L && v37MetaL?.ok) {
+      if (String(rec.newsRisk || 'LOW').toUpperCase() !== 'LOW') {
+        return { ok: false, reason: `V37 requires LOW news (got ${rec.newsRisk})` };
+      }
+    } else {
+      const gate = checkLiveExecutionGate({
+        score: rec.score,
+        side: rec.side || '',
+        checklistPassed: rec.checklistPassed,
+        convictionGrade: rec.convictionGrade,
+        newsRisk: rec.newsRisk || 'LOW',
+        mtfAlign: rec.mtfAlign || rec.entryMeta?.mtfAlign || null,
+        costPctOfRisk: Number(rec.costEst?.costPctOfRisk) || 0,
+        tf: recTf,
+        tradeType: rec.tradeType || '',
+        adx: rec.adx ?? rec.entryMeta?.adx ?? null,
+        candleOpposes: rec.entryMeta?.candleOpposes ?? false,
+        smcDetail: rec.smcDetail || rec.entryMeta?.smcDetail || null,
+        slAtrMult: rec.slAtrMult ?? rec.entryMeta?.slAtrMult ?? null,
+        macdMomentum: rec.entryMeta?.macdMomentum || '',
+        rsi14: rec.entryMeta?.rsi14 ?? null,
+        entry: Number(rec.entry) || null,
+        sl: Number(rec.sl) || null,
+        group: rec.group || '',
+        fivePillar: rec.fivePillar || rec.entryMeta?.fivePillar || null,
+        settings: account.settings || {},
+      });
+      if (!gate.ok) return { ok: false, reason: gate.reason };
+    }
   } else if (rec.mtfAlign && !rec.mtfAlign.aligned) {
     return { ok: false, reason: `MTF/Overview conflict: ${(rec.mtfAlign.conflicts || [])[0] || 'unaligned'}` };
   }
@@ -1198,6 +1211,13 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
           smcDetail: smcMiniL, slAtrMult: slAtrMultL, macdMomentum: macdMomL, rsi14: rsi14L,
           entry: plan?.entry, sl: plan?.sl, group: pair.group, fivePillar: fivePillarL, settings: s,
         });
+        const useV37L = s.v37TrendEdge !== false;
+        const v37EdgeL = evaluateTrendEdgeV37({
+          side: sidePlan, tf, score: record.score, htfBias: record.htfBias, mtfAlign, fivePillar: fivePillarL,
+          macdMomentum: macdMomL, candleOpposes: candleOpposesL, rsi14: rsi14L, newsRisk: record.newsRisk,
+          costPctOfRisk: costPctL, maxCostPct: tfMaxCostPct, smtBias: snap.smt?.bias || '',
+          slAtrMult: slAtrMultL, patternOpposes: false,
+        });
         const statusLabel = !mkt.canEnter
           ? 'MKT CLOSED'
           : record.newsRisk === 'HIGH'
@@ -1206,9 +1226,9 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
               ? 'SIZE BLOCK'
               : !costOkL
                 ? 'COST BLOCK'
-                : (isChartAiSolidL && conv.autoMode === 'LIVE' && liveGateL.ok)
+                : (useV37L ? v37EdgeL.ok : (isChartAiSolidL && conv.autoMode === 'LIVE' && liveGateL.ok))
                   ? 'LIVE READY'
-                  : (armQualL.ok && fivePillarL.conflicts.length === 0 && !rsiExtremeL && !(snap.indSig?.bb?.squeeze && !hasBreakoutL) && (strictChartAi ? (scoreArmOkL && chkArmOkL && conv.grade !== 'NONE' && (conv.autoMode === 'LIVE' || conv.autoMode === 'ARM') && mtfAlign.aligned && record.newsRisk !== 'HIGH' && costOkL) : (conv.autoMode === 'ARM' && record.newsRisk !== 'HIGH' && costOkL)) && plan)
+                  : ((!useV37L || isAutoExecTf(tf)) && armQualL.ok && fivePillarL.conflicts.length === 0 && !rsiExtremeL && !(snap.indSig?.bb?.squeeze && !hasBreakoutL) && (strictChartAi ? (scoreArmOkL && chkArmOkL && conv.grade !== 'NONE' && (conv.autoMode === 'LIVE' || conv.autoMode === 'ARM') && mtfAlign.aligned && record.newsRisk !== 'HIGH' && costOkL) : (conv.autoMode === 'ARM' && record.newsRisk !== 'HIGH' && costOkL)) && plan)
                     ? 'ARM PLAN'
                     : 'HOLD';
 
@@ -1286,6 +1306,7 @@ export async function scanAllMarketsAndAct({ apiGet, events = [], news = [], onP
             htfBias: record.htfBias,
             mtfAlign,
             fivePillar: fivePillarL,
+            v37Edge: v37EdgeL,
             adx: snap.tr?.adx ?? null,
             newsRisk: record.newsRisk,
             slAtrMult: slAtrMultL,

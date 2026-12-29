@@ -16,6 +16,8 @@ import {
   checkPortfolioGuard,
   ALIGNED_ENGINE_VERSION,
   ALIGNED_DEFAULTS,
+  isAutoExecTf,
+  evaluateTrendEdgeV37,
   getAlignedThresholds,
   getHtfForTf,
   checkSetupQuality,
@@ -284,6 +286,7 @@ const DEFAULT_SETTINGS = {
   minChecklist: ALIGNED_DEFAULTS.minChecklist,
   fxCommissionMode: 'standard',
   cryptoFeeMode: 'spot',
+  v37TrendEdge: true,
   telegramChatId: '',
   telegramTradeAlerts: true,
 };
@@ -1309,29 +1312,40 @@ async function openTrade(env, account, trades, rec, triggerPrice, bars, note = '
   });
   if (!pf.ok) return { ok: false, blocked: pf.blocked, reason: pf.reason };
   if (isAuto) {
-    const gate = checkLiveExecutionGate({
-      score: rec.score,
-      side: rec.side || '',
-      checklistPassed: rec.checklistPassed,
-      convictionGrade: rec.convictionGrade,
-      newsRisk: rec.newsRisk || 'LOW',
-      mtfAlign: rec.mtfAlign || rec.entryMeta?.mtfAlign || null,
-      costPctOfRisk: Number(rec.costEst?.costPctOfRisk) || 0,
-      tf: recTf,
-      tradeType: rec.tradeType || '',
-      adx: rec.adx ?? rec.entryMeta?.adx ?? null,
-      candleOpposes: rec.entryMeta?.candleOpposes ?? false,
-      smcDetail: rec.smcDetail || rec.entryMeta?.smcDetail || null,
-      slAtrMult: rec.slAtrMult ?? rec.entryMeta?.slAtrMult ?? null,
-      macdMomentum: rec.entryMeta?.macdMomentum || '',
-      rsi14: rec.entryMeta?.rsi14 ?? null,
-      entry: Number(rec.entry) || null,
-      sl: Number(rec.sl) || null,
-      group: pair.group || rec.group || '',
-      fivePillar: rec.fivePillar || rec.entryMeta?.fivePillar || null,
-      settings: account.settings,
-    });
-    if (!gate.ok) return { ok: false, reason: gate.reason };
+    const useV37 = account.settings.v37TrendEdge !== false;
+    if (useV37 && !isAutoExecTf(recTf)) {
+      return { ok: false, reason: `LTF watch-only (${recTf}) — V37 auto-trades 1H+` };
+    }
+    const v37Meta = rec.v37Edge || rec.entryMeta?.v37Edge || null;
+    if (useV37 && v37Meta?.ok) {
+      if (String(rec.newsRisk || 'LOW').toUpperCase() !== 'LOW') {
+        return { ok: false, reason: `V37 requires LOW news (got ${rec.newsRisk})` };
+      }
+    } else {
+      const gate = checkLiveExecutionGate({
+        score: rec.score,
+        side: rec.side || '',
+        checklistPassed: rec.checklistPassed,
+        convictionGrade: rec.convictionGrade,
+        newsRisk: rec.newsRisk || 'LOW',
+        mtfAlign: rec.mtfAlign || rec.entryMeta?.mtfAlign || null,
+        costPctOfRisk: Number(rec.costEst?.costPctOfRisk) || 0,
+        tf: recTf,
+        tradeType: rec.tradeType || '',
+        adx: rec.adx ?? rec.entryMeta?.adx ?? null,
+        candleOpposes: rec.entryMeta?.candleOpposes ?? false,
+        smcDetail: rec.smcDetail || rec.entryMeta?.smcDetail || null,
+        slAtrMult: rec.slAtrMult ?? rec.entryMeta?.slAtrMult ?? null,
+        macdMomentum: rec.entryMeta?.macdMomentum || '',
+        rsi14: rec.entryMeta?.rsi14 ?? null,
+        entry: Number(rec.entry) || null,
+        sl: Number(rec.sl) || null,
+        group: pair.group || rec.group || '',
+        fivePillar: rec.fivePillar || rec.entryMeta?.fivePillar || null,
+        settings: account.settings,
+      });
+      if (!gate.ok) return { ok: false, reason: gate.reason };
+    }
   }
   const eq = liveEquityOf(account, trades);
   if (eq.openCount >= (account.settings.maxOpen || 5)) return { ok: false, reason: 'Max open reached' };
@@ -1443,6 +1457,9 @@ async function armPlan(env, account, trades, rec, bars = null) {
   const mkt = getMarketStatus(pair);
   if (!mkt.canEnter) return { ok: false, reason: mkt.reason || `${mkt.label}: Cannot arm in closed market` };
   const recTf = rec.tf || '1H';
+  if (account.settings.v37TrendEdge !== false && !isAutoExecTf(recTf)) {
+    return { ok: false, reason: `LTF watch-only (${recTf}) — V37 auto-trades 1H+` };
+  }
   const rules = getEnforcedRules(account.settings);
   const pfArm = checkPortfolioGuard(trades, {
     symbol: rec.symbol,
@@ -2540,7 +2557,7 @@ export default {
           const body = await request.json().catch(() => ({}));
           if (!body || typeof body !== 'object') return jsonResCors({ ok: false, error: 'Invalid settings payload' }, 400, cors);
           const account = await getAccount(env);
-          const allowed = ['autoTrade', 'allowConditionalArm', 'strictChartAi', 'multiTf', 'allowedMarkets', 'maxOpenPerSymbol', 'maxPerSymbol', 'maxCostPctOfRisk', 'reentryCooldownMin', 'minScoreBuy', 'maxScoreSell', 'minChecklist', 'spotMaxMarginUsd', 'dynamicRisk', 'minRiskUsd', 'maxRiskUsd', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'fxMaxLev', 'usdInr', 'tf', 'fxCommissionMode', 'cryptoFeeMode', 'telegramChatId', 'telegramTradeAlerts'];
+          const allowed = ['autoTrade', 'allowConditionalArm', 'strictChartAi', 'v37TrendEdge', 'multiTf', 'allowedMarkets', 'maxOpenPerSymbol', 'maxPerSymbol', 'maxCostPctOfRisk', 'reentryCooldownMin', 'minScoreBuy', 'maxScoreSell', 'minChecklist', 'spotMaxMarginUsd', 'dynamicRisk', 'minRiskUsd', 'maxRiskUsd', 'riskPct', 'dailyLossCapPct', 'maxOpen', 'maxLev', 'fxMaxLev', 'usdInr', 'tf', 'fxCommissionMode', 'cryptoFeeMode', 'telegramChatId', 'telegramTradeAlerts'];
           const next = { ...account.settings };
           for (const k of allowed) {
             if (!(k in body)) continue;

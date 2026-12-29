@@ -267,6 +267,67 @@ function toYahooSym(key) {
   return `${ins.symbol}.NS`;
 }
 
+// ------------------------------------------------------------------ Shared Cloudflare R2 Archive Helpers
+const _R2_ARCHIVE_TFS = new Set(['1m', '3m', '5m', '15m', '30m', '1H', '1h', '4H', '4h', '1D', 'D', '1W', 'W', '1M', 'M']);
+const _R2_SYNC_TTL_MS = 30 * 60 * 1000;
+
+export function toR2ArchiveKey(key) {
+  const ins = findInstrument(key);
+  if (!ins || ins.exch === 'MUDREX') return null;
+  if (ins.exch === 'BINANCE') return { r2Key: ins.symbol, source: 'binance', srcTag: 'binance' };
+  const ySym = toYahooSym(ins.key);
+  if (!ySym || !/^[A-Z0-9^.=_-]{1,32}$/i.test(ySym)) return null;
+  return { r2Key: ySym.toUpperCase(), source: 'yahoo', srcTag: 'free' };
+}
+
+export async function fetchR2ArchiveBars(key, tf) {
+  if (!_R2_ARCHIVE_TFS.has(tf)) return null;
+  const info = toR2ArchiveKey(key);
+  if (!info) return null;
+  try {
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), 8000);
+    const r = await fetch(
+      `${CF_MARKET_PROXY}/api/bars-archive?key=${encodeURIComponent(info.r2Key)}&tf=${encodeURIComponent(tf)}`,
+      { signal: ctrl.signal, mode: 'cors' }
+    );
+    clearTimeout(tm);
+    if (!r.ok) return null;
+    const j = await r.json();
+    if (!Array.isArray(j?.bars) || j.bars.length === 0) return null;
+    return {
+      bars: j.bars,
+      source: 'R2 Cloud Archive',
+      src: info.srcTag,
+      r2Key: info.r2Key,
+      count: j.count || j.bars.length,
+      oldestT: j.oldestT || j.bars[0]?.[0] || null,
+      newestT: j.newestT || j.bars[j.bars.length - 1]?.[0] || null,
+      updatedAt: j.updatedAt || '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function triggerR2ArchiveSync(key, tf) {
+  if (!_R2_ARCHIVE_TFS.has(tf)) return;
+  const info = toR2ArchiveKey(key);
+  if (!info) return;
+  const guardKey = `mws_r2_sync_${info.r2Key}_${tf}`;
+  try {
+    const last = Number(sessionStorage.getItem(guardKey) || 0);
+    if (Date.now() - last < _R2_SYNC_TTL_MS) return;
+    sessionStorage.setItem(guardKey, String(Date.now()));
+  } catch { /* ignore */ }
+  fetch(`${CF_MARKET_PROXY}/api/bars-archive/sync`, {
+    method: 'POST',
+    mode: 'cors',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ symbol: info.r2Key, tf, source: info.source }),
+  }).catch(() => {});
+}
+
 function toTradingViewIndiaSym(key) {
   const ins = findInstrument(key);
   const s = (ins?.symbol || ins?.display || String(key).split(':').pop() || '').toUpperCase().replace(/\.(NS|BO)$/, '');

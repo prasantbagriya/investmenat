@@ -1,6 +1,6 @@
 // Datafeed for one chart: history from the server (Angel One candles), live bar building from ticks,
 // lazy loading of older history; seconds bars: Binance 1-second klines, else recorded live ticks + live ticks.
-import { get, live, logLine } from './api.js';
+import { get, live, logLine, fetchR2ArchiveBars, triggerR2ArchiveSync } from './api.js';
 import { Emitter } from '../core/util.js';
 import { loadCachedBars, saveBars, clearCachedBars, markHistoryExhausted } from '../quant/trainerStore.js';
 
@@ -47,7 +47,7 @@ export class Feed extends Emitter {
     this.detach();
     this._bfToken = (this._bfToken || 0) + 1;
     const bfToken = this._bfToken;
-    this.ins = instrument; this.key = instrument.key; this.tf = tf; this.noMore = false; this.lastVol = null; this.barStartVol = null; this.historyStatus = ''; this._histBasisRatio = null;
+    this.ins = instrument; this.key = instrument.key; this.tf = tf; this.noMore = false; this.lastVol = null; this.barStartVol = null; this.historyStatus = ''; this._histBasisRatio = null; this._r2BackfillChecked = false;
     this.tfSec = tfSeconds(tf);
     const recorded = tf.endsWith('s') && instrument.exch !== 'BINANCE';
     this.tzoff = 0;
@@ -85,20 +85,57 @@ export class Feed extends Emitter {
       const srcChanged = !!(cachedMeta?.src && r.src && cachedMeta.src !== r.src);
       const aggStale = isIndianExch && ['3m', '5m', '10m', '15m', '30m', '1H', '2H', '3H', '4H'].includes(tf) && (cachedMeta?.aggVer || 0) < AGG_VER;
       const replaceCache = (r.bars?.length > 0) && (srcChanged || aggStale || (cachedRows.length > 0 && !cachedMeta?.src && isIndianExch && r.src === 'upstox'));
-      const merged = replaceCache ? mergeBarRows([], r.bars || []) : mergeBarRows(cachedRows, r.bars || []);
+      let merged = replaceCache ? mergeBarRows([], r.bars || []) : mergeBarRows(cachedRows, r.bars || []);
+      let fromR2 = false;
+
+      // 2b. Shared Cloudflare R2 Cloud Archive (PC + Phone + Worker):
+      // Immediately pull deep history when local IndexedDB is cold or shorter than 400 bars
+      if (!recorded && merged.length < 400 && !['mudrex'].includes(r.src || '')) {
+        const r2 = await fetchR2ArchiveBars(this.key, tf);
+        if (this.key !== instrument.key || this.tf !== tf) return;
+        if (r2?.bars?.length) {
+          const firstCur = merged.length > 0 ? merged[0][0] : Infinity;
+          let olderR2 = r2.bars.filter((b) => Number.isFinite(b[0]) && b[0] < firstCur);
+          if (r.src === 'biquote' && r2.src === 'free' && olderR2.length > 0 && merged.length > 0) {
+            const refOlder = olderR2[olderR2.length - 1][4];
+            const refCur = merged[0][1] || merged[0][4];
+            if (this._histBasisRatio == null && refOlder > 0 && refCur > 0) {
+              const rawRatio = refCur / refOlder;
+              this._histBasisRatio = (rawRatio >= 0.95 && rawRatio <= 1.05 && Math.abs(rawRatio - 1) > 0.0005) ? rawRatio : 1;
+            }
+            const kAdj = this._histBasisRatio || 1;
+            if (kAdj !== 1) {
+              const dec = refCur >= 100 ? 3 : 5;
+              const rPx = (v) => Number((v * kAdj).toFixed(dec));
+              olderR2 = olderR2.map((b) => [b[0], rPx(b[1]), rPx(b[2]), rPx(b[3]), rPx(b[4]), b[5]]);
+            }
+          }
+          if (olderR2.length > 0) {
+            merged = mergeBarRows(olderR2, merged);
+            fromR2 = true;
+          }
+        }
+      }
+
+      // Sync direct browser Binance streams to R2 in background (throttled per session)
+      if (!recorded && r.src === 'binance') {
+        triggerR2ArchiveSync(this.key, tf);
+      }
+
       this.bars = toArrays(merged);
       this.tzoff = r.tz_offset || 0;
-      this.info = { source: r.source, src: r.src, native: r.native, aggregated: r.aggregated && !recorded, from: r.from, recordedSince: r.recorded_since ?? null, note: recorded ? r.source : null, pageable: r.pageable !== false };
+      const effSource = fromR2 && r.src === 'biquote' ? 'BiQuote MT5 Spot + R2 Cloud' : fromR2 ? `${r.source} + R2 Cloud` : r.source;
+      this.info = { source: effSource, src: r.src, native: r.native, aggregated: r.aggregated && !recorded, from: r.from, recordedSince: r.recorded_since ?? null, note: recorded ? r.source : null, pageable: r.pageable !== false, r2: fromR2 };
       if (!replaceCache && cachedMeta?.exhaustBack && r.src !== 'binance' && r.src !== 'mudrex') this.noMore = true;
 
       // 3. Persist merged FULL history immutably into IndexedDB (no 300-bar cap!)
       if (merged.length > 0 && !recorded) {
         if (replaceCache) await clearCachedBars(this.key, tf);
         saveBars(this.key, tf, merged, 0, { src: r.src || '', aggVer: isIndianExch ? AGG_VER : 0 }).catch(() => {});
-        this.historyStatus = `Saved ${merged.length.toLocaleString()} bars`;
+        this.historyStatus = `Saved ${merged.length.toLocaleString()} bars${fromR2 ? ' · R2 Cloud' : ''}`;
         this.emit('historyStatus', this.historyStatus);
       }
-      logLine('info', `${instrument.display} ${tf}: ${merged.length} bars (fresh ${r.bars.length}, cache ${cachedRows.length})`);
+      logLine('info', `${instrument.display} ${tf}: ${merged.length} bars (fresh ${r.bars.length}, cache ${cachedRows.length}${fromR2 ? ', R2' : ''})`);
     } finally { this.loading = false; this.emit('loading', false); }
     if (this.key !== instrument.key || this.tf !== tf) return;      // superseded while history was loading
     const myKey = this.key;
@@ -139,7 +176,7 @@ export class Feed extends Emitter {
     }
 
     if (this.key === key && this.tf === tf && this._bfToken === bfToken) {
-      this.historyStatus = `Saved ${this.bars.time.length.toLocaleString()} bars${this.noMore ? ' · full history' : ''}`;
+      this.historyStatus = `Saved ${this.bars.time.length.toLocaleString()} bars${this.info?.r2 ? ' · R2 Cloud' : ''}${this.noMore ? ' · full history' : ''}`;
       this.emit('historyStatus', this.historyStatus);
     }
   }
@@ -153,6 +190,36 @@ export class Feed extends Emitter {
     try {
       const s = this.tfSec, days = s < 60 ? (this.info?.note ? 15 : 1) : s <= 60 ? 30 : s <= 180 ? 60 : s <= 600 ? 100 : s <= 1800 ? 200 : s < 86400 ? 400 : 2000;
       const first = this.bars.time[0];
+      // Check shared Cloudflare R2 archive once per feed load before upstream backfill
+      if (!this._r2BackfillChecked && !['mudrex'].includes(this.info?.src || '')) {
+        this._r2BackfillChecked = true;
+        const r2 = await fetchR2ArchiveBars(key, tf);
+        if (this.key !== key || this.tf !== tf) return 0;
+        const olderR2 = (r2?.bars || []).filter((b) => Number.isFinite(b[0]) && b[0] < first);
+        if (olderR2.length > 0) {
+          let mergedOlder = mergeBarRows([], olderR2);
+          if (this.info?.src === 'biquote' && r2?.src === 'free' && mergedOlder.length > 0 && this.bars.time.length > 0) {
+            const refOlder = mergedOlder[mergedOlder.length - 1][4];
+            const refCur = this.bars.open[0] || this.bars.close[0];
+            if (this._histBasisRatio == null && refOlder > 0 && refCur > 0) {
+              const rawRatio = refCur / refOlder;
+              this._histBasisRatio = (rawRatio >= 0.95 && rawRatio <= 1.05 && Math.abs(rawRatio - 1) > 0.0005) ? rawRatio : 1;
+            }
+            const kAdj = this._histBasisRatio || 1;
+            if (kAdj !== 1) {
+              const dec = refCur >= 100 ? 3 : 5;
+              const rPx = (v) => Number((v * kAdj).toFixed(dec));
+              mergedOlder = mergedOlder.map((b) => [b[0], rPx(b[1]), rPx(b[2]), rPx(b[3]), rPx(b[4]), b[5]]);
+            }
+          }
+          const o = toArrays(mergedOlder);
+          for (const k of Object.keys(this.bars)) this.bars[k] = o[k].concat(this.bars[k]);
+          this.info = { ...this.info, r2: true, source: this.info?.src === 'biquote' ? 'BiQuote MT5 Spot + R2 Cloud' : this.info?.source };
+          saveBars(key, tf, mergedOlder, 0, { src: this.info?.src || '', aggVer: 2 }).catch(() => {});
+          this.emit('data', this.bars, false, mergedOlder.length);
+          return mergedOlder.length;
+        }
+      }
       const maxWiden = opts.maxWiden || 9;
       for (let widen = 1; widen <= maxWiden; widen *= 3) {             // a long holiday/suspension gap: look further back before giving up
         const span = days * 86400 * widen;

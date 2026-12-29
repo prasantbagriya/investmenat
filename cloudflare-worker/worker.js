@@ -8,6 +8,7 @@ import { handleKiteRequest } from './kiteRoutes.js';
 import { handleKotakRequest } from './kotakRoutes.js';
 import { handleFyersRequest } from './fyersRoutes.js';
 import { handleNewsRequest } from './newsRoutes.js';
+import { handleBarsArchiveRequest, archiveBarsToR2 } from './barsArchiveRoutes.js';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -51,9 +52,12 @@ async function fetchYahooChart(symbol, interval = '1m', range = '1d') {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
+    if (path === '/api/bars-archive' || path.startsWith('/api/bars-archive/')) {
+      return handleBarsArchiveRequest(request, url, env);
+    }
     if (path.startsWith('/api/upstox/')) {
       return handleUpstoxRequest(request, url, env);
     }
@@ -157,7 +161,11 @@ export default {
         }
       }
       if (bars.length > 0) {
-        return jsonResponse({ bars, symbol: sym, tf }, 200, 5);
+        if (env?.BARS_BUCKET) {
+          const writeTask = archiveBarsToR2(env.BARS_BUCKET, sym, tf, bars, 'yahoo').catch(() => {});
+          if (ctx?.waitUntil) ctx.waitUntil(writeTask);
+        }
+        return jsonResponse({ bars, symbol: sym, tf, r2Archive: Boolean(env?.BARS_BUCKET) }, 200, 5);
       }
       return jsonResponse({ error: 'No historical bars found', bars: [] }, 404);
     }

@@ -317,11 +317,11 @@ export function usePushNotifications() {
         const messaging = getMessaging(app);
         unsubscribe = onMessage(messaging, (payload) => {
           console.log('[usePushNotifications] Foreground message received:', payload);
-          const notificationTitle = payload.notification?.title || 'InvestMant Alert';
           const data = payload.data || {};
+          const notificationTitle = data.title || payload.notification?.title || 'InvestMant Alert';
           const silent = data.sound === 'false' && data.vibrate === 'false';
           sendNotification(notificationTitle, {
-            body: payload.notification?.body,
+            body: data.body || payload.notification?.body,
             icon: payload.notification?.image || '/pwa-192x192.png',
             data,
             silent,

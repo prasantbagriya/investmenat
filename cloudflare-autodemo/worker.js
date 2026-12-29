@@ -43,6 +43,7 @@ import {
   formatFullTradePlanCaption,
 } from './chartPng.js';
 import { buildMwsChartSvg } from './chartSvg.js';
+import { sendFcmPush } from './fcmPush.js';
 
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://investstment.web.app',
@@ -766,6 +767,18 @@ async function runAlertsEvaluation(env, memMap = new Map(), budget = { used: 0, 
       fired++;
       const delivered = { app: 'logged' };
       const msgText = (row.message && row.message.trim()) ? `${row.message.trim()}\n${ev.reason}` : ev.reason;
+      if (channels.includes('app')) {
+        const pushRes = await sendFcmPush(env, {
+          title: `InvestMant Alert · ${row.display || row.symbol}`,
+          body: msgText.slice(0, 320),
+          category: 'alert',
+          eventType: `alert_${row.kind || 'price'}`,
+          symbol: row.symbol || '',
+          url: '/#/charts',
+          notificationId: `alert_${row.id}_${nowMs}`,
+        }).catch(() => ({ ok: false, reason: 'err' }));
+        delivered.push = pushRes?.sent > 0 ? `sent:${pushRes.sent}` : (pushRes?.reason || 'skipped');
+      }
       if (channels.includes('telegram')) {
         const chatId = isValidTelegramChatId(row.telegram_chat) ? String(row.telegram_chat).trim() : defaultChat;
         if (chatId) {
@@ -845,9 +858,22 @@ async function notifyTelegramTradePlan(env, settings, phase, trade, bars = []) {
   }
 }
 async function addEvent(env, kind, symbol, message, skipTelegram = false) {
+  const evId = uid('ev');
   await env.DB.prepare('INSERT INTO events_log (id, at, kind, symbol, message) VALUES (?, ?, ?, ?, ?)')
-    .bind(uid('ev'), new Date().toISOString(), kind, symbol || '', String(message).slice(0, 400)).run();
+    .bind(evId, new Date().toISOString(), kind, symbol || '', String(message).slice(0, 400)).run();
   if (!skipTelegram) await notifyTelegramTradeEvent(env, kind, symbol, message);
+  if (['open', 'arm', 'tp1', 'win', 'loss'].includes(kind)) {
+    const tag = { open: 'TRADE OPEN', arm: 'PLAN ARMED', tp1: 'TP1 HIT', win: 'TRADE WIN', loss: 'TRADE LOSS' }[kind] || kind.toUpperCase();
+    await sendFcmPush(env, {
+      title: `InvestMant · ${tag}${symbol ? ` (${symbol.replace(/^(MT5|FX|BINANCE|NSE|BSE):/i, '')})` : ''}`,
+      body: String(message).slice(0, 360),
+      category: 'trade',
+      eventType: `trade_${kind}`,
+      symbol: symbol || '',
+      url: '/#/charts',
+      notificationId: evId,
+    }).catch(() => {});
+  }
 }
 async function getAllTrades(env) {
   const [activeRes, recentRes] = await Promise.all([
@@ -2247,6 +2273,19 @@ export default {
         if (path === '/api/alerts/events' && request.method === 'GET') {
           const { results } = await env.DB.prepare('SELECT * FROM alert_events ORDER BY ts DESC LIMIT 100').all();
           return jsonResCors((results || []).map(rowToClientAlertEvent), 200, cors);
+        }
+
+        if (path === '/api/alerts/test-push' && request.method === 'POST') {
+          const pushRes = await sendFcmPush(env, {
+            title: 'InvestMant Background Push Active',
+            body: `App band hone par bhi trade alerts ab seedha aapke phone/PC par aayenge. (${fmtIst(nowMs)})`,
+            category: 'trade',
+            eventType: 'trade_test_push',
+            symbol: '',
+            url: '/#/charts',
+            notificationId: `test_push_${nowMs}`,
+          });
+          return jsonResCors(pushRes, pushRes.ok ? 200 : 502, cors);
         }
 
         if (path === '/api/alerts/test' && request.method === 'POST') {

@@ -21,18 +21,28 @@ messaging.onBackgroundMessage((payload) => {
   
   const data = payload.data || {};
   const isWhatsApp = data.category === 'whatsapp' || data.type === 'whatsapp';
+  const isTrade = data.category === 'trade' || data.type === 'trade' || data.category === 'alert' || data.type === 'alert';
   const silent = data.sound === 'false' && data.vibrate === 'false';
-  const notificationTitle = payload.notification?.title || (isWhatsApp ? 'WhatsApp Automation' : 'Task Overdue!');
+  const notificationTitle =
+    data.title ||
+    payload.notification?.title ||
+    (isWhatsApp ? 'WhatsApp Automation' : isTrade ? 'InvestMant Trade Alert' : 'Task Overdue!');
   const notificationOptions = {
-    body: payload.notification?.body || (isWhatsApp ? 'New WhatsApp automation event.' : 'A task due time has completed.'),
+    body:
+      data.body ||
+      payload.notification?.body ||
+      (isWhatsApp ? 'New WhatsApp automation event.' : isTrade ? 'Trade update received.' : 'A task due time has completed.'),
     icon: '/pwa-192x192.png', // PWA Icon
     badge: '/pwa-192x192.png', // PWA Icon
     data,
     silent,
+    requireInteraction: isTrade,
     ...(silent || data.vibrate === 'false' ? {} : { vibrate: [200, 100, 200] }),
     tag: data.notificationId || data.eventType || undefined,
     actions: isWhatsApp
       ? [{ action: 'open_whatsapp', title: 'Open WhatsApp Auto' }]
+      : isTrade
+      ? [{ action: 'open_charts', title: 'Open Charts' }]
       : [
           { action: 'mark_paid', title: '✅ Mark Paid' },
           { action: 'remind_later', title: '⏰ Remind Later' }
@@ -55,6 +65,8 @@ self.addEventListener('notificationclick', (event) => {
     targetUrl = `/#action=remind_later&id=${encodeURIComponent(String(data.id))}&type=${encodeURIComponent(String(data.type || 'payment'))}`;
   } else if (event.action === 'open_whatsapp' || data.category === 'whatsapp' || data.type === 'whatsapp') {
     targetUrl = typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/#/whatsapp';
+  } else if (event.action === 'open_charts' || data.category === 'trade' || data.type === 'trade' || data.category === 'alert' || data.type === 'alert') {
+    targetUrl = typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/#/charts';
   } else if (typeof data.url === 'string' && data.url.startsWith('/')) {
     targetUrl = data.url;
   }

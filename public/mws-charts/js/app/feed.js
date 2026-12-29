@@ -120,8 +120,9 @@ export class Feed extends Emitter {
     if (this.key !== key || this.tf !== tf || this._bfToken !== bfToken) return;
     if (this.noMore || !this.bars?.time?.length) return;
     const isPagedLive = this.ins?.exch === 'BINANCE' || this.ins?.exch === 'MUDREX';
+    const isFxBackfill = this.info?.src === 'biquote' && this.info?.pageable !== false;
     const isBroker = ['angel', 'upstox'].includes(this.info?.src);
-    const maxChunks = isPagedLive ? 8 : isBroker ? 4 : 1; // polite cap per load to avoid 429s
+    const maxChunks = isPagedLive ? 8 : isBroker ? 4 : isFxBackfill ? 3 : 1; // polite cap per load to avoid 429s
     let totalAdded = 0;
 
     for (let i = 0; i < maxChunks; i++) {

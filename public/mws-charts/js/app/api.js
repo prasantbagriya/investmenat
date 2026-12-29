@@ -256,10 +256,14 @@ function toYahooSym(key) {
   if (ins.yahoo) return ins.yahoo;
   const raw = ins.key;
   if (NUMERIC_YAHOO_MAP[raw]) return NUMERIC_YAHOO_MAP[raw];
-  if (raw === 'TVC:GOLD' || raw === 'OANDA:XAUUSD') return 'GC=F';
+  if (raw === 'TVC:GOLD' || raw === 'OANDA:XAUUSD' || raw === 'MT5:XAUUSD') return 'GC=F';
+  if (raw === 'TVC:SILVER' || raw === 'OANDA:XAGUSD' || raw === 'MT5:XAGUSD') return 'SI=F';
   if (raw.startsWith('NSE:')) return `${raw.slice(4)}.NS`;
   if (raw.startsWith('BSE:')) return `${raw.slice(4)}.BO`;
-  if (raw.startsWith('FX:') || raw.startsWith('OANDA:')) return `${raw.split(':')[1]}=X`;
+  if (raw.startsWith('FX:') || raw.startsWith('OANDA:') || raw.startsWith('MT5:')) {
+    const clean = raw.split(':')[1].replace(/\.P$/i, '').toUpperCase();
+    return `${clean}=X`;
+  }
   return `${ins.symbol}.NS`;
 }
 
@@ -610,7 +614,8 @@ async function fetchBiquoteBars(symbol, tf) {
       .filter((b) => Number.isFinite(b[0]) && b[4] > 0)
       .sort((a, b) => a[0] - b[0]);
     if (!bars.length) return null;
-    return { bars, source: 'BiQuote MT5 Live', src: 'biquote', native: tf, aggregated: false };
+    const isSpotMetal = /XAU|XAG|GOLD|SILVER|WTI|OIL/i.test(sym);
+    return { bars, source: 'BiQuote MT5 Live', src: 'biquote', native: tf, aggregated: false, pageable: !isSpotMetal };
   } catch {
     return null;
   }
@@ -1319,6 +1324,8 @@ async function fetchLiveBars(key, tf, opts = {}) {
     if (upxRes) return upxRes;
   }
   if (ins.exch === 'MT5' || ins.exch === 'FX') {
+    const cleanFxSym = String(ins.symbol || ins.key || '').replace(/^(MT5|FX|OANDA):/i, '').replace(/\.P$/i, '').toUpperCase();
+    const isSpotMetal = /XAU|XAG|GOLD|SILVER|WTI|OIL/i.test(cleanFxSym);
     if (!hasRange) {
       const localMt5 = await fetchLocalMt5Bars(ins.symbol, tf);
       if (localMt5) return localMt5;
@@ -1326,8 +1333,15 @@ async function fetchLiveBars(key, tf, opts = {}) {
       if (mt5Res) return mt5Res;
       const bqRes = await fetchBiquoteBars(ins.symbol, tf);
       if (bqRes) return bqRes;
+      if (isSpotMetal) {
+        return { bars: [], source: 'MT5 (Not Connected)', src: 'mt5', native: tf, aggregated: false, pageable: false };
+      }
+      // FX currency pairs can cleanly fall through to Yahoo Finance spot FX history (years of bars!)
+    } else if (isSpotMetal) {
+      // Do not stitch unadjusted COMEX GC=F/SI=F futures behind spot XAUUSD/XAGUSD (~$20 basis cliff)
+      return { bars: [], source: 'BiQuote MT5 Spot (connect local MT5 for deep metal history)', src: 'biquote', native: tf, aggregated: false, pageable: false };
     }
-    return { bars: [], source: 'MT5 (Not Connected)', src: 'mt5', native: tf, aggregated: false, pageable: false };
+    // For FX currency pairs with hasRange=true, fall through to CF_MARKET_PROXY /api/yahoo/history backfill!
   }
   if (ins.exch === 'MUDREX') {
     const mx = await fetchMudrexBars(ins.symbol, tf, { startSec, endSec });
